@@ -94,17 +94,21 @@ namespace moho::lights
     struct WarmupThreads
     {
       std::vector<std::thread> threads;
-      ~WarmupThreads()
+
+      void Join()
       {
         for (std::thread& thread : threads) {
-          if (thread.joinable()) {
-            thread.join();
-          }
+          thread.join();
         }
+        threads.clear();
+      }
+
+      ~WarmupThreads()
+      {
+        Join();
       }
     };
-    // The program can stand at its end when it waits for these threads:
-    // https://github.com/Draiget/scfa-re/issues/913
+    // Stopped before the end by `StopLightThreads`.
     WarmupThreads gWarmup;
     std::atomic<int> gWarmupPending{0};
     std::atomic<int> gLitEffects{0}; // bit 0: the mesh effect in use has the light pass, bit 1: the terrain effect
@@ -659,10 +663,7 @@ namespace moho::lights
         if (gWarmupPending > 0) {
           return false; // the game goes on with the effects it has
         }
-        for (std::thread& thread : gWarmup.threads) {
-          thread.join();
-        }
-        gWarmup.threads.clear();
+        gWarmup.Join();
         gWarmupState = 2;
         scfa::Logf(
           "Live switch: the background compile took %.1f s",
@@ -696,5 +697,16 @@ namespace moho::lights
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count()
     );
     return rebuilt > 0;
+  }
+
+  bool EffectsCompileInBackground()
+  {
+    return gWarmupPending > 0;
+  }
+
+  void StopLightThreads()
+  {
+    gWarmup.Join();
+    StopTextureReads();
   }
 } // namespace moho::lights

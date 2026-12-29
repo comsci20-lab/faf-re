@@ -214,6 +214,13 @@ namespace scfa::gal
     return sDeviceD3D.get();
   }
 
+  void Device::Install(
+    Device* const device
+  )
+  {
+    sDeviceD3D.reset(device);
+  }
+
   /**
    * Added in our engine implementation.
    *

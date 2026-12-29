@@ -18,6 +18,7 @@ add_library(scfa_online STATIC
   HostedGame.cpp
   HostReach.cpp
   Json.cpp
+  MasterRooms.cpp
   LanFiles.cpp
   LaunchArgs.cpp
   LauncherHandoff.cpp
@@ -27,6 +28,7 @@ add_library(scfa_online STATIC
   PortMapping.cpp
   QrCode.cpp
   ReplayRelay.cpp
+  SeatMeeting.cpp
   SimulatingProgram.cpp
   SteamLink.cpp
   "${PROJECT_SOURCE_DIR}/src/online/link/LinkWire.cpp"

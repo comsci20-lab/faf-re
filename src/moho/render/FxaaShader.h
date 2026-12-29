@@ -37,7 +37,8 @@ float4 FxaaPS(float4 position : SV_Position) : SV_Target
 {
     const float2 texel = Size.xy;
     float2 uv = position.xy * texel;
-    const float3 colour = Frame.SampleLevel(Linear, uv, 0).rgb;
+    const float4 here = Frame.SampleLevel(Linear, uv, 0);
+    const float3 colour = here.rgb;
     const float lumaM = dot(colour, float3(0.299, 0.587, 0.114));
     float lumaN = Luma(uv + float2(0.0, -texel.y));
     float lumaS = Luma(uv + float2(0.0, texel.y));
@@ -50,7 +51,7 @@ float4 FxaaPS(float4 position : SV_Position) : SV_Target
     // FXAA 3.11's "high quality" thresholds: units against similar ground are smoothed too, while faint texture
     // detail (under 1/16 of full range) is left alone.
     if (range < max(0.0625, lumaMax * 0.125)) {
-        return float4(colour, 1.0);
+        return here;
     }
 
     const float lumaNW = Luma(uv + float2(-texel.x, -texel.y));
@@ -135,7 +136,7 @@ float4 FxaaPS(float4 position : SV_Position) : SV_Target
     } else {
         uv.x += offset * stepLength;
     }
-    return float4(Frame.SampleLevel(Linear, uv, 0).rgb, 1.0);
+    return float4(Frame.SampleLevel(Linear, uv, 0).rgb, here.a);
 }
 )hlsl";
 } // namespace moho

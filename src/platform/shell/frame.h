@@ -6,6 +6,7 @@
 // frame: the main frame's size, state and style. The window system (platform/Window.h) creates
 // the native window and reports its size and state back. See defs.h.
 
+#include "platform/Window.h"
 #include "platform/shell/bitmap.h"
 #include "platform/shell/string.h"
 #include "platform/shell/window.h"
@@ -119,6 +120,7 @@ public:
     m_minHeight = minHeight;
     (void)maxWidth;
     (void)maxHeight;
+    platform::window::SetMinimumSize(GetPlatformWindow(), minWidth, minHeight);
   }
   void SetClientSize(
     const int width,

@@ -23,6 +23,13 @@
 // and a composite that takes only the points of a pixel's own surface. With `SCFA_LIGHT_LAYER` too, and
 // LightLayerShader.h's helpers, `AoCS` writes the points of the light layer (`ren_LightLayer`), which draws them.
 //
+// Two more, each the same picture for less work: `SCFA_RAY_ROOFS` (`ren_RayRoofs`, RayRoofsShader.h's helpers in
+// front) traces only the rays that can meet something, `SCFA_AO_READ_ONCE` (`ren_AoReadOnce`) reads the depths around a
+// point once for its normal and its roughness.
+//
+// `SCFA_AO_QUADS` (`ren_AoQuads`) adds `AoCompositeInQuadsPS`, the composite with a quarter of the reads a pixel;
+// QuadShare.h's helpers go in front of it.
+//
 // Positions are rebuilt in world space from the camera's inverse view-projection.
 // The scene depth is the depth target bound when the dispatch runs
 // (`GpuBindings::readBoundDepth`), at t6; on Vulkan that is binding 10.
@@ -56,9 +63,15 @@ cbuffer AoConstants : register(b0)
     float4 ShadowCascades[9]; // the effects' scfa_ShadowCascades (ren_ShadowCascades, scfa/gal/effects/ShadowCascades.h)
     float4 RayParams;     // 1 when occlusion is traced (ren_RayAo), rays per point, ray lift per unit of camera distance,
                           // how far under the traced ground a drawn ground point can lie (RayTracedShadows.h [7].y)
-#ifdef SCFA_RAY_POINTS
+#if defined(SCFA_RAY_POINTS) || defined(SCFA_RAY_ROOFS)
     float4 RayGrid;       // the coarser grid (RayPoints.h): pixels between two points, a point's place in its block of
                           // pixels (x, y), world units between two points at camera distance 1
+#endif
+#ifdef SCFA_RAY_ROOFS
+    float4 GroundRoofs;     // RayRoofs.h's maps for rays of Radius: the ground's place and size, then the meshes'
+    float4 GroundRoofsSize;
+    float4 MeshRoofs;
+    float4 MeshRoofsSize;
 #endif
 };
 
@@ -166,6 +179,15 @@ float TracedUnderGround(float3 p)
     return (query.CommittedStatus() == COMMITTED_TRIANGLE_HIT) ? query.CommittedRayT() : 0.0;
 }
 
+// Ray `i` of `count` around `normal`: a spiral over the disc, lifted onto the hemisphere, cosine-weighted.
+float3 TracedDirection(int i, int count, float3 tangent, float3 bitangent, float3 normal, float spin)
+{
+    const float u = (i + 0.5) / count;
+    const float angle = i * 2.39996323 + spin;
+    const float r = sqrt(u);
+    return normalize(tangent * (r * cos(angle)) + bitangent * (r * sin(angle)) + normal * sqrt(max(1.0 - u, 0.0)));
+}
+
 // `center` is rebuilt from the depth buffer, whose error grows with camera distance; the rays leave from
 // above the surface by more than that error (RayParams.z per unit of distance), or they would start under
 // the ground and hit it from below. A point under the traced ground moves up onto it first.
@@ -176,21 +198,49 @@ float TracedOcclusion(float3 center, float3 normal, float spin, float distance)
     const float3 bitangent = cross(normal, tangent);
     const int count = clamp((int)RayParams.y, 1, 16);
     const float lift = 0.05 + RayParams.z * distance;
+    const float under = RayParams.w;
+#ifdef SCFA_RAY_ROOFS
+    // The rays that can meet a mesh, and the ground, one bit each. They are asked from where the point is before it
+    // moves up: from higher up they meet no more.
+    uint toMeshes = 0u;
+    uint toGround = 0u;
+    for (int ray = 0; ray < count; ++ray) {
+        const float3 way = TracedDirection(ray, count, tangent, bitangent, normal, spin);
+        const float past = (under > 0.0) ? under / max(way.y, 0.2) : 0.01;
+        if (!RayMissesRoofs(center + normal * lift, way, 0.01, Radius, MeshRoofs, MeshRoofsSize)) {
+            toMeshes |= 1u << ray;
+        }
+        if (past < Radius) {
+            if (!RayMissesRoofs(center + normal * lift, way, past, Radius, GroundRoofs, GroundRoofsSize)) {
+                toGround |= 1u << ray;
+            }
+        }
+    }
+    if ((toMeshes | toGround) == 0u) {
+        return 1.0;
+    }
+#endif
     const float3 origin = center + float3(0, TracedUnderGround(center), 0) + normal * lift;
     float blocked = 0.0;
-    const float under = RayParams.w;
+#ifdef SCFA_RAY_ROOFS
+    for (uint left = toMeshes | toGround; left != 0u; left &= left - 1u) {
+        const int i = (int)firstbitlow(left);
+        const bool meetsMeshes = ((toMeshes >> i) & 1u) != 0u;
+        const bool meetsGround = ((toGround >> i) & 1u) != 0u;
+#else
     for (int i = 0; i < count; ++i) {
-        // A spiral over the disc, lifted onto the hemisphere: cosine-weighted directions.
-        const float u = (i + 0.5) / count;
-        const float angle = i * 2.39996323 + spin;
-        const float r = sqrt(u);
-        const float3 direction = normalize(tangent * (r * cos(angle)) + bitangent * (r * sin(angle)) + normal * sqrt(max(1.0 - u, 0.0)));
+        const bool meetsMeshes = true;
+        const bool meetsGround = true;
+#endif
+        const float3 direction = TracedDirection(i, count, tangent, bitangent, normal, spin);
         float t = -1.0;
         if (under > 0.0) {
             // The traced ground can lie above the drawn one here (a coarse field, tessellation): meshes from the
             // surface, the traced ground only past the depth a drawn point can lie under it.
-            t = TracedHit(origin, direction, 0.01, 2);
-            if (t < 0.0) {
+            if (meetsMeshes) {
+                t = TracedHit(origin, direction, 0.01, 2);
+            }
+            if (t < 0.0 && meetsGround) {
                 t = TracedHit(origin, direction, under / max(direction.y, 0.2), 1);
             }
         } else {
@@ -266,24 +316,29 @@ float PixelDistance(int2 pixel)
     return (depth <= 0.0 || depth >= 1.0) ? 1.0e9 : length(WorldPosition(pixel, depth) - Eye.xyz);
 }
 
-// Of the two neighbours on one axis, the one on the same surface: the smaller step.
 // How far the depth strays from a plane around `pixel`, against the span it is measured over, the smaller of the two
 // axes: near 0 on ground and hulls, one axis only at a crease, both on cut-out foliage whose depth jumps between needles.
+float RoughnessOf(float3 center, float3 left, float3 right, float3 up, float3 down)
+{
+    const float bendX = length((left + right) * 0.5 - center) / (length(right - left) + 1.0e-4);
+    const float bendY = length((up + down) * 0.5 - center) / (length(down - up) + 1.0e-4);
+    return saturate((min(bendX, bendY) - 0.15) / 0.25);
+}
+
 float DepthRoughness(float3 center, int2 pixel)
 {
     const float3 left = WorldPositionAt(pixel - int2(2, 0));
     const float3 right = WorldPositionAt(pixel + int2(2, 0));
     const float3 up = WorldPositionAt(pixel - int2(0, 2));
     const float3 down = WorldPositionAt(pixel + int2(0, 2));
-    const float bendX = length((left + right) * 0.5 - center) / (length(right - left) + 1.0e-4);
-    const float bendY = length((up + down) * 0.5 - center) / (length(down - up) + 1.0e-4);
-    return saturate((min(bendX, bendY) - 0.15) / 0.25);
+    return RoughnessOf(center, left, right, up, down);
 }
 
-float3 Tangent(float3 center, int2 pixel, int2 step)
+// Of the two neighbours on one axis, the one on the same surface: the smaller step.
+float3 TangentOf(float3 center, float3 before, float3 after)
 {
-    const float3 forward = WorldPositionAt(pixel + step) - center;
-    const float3 backward = center - WorldPositionAt(pixel - step);
+    const float3 forward = after - center;
+    const float3 backward = center - before;
     const float ahead = dot(forward, forward);
     const float behind = dot(backward, backward);
     // At the view's edge one neighbour is clamped onto the pixel itself, a zero step: take the other one (a zero
@@ -295,6 +350,11 @@ float3 Tangent(float3 center, int2 pixel, int2 step)
         return backward;
     }
     return ahead < behind ? forward : backward;
+}
+
+float3 Tangent(float3 center, int2 pixel, int2 step)
+{
+    return TangentOf(center, WorldPositionAt(pixel - step), WorldPositionAt(pixel + step));
 }
 
 // The sim's heightfield: one sample per world unit, raw heights in 1/128 units.
@@ -368,19 +428,25 @@ float TerrainShadowFactor(float3 world, float distance)
 }
 
 // A sample's result: the light it leaves and its camera distance (1e9 for the sky). The coarser grid also keeps the
-// surface at `center`, facing `normal`.
-void StoreTerm(uint index, float light, float distance, float3 center, float3 normal, int2 pixel)
+// surface at `center`, facing `normal`, its depth `rough` around it.
+void StoreTerm(uint index, float light, float distance, float3 center, float3 normal, float rough)
 {
 #ifdef SCFA_RAY_POINTS
 #ifdef SCFA_LIGHT_LAYER
-    AoTerms[index] = LayerPoint(normal, DepthRoughness(center, pixel), light, center - Eye.xyz, distance);
+    AoTerms[index] = LayerPoint(normal, rough, light, center - Eye.xyz, distance);
     return;
 #endif
-    const uint surface = RaySurface(normal, DepthRoughness(center, pixel));
+    const uint surface = RaySurface(normal, rough);
     AoTerms[index] = uint4(asuint(light), asuint(distance), surface, asuint(dot(RaySurfaceNormal(surface), center - Eye.xyz)));
 #else
     AoTerms[index] = float2(light, distance);
 #endif
+}
+
+// The sky's share of the light at a surface facing `normal` that `sunlit` of the sun reaches.
+float SkyShare(float sunlit, float3 normal)
+{
+    return 1.0 - SunShare * sunlit * saturate(dot(normal, Sun.xyz) * 2.0);
 }
 
 #ifdef SCFA_RAY_POINTS
@@ -434,7 +500,9 @@ void AoCS(uint3 id : SV_DispatchThreadID)
     // Cleared depth is the sky; 0 is what a backend without a readable depth target returns.
     // After the distances: the sky's share and the foliage factor where GTAO's result went into the term (the
     // composite redoes it at each pixel's own GTAO value; y -1 where it did not).
-    AoTerms[count * 3 + index] = float2(0.0, -1.0);
+    if (ShadowParams.y > 0.0) {
+        AoTerms[count * 3 + index] = float2(0.0, -1.0);
+    }
     if (depth <= 0.0 || depth >= 1.0) {
         AoTerms[index] = float2(1.0, 1.0e9);
         return;
@@ -447,7 +515,18 @@ void AoCS(uint3 id : SV_DispatchThreadID)
     const float fade = saturate((FadeEnd - distance) / max(FadeEnd - FadeStart, 0.001));
     const float sampleRadius = Radius * ProjScale / max(distance, 0.001);
 
+#ifdef SCFA_AO_READ_ONCE
+    const float3 left = WorldPositionAt(pixel - int2(2, 0));
+    const float3 right = WorldPositionAt(pixel + int2(2, 0));
+    const float3 up = WorldPositionAt(pixel - int2(0, 2));
+    const float3 down = WorldPositionAt(pixel + int2(0, 2));
+    const float measured = RoughnessOf(center, left, right, up, down);
+#define STORED_ROUGHNESS measured
+    const float3 across = cross(TangentOf(center, left, right), TangentOf(center, up, down));
+#else
+#define STORED_ROUGHNESS DepthRoughness(center, pixel)
     const float3 across = cross(Tangent(center, pixel, int2(2, 0)), Tangent(center, pixel, int2(0, 2)));
+#endif
     float3 normal = (dot(across, across) > 1.0e-20) ? normalize(across) : float3(0.0, 1.0, 0.0);
     if (dot(normal, Eye.xyz - center) < 0.0) {
         normal = -normal;
@@ -455,13 +534,38 @@ void AoCS(uint3 id : SV_DispatchThreadID)
     const float3 facing = normal;
     // Cut-out foliage: the normal from its depth is noise, and a crown read as a deep crease went black. Its
     // hemisphere turns up and it takes less occlusion (Contact.z).
+#ifdef SCFA_AO_READ_ONCE
+    const float rough = (Contact.z > 0.0) ? measured : 0.0;
+#else
     const float rough = (Contact.z > 0.0) ? DepthRoughness(center, pixel) : 0.0;
+#endif
     normal = normalize(lerp(normal, float3(0.0, 1.0, 0.0), rough));
     const float porous = 1.0 - Contact.z * rough;
+#ifdef SCFA_RAY_ROOFS
+    if (RayParams.x > 0.0) {
+        // Traced, as below, but where the sun reaches is looked up only for a point that something occludes: the others
+        // keep all of the sky's light whatever its share is.
+        float light = terrain;
+        if (fade > 0.0 && sampleRadius >= 1.0) {
+#ifdef SCFA_RAY_POINTS
+            const float turn = RayPointSpin(id.xy, RayGrid);
+#else
+            const float turn = frac(52.9829189 * frac(dot(float2(id.xy), float2(0.06711056, 0.00583715)))) * 6.2831853;
+#endif
+            const float traced = lerp(1.0, TracedOcclusion(center, normal, turn, distance), fade * porous);
+            if (traced < 1.0) {
+                const float reached = (ShadowParams.x > 0.0) ? SunVisibility(center) : 0.0;
+                light = (1.0 - (1.0 - traced) * SkyShare(reached, normal)) * terrain;
+            }
+        }
+        StoreTerm(index, light, distance, center, facing, STORED_ROUGHNESS);
+        return;
+    }
+#endif
     // Occlusion blocks the sky's light: where the sun reaches, its share of the light is left alone (a sunlit
     // treetop inside a dense crown stays lit; the shade between the trees takes it all).
     const float sunlit = SunVisibility(center);
-    const float sky = 1.0 - SunShare * ((ShadowParams.x > 0.0) ? sunlit : 0.0) * saturate(dot(normal, Sun.xyz) * 2.0);
+    const float sky = SkyShare((ShadowParams.x > 0.0) ? sunlit : 0.0, normal);
     float gtao = 1.0;
     if (ShadowParams.y > 0.0) {
         const float stored = GtaoResult.Load(int3(int2(float2(pixel) / ShadowParams.z), 0)).x;
@@ -469,7 +573,7 @@ void AoCS(uint3 id : SV_DispatchThreadID)
     }
     const bool gtaoInTerm = ShadowParams.y > 0.0 && KernelOff > 0.5;
     if (fade <= 0.0 || sampleRadius < 1.0) {
-        StoreTerm(index, (1.0 - (1.0 - gtao) * sky) * terrain, distance, center, facing, pixel);
+        StoreTerm(index, (1.0 - (1.0 - gtao) * sky) * terrain, distance, center, facing, STORED_ROUGHNESS);
 #ifndef SCFA_RAY_POINTS
         if (gtaoInTerm) {
             AoTerms[count * 3 + index] = float2(sky, porous);
@@ -488,7 +592,7 @@ void AoCS(uint3 id : SV_DispatchThreadID)
     if (RayParams.x > 0.0) {
         // Traced: occlusion by rays with the terrain bake; the screen-space contact shadow is the kernel's alone.
         const float traced = lerp(1.0, TracedOcclusion(center, normal, spin, distance), fade * porous);
-        StoreTerm(index, (1.0 - (1.0 - traced) * sky) * terrain, distance, center, facing, pixel);
+        StoreTerm(index, (1.0 - (1.0 - traced) * sky) * terrain, distance, center, facing, STORED_ROUGHNESS);
         return;
     }
 #endif
@@ -549,7 +653,8 @@ void AoCS(uint3 id : SV_DispatchThreadID)
         }
     }
     const float ambient = lerp(1.0, kernel, fade * porous) * gtao;
-    StoreTerm(index, (1.0 - (1.0 - ambient) * sky) * lerp(1.0, contact, fade) * terrain, distance, center, facing, pixel);
+    StoreTerm(index, (1.0 - (1.0 - ambient) * sky) * lerp(1.0, contact, fade) * terrain, distance, center, facing,
+              STORED_ROUGHNESS);
     if (gtaoInTerm) {
         AoTerms[count * 3 + index] = float2(sky, porous);
     }
@@ -562,6 +667,27 @@ float GtaoShare(float stored, float sky, float porous)
     const float g = 1.0 - saturate((1.0 - stored * 1.25) * ShadowParams.w) * porous;
     return 1.0 - (1.0 - g) * sky;
 }
+
+#ifndef SCFA_RAY_POINTS
+// GTAO at full size: the term of `nearest` holds its value at the sample's pixel; the pixel at `local` in the view takes
+// its own instead. What to multiply the blurred term with.
+float GtaoOwn(float2 local, int2 nearest)
+{
+    float own = 1.0;
+    [branch]
+    if (ShadowParams.y > 0.0) {
+        const int2 size = int2(BufferSize.xy);
+        const float2 handed = AoInput[size.x * size.y * 3 + nearest.y * size.x + nearest.x];
+        if (handed.y >= 0.0) {
+            const int2 at = int2((local + ViewRect.xy) / ShadowParams.z);
+            const int2 sampled = int2((float2(nearest * 2) + ViewRect.xy) / ShadowParams.z);
+            const float atSample = GtaoShare(GtaoResult.Load(int3(sampled, 0)).x, handed.x, handed.y);
+            own = GtaoShare(GtaoResult.Load(int3(at, 0)).x, handed.x, handed.y) / max(atSample, 0.05);
+        }
+    }
+    return own;
+}
+#endif
 
 float4 AoCompositeVS(uint vertexId : SV_VertexID) : SV_Position
 {
@@ -630,17 +756,64 @@ float4 AoCompositePS(float4 position : SV_Position) : SV_Target
             weight += w;
         }
     }
-    float occlusion = total / weight;
-    // GTAO at full size: the term holds its value at the sample's pixel; each pixel takes its own instead.
-    const float2 handed = AoInput[size.x * size.y * 3 + nearest.y * size.x + nearest.x];
-    if (ShadowParams.y > 0.0 && handed.y >= 0.0) {
-        const int2 own = int2((float2(local) + ViewRect.xy) / ShadowParams.z);
-        const int2 sampled = int2((float2(nearest * 2) + ViewRect.xy) / ShadowParams.z);
-        const float atSample = GtaoShare(GtaoResult.Load(int3(sampled, 0)).x, handed.x, handed.y);
-        occlusion *= GtaoShare(GtaoResult.Load(int3(own, 0)).x, handed.x, handed.y) / max(atSample, 0.05);
-    }
+    const float occlusion = total / weight * GtaoOwn(local, nearest);
     return float4(occlusion, occlusion, occlusion, 1.0);
 }
+
+#ifdef SCFA_AO_QUADS
+// AoCompositePS for a view at even pixels (QuadShare.h): the 4x4 terms are the same for a block of 2x2 pixels, so each
+// pixel reads four of them, weighs them for the whole block, and the block adds up.
+float4 AoCompositeInQuadsPS(float4 position : SV_Position) : SV_Target
+{
+    const int2 size = int2(BufferSize.xy);
+    const uint2 place = uint2(position.xy) & 1u;
+    const float2 turn = QuadTurn(place);
+    const int2 local = int2(position.xy) - int2(ViewRect.xy);
+    const int2 middle = local / 2;
+    const int2 nearest = min(middle, size - 1);
+    // The distances of the block's pixels, in QuadTotal's order.
+    const int distances = size.x * size.y + (nearest.y * size.x + nearest.x) * 2;
+    const float2 upper = AoInput[distances];
+    const float2 lower = AoInput[distances + 1];
+    const float4 rows = (place.y == 0) ? float4(upper, lower) : float4(lower, upper);
+    const float4 references = (place.x == 0) ? rows : rows.yxwz;
+    const float4 nearer = 1.0 / (references * 0.03 + 0.05);
+
+    // This pixel's two columns and two rows of the 4x4 terms, and what each counts at the block's two columns and two
+    // rows of pixels, this pixel's own first.
+    const int2 base = middle - 1 + int2(place) * 2;
+    const int2 across = clamp(base.x + int2(0, 1), 0, size.x - 1);
+    const int2 down = clamp(base.y + int2(0, 1), 0, size.y - 1);
+    const float2 here = float2(middle) + 0.5 * float2(place);
+    const float2 there = float2(middle) + 0.5 * float2(1u - place);
+    const float4 dx = float4(here.xx, there.xx) - float4(across, across);
+    const float4 dy = float4(here.yy, there.yy) - float4(down, down);
+    const float4 byColumn = exp(-0.5 * dx * dx);
+    const float4 byRow = exp(-0.5 * dy * dy);
+
+    float4 totals = 0.0;
+    float4 weights = 0.0;
+    [unroll]
+    for (uint y = 0; y < 2; ++y) {
+        [unroll]
+        for (uint x = 0; x < 2; ++x) {
+            const float2 term = AoInput[down[y] * size.x + across[x]];
+            const float4 beside = float2(byColumn[x], byColumn[x + 2]).xyxy * float2(byRow[y], byRow[y + 2]).xxyy;
+            const float4 w = beside * saturate(1.0 - abs(term.y - references) * nearer) + 1.0e-4;
+            totals += term.x * w;
+            weights += w;
+        }
+    }
+    float4 sums[4];
+    [unroll]
+    for (uint to = 0; to < 4; ++to) {
+        sums[to] = float4(totals[to], weights[to], 0.0, 0.0);
+    }
+    const float2 all = QuadTotal(sums, turn).xy;
+    const float occlusion = all.x / all.y * GtaoOwn(float2(local), nearest);
+    return float4(occlusion, occlusion, occlusion, 1.0);
+}
+#endif
 #endif
 )hlsl";
 } // namespace moho

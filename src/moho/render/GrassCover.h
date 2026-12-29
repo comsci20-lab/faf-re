@@ -40,12 +40,15 @@ namespace moho
     [[nodiscard]] static bool
     TuftsInReach(const GeomCamera3& camera, CHeightField& field, float waterLevel, int height);
 
+    /** Render takes the target it draws into as `frame`: only dispatches read it, so no copy is needed. */
+    [[nodiscard]] static bool ReadsFrame();
+
     /**
      * Lists the tufts in view and draws them into the bound colour and depth targets over the view at (`x`, `y`),
-     * `width` by `height`, then shades the grassy ground past them as a meadow (ren_GrassCarpet). `frame` is a copy of
-     * the lit colour so far (read, never the bound target); `field` the drawn heightfield; `strata` the map's layers
-     * and their masks (null: the lit colour alone says where grass grows); `waterLevel` very low without water;
-     * `sunOnGround` SkySim's (null: no clouds' shadows, all ground sunlit).
+     * `width` by `height`, then shades the grassy ground past them as a meadow (ren_GrassCarpet). `frame` is the lit
+     * colour so far, the bound target itself where ReadsFrame(), else a copy of it; `field` the drawn heightfield;
+     * `strata` the map's layers and their masks (null: the lit colour alone says where grass grows); `waterLevel` very
+     * low without water; `sunOnGround` SkySim's (null: no clouds' shadows, all ground sunlit).
      */
     void Render(
       const GeomCamera3& camera,
@@ -67,8 +70,14 @@ namespace moho
      */
     void BeginFrame(int head, int x, int y, int width, int height, int targetWidth, int targetHeight);
 
-    /** The terrain pass, just before its decals: a copy of the ground so far; the bound target is put back. */
-    void CaptureBeforeDecals();
+    /**
+     * The terrain pass, just before its decals: a copy of the ground so far; the bound target is put back. Without
+     * `decals` (none will draw) the copy waits for CaptureBeforeMarks (ren_GrassDecalCopies).
+     */
+    void CaptureBeforeDecals(bool decals = true);
+
+    /** Before hit marks draw on the ground: that copy, when it is still wanted and none was made. */
+    void CaptureBeforeMarks();
 
     /** Just after the terrain pass's decals: marks where they changed the ground; the bound target is put back. */
     void CaptureAfterDecals();
@@ -106,6 +115,7 @@ namespace moho
 
     std::shared_ptr<scfa::gal::GpuProgram> mMaskProgram;
     std::shared_ptr<scfa::gal::GpuProgram> mCarpetProgram; // the meadow past the tufts: a factor per pixel
+    std::shared_ptr<scfa::gal::GpuProgram> mCarpetGround;  // what it needs of the ground under the tufts
     std::shared_ptr<scfa::gal::GpuProgram> mCarpetDraw;    // multiplies the frame by it
     std::shared_ptr<scfa::gal::GpuBuffer> mCarpet;
     std::uint32_t mCarpetCapacity = 0U;
@@ -120,6 +130,7 @@ namespace moho
     int mHead = -1;
     int mView[4]{}; // x, y, width, height of the view BeginFrame named
     bool mCapturedBefore = false;
+    bool mBareGround = false; // nothing is drawn on the ground so far, and nothing copied
     bool mMaskValid = false;
   };
 } // namespace moho

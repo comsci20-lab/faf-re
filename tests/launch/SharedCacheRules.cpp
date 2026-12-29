@@ -486,9 +486,10 @@ namespace
      "^DOWNLOAD ",
      // The versions of a mod, which its author makes: nobody can know their digests here. The pages that name the
      // newest releases of the tools change with each release, and no build reads them. So does what GitHub says about a
-     // pull request.
+     // pull request, and the version of FAF's game that a check compares with ours.
      R"(cmake/ScfaDownloads\.cmake _scfa_get_file|cmake/launch/commands/update\.cmake scfa_(ask_for_mod|replace_mod|mod_is_edited))"
-     R"(|cmake/ScfaToolUpdates\.cmake (_scfa_read_page|scfa_image_digest|_scfa_named_digests|scfa_raise_lines)|cmake/launch/with\.cmake _scfa_with_ask)",
+     R"(|cmake/ScfaToolUpdates\.cmake (_scfa_read_page|scfa_image_digest|_scfa_named_digests|scfa_raise_lines)|cmake/launch/with\.cmake _scfa_with_ask)"
+     R"(|cmake/ScfaNetwork\.cmake scfa_newest_file)",
      "a file that is fetched here has no digest that somebody compares, and every checkout fetches it again",
      "Call scfa_download with the file's SHA-256 (cmake/ScfaDownloads.cmake)",
      "file(DOWNLOAD https://a.b/c d)"},

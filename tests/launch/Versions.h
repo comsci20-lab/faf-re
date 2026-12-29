@@ -22,7 +22,7 @@ namespace rules
   {
     static const std::regex keys(
       "RELEASE|NEWEST|HELD|PACKAGE|SHA256|SIGNED|UNCHECKED|LICENSE|FOR|PATCH|URL|MIRROR|FOLDER|FILE|"
-      "SUBMODULE|COMMIT|TAG|FREE|PROOF|NOTES|JUDGED"
+      "SUBMODULE|COMMIT|TAG|FREE|PROOF|NOTES|JUDGED|TEXT|UNTOLD"
     );
     static const std::map<std::string, std::string> kinds{
       {"scfa_tool", ""}, {"scfa_library", "LIBRARY "}, {"scfa_image", "IMAGE "}

@@ -3,6 +3,7 @@ scfa_check_run(cmake -P cmake/launch/check-files.cmake)
 scfa_check_run(cmake -DPROVE=ON -P cmake/launch/check-files.cmake)
 scfa_check_run(node .github/scripts/pr-guards.js)
 scfa_check_run(node .github/scripts/scam-comments.js)
+scfa_check_run(node .github/scripts/playtest-labels.js)
 # The rules of tests/launch. On another system they are part of `test`.
 scfa_check_setup("apt-get install" "tools/linux/toolchain.sh")
 scfa_check_needs(SYSTEM linux TOOLCHAIN)

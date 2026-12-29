@@ -20,9 +20,11 @@
 #include <cstdint>
 #include <cstring>
 #include <exception>
+#include <deque>
 #include <functional>
 #include <limits>
 #include <new>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -55,6 +57,7 @@
 #include "moho/sim/NumaNodeSearch.h"
 #include "moho/sim/SimArchiveMode.h"
 #include "moho/sim/SimKeyframe.h"
+#include "moho/sim/SimWorkerPool.h"
 #include "legacy/thread/Mutex.h"
 #include "legacy/thread/Thread.h"
 #include "platform/NanSign.h"
@@ -517,6 +520,15 @@ namespace
     std::function<bool(std::int32_t)> when;
   };
   SBeatSave sBeatSave;
+  // Added in our engine implementation (issue #1336): the saves asked for while another one waits or is written, in
+  // their order. A later one used to take the place of the first, which never ended, and could be told that it was
+  // saved without the sim in it. As sBeatSave, for one driver and under its `mLock`.
+  struct SWaitingSaves
+  {
+    const CSimDriver* driver{nullptr};
+    std::deque<moho::ISaveRequest*> requests;
+  };
+  SWaitingSaves sWaitingSaves;
   // Added in our engine implementation (issue #575): the launch the running game's driver was made with. The driver
   // drops its own once the sim is built (Sim::Create below) and a multiplayer session keeps none, so a multiplayer
   // save reads this copy. One driver runs a game at a time; main thread.
@@ -820,8 +832,10 @@ CSimDriver::CSimDriver(
   mMarshaller.reset(new CMarshaller(mClientManager.get()));
   mMarshaller->SetCommandSource(mCommandSourceId);
 
-  mCreateSimThread = new fa::thread([this]() {
-    ThreadCreateSim();
+  CSimWorkerPool::StartNeededThread([this] {
+    mCreateSimThread = new fa::thread([this]() {
+      ThreadCreateSim();
+    });
   });
 }
 
@@ -849,6 +863,12 @@ CSimDriver::~CSimDriver()
     moho::ISaveRequest* const held = sBeatSave.request;
     sBeatSave = {};
     FailBeatSave(held, "the game ended before the save's beat");
+  }
+  // Added in our engine implementation: and the saves that waited behind another one.
+  if (sWaitingSaves.driver == this) {
+    for (moho::ISaveRequest* const waiting : std::exchange(sWaitingSaves, {}).requests) {
+      FailBeatSave(waiting, "the game ended before the save");
+    }
   }
 
   if (mConnectionEvent) {
@@ -1331,9 +1351,18 @@ void CSimDriver::ThreadCreateSim()
 
   fa::mutex::scoped_lock lock(mLock);
 
-  mSimThread = new fa::thread([this]() {
-    ThreadRun();
-  });
+  // No game runs without this thread, but any runs without the workers: they make room for it.
+  try {
+    CSimWorkerPool::StartNeededThread([this] {
+      mSimThread = new fa::thread([this]() {
+        ThreadRun();
+      });
+    });
+  } catch (const std::system_error& error) {
+    scfa::Warnf("The game can't start, the system gave no thread that issues its beats: %s", error.what());
+    SetStateAndNotify(EDriverState::Failed);
+    return;
+  }
 
   // The opening sync: the frame machine waits on it before it will leave
   // Initialize.
@@ -1347,7 +1376,8 @@ void CSimDriver::ThreadCreateSim()
       continue;
     }
 
-    PromoteBeatSaveLocked(); // Added in our engine implementation (issue #575)
+    PromoteBeatSaveLocked();    // Added in our engine implementation (issue #575)
+    PromoteWaitingSaveLocked(); // Added in our engine implementation (issue #1336)
     if (
       mSaveGameRequest != nullptr && !mWantsToSave &&
       (mState == EDriverState::Dispatching || mState == EDriverState::Ready)
@@ -1411,6 +1441,11 @@ void CSimDriver::ThreadRun()
 
   while (!mStopSimThread) {
     mClientManager->DoBeat();
+
+    // Added in our engine implementation (issue #717): an order that a seat put into the stream, not this driver.
+    if (mClientManager->TakeBeatRequest() && mFirstCommandCycleTime == 0) {
+      mFirstCommandCycleTime = mTimer.ElapsedCycles();
+    }
 
     // Added in our engine implementation (issue #275): a client catching up
     // issues nothing, and then goes on from the beat the recording reached.
@@ -1598,6 +1633,7 @@ void CSimDriver::Dispatch()
 
     mSaveGameRequest = nullptr;
     mWantsToSave = false;
+    mStateChanged.notify_all(); // Added in our engine implementation (issue #1336): the next one may be waiting
 
     lock.unlock();
     request->Save(data);
@@ -1619,7 +1655,8 @@ void CSimDriver::Dispatch()
       break;
     }
 
-    PromoteBeatSaveLocked(); // Added in our engine implementation (issue #575)
+    PromoteBeatSaveLocked();    // Added in our engine implementation (issue #575)
+    PromoteWaitingSaveLocked(); // Added in our engine implementation (issue #1336)
     if (mSaveGameRequest && !mWantsToSave && (mState == EDriverState::Dispatching || mState == EDriverState::Ready)) {
       PreparePendingSaveRequestLocked(lock);
       continue;
@@ -2135,13 +2172,20 @@ void CSimDriver::ReleaseInterlockRef()
 }
 
 /**
- * Queues a save-game request and wakes dispatch waiters.
+ * Queues a save-game request, behind the ones that are not done yet, and wakes dispatch waiters.
  */
 void CSimDriver::RequestSaveGame(
   ISaveRequest* request
 )
 {
   fa::mutex::scoped_lock lock(mLock);
+  if (mSaveGameRequest != nullptr) {
+    if (sWaitingSaves.driver != this) {
+      sWaitingSaves = {this, {}};
+    }
+    sWaitingSaves.requests.push_back(request);
+    return;
+  }
   mSaveGameRequest = request;
   mStateChanged.notify_all();
   ++mOutstandingRequests;
@@ -2193,6 +2237,16 @@ void CSimDriver::RequestSaveGameWhen(
     mStateChanged.notify_all();
   }
   FailBeatSave(replaced, "replaced by a later save");
+}
+
+void CSimDriver::PromoteWaitingSaveLocked()
+{
+  if (mSaveGameRequest != nullptr || sWaitingSaves.driver != this || sWaitingSaves.requests.empty()) {
+    return;
+  }
+  mSaveGameRequest = sWaitingSaves.requests.front();
+  sWaitingSaves.requests.pop_front();
+  ++mOutstandingRequests;
 }
 
 void CSimDriver::PromoteBeatSaveLocked()
@@ -2266,6 +2320,7 @@ DWORD CSimDriver::PerformNextEvent(
  * Factory that transfers stream/client ownership into a new CSimDriver instance.
  */
 void (*moho::gStopBackgroundSim)() = nullptr;
+void (*moho::gStopSpeedPredictions)() = nullptr;
 
 ISTIDriver* moho::SIM_CreateDriver(
   CClientManagerImpl* clientManager,

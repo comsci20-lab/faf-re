@@ -211,7 +211,7 @@ namespace
       return;
     }
 
-    auto* const stats = new (std::nothrow) moho::Stats<moho::StatItem>();
+    auto* const stats = new moho::Stats<moho::StatItem>();
     result->SetUnowned(MakeStatsStatItemRef(stats), 0u);
   }
 

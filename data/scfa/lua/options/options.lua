@@ -9,6 +9,9 @@
 -- /vulkan, /D3D10) overrides the option, and a chosen renderer that cannot
 -- start falls back to Direct3D 9.
 --
+-- The entry, FAF's too, shows only the renderers this build has (ScfaRenderers); with a single one, as on Linux,
+-- macOS and Android, there is nothing to choose and the entry is left out.
+--
 -- FAF's own options.lua may carry these entries (issue #327); an entry whose key
 -- is already in the tab is left out here, so it shows once, with FAF's text.
 --
@@ -57,6 +60,19 @@ do
             end
         end
         table.insert(video.items, position, graphicsApi)
+    end
+end
+
+-- Issue #1186: FAF's Frametime set the shortest frame too, beside Frame Rate Limit (moho/render/FrameLimiter.cpp), and
+-- nobody could tell which one counted. That one is the only one now; what a profile had set is taken over once
+-- (MigrateSavedDefaults in modules/lua/ui/fafstart.lua).
+do
+    local items = options and options.video and options.video.items
+    for index, item in items or {} do
+        if item.key == 'frametime' then
+            table.remove(items, index)
+            break
+        end
     end
 end
 
@@ -141,6 +157,35 @@ do
                 end
             end
             table.insert(video.items, position, card)
+        end
+    end
+end
+
+-- After the card, which takes its place from the Graphics API's.
+do
+    local renderers = rawget(_G, 'ScfaRenderers')
+    local items = options and options.video and options.video.items
+    if renderers and items then
+        local built, count = { auto = true }, 0
+        for _, key in renderers() do
+            built[key] = true
+            count = count + 1
+        end
+        for index, item in items do
+            if item.key == 'graphics_api' then
+                if count < 2 then
+                    table.remove(items, index)
+                else
+                    local states = {}
+                    for _, state in item.custom.states do
+                        if built[state.key] then
+                            table.insert(states, state)
+                        end
+                    end
+                    item.custom.states = states
+                end
+                break
+            end
         end
     end
 end
@@ -801,9 +846,10 @@ do
             type = 'toggle',
             default = 1,
             tip = 'With Render resolution on Automatic or below 100 %: one pass brings the world to the screen in '
-                .. 'place of the upscale, its sharpening and FXAA, much faster on a large screen such as a tablet\'s. '
+                .. 'place of the upscale, its sharpening, the colour grading\'s and FXAA, much faster on a large screen '
+                .. 'such as a tablet\'s. '
                 .. 'The picture is a little softer and FXAA is left out; the interface stays sharp. SMAA, temporal '
-                .. 'anti-aliasing, colour grading or Sharpening above Low keep the usual passes.',
+                .. 'anti-aliasing or Sharpening above Low keep the usual passes.',
             set = function(key, value, startup)
                 ConExecute('ren_RenderScaleFast ' .. (tonumber(value) == 1 and '1' or '0'))
             end,
@@ -923,7 +969,7 @@ do
             custom = {
                 states = {
                     { text = 'With clouds', key = 2 },
-                    { text = 'Clear', key = 1 },
+                    { text = 'Clear sky', key = 1 },
                     { text = 'Classic', key = 0 },
                 },
             },
@@ -1072,6 +1118,7 @@ do
                 for index, item in items do
                     if item.key == 'ui_scale' then
                         item.title = "In-game UI scale"
+                        item.default = UiScale.DefaultGameScale and UiScale.DefaultGameScale() or item.default
                         item.restart = nil
                         AddTouchSteps(item.custom.states)
                         item.set = function(key, value, startup)
@@ -1110,7 +1157,7 @@ do
                                 title = "Pre-game menu scale",
                                 key = 'menu_scale',
                                 type = 'toggle',
-                                default = 1,
+                                default = UiScale.DefaultMenuScale and UiScale.DefaultMenuScale() or 1,
                                 set = UiScale.OnMenuChosen,
                                 custom = { states = item.custom.states },
                             })

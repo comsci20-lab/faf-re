@@ -15,6 +15,7 @@ local Frame = import('/scfa/modules/lua/ui/remaster/frame.lua')
 local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
 local OptionsPage = import('/scfa/modules/lua/ui/launcher/optionspage.lua')
 local Glass = import('/scfa/modules/lua/ui/remaster/glass.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 
 local P = Vector.Parts
 local N = P.N
@@ -31,7 +32,7 @@ local kTabIcons = {
     '<path d="M3 4h18v12H3zM9 20h6M12 16v4"/>',
     '<path d="M4 9.5v5h3.5L13 19V5L7.5 9.5zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/>',
 }
-local kHint = 'Point at an option to see what it does.'
+local kHint = Lang.Mark('Point at an option to see what it does.')
 
 local Px, Argb = Glass.Px, Glass.Argb
 
@@ -203,7 +204,7 @@ function Build(panel, dialog, onPlace)
     local hintWidth = 0
     local function Hint(text)
         if hintText then
-            hintText:SetText(OptionsPage.FitLine(hintText, text ~= '' and text or kHint, hintWidth))
+            hintText:SetText(OptionsPage.FitLine(hintText, text ~= '' and text or Lang.T(kHint), hintWidth))
         end
     end
 
@@ -332,11 +333,11 @@ function Build(panel, dialog, onPlace)
         local pt = { row = { x0 + 40, mid - 6 }, cells = {}, bars = {}, arrows = {} }
         points[item.key] = pt
         rText(list, x0, mid + 5.5, title, 17, lockedWhy and Argb(T.soft) or 'ffe6f0f2')
-        local help = lockedWhy and LOC(lockedWhy) or OptionsPage.Help(item) or ''
+        local help = lockedWhy and OptionsPage.Text(lockedWhy) or OptionsPage.Help(item) or ''
         -- a press on a locked row or its control says why nothing changes
         local function Refuse()
             if lockedWhy then
-                Warn(LOC(lockedWhy), x0, yy, g)
+                Warn(OptionsPage.Text(lockedWhy), x0, yy, g)
             end
         end
         -- The whole row shows the hint; the control's own areas lie over it.
@@ -408,7 +409,7 @@ function Build(panel, dialog, onPlace)
                     local on = v == j + 1
                     local color = on and (j > 0 and 'ff04090b' or 'ffffffff') or Argb(T.soft)
                     local state = states[order[j + 1]]
-                    rText(list, x + j * w + w / 2, mid + 5, LOC(state.text), 14.5, color, true, 'middle')
+                    rText(list, x + j * w + w / 2, mid + 5, OptionsPage.Text(state.text), 14.5, color, true, 'middle')
                     table.insert(pt.cells, { x + j * w + w / 2, mid })
                     rArea(list, x + j * w, mid - h / 2, w, h, 16, function(event)
                         Over(event)
@@ -444,7 +445,7 @@ function Build(panel, dialog, onPlace)
                     end
                     return s
                 end)
-                rText(list, c2, mid + 2.5, LOC(states[v].text), 15.5, 'ffffffff', true, 'middle')
+                rText(list, c2, mid + 2.5, OptionsPage.Text(states[v].text), 15.5, 'ffffffff', true, 'middle')
                 -- each bar picks its own state, the strip under the name divided between them
                 for j = 0, count - 1 do
                     local pick = j + 1
@@ -525,9 +526,7 @@ function Build(panel, dialog, onPlace)
             end
             Show(value)
             local dragging = false
-            -- Frametime updates VSync, which repaints the rows and destroys the captured slider.
-            -- Show the number while dragging and let Set run that callback after release.
-            local preview = item.key ~= 'frametime' and item.update
+            local preview = item.update
             local function At(mx)
                 local q = math.max(0, math.min(1, (mx - (rowPanel.Left() + (sx - ox0) * px)) / (cwid * px)))
                 local v = lo + q * (hi - lo)
@@ -589,7 +588,7 @@ function Build(panel, dialog, onPlace)
         local rows = CurrentRows()
         for _, r in rows do
             local states = r.item.custom and r.item.custom.states
-            r.pill = r.k == 'st' and table.getn(states) == 2 and Fits(LOC(states[1].text)) and Fits(LOC(states[2].text))
+            r.pill = r.k == 'st' and table.getn(states) == 2 and Fits(OptionsPage.Text(states[1].text)) and Fits(OptionsPage.Text(states[2].text))
         end
         local placed, totalH = ColumnSplit(rows, g)
         -- inside the list, left of every row's own area
@@ -689,8 +688,9 @@ function Build(panel, dialog, onPlace)
             canvas.Open(W, H)
         end
         -- Title with its lines (holoTitle)
-        Text(layer, cx0, 47, LOC('<LOC _Options>Options'), 27, 'fff4fbfc', 'title', 'middle')
-        local tw = string.len('Options') * 27 * 0.3 + 30
+        local title = LOC('<LOC _Options>Options')
+        Text(layer, cx0, 47, title, 27, 'fff4fbfc', 'title', 'middle')
+        local tw = canvas.WidthChars(title) * 27 * 0.3 + 30
         local half = math.min(W - 160, 900) / 2
         Picture(layer, cx0 - half - 4, 47 - 9.18 - 8, 2 * half + 8, 16, 7, 'title', function()
             return P.HoloTitle(T, cx0, 47 - 27 * 0.34, 2 * half, tw)
@@ -728,7 +728,7 @@ function Build(panel, dialog, onPlace)
         end)
         canvas.Pin(search, sx + 36, sy + 9, kSearchW - 46, 20)
         canvas.Depth(search, 14)
-        searchHint = Text(layer, sx + 38, sy + 23, 'Search options', 15, Argb(T.soft, 0.7))
+        searchHint = Text(layer, sx + 38, sy + 23, Lang.T('Search options'), 15, Argb(T.soft, 0.7))
         if search:GetText() ~= '' then
             searchHint:Hide()
         end
@@ -756,7 +756,7 @@ function Build(panel, dialog, onPlace)
             return '<g transform="translate(' .. N(g.L + 24) .. ' ' .. N(g.bot - 32) .. ') scale(.75)" fill="none" stroke="#' ..
                 T.glow .. '" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v1.6"/></g>'
         end)
-        hintText = Text(layer, g.L + 50, g.bot - 18, kHint, 14.5, Argb(T.soft))
+        hintText = Text(layer, g.L + 50, g.bot - 18, Lang.T(kHint), 14.5, Argb(T.soft))
         hintWidth = math.floor((g.R - 20 - g.L - 50) * Px())
         -- Reset, Ok, Cancel, Apply.
         local bw = math.min(189, (W - 66 - 42) / 4)

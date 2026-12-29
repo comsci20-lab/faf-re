@@ -1232,7 +1232,7 @@ namespace
       check("scale", sbNaN);
       simd::Store4(wide, simd::Neg(simd::Load4(a)));
       for (int k = 0; k < 4; ++k)
-        ref[k] = -a[k];
+        ref[k] = platform::Minus(a[k]); // as the minus of the vector types has it
       check("neg");
       simd::Store4(wide, simd::Min(simd::Load4(a), simd::Load4(b)));
       for (int k = 0; k < 4; ++k)

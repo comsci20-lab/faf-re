@@ -43,6 +43,7 @@ namespace
   constexpr float kBoxLow[3] = {495.0f, 0.0f, 500.0f};
   constexpr float kBoxHigh[3] = {503.0f, 5.0f, 508.0f};
   constexpr float kFalloff = 6.25f; // ren_DynLightsBright 0.4: well seen on a frame of 0 to 1
+  constexpr float kNight = 3.0f;    // open ground has four times this light at noon
 
   // cbuffer LayerConstants, as LightLayer.cpp fills it.
   struct LayerConstants
@@ -68,6 +69,7 @@ namespace
     float lights[moho::kDynamicLightSlots * 2][4]{};
     std::uint32_t drawTiles[moho::kDynamicLightTileWords]{};
     std::uint32_t computeTiles[moho::kDynamicLightTileWords]{};
+    float night[4]{};
     float rayGrid[4]{};
   };
 
@@ -629,6 +631,13 @@ TEST(
   const Picture full = runner.Composite(ownSource, "LightsCompositeVS", "LightsOverPS", own, samples, scene, false);
   own.limits[3] = kFalloff;
   const Picture less = runner.Composite(ownSource, "LightsCompositeVS", "LightsOverPS", own, samples, scene, false);
+  // By night the same lights go further on dark ground, on the brightness it has at noon; faint ones, as most here, by
+  // little.
+  std::fill(std::begin(own.night), std::begin(own.night) + 3, kNight);
+  const Picture dark = runner.Composite(ownSource, "LightsCompositeVS", "LightsOverPS", own, samples, scene, false);
+  std::fill(std::begin(own.night), std::end(own.night), 0.0f);
+  double darkByDay = 0.0;
+  double darkByNight = 0.0;
   double fullAdded = 0.0;
   double lessAdded = 0.0;
   for (std::size_t pixel = 0; pixel < full.size(); ++pixel) {
@@ -636,18 +645,30 @@ TEST(
     ASSERT_LE(less[pixel][1], full[pixel][1]);
     fullAdded += static_cast<double>(full[pixel][1]) - scene.frame[at][1];
     lessAdded += static_cast<double>(less[pixel][1]) - scene.frame[at][1];
+    ASSERT_GE(dark[pixel][1], less[pixel][1] - 6.0f / 255.0f); // a softer colour can take a little of one channel
+    const std::array<float, 4>& plain = scene.frame[at];
+    if (std::max({plain[0], plain[1], plain[2]}) < 0.25f) {
+      for (std::size_t channel = 0; channel < 3U; ++channel) {
+        darkByDay += static_cast<double>(less[pixel][channel]) - plain[channel];
+        darkByNight += static_cast<double>(dark[pixel][channel]) - plain[channel];
+      }
+    }
   }
   std::printf("the falloff leaves %.3f of the light\n", lessAdded / fullAdded);
   EXPECT_LT(lessAdded, fullAdded * 0.97);
+  std::printf("by night dark ground gets %.3f times the light\n", darkByNight / darkByDay);
+  EXPECT_GT(darkByNight, darkByDay * 1.1);
   const std::string layerLamps = std::string("#define SCFA_RAY_POINTS 1\n#define SCFA_LIGHT_LAYER 1\n") +
     moho::kRayPointsShaderHelpers + moho::kLightLayerShaderHelpers + moho::kDynamicLightsShaderSource;
   for (const std::uint32_t step : {2U, 3U, 4U}) {
-    for (const bool falls : {false, true}) {
-      const Picture& before = falls ? less : full;
+    for (const int look : {0, 1, 2}) { // without the falloff, with it, and with it by night
+      const bool falls = look > 0;
+      const Picture& before = look == 2 ? dark : (falls ? less : full);
       const std::uint32_t across = moho::RayPointsAlong(kWidth, step);
       const std::uint32_t down = moho::RayPointsAlong(kHeight, step);
       LayerConstants layer = LayerFor(scene, step);
       layer.lamps[4] = falls ? kFalloff : 0.0f;
+      std::fill(std::begin(layer.lamps) + 5, std::end(layer.lamps), look == 2 ? kNight : 0.0f);
       const Buffer points = Surfaces(runner, scene, step);
       LightConstants constants = own;
       constants.bufferSize[0] = layer.bufferSize[0];
@@ -679,9 +700,10 @@ TEST(
       mean /= static_cast<double>(after.size()) * 3.0;
       added /= static_cast<double>(after.size()) * 3.0;
       std::printf(
-        "step %u, falloff %s: lamps add %.5f a channel, the layer's differ by %.5f, %d of %d pixels by over 8/255\n",
+        "step %u, falloff %s%s: lamps add %.5f a channel, the layer's differ by %.5f, %d of %d pixels by over 8/255\n",
         step,
         falls ? "on" : "off",
+        look == 2 ? " by night" : "",
         added,
         mean,
         off,
@@ -690,6 +712,74 @@ TEST(
       EXPECT_GT(added, 0.005);
       EXPECT_LT(mean, added * 0.03); // 0.04 to 0.05 in a layer without the falloff
       EXPECT_LT(off, static_cast<int>(after.size()) / 100);
+    }
+  }
+}
+
+// Under strong lamps by night dark ground shows its look at noon and bright ground a little over half of it, whichever
+// way the lamps get onto the frame: by their own pass, or in the layer, every pixel alone or four together.
+TEST(
+  LightLayerDraw,
+  LampsLeaveBrightGroundDarkAtNight
+)
+{
+  struct Ground
+  {
+    float now;
+    float limit;
+  };
+  constexpr float kTimes = 4.0f; // the light open ground has at noon over the night's, less one
+  const Runner runner;
+  ASSERT_TRUE(runner.ready);
+  Scene scene = MakeScene();
+  const std::uint32_t half[2] = {(kWidth + 1U) / 2U, (kHeight + 1U) / 2U};
+  LightConstants own;
+  std::copy(std::begin(scene.inverse), std::end(scene.inverse), own.inverseViewProjection);
+  const float light[8] = {515.0f, 6.0f, 495.0f, 40.0f, 90.0f, 90.0f, 90.0f, 0.0f};
+  std::copy(std::begin(light), std::end(light), &own.lights[0][0]);
+  own.eye[3] = 1.0f;
+  own.bufferSize[0] = static_cast<float>(half[0]);
+  own.bufferSize[1] = static_cast<float>(half[1]);
+  own.limits[3] = kFalloff;
+  std::fill(std::begin(own.night), std::begin(own.night) + 3, kTimes);
+  constexpr int kEven[2] = {kLeft + 1, kTop + 1};
+  LayerConstants layer = LayerFor(scene, 2U);
+  layer.viewRect[0] = static_cast<float>(kEven[0]);
+  layer.viewRect[1] = static_cast<float>(kEven[1]);
+  layer.lamps[4] = kFalloff;
+  std::fill(std::begin(layer.lamps) + 5, std::end(layer.lamps), kTimes);
+  for (const Ground& ground : {Ground{0.06f, 0.96f}, Ground{0.15f, 0.58f}}) { // shown as 0.3 and as 0.75 at noon
+    std::fill(scene.frame.begin(), scene.frame.end(), std::array<float, 4>{ground.now, ground.now, ground.now, 0.25f});
+    const float most = ground.limit * ground.now * (1.0f + kTimes);
+    const auto brightest = [](const Picture& picture) {
+      float top = 0.0f;
+      for (const std::array<float, 4>& color : picture) {
+        top = std::max({top, color[0], color[1], color[2]});
+      }
+      return top;
+    };
+    const Buffer samples = runner.MakeBuffer(16U, half[0] * half[1]);
+    const std::string source = moho::kDynamicLightsShaderSource;
+    runner.Dispatch(source, "LightsCS", own, samples, &scene, half[0], half[1]);
+    const Picture passed = runner.Composite(source, "LightsCompositeVS", "LightsOverPS", own, samples, scene, false);
+    const Buffer points = Surfaces(runner, scene, 2U);
+    const char* const strong = "float3(40.0, 40.0, 40.0)";
+    runner.Dispatch(
+      FillSource("1.0", strong, "float3(0.0, 0.0, 0.0)"), "FillCS", layer, points, nullptr, half[0], half[1]
+    );
+    const auto draw = [&](const char* const entry) {
+      return runner.Composite(LayerSource(), "LayerVS", entry, layer, points, scene, false, kEven[0], kEven[1]);
+    };
+    const Picture alone = draw("LayerOverPS");
+    const Picture shared = draw("LayerOverInQuadsPS");
+    for (const Picture* const picture : {&passed, &alone, &shared}) {
+      EXPECT_LE(brightest(*picture), most + 1.5f / 255.0f) << ground.now;
+      EXPECT_GE(brightest(*picture), 0.88f * most) << ground.now;
+    }
+    EXPECT_NEAR(brightest(passed), brightest(alone), 2.5f / 255.0f) << ground.now;
+    ASSERT_EQ(alone.size(), shared.size());
+    for (std::size_t pixel = 0; pixel < alone.size(); ++pixel) {
+      ASSERT_NEAR(alone[pixel][0], shared[pixel][0], 1.5f / 255.0f) << pixel;
     }
   }
 }

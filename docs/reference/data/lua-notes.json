@@ -754,6 +754,12 @@
     {"type": "boolean", "text": "true when the game can see the map's files"}
    ]
   },
+  "user||ScfaAndroid_OpenGameFiles": {
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when the app accepted the restart request"},
+    {"name": "why", "type": "string", "text": "the reason when it did not; nil otherwise"}
+   ]
+  },
   "user||ScfaLogs_Share": {
    "returns": [
     {"name": "ok", "type": "boolean", "text": "true when the share sheet opened"},
@@ -1596,7 +1602,7 @@
   },
   "user||ScfaPhoneShare_State": {
    "returns": [
-    {"type": "table", "text": "`running`, `stopped`, `port`, `pin`, `phone`, `sent`, `filesSent`, `total`, `files`, `announcing` and `addresses`"}
+    {"type": "table", "text": "`running`, `apkOnly`, `stopped`, `port`, `pin`, `phone`, `sent`, `filesSent`, `total`, `files`, `hasApk`, `apkSize`, `apkSent`, `apkDownloaded`, `activeDownloads`, `idleSeconds`, `finished`, `cancelled`, `hasPlan`, `plannedTotal`, `plannedSent`, `plannedFiles`, `announcing` and `addresses`"}
    ]
   },
   "user||ScfaProfile_Platform": {
@@ -1611,7 +1617,7 @@
   },
   "user||ScfaSimProbe_State": {
    "returns": [
-    {"type": "table", "text": "`running`, `step`, `steps`, `elapsed`, `finished`, `outcome`, `curve` and `stale`"}
+    {"type": "table", "text": "`running`, `step`, `steps`, `elapsed`, `finished`, `outcome`, `curve`, `cpuScore` and `stale`"}
    ]
   },
   "user||ScfaSimSpeed_Busy": {

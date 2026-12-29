@@ -414,8 +414,12 @@ namespace
       const int state = h.probeEnabled ? 0 : 1;
       std::fprintf(f, "0x%08X %ld %d %d\n", h.va, h.probesDone, state, static_cast<int>(h.writes));
     }
-    std::fclose(f);
-    MoveFileExA(tmp, gJournalPath, MOVEFILE_REPLACE_EXISTING);
+    const bool written = std::ferror(f) == 0;
+    if (std::fclose(f) == 0 && written) { // the close writes the last bytes
+      MoveFileExA(tmp, gJournalPath, MOVEFILE_REPLACE_EXISTING);
+    } else {
+      DeleteFileA(tmp);
+    }
     LeaveCriticalSection(&gWriterLock);
   }
 
@@ -918,8 +922,12 @@ load_and_enter:
         std::fwrite(hashes.data(), sizeof(u64), hashes.size(), f);
       }
     }
-    std::fclose(f);
-    MoveFileExA(tmp, gSetsPath, MOVEFILE_REPLACE_EXISTING);
+    const bool written = std::ferror(f) == 0;
+    if (std::fclose(f) == 0 && written) { // the close writes the last bytes
+      MoveFileExA(tmp, gSetsPath, MOVEFILE_REPLACE_EXISTING);
+    } else {
+      DeleteFileA(tmp);
+    }
   }
 
   void ReadWatchText(
@@ -1472,8 +1480,12 @@ load_and_enter:
         std::fprintf(f, "0x%08X %lld %016llX\n", h.va, calls, static_cast<unsigned long long>(h.sum));
       }
     }
-    std::fclose(f);
-    MoveFileExA(tmp, gOutPath, MOVEFILE_REPLACE_EXISTING);
+    const bool written = std::ferror(f) == 0;
+    if (std::fclose(f) == 0 && written) { // the close writes the last bytes
+      MoveFileExA(tmp, gOutPath, MOVEFILE_REPLACE_EXISTING);
+    } else {
+      DeleteFileA(tmp);
+    }
   }
 
   DWORD WINAPI TableWriter(

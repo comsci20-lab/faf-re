@@ -33,6 +33,7 @@
 #include "moho/sim/CWldMap.h"
 #include "moho/sim/CWldSession.h"
 #include "moho/sim/STIMap.h"
+#include "platform/GiveWay.h"
 
 namespace moho
 {
@@ -478,6 +479,8 @@ namespace moho
         born[index] = record.born;
       }
       mListsComing = std::async(std::launch::async, [discs = std::move(discs), born = std::move(born)]() mutable {
+        // A dense field takes over 100 ms, and no frame waits for it.
+        const auto giveWay = platform::GiveWay(platform::GiveWay::Thread::OfThisAsync);
         Lists lists;
         lists.born = std::move(born);
         HitMarkOverlaps(discs, kMostKept, lists.starts, lists.listed);

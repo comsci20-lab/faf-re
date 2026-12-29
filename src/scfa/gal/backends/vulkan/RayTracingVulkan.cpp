@@ -132,8 +132,7 @@ namespace scfa::gal
     const bool all
   )
   {
-    std::uint64_t completed = 0U;
-    Vk().vkGetSemaphoreCounterValue(mDevice, mTimeline, &completed);
+    const std::uint64_t completed = mSubmissions.Completed();
     auto keep = mRayGarbage.begin();
     for (auto it = mRayGarbage.begin(); it != mRayGarbage.end(); ++it) {
       if (all || it->serial <= completed) {

@@ -4,6 +4,8 @@
 
 #include <memory>
 
+#include "scfa/gal/backends/common/ColourGrade.h"
+
 namespace scfa::gal
 {
   class Device;
@@ -20,6 +22,9 @@ namespace moho
   extern float ren_GradeContrast;
   extern float ren_GradeColour;
   extern int ren_OutputDirect;
+
+  /** The grade the console asks for (`ren_Grade` and its values), as the shaders take it. */
+  [[nodiscard]] scfa::gal::ColourGradeValues REN_ColourGrade() noexcept;
 
   /**
    * Added in our engine implementation (`ren_Sharpen`, `ren_Grade`): contrast-adaptive sharpening and a

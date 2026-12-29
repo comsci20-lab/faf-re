@@ -8,7 +8,7 @@
 // once, and also the text the wave simulation patch makes of it). Pure C++, no engine objects.
 
 #include <vector>
-#include "platform/EnvNames.h"
+#include "../StockEffects.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -253,19 +253,6 @@ namespace
 
   // ---- the source patch
   // -------------------------------------------------------------------------------------------------
-  bool ReadFile(
-    const std::string& path,
-    std::string& out
-  )
-  {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-      return false;
-    }
-    out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-    return true;
-  }
-
   std::size_t Count(
     const std::string& s,
     const std::string& needle
@@ -341,7 +328,7 @@ namespace
     CHECK(Count(text, "if (waterRiverParams.w > 0.5)") >= 2);
     // the foam pattern the white water calls exists exactly once (the simulation patch's, or the one this patch adds)
     CHECK(Count(text, "float ScfaFoamAmount(") == 1);
-    CHECK(Count(text, "float ScfaNoiseCorner(") == 1);
+    CHECK(Count(text, "float4 ScfaNoiseCorners(") == 1);
     CHECK(Count(text, "float ScfaGradNoise(") == 1);
     // order: the variables before the vertex shaders, the functions before the pixel shader that calls them, and after
     // the pattern and the samplers they read
@@ -387,21 +374,16 @@ namespace
     );
     text.insert(
       text.find("VS_OUTPUT WaterVS("),
-      "float ScfaNoiseCorner(float2 i) { return 0.0; }\nfloat ScfaGradNoise(float2 p) { return 0.0; }\n"
+      "float4 ScfaNoiseCorners(float2 f) { return 0.0; }\nfloat ScfaGradNoise(float2 p) { return 0.0; }\n"
       "float ScfaFoamAmount(float foam, float2 xz, float sumA) { return 0.0; }\n"
     );
     return text;
   }
 
   void TestStockEffect(
-    const std::string& directory
+    const std::string& stock
   )
   {
-    std::string stock;
-    if (!ReadFile(directory + "/water2.fx", stock)) {
-      ADD_FAILURE() << "water2.fx not found in " << directory;
-      return;
-    }
     TestPatch(stock, "stock", false);
     TestPatch(Simulated(stock), "simulated", true);
   }
@@ -468,11 +450,11 @@ TEST(
   StockEffect
 )
 {
-  const char* const directory = std::getenv(SCFA_ENV("STOCK_FX_DIR"));
-  if (directory == nullptr || *directory == '\0') {
-    GTEST_SKIP() << "SCFA_STOCK_FX_DIR not set: the stock water2.fx checks are skipped";
+  const std::string stock = stock_effects::Read("water2.fx");
+  if (stock.empty()) {
+    GTEST_SKIP() << stock_effects::kNoFolder;
   }
-  TestStockEffect(directory);
+  TestStockEffect(stock);
 }
 
 // The detailed water of the repository takes the patch, once, and keeps its braces; so does the text the other patches

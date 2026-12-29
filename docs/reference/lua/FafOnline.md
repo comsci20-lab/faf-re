@@ -2,7 +2,7 @@
 
 # Lua: `FafOnline_` functions
 
-50 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
+55 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
 
 ## FafOnline_Avatar
 
@@ -22,6 +22,16 @@ The address of the picture FAF gave a player and its tip; nothing without.
 
 1. `string` **url**: the picture's address; nothing when the player has none
 2. `string` **tip**: the picture's description
+
+## FafOnline_BringToFront
+
+```lua
+FafOnline_BringToFront()
+```
+
+*Interface · since next release · [source](../../../src/moho/app/OnlineLauncher.cpp)*
+
+Brings the game's window up, or has its taskbar entry flash.
 
 ## FafOnline_CancelServerRequest
 
@@ -47,6 +57,21 @@ FafOnline_CancelSignIn()
 *Interface · since 2026.11.016 · [source](../../../src/moho/app/OnlineLauncher.cpp)*
 
 Stops waiting for the browser's approval.
+
+## FafOnline_CanHostServerGame
+
+```lua
+bool, string FafOnline_CanHostServerGame()
+```
+
+*Interface · since next release · [source](../../../src/moho/app/OnlineLauncher.cpp)*
+
+Whether this game can start a server on this computer, or why not.
+
+**Returns**
+
+1. `bool`
+2. `string`
 
 ## FafOnline_Contacts
 
@@ -263,6 +288,25 @@ Check, start, poll or cancel a live replay.
 
 1. `boolean` **ok**: true when it worked
 2. `string` **why**: the reason when it did not
+
+## FafOnline_MakeRoom
+
+```lua
+bool, string FafOnline_MakeRoom( {name=, map=, region=, players=, code=} )
+```
+
+*Interface · since next release · [source](../../../src/moho/app/OnlineLauncher.cpp)*
+
+A room in which players gather for a game on our servers.
+
+**Arguments**
+
+1. `table` **options** with the fields `name`, `map`, `region`, `players`, `code`
+
+**Returns**
+
+1. `bool`
+2. `string`
 
 ## FafOnline_MatchProblem
 
@@ -586,6 +630,34 @@ On a replay's own game files, the init file the game goes back to; else nil.
 **Returns**
 
 1. `string`: the init file's path; nil on the game's own files
+
+## FafOnline_Room
+
+```lua
+table FafOnline_Room()
+```
+
+*Interface · since next release · [source](../../../src/moho/app/OnlineLauncher.cpp)*
+
+The room server's regions and the room this player is in, or nil without a room server.
+
+**Returns**
+
+1. `table`
+
+## FafOnline_RoomDo
+
+```lua
+FafOnline_RoomDo( string what )
+```
+
+*Interface · since next release · [source](../../../src/moho/app/OnlineLauncher.cpp)*
+
+In the player's room: 'ready', 'notready', 'start', 'leave' or 'forget'.
+
+**Arguments**
+
+1. `string` **what**
 
 ## FafOnline_Search
 

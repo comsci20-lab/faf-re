@@ -91,6 +91,10 @@ namespace moho
      */
     int Execute() override;
 
+    /// Added in our engine implementation: the part of the step that sets the builder to its new unit;
+    /// returns the frames to wait.
+    [[nodiscard]] int BeginBuild(Unit* newUnit);
+
     /** Re-seats the build order after the owning command was edited. */
     void OnEvent(ECommandEvent event) override;
 

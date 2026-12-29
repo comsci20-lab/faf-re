@@ -9,6 +9,7 @@
 // big-endian length followed by a zlib stream (older files). The same reading as
 // tools/replay-parity/replayfile.py.
 
+#include <cstddef>
 #include <expected>
 #include <string>
 #include <string_view>
@@ -36,6 +37,15 @@ namespace scfa::online
 
   /** A .fafreplay file's bytes, header and replay stream; the error when it can't be read. */
   [[nodiscard]] std::expected<FafReplayFile, std::string> DecodeFafReplay(const std::string& raw);
+
+  /**
+   * @brief One value of the engine's Lua serialisation, as a replay's head holds its tables.
+   * @param at Where it begins; behind its end afterwards.
+   * @param out The value; a table's keys as text.
+   * @param depth How many tables it is in.
+   * @return Whether there was a whole one.
+   */
+  [[nodiscard]] bool ReadLuaValue(const std::string& data, std::size_t& at, JsonNode& out, int depth = 0);
 
   /** What the head of the game's own replay stream (.SCFAReplay) says, for a list of replays. */
   struct GameReplaySummary

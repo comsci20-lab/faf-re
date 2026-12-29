@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -14,6 +15,7 @@
 
 #include "moho/app/FetchedFiles.h"
 #include "platform/PlatformDefines.h"
+#include "update/Utf8Path.h"
 #if SCFA_PLATFORM_POSIX
 #include <sys/resource.h>
 
@@ -118,8 +120,7 @@ namespace
     EXPECT_EQ(moved, (std::vector{vault / "maps" / "lost.v0001", vault / "mods" / "lost"}));
     EXPECT_EQ(Read(vault / "mods" / "lost" / "mod_info.lua"), "lost");
     EXPECT_EQ(Read(vault / "maps" / "lost.v0001" / "lost_scenario.lua"), "a map");
-    // What the player has already stays, and so does everything that isn't a map or mod: the game looks for the replays
-    // in the folder of its language.
+    // What the player has already stays, and so does everything that isn't a map or mod: that is BringSaves'.
     EXPECT_EQ(Read(vault / "mods" / "both" / "mod_info.lua"), "the player's");
     EXPECT_TRUE(std::filesystem::exists(german / "mods" / "both"));
     EXPECT_TRUE(std::filesystem::exists(german / "replays" / "Ann" / "a.SCFAReplay"));
@@ -127,6 +128,106 @@ namespace
 
     EXPECT_TRUE(moho::fetched::BringBack(vault).empty()); // nothing more at the next start
     EXPECT_TRUE(moho::fetched::BringBack(mRoot / "none" / "My Games" / product).empty());
+  }
+
+  /** `<Documents>/<games>/<Company>/<Product>` */
+  std::filesystem::path GameFolder(
+    const std::filesystem::path& documents,
+    const char* const games
+  )
+  {
+    return documents / moho::PathFromUtf8(games) / "Gas Powered Games" / "Supreme Commander Forged Alliance";
+  }
+
+  // A phone had one of these for each language its game was played in.
+  TEST_F(
+    FetchedFiles,
+    SavesOfEveryLanguageMoveToOneFolder
+  )
+  {
+    const std::filesystem::path documents = mRoot / "Documents";
+    const std::filesystem::path mine = GameFolder(documents, "My Games");
+    const std::filesystem::path german = GameFolder(documents, "Eigene Spiele");
+    const std::filesystem::path russian = GameFolder(documents, "\u041c\u043e\u0438 \u0438\u0433\u0440\u044b");
+    const std::filesystem::path polish = GameFolder(documents, "Moje gry");
+    Write(mine / "replays" / "Ann" / "LastGame.SCFAReplay", "the last");
+    Write(german / "replays" / "Ann" / "LastGame.SCFAReplay", "an older last");
+    Write(german / "savegames" / "Ann" / "seton.SCFASave", "a save");
+    Write(russian / "screenshots" / "one.png", "a picture");
+    Write(russian / "mods" / "both" / "mod_info.lua", "one BringBack left");
+    std::filesystem::create_directories(polish / "replays");
+    Write(documents / "Moje gry" / "Another game" / "save.dat", "not ours");
+    Write(documents / "letters" / "one.txt", "the player's own");
+
+    EXPECT_EQ(moho::fetched::BringSaves(mine, false), 3u);
+    EXPECT_EQ(Read(mine / "replays" / "Ann" / "LastGame.SCFAReplay"), "the last");
+    EXPECT_EQ(Read(mine / "replays" / "Ann" / "LastGame (Eigene Spiele).SCFAReplay"), "an older last");
+    EXPECT_EQ(Read(mine / "savegames" / "Ann" / "seton.SCFASave"), "a save");
+    EXPECT_EQ(Read(mine / "screenshots" / "one.png"), "a picture");
+    EXPECT_FALSE(std::filesystem::exists(documents / "Eigene Spiele"));
+    EXPECT_FALSE(std::filesystem::exists(polish.parent_path()));
+    EXPECT_TRUE(std::filesystem::exists(documents / "Moje gry" / "Another game" / "save.dat"));
+    EXPECT_TRUE(std::filesystem::exists(russian / "mods" / "both" / "mod_info.lua"));
+    EXPECT_FALSE(std::filesystem::exists(russian / "screenshots"));
+    EXPECT_TRUE(std::filesystem::exists(documents / "letters" / "one.txt"));
+
+    EXPECT_EQ(moho::fetched::BringSaves(mine, false), 0u);
+    EXPECT_EQ(moho::fetched::BringSaves(mRoot / "none" / "My Games" / "a" / "b", false), 0u);
+  }
+
+  // The original game still reads the folder of its language.
+  TEST_F(
+    FetchedFiles,
+    SavesTheOriginalGameMayUseAreCopiedOnce
+  )
+  {
+    const std::filesystem::path documents = mRoot / "Documents";
+    const std::filesystem::path mine = GameFolder(documents, "My Games");
+    const std::filesystem::path german = GameFolder(documents, "Eigene Spiele");
+    const std::filesystem::path replay = std::filesystem::path("replays") / "Ann" / "a.SCFAReplay";
+    Write(german / replay, "a replay");
+    Write(german / "savegames" / "Ann" / "seton.SCFASave", "a save");
+    Write(german / "screenshots" / "one.png", "a picture");
+    const auto written = std::filesystem::file_time_type::clock::now() - std::chrono::hours(48);
+    std::filesystem::last_write_time(german / replay, written);
+    std::filesystem::create_directories(GameFolder(documents, "Moje gry"));
+
+    EXPECT_EQ(moho::fetched::BringSaves(mine, true), 2u);
+    EXPECT_EQ(Read(mine / replay), "a replay");
+    EXPECT_EQ(Read(german / replay), "a replay");
+    EXPECT_EQ(std::filesystem::last_write_time(mine / replay), std::filesystem::last_write_time(german / replay));
+    EXPECT_FALSE(std::filesystem::exists(mine / "screenshots"));
+    EXPECT_FALSE(std::filesystem::exists(documents / "Moje gry")) << "an empty one is only clutter";
+
+    // A replay the player deletes doesn't come back at the next start.
+    std::filesystem::remove(mine / replay);
+    EXPECT_EQ(moho::fetched::BringSaves(mine, true), 0u);
+    EXPECT_FALSE(std::filesystem::exists(mine / replay));
+
+    // A start that ended before it was done: the next one copies the rest, and nothing twice.
+    std::filesystem::remove(german / "scfa-re.txt");
+    EXPECT_EQ(moho::fetched::BringSaves(mine, true), 1u);
+    EXPECT_TRUE(std::filesystem::exists(mine / replay));
+    EXPECT_FALSE(std::filesystem::exists(mine / "savegames" / "Ann" / "seton (Eigene Spiele).SCFASave"));
+  }
+
+  // Players linked the names to one folder themselves.
+  TEST_F(
+    FetchedFiles,
+    ALinkToTheSameFolderIsNoOtherFolder
+  )
+  {
+    const std::filesystem::path documents = mRoot / "Documents";
+    const std::filesystem::path mine = GameFolder(documents, "My Games");
+    Write(mine / "replays" / "a.SCFAReplay", "a replay");
+    std::error_code error;
+    std::filesystem::create_directory_symlink(documents / "My Games", documents / "Eigene Spiele", error);
+    if (error) {
+      GTEST_SKIP() << "no right to make links here: " << error.message();
+    }
+    EXPECT_EQ(moho::fetched::BringSaves(mine, true), 0u);
+    EXPECT_EQ(moho::fetched::BringSaves(mine, false), 0u);
+    EXPECT_EQ(Read(mine / "replays" / "a.SCFAReplay"), "a replay");
   }
 
   TEST_F(

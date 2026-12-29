@@ -20,18 +20,25 @@ function(scfa_find_forged_alliance out)
   endif()
 endfunction()
 
+include("${SCFA_ROOT}/cmake/ScfaSmallTool.cmake")
 include("${SCFA_ROOT}/cmake/ScfaTools.cmake")
 include("${SCFA_ROOT}/cmake/launch/stretch.cmake")
 
-# Stops when there is no python3 of the row: since 3.14 it unpacks FAF's replays, which are packed with zstd, by itself.
-function(_scfa_replays_python)
-  scfa_program(python3 python)
-  scfa_install_command(python install)
-  scfa_python_lacks(wrong "${python}" "${install}")
-  if(wrong)
-    message("The recorded games need ${wrong}")
-    scfa_exit(1)
+# Sets <out> to scfa_replays (tools/replays), which chooses the games, plays them with headless and judges them. It is
+# built the first time and after a change of its own sources.
+function(scfa_replays_tool out)
+  set(folder build/replays-tool)
+  set(${out} "${folder}/scfa_replays" PARENT_SCOPE)
+  get_property(ready GLOBAL PROPERTY SCFA_REPLAYS_TOOL) # a build that finds nothing to do takes a moment too
+  if(ready)
+    return()
   endif()
+  if(SCFA_DRY_RUN)
+    scfa_print("> cmake -P tools/replays/Build.cmake")
+  else()
+    scfa_small_tool(_ scfa_replays tools/replays "${SCFA_ROOT}/${folder}")
+  endif()
+  set_property(GLOBAL PROPERTY SCFA_REPLAYS_TOOL ON)
 endfunction()
 
 # Sets <out> to why no recorded game can be played on this computer, or to "".
@@ -57,10 +64,8 @@ endfunction()
 # Stops when something is missing that a run needs beside the game. Sets <forged_alliance> to the folder of Forged Alliance
 # and <version> to the game version of the replays, the one that the pull request check plays. To call before a build.
 function(scfa_replays_need forged_alliance_out version_out)
-  if(NOT SCFA_DRY_RUN)
-    _scfa_replays_python()
-  endif()
   scfa_find_forged_alliance(forged_alliance)
+  scfa_replays_tool(_)
   scfa_tool_of(version ALL faf-game RELEASE)
   set(${forged_alliance_out} "${forged_alliance}" PARENT_SCOPE)
   set(${version_out} "${version}" PARENT_SCOPE)
@@ -73,7 +78,8 @@ endfunction()
 # <kind>, the build that plays.
 function(scfa_play_replays kind set ids slots headless options forged_alliance version again_command)
   # ---- What to play ----
-  set(tools tools/parity-data)
+  scfa_replays_tool(replays)
+  set(lists tools/parity-data)
   set(work tmp/replays)
   set(stretch ${ARGN})
   set(points "${work}/points")
@@ -87,12 +93,12 @@ function(scfa_play_replays kind set ids slots headless options forged_alliance v
   scfa_lock("${work}")
   scfa_remove("${work}/plan" "${results}" "${old}")
   scfa_run("" cmake -E make_directory "${work}/plan" "${work}/downloads")
-  # plan.py spreads the replays over GitHub's machines (its --jobs) and minutes. Here this machine plays them all.
+  # `plan` spreads the replays over GitHub's machines (its --jobs) and minutes. Here this machine plays them all.
   set(machines 1)
-  set(plan python3 ${tools}/plan.py --corpus "${tools}/corpus/${version}.tsv.gz" --index "${work}/plan" --set "${set}"
+  set(plan "${replays}" plan --corpus "${lists}/corpus/${version}.tsv.gz" --index "${work}/plan" --set "${set}"
     --slots ${slots} --jobs ${machines} --budget-minutes 1000000 --out "${work}/plan/plan.json")
   if(NOT "${ids}" STREQUAL "") # `if(ids)` takes the id 0 for none
-    # plan.py takes them as an earlier plan.
+    # It takes them as an earlier plan.
     string(REGEX REPLACE "([0-9]+)" "{\"id\": \\1}" json "${ids}")
     string(REPLACE ";" ", " json "${json}")
     if(NOT SCFA_DRY_RUN)
@@ -112,7 +118,7 @@ function(scfa_play_replays kind set ids slots headless options forged_alliance v
 
   # ---- The game's files ----
   set(pack "${work}/game-${version}")
-  # Your game's part comes first: prewarm.py makes an empty fa where there is none. The next run takes it again when
+  # Your game's part comes first: `prewarm game` makes an empty fa where there is none. The next run takes it again when
   # the game has the same files, which a list beside it tells.
   set(retail "${forged_alliance}")
   if(NOT SCFA_DRY_RUN) # it would read gigabytes for each game, and takes the part that is there as the right one
@@ -134,7 +140,7 @@ function(scfa_play_replays kind set ids slots headless options forged_alliance v
   if(NOT packed STREQUAL retail)
     # Moved when it is whole, so that a run that was stopped leaves no half of it.
     scfa_remove("${work}/unfinished" "${pack}/fa")
-    scfa_run_logged("" replays-your-game python3 ${tools}/make_pack.py retail --fa "${forged_alliance}"
+    scfa_run_logged("" replays-your-game "${replays}" pack retail --fa "${forged_alliance}"
       --out "${work}/unfinished")
     scfa_run("" cmake -E make_directory "${pack}")
     scfa_rename("${work}/unfinished/fa" "${pack}/fa")
@@ -142,12 +148,12 @@ function(scfa_play_replays kind set ids slots headless options forged_alliance v
       file(WRITE "${SCFA_ROOT}/${pack}-fa.txt" "${retail}")
     endif()
   endif()
-  scfa_run_logged("" replays-downloads python3 ${tools}/prewarm.py game --game-version ${version} --out "${pack}")
+  scfa_run_logged("" replays-downloads "${replays}" prewarm game --game-version ${version} --out "${pack}")
 
   # ---- Playing ----
   # It downloads what the caches lack into the folder `work`; those of the last run are the caches.
   set(downloads "${work}/downloads")
-  set(play python3 ${tools}/shard.py --plan "${work}/plan/plan.json" --shard 0
+  set(play "${replays}" shard --plan "${work}/plan/plan.json" --shard 0
     --headless "${headless}" --pack "${pack}" --replays "${downloads}/dl" --maps "${downloads}/maps"
     --m28 "${downloads}/m28" --work "${downloads}" --out "${results}" --minutes 1000000 --slots ${slots}
     --game-version ${version} "--engine-args=${options}")
@@ -166,8 +172,8 @@ function(scfa_play_replays kind set ids slots headless options forged_alliance v
     scfa_end_stretch("${kind}" "${results}/stretch.jsonl" "${first}" "${last}" "${again_command}")
     return()
   endif()
-  set(report python3 ${tools}/report.py --plan "${work}/plan/plan.json" --results "${results}"
-    --expected "${tools}/expected/${version}.json" --out "${work}/${kind}/report" --title "Recorded games, ${kind}")
+  set(report "${replays}" report --plan "${work}/plan/plan.json" --results "${results}"
+    --expected "${lists}/expected/${version}.json" --out "${work}/${kind}/report" --title "Recorded games, ${kind}")
   scfa_try(status ${report})
   if(SCFA_DRY_RUN)
     return()

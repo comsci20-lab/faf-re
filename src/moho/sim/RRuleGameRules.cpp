@@ -739,7 +739,7 @@ namespace moho
     , mEntityCategoryLookup(nullptr)
   {
     gBlueprintMapEpoch.fetch_add(1u, std::memory_order_acq_rel); // sim_BlueprintLookupCache
-    mLuaState = new (std::nothrow) LuaPlus::LuaState(LuaPlus::LuaState::LIB_BASE);
+    mLuaState = new LuaPlus::LuaState(LuaPlus::LuaState::LIB_BASE);
     lua::NameLuaVm(mLuaState->m_state, "GameRules"); // diagnostics label only
 
     // `mMaps{}` in the member-init list above already default-constructs a
@@ -752,14 +752,10 @@ namespace moho
 
     // fresh EntityCategoryLookupTable, swaps it into mEntityCategoryLookup, and
     // destroys whatever was there before (always null on first construction).
-    EntityCategoryLookupTable* const newCategoryLookup = new (std::nothrow) EntityCategoryLookupTable(this);
+    EntityCategoryLookupTable* const newCategoryLookup = new EntityCategoryLookupTable(this);
     EntityCategoryLookupTable* const oldCategoryLookup = mEntityCategoryLookup;
     mEntityCategoryLookup = newCategoryLookup;
     delete oldCategoryLookup;
-
-    if (mLuaState == nullptr) {
-      return;
-    }
 
     if (CScrLuaInitFormSet* const coreInitSet = SCR_FindLuaInitFormSet("Core"); coreInitSet != nullptr) {
       coreInitSet->RunInits(mLuaState);
@@ -821,10 +817,7 @@ namespace moho
     CBackgroundTaskControl* const initHandler
   )
   {
-    auto* const storage = static_cast<RRuleGameRulesImpl*>(::operator new(sizeof(RRuleGameRulesImpl), std::nothrow));
-    if (storage == nullptr) {
-      return nullptr;
-    }
+    auto* const storage = static_cast<RRuleGameRulesImpl*>(::operator new(sizeof(RRuleGameRulesImpl)));
 
     return new (storage) RRuleGameRulesImpl(activeMods, initHandler);
   }

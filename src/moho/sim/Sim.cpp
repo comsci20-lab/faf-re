@@ -14,6 +14,7 @@
 
 #include <utility>
 #include <mutex>
+#include <system_error>
 #include <thread>
 
 #include "platform/NanSign.h"

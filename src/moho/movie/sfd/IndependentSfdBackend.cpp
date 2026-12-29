@@ -6,6 +6,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include "scfa/core/utils/Logging.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -42,10 +43,8 @@ namespace moho::sfd
   {
     if (const auto callback = errorCallback.load())
       callback(errorParameter.load(), message);
-    else {
-      OutputDebugStringA(message);
-      OutputDebugStringA("\n");
-    }
+    else
+      scfa::Warnf("Movie: %s", message);
   }
   void SetErrorCallback(
     ErrorCallback callback,
@@ -299,12 +298,6 @@ namespace moho::sfd
           " picture=" + std::to_string(h.videos[0].pictureType) + " flags=" + std::to_string(h.videos[0].flags)
         );
       }
-#ifdef _DEBUG
-      for (const auto length : s.metadata.privatePacketLengths)
-        OutputDebugStringA(
-          ("FAF SFD private_stream_2 candidate: " + s.filename + " length=" + std::to_string(length) + "\n").c_str()
-        );
-#endif
       s.decoder = std::make_unique<FfmpegDecoder>();
       s.decoder->Open(filename, device != nullptr);
       if (h.audioStreams && !s.decoder->HasAudio())

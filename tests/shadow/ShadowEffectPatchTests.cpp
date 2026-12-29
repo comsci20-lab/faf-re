@@ -6,11 +6,12 @@
 // consistently, and chain with the dynamic light patch in either order.
 
 #include <cstdio>
-#include "platform/EnvNames.h"
+#include "../StockEffects.h"
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "moho/render/lights/LightEffectPatch.h"
@@ -31,27 +32,6 @@ namespace
       std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);                                                      \
     }                                                                                                                  \
   } while (0)
-
-  bool ReadFile(
-    const std::string& path,
-    std::string& out
-  )
-  {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-      return false;
-    }
-    out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-    // the shipped files are LF; a checkout with autocrlf has CRLF
-    std::string lf;
-    for (const char c : out) {
-      if (c != 0x0D) {
-        lf.push_back(c);
-      }
-    }
-    out = std::move(lf);
-    return true;
-  }
 
   std::size_t Count(
     const std::string& s,
@@ -190,24 +170,26 @@ namespace
   }
 } // namespace
 
-int main()
+// With --stock only the checks on the game's own effect files, a test of its own in ctest.
+int main(
+  const int argc,
+  const char* const* const argv
+)
 {
-  TestRefusesUnknownText();
-
-  const char* const dir = std::getenv(SCFA_ENV("STOCK_FX_DIR"));
-  std::string mesh;
-  std::string terrain;
-  if (
-    dir != nullptr && ReadFile(std::string(dir) + "/mesh.fx", mesh) &&
-    ReadFile(std::string(dir) + "/terrain.fx", terrain)
-  ) {
+  if (argc > 1 && std::string_view(argv[1]) == "--stock") {
+    const std::string mesh = stock_effects::Read("mesh.fx");
+    if (mesh.empty()) {
+      std::printf("skipped: %s\n", stock_effects::kNoFolder);
+      return stock_effects::kSkipped;
+    }
+    const std::string terrain = stock_effects::Read("terrain.fx");
     for (const bool tileAware : {false, true}) {
       TestMesh(mesh, tileAware);
       TestTerrain(terrain, tileAware);
     }
     TestChainsWithLights(mesh, terrain);
   } else {
-    std::printf("SCFA_STOCK_FX_DIR not set: the stock effect checks were skipped\n");
+    TestRefusesUnknownText();
   }
 
   std::printf("%d checks, %d failures\n", gChecks, gFailures);

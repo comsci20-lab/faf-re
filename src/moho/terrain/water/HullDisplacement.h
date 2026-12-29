@@ -64,6 +64,104 @@ namespace moho::water
     return delta < 0.0f ? -wash * delta : kBodyBowFoam * delta;
   }
 
+  // The signed change of submerged volume already places the wave. Give both signs the same gain so a
+  // translating hull still puts back the water it displaces. Only the foam differs across the beam.
+  struct BodyWake
+  {
+    float push = 1.f;
+    float wash = kBodyWashFoam;
+    float reach = 0.f;
+    float sideX = 0.f;
+    float sideZ = 0.f;
+    float acrossX = 0.f;
+    float acrossZ = 0.f;
+    float halfBeam = 0.f;
+    float run = 0.f;
+    float forwardScale = 0.f;
+    float entry = 0.f;
+
+    // The grid point is often just under the hull. Move its pressure out towards the wet edge,
+    // continuously across the keel, so even a narrow bow makes contact with the visible water.
+    float Offset(
+      const float x,
+      const float z
+    ) const
+    {
+      const float side = std::clamp(x * acrossX + z * acrossZ, -1.f, 1.f);
+      const float offset = reach * (1.5f - 0.5f * side * side);
+      // The footprint is splatted across bins a unit apart. On a slender hull an outer bin
+      // can already lie beyond the beam. Keep it by the shoulder as the keel crosses a bin.
+      const float edge = halfBeam - std::fabs(x * sideX + z * sideZ);
+      return side * std::clamp(edge, -reach, offset);
+    }
+
+    // Only water actually taken up at the forward end of the hull can form a bow lip. A ship
+    // running into its own old wash does not brighten the water at its stern a second time.
+    float Contact(
+      const float x,
+      const float z,
+      const float delta
+    ) const
+    {
+      if (delta <= 0.f) {
+        return 0.f;
+      }
+      const float ahead = (x * sideZ - z * sideX) * forwardScale;
+      return delta * entry * std::clamp(ahead, 0.f, 1.f);
+    }
+
+    float Foam(
+      const float x,
+      const float z,
+      const float delta
+    ) const
+    {
+      const float side = std::min(1.f, std::fabs(x * acrossX + z * acrossZ));
+      if (delta >= 0.f) {
+        // The bow sheds water at both shoulders. The bin's change in draft sets how much breaks.
+        const float bow = std::min(delta, Contact(x, z, delta));
+        return kBodyBowFoam * (delta + bow * run * (0.35f + side));
+      }
+      // Leave room down the middle for the original stern particles.
+      return BodyFoam(delta, wash * (1.f - 0.65f * run * (1.f - side * side)));
+    }
+  };
+
+  inline BodyWake HullWakeResponse(
+    const HullFoot& foot,
+    const float sx,
+    const float sz,
+    const float vx,
+    const float vz
+  )
+  {
+    BodyWake wake;
+    wake.wash = WakeWashFoam(foot, sx, sz);
+    const float speed2 = vx * vx + vz * vz;
+    if (!(speed2 > 0.f) || !std::isfinite(speed2)) {
+      return wake;
+    }
+
+    // Speed relative to hull length: a fast frigate has a steeper bow wave than a long ship at the same speed.
+    const float spanX = foot.nx * foot.cellX * sx;
+    const float spanZ = foot.nz * foot.cellZ * sz;
+    const float length = std::max(spanX, spanZ);
+    const float beam = std::max(1.f, std::min(spanX, spanZ));
+    wake.run = speed2 / (speed2 + length);
+    const float speed = std::sqrt(speed2);
+    wake.sideX = -vz / speed;
+    wake.sideZ = vx / speed;
+    wake.acrossX = 2.f * wake.sideX / beam;
+    wake.acrossZ = 2.f * wake.sideZ / beam;
+    wake.halfBeam = 0.5f * beam;
+    wake.push = 1.f + 0.24f * wake.run;
+    // A narrow hull shares its small displacement with the same half-unit cells as a deep one.
+    wake.forwardScale = 3.f / std::max(1.f, length);
+    wake.entry = 78.f * wake.run / beam;
+    wake.reach = std::min(0.22f + 0.18f * beam, 0.65f * kBodyRadius) * (2.f - wake.run) * wake.run;
+    return wake;
+  }
+
   // A column one layer deep keeps its original weight. Thin edges gain influence and a deep keel approaches
   // twice the layer smoothly. The footprint and its signed change still supply the direction and the shape.
   inline float WakeDraft(
@@ -159,6 +257,8 @@ namespace moho::water
     BodyPose pose;
     float radius;
     float height;
+    float vx = 0.f;
+    float vz = 0.f;
   };
 
   class BodyMoves

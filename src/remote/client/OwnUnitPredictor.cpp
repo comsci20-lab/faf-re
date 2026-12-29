@@ -85,6 +85,22 @@ namespace scfa::remote::client
     // A correction still fading when the lead is back at 0 is let go below this (world units), and the aircraft is
     // the data's again.
     constexpr float kHoverRestError = 0.01f;
+    // The place a group's aircraft flies at is read from this many of its steps (issue #1240): places come rounded, and
+    // fewer steps say too little about how it speeds up.
+    constexpr std::int32_t kHoverSlotBeats = 4;
+    // The place stands still, so with a view missing from the last steps, steps up to this many beats older tell it
+    // too.
+    constexpr std::int32_t kHoverSlotOldBeats = 6;
+    // Wanting this share of its top speed or more, it may be further away than that speed tells: only the way is known.
+    constexpr float kHoverFullSpeedShare = 0.9f;
+    // Two readings this many beats apart name the same place when they are less than half the way flown between them
+    // apart, and this far (world units) for the rounding.
+    constexpr std::int32_t kHoverSlotCheckBeats = 5;
+    constexpr float kHoverSlotSpread = 1.0f;
+    // Below this share of its top speed it is taken at its word: it moves too little to compare two readings.
+    constexpr float kHoverLeastSpeedShare = 0.3f;
+    // How much of an aircraft's climb goes on from beat to beat.
+    constexpr float kHoverClimbKept = 0.9f;
     // An aircraft's speed is read over at most this many beats between two views that came.
     constexpr std::int32_t kHoverMostGap = 3;
     /** World units between members of a group moved together, for the radius its shape is pulled into. */
@@ -777,7 +793,8 @@ namespace scfa::remote::client
         }
         const float away = GroundDistance(now.px, now.pz, goal.x, goal.z);
         if (away >= kArrived || !SteersAsServer(unit) || goal.guessed || goal.goesOn) {
-          return away < kArrived;
+          // (A hover aircraft may only pass the place guessed for it, on the way to its own: it is done when it rests.)
+          return away < kArrived && !(goal.guessed && unit.motion.hover);
         }
         if (goal.actedFrom < 0) {
           return mNewest - goal.beat >= kStartGraceBeats; // it hasn't set off yet
@@ -2685,6 +2702,100 @@ namespace scfa::remote::client
     return true;
   }
 
+  bool COwnUnitPredictor::HoverWantAt(
+    const SUnit& unit,
+    const std::int32_t last,
+    SHoverWant& out
+  ) const
+  {
+    const SPredictMotion& motion = unit.motion;
+    const std::int32_t first = last - kHoverSlotBeats;
+    SSynthTransform from;
+    SSynthTransform to;
+    float ax = 0.0f;
+    float az = 0.0f;
+    float bx = 0.0f;
+    float bz = 0.0f;
+    if (
+      AuthBefore(unit, first + 1, from) != 1 || AuthBefore(unit, last + 1, to) != 1 ||
+      !HoverStepAt(unit, first + 1, ax, az) || !HoverStepAt(unit, last, bx, bz)
+    ) {
+      return false;
+    }
+    // The rule of `RawHover` the other way round, for the middle of those steps: from how fast the aircraft goes and
+    // speeds up to the velocity it wants, which points to its place and is as long as the way there.
+    const float beats = static_cast<float>(kHoverSlotBeats);
+    const float vx = (to.px - from.px) / (beats * mConfig.beatSeconds);
+    const float vz = (to.pz - from.pz) / (beats * mConfig.beatSeconds);
+    const float gainX = (bx - ax) / ((beats - 1.0f) * mConfig.beatSeconds);
+    const float gainZ = (bz - az) / ((beats - 1.0f) * mConfig.beatSeconds);
+    out.atX = (from.px + to.px) * 0.5f;
+    out.atZ = (from.pz + to.pz) * 0.5f;
+    out.x = gainX / motion.airMove + vx;
+    out.z = gainZ / motion.airMove + vz;
+    out.full = PlaneLength(out.x, out.z) >= kHoverFullSpeedShare * motion.maxSpeed;
+    if (out.full) {
+      return true;
+    }
+    // The damping depends on the speed that is looked for, so it is looked for in rounds. Each goes half the way: as
+    // the aircraft brakes, a whole one goes further past the answer than it was before it.
+    for (int round = 0; round < 8; ++round) {
+      const float over = std::max(PlaneLength(out.x, out.z), 1.0f);
+      const float damping =
+        motion.maxSpeed <= over ? motion.airMove : std::min(motion.maxSpeed / over, motion.airDamping);
+      out.x = (out.x + (gainX + damping * vx) / motion.airMove) * 0.5f;
+      out.z = (out.z + (gainZ + damping * vz) / motion.airMove) * 0.5f;
+    }
+    return true;
+  }
+
+  bool COwnUnitPredictor::HoverSlot(
+    const SUnit& unit,
+    const SGoal& goal,
+    const std::int32_t acts,
+    float& x,
+    float& z
+  ) const
+  {
+    const float top = unit.motion.maxSpeed;
+    if (goal.kind != EGoal::Move || !goal.guessed || !(unit.motion.airMove > 0.0f) || !(top > 0.0f)) {
+      return false;
+    }
+    const auto whole = [&](const std::int32_t last, SHoverWant& want) {
+      return acts <= last - kHoverSlotBeats && HoverWantAt(unit, last, want);
+    };
+    for (std::int32_t last = mNewest; last >= mNewest - kHoverSlotOldBeats; --last) {
+      SHoverWant want;
+      if (!whole(last, want)) {
+        continue;
+      }
+      // An aircraft that wants less than its top speed is that near to its place, or held back before rising ground.
+      // Its place stands still, and what a held one wants moves along with it.
+      if (!want.full) {
+        x = want.atX + want.x;
+        z = want.atZ + want.z;
+        SHoverWant before;
+        if (PlaneLength(want.x, want.z) <= kHoverLeastSpeedShare * top || !whole(last - kHoverSlotCheckBeats, before)) {
+          return true;
+        }
+        const float flown = PlaneLength(want.atX - before.atX, want.atZ - before.atZ);
+        const bool still = before.full
+          ? GroundDistance(x, z, before.atX, before.atZ) >= kHoverFullSpeedShare * top - kHoverSlotSpread
+          : GroundDistance(x, z, before.atX + before.x, before.atZ + before.z) <= flown * 0.5f + kHoverSlotSpread;
+        if (still) {
+          return true;
+        }
+      }
+      // Else only the way is known, and the guess says how far.
+      const float reach =
+        std::max(PlaneLength(goal.x - want.atX, goal.z - want.atZ), top) / PlaneLength(want.x, want.z);
+      x = want.atX + want.x * reach;
+      z = want.atZ + want.z * reach;
+      return true;
+    }
+    return false;
+  }
+
   bool COwnUnitPredictor::RawHover(
     const SUnit& unit,
     const std::int32_t beat,
@@ -2726,6 +2837,14 @@ namespace scfa::remote::client
                                   : kHoverReactionBeats);
       return goal.answered ? from : std::max(from, mNewest + 1);
     };
+    const SGoal* flown = nullptr; // the order the newest view has it flying on
+    for (const SGoal& candidate : unit.goals) {
+      if (actsFrom(candidate) <= mNewest && (flown == nullptr || candidate.command > flown->command)) {
+        flown = &candidate;
+      }
+    }
+    STarget slot;
+    slot.has = flown != nullptr && HoverSlot(unit, *flown, actsFrom(*flown), slot.x, slot.z);
     // A Stop flies the aircraft at the place a second of its flight ahead of where it was when the Stop went in.
     // (`sx`, `sz`: the velocity of its last step.)
     std::uint64_t anchorOf = 0;
@@ -2740,7 +2859,9 @@ namespace scfa::remote::client
         }
       }
       STarget target;
-      if (goal != nullptr && goal->kind == EGoal::Move) {
+      if (goal != nullptr && goal == flown && slot.has) {
+        target = slot;
+      } else if (goal != nullptr && goal->kind == EGoal::Move) {
         target = {true, goal->x, goal->z};
       } else if (goal != nullptr && goal->kind == EGoal::Stop && goal->anchored) {
         target = {true, goal->x, goal->z};
@@ -2809,7 +2930,15 @@ namespace scfa::remote::client
       x += sx * dt;
       z += sz * dt;
     }
-    out = now; // its height and the way it points: the newest the data has
+    out = now; // the way it points: the newest the data has
+    if (const std::int32_t back = AuthBefore(unit, mNewest, before); back >= 1 && back <= kHoverMostGap) {
+      // It follows the ground at its height, and goes on for a while as it climbs or sinks now.
+      float climb = (now.py - before.py) / static_cast<float>(back);
+      for (std::int32_t step = 1; step <= steps; ++step) {
+        climb *= kHoverClimbKept;
+        out.py += climb;
+      }
+    }
     out.px = x;
     out.pz = z;
     return true;

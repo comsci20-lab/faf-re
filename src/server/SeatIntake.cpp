@@ -101,13 +101,16 @@ namespace scfa::server
     const std::size_t size
   )
   {
-    const std::scoped_lock lock(mLock);
-    const auto found = mSeats.find(uid);
-    if (found == mSeats.end() || found->second.waiting.size() >= kMaxWaiting) {
-      return false;
+    {
+      const std::scoped_lock lock(mLock);
+      const auto found = mSeats.find(uid);
+      if (found == mSeats.end() || found->second.waiting.size() >= kMaxWaiting) {
+        return false;
+      }
+      found->second.waiting.emplace_back(command, command + size);
+      mWaiting.fetch_add(1u, std::memory_order_relaxed);
     }
-    found->second.waiting.emplace_back(command, command + size);
-    mWaiting.fetch_add(1u, std::memory_order_relaxed);
+    RequestBeat();
     return true;
   }
 

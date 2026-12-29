@@ -113,8 +113,81 @@ namespace
     return name.substr(5, name.size() - 9);
   }
 
+  /**
+   * Moves `from` to `to`, trying again for a while: a start that follows a restart (the launcher's, to put these files
+   * in place) can run before the game it replaces has closed the files.
+   */
+  void MovePatiently(
+    const std::filesystem::path& from,
+    const std::filesystem::path& to,
+    const std::chrono::steady_clock::time_point until,
+    std::error_code& error
+  )
+  {
+    for (;;) {
+      std::filesystem::rename(from, to, error);
+      if (!error || std::chrono::steady_clock::now() >= until) {
+        return;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    }
+  }
+
+  /** Puts the finished `part` in place of `file`, or deletes it; a virus scanner may hold a new file for a moment. */
+  void PutInPlace(
+    const std::filesystem::path& part,
+    const std::filesystem::path& file,
+    std::error_code& error
+  )
+  {
+    MovePatiently(part, file, std::chrono::steady_clock::now() + std::chrono::seconds(2), error);
+    if (error) {
+      std::error_code ignored;
+      std::filesystem::remove(part, ignored);
+    }
+  }
+
+  /** Copies `from` over `to`, which stays as it was when the copy fails. */
+  void CopyInPlace(
+    const std::filesystem::path& from,
+    const std::filesystem::path& to,
+    std::error_code& error
+  )
+  {
+    std::filesystem::path part = to;
+    part += ".part";
+    if (std::filesystem::copy_file(from, part, std::filesystem::copy_options::overwrite_existing, error)) {
+      PutInPlace(part, to, error);
+    } else {
+      std::error_code ignored;
+      std::filesystem::remove(part, ignored);
+    }
+  }
+
+  /** Puts `text` in place of `file` only once it is written whole; the old file stays when the disk refuses it. */
+  bool ReplaceFile(
+    const std::filesystem::path& file,
+    const std::string& text
+  )
+  {
+    std::filesystem::path part = file;
+    part += ".part";
+    std::error_code error;
+    {
+      std::ofstream out(part, std::ios::binary | std::ios::trunc);
+      out << text;
+      out.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
+      if (!out) {
+        std::filesystem::remove(part, error);
+        return false;
+      }
+    }
+    PutInPlace(part, file, error);
+    return !error;
+  }
+
   /** fa_path.lua with GameType and GameVersion set; every other line (the install, the vault) kept. */
-  void SetFaPathVersion(
+  bool SetFaPathVersion(
     const std::filesystem::path& fafData,
     const std::string& mod,
     const int version
@@ -123,7 +196,8 @@ namespace
     const std::filesystem::path file = fafData / "fa_path.lua";
     std::ifstream in(file, std::ios::binary);
     if (!in) {
-      return; // FAF's init file can't run without it anyway; setup or FAF's client writes it
+      std::error_code error;
+      return !std::filesystem::exists(file, error); // without one setup or FAF's client writes it
     }
     std::string kept;
     std::string line;
@@ -136,9 +210,12 @@ namespace
         kept += line + "\n";
       }
     }
+    if (in.bad()) {
+      return false; // only a part of it was read
+    }
     in.close();
     kept += "GameType = \"" + mod + "\"\nGameVersion = \"" + std::to_string(version) + "\"\n";
-    std::ofstream(file, std::ios::binary | std::ios::trunc) << kept;
+    return ReplaceFile(file, kept);
   }
 
   /** fa_path.lua's GameType and GameVersion (FAF's client writes them for the game files it put there last). */
@@ -166,26 +243,6 @@ namespace
       }
     }
     return found;
-  }
-
-  /**
-   * Moves `from` to `to`, trying again for a while: a start that follows a restart (the launcher's, to put these files
-   * in place) can run before the game it replaces has closed the files.
-   */
-  void MovePatiently(
-    const std::filesystem::path& from,
-    const std::filesystem::path& to,
-    const std::chrono::steady_clock::time_point until,
-    std::error_code& error
-  )
-  {
-    for (;;) {
-      std::filesystem::rename(from, to, error);
-      if (!error || std::chrono::steady_clock::now() >= until) {
-        return;
-      }
-      std::this_thread::sleep_for(std::chrono::milliseconds(250));
-    }
   }
 
   std::string Refused(
@@ -239,19 +296,7 @@ bool moho::GAMEFILES_WriteStage(
     }
     text << "file " << entry << "\n";
   }
-  const std::filesystem::path list = GAMEFILES_StagingFolder(fafData) / kListName;
-  std::filesystem::path part = list;
-  part += ".part";
-  {
-    std::ofstream out(part, std::ios::binary | std::ios::trunc);
-    out << text.str();
-    if (!out) {
-      return false;
-    }
-  }
-  std::error_code error;
-  std::filesystem::rename(part, list, error);
-  return !error;
+  return ReplaceFile(GAMEFILES_StagingFolder(fafData) / kListName, text.str());
 }
 
 bool moho::GAMEFILES_ReadStage(
@@ -394,16 +439,15 @@ std::string moho::GAMEFILES_ApplyStaged(
     }
     // A start from a folder of its own (scfa-launch) runs its copies of FAF's init files: this start takes the new.
     if (move.entry.starts_with("bin/") && !std::filesystem::equivalent(startBin, move.to.parent_path(), error)) {
-      std::filesystem::copy_file(
-        move.to, startBin / move.to.filename(), std::filesystem::copy_options::overwrite_existing, error
-      );
+      CopyInPlace(move.to, startBin / move.to.filename(), error);
     }
   }
-  SetFaPathVersion(fafData, mod, stage.version);
+  const bool named = SetFaPathVersion(fafData, mod, stage.version);
   std::filesystem::remove_all(staging, error);
   gLastApply.ok = true;
   gLastApply.message = "FAF game files " + mod + " " + std::to_string(stage.version) + ": " +
-    std::to_string(moves.size()) + " file(s) moved into " + Utf8(fafData);
+    std::to_string(moves.size()) + " file(s) moved into " + Utf8(fafData) +
+    (named ? "" : "; fa_path.lua could not be written and keeps its old version");
   return gLastApply.message;
 }
 
@@ -422,12 +466,7 @@ std::string moho::GAMEFILES_CopyBinFileToStart(
   std::error_code copyError;
   std::filesystem::create_directories(startBin, copyError);
   copyError.clear();
-  std::filesystem::copy_file(
-    installedBinFile,
-    startBin / installedBinFile.filename(),
-    std::filesystem::copy_options::overwrite_existing,
-    copyError
-  );
+  CopyInPlace(installedBinFile, startBin / installedBinFile.filename(), copyError);
   if (copyError) {
     return "can't copy bin/" + Utf8(installedBinFile.filename()) + " to " + Utf8(startBin) + ": " + copyError.message();
   }

@@ -302,9 +302,9 @@ namespace
       halfWidth = aspectRatio * halfHeight;
     }
 
-    const float left = -0.0f - halfWidth;
+    const float left = platform::Minus(halfWidth);
     const float right = halfWidth;
-    const float bottom = -0.0f - halfHeight;
+    const float bottom = platform::Minus(halfHeight);
     const float top = halfHeight;
 
     const float reciprocalWidth = 1.0f / (right - left);
@@ -589,8 +589,8 @@ namespace moho
 
     const std::array<Vector4f, kFrustumPlaneCount> clipRectFrustumPlanes{
       Vector4f{-1.0f, 0.0f, 0.0f, ndcX0},
-      Vector4f{1.0f, 0.0f, 0.0f, -0.0f - ndcX1},
-      Vector4f{0.0f, -1.0f, 0.0f, -0.0f - ndcY1},
+      Vector4f{1.0f, 0.0f, 0.0f, platform::Minus(ndcX1)},
+      Vector4f{0.0f, -1.0f, 0.0f, platform::Minus(ndcY1)},
       Vector4f{0.0f, 1.0f, 0.0f, ndcY0},
       Vector4f{0.0f, 0.0f, -1.0f, 0.0f},
       Vector4f{0.0f, 0.0f, 1.0f, -1.0f},
@@ -673,9 +673,9 @@ namespace moho
     dest->r[2].z = m22;
     dest->r[2].w = 0.0f;
 
-    dest->r[3].x = -((m32 * m02) + (m31 * m01) + (m30 * m00));
-    dest->r[3].y = -((m32 * m12) + (m31 * m11) + (m30 * m10));
-    dest->r[3].z = -((m32 * m22) + (m31 * m21) + (m30 * m20));
+    dest->r[3].x = platform::Minus((m32 * m02) + (m31 * m01) + (m30 * m00));
+    dest->r[3].y = platform::Minus((m32 * m12) + (m31 * m11) + (m30 * m10));
+    dest->r[3].z = platform::Minus((m32 * m22) + (m31 * m21) + (m30 * m20));
     dest->r[3].w = 1.0f;
 
     return dest;
@@ -727,10 +727,11 @@ namespace moho
     VMatrix4 orthographicProjection{};
     orthographicProjection.r[0].x = 2.0f / (right - left);
     orthographicProjection.r[1].y = 2.0f / (top - bottom);
-    orthographicProjection.r[2].z = 1.0f / ((-0.0f - farDepth) - (-0.0f - nearDepth));
+    orthographicProjection.r[2].z = 1.0f / (platform::Minus(farDepth) - platform::Minus(nearDepth));
     orthographicProjection.r[3].x = ((left + right) / (left - right)) - (1.0f / static_cast<float>(viewportWidth));
     orthographicProjection.r[3].y = ((bottom + top) / (bottom - top)) + (1.0f / static_cast<float>(viewportHeight));
-    orthographicProjection.r[3].z = (-0.0f - nearDepth) / ((-0.0f - nearDepth) - (-0.0f - farDepth));
+    orthographicProjection.r[3].z =
+      platform::Minus(nearDepth) / (platform::Minus(nearDepth) - platform::Minus(farDepth));
     orthographicProjection.r[3].w = 1.0f;
 
     Init(tranform, orthographicProjection);

@@ -8,7 +8,10 @@ name: Check files
 # runs for each pull request, without a list of paths: a list would have to name every file that a rule reads, and a rule
 # whose file is missing there never says anything (https://github.com/Draiget/scfa-re/issues/825). The two jobs guard each
 # other: each fails when the other no longer runs for each pull request.
+# It runs for each push to master as well: a change that lands without a pull request would otherwise break the next one.
 on:
+  push:
+    branches: [master]
   pull_request:
   workflow_dispatch:
 
@@ -38,6 +41,8 @@ jobs:
       - run: node .github/scripts/pr-guards.js
       # Comments that spread malware, and ordinary ones: scam-comments.yml has to tell them apart.
       - run: node .github/scripts/scam-comments.js
+      # The form for FAF Develop reports: playtest-labels.yml has to know each answer that gives a label.
+      - run: node .github/scripts/playtest-labels.js
 
   # Their program alone, in the container of the Linux client: some of them ask the compiler and the shell of a build.
   rules:

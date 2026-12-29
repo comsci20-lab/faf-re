@@ -16,6 +16,8 @@ namespace scfa::online
     int prefix{0};
     /** The network has a gateway. Only Windows says so. */
     bool gateway{false};
+    /** True for VPN, tunnel, or virtual adapters (Hyper-V, WSL, Docker, VMware, VirtualBox, etc.). */
+    bool virtualAdapter{false};
   };
 
   /**

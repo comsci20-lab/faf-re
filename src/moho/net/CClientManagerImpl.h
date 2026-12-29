@@ -374,6 +374,24 @@ namespace moho
     void NoteDivergentOrders();
 
     /**
+     * Added in our engine implementation (issue #717): something waits for a beat and didn't come through the driver,
+     * a seat's order for example. The issue thread then issues one while the game stands, as after a driver's order.
+     */
+    void RequestBeat();
+
+    /**
+     * Added in our engine implementation (issue #717): puts a player out and asks for the beat that ends its orders, so
+     * a game that stands hears of it too.
+     */
+    void EjectWithBeat(IClient& client);
+
+    /** Added in our engine implementation (issue #717): whether a beat was asked for since the last call. */
+    [[nodiscard]] bool TakeBeatRequest() noexcept
+    {
+      return mBeatRequested.exchange(false);
+    }
+
+    /**
      * Added in our engine implementation (wld_PreciseSharedStart): a client's ready message was handled here (the local
      * client's own as it sends it); the time is kept for `EstimateSharedStartUs`.
      */
@@ -414,6 +432,9 @@ namespace moho
     // Added in our engine implementation (issue #719): the source the local player's own messages go out under, as the
     // marshaller last announced it. `CarriedOrders` returns the stream to it.
     CommandSourceId mLocalStreamSource{0xFF};
+
+    // Added in our engine implementation (issue #717): `RequestBeat`, for the issue thread.
+    std::atomic<bool> mBeatRequested{false};
 
     // Added in our engine implementation (issue #719): the carried sources this player has ended itself. Their end is
     // merged some beats later, and until then nothing more is sent for them from here.

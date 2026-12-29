@@ -11,6 +11,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "remote/Seat.h"
@@ -72,6 +73,23 @@ namespace scfa::server
       mCheats.store(cheats, std::memory_order_relaxed);
     }
 
+    /**
+     * Before any command can arrive: called from any thread when a player's command, or a returned player's view, waits
+     * for a beat. For a game that issues no beats while it stands (issue #717); a server's never stops, and sets none.
+     */
+    void SetBeatRequest(
+      std::function<void()> request
+    )
+    {
+      mBeatRequest = std::move(request);
+    }
+    void RequestBeat() const
+    {
+      if (mBeatRequest) {
+        mBeatRequest();
+      }
+    }
+
     /** From any thread: one command as the sim's stream has it (type, size, payload). False: too many waiting. */
     [[nodiscard]] bool Push(std::int32_t uid, const std::uint8_t* command, std::size_t size);
 
@@ -113,6 +131,7 @@ namespace scfa::server
     };
     struct SDecoding;
 
+    std::function<void()> mBeatRequest;
     std::mutex mLock;
     std::map<std::int32_t, SSeat> mSeats;
     std::atomic<std::size_t> mWaiting{0};

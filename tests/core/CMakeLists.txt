@@ -22,6 +22,7 @@ add_executable(scfa_core_tests EXCLUDE_FROM_ALL
   BugReportTests.cpp
   TelemetryTests.cpp
   LoggingTests.cpp
+  LogTextQueueTests.cpp
   PaceLogTests.cpp
   HeapTests.cpp
   FastCoresTests.cpp
@@ -36,8 +37,11 @@ add_executable(scfa_core_tests EXCLUDE_FROM_ALL
   HitMarkOverlapsTests.cpp
   ListReadAheadTests.cpp
   ThreadWorkTests.cpp
+  GiveWayTests.cpp
   LoaderLiftWindowsTests.cpp
+  ToolSampleTests.cpp
 )
+target_compile_definitions(scfa_core_tests PRIVATE "SCFA_SAMPLES_DIR=\"${PROJECT_SOURCE_DIR}/tests/samples\"")
 target_link_libraries(scfa_core_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_core_tests PROPERTIES FOLDER "Tests/Core")
 add_test(NAME core COMMAND scfa_core_tests)

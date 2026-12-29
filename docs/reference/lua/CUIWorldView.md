@@ -37,7 +37,7 @@ end
 CUIWorldView:SetIgnoreUnits( boolean ignore )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/CUIWorldViewEvents.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/ui/CUIWorldViewEvents.cpp)*
 
 While it is on, no unit counts as under the cursor in this view, so orders go to the ground. Engine addition.
 

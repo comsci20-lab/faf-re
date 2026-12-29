@@ -329,7 +329,8 @@ func (s *server) upload(w http.ResponseWriter, r *http.Request) {
 	game := match[1]
 	folder := filepath.Join(s.out, game)
 	path := filepath.Join(folder, name)
-	if err := os.MkdirAll(folder, 0o755); err == nil {
+	err = os.MkdirAll(folder, 0o755)
+	if err == nil {
 		err = writeReplace(path, data)
 	}
 	if err != nil {

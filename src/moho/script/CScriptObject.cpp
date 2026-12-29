@@ -477,6 +477,8 @@ int CScriptObject::CreateLuaObject(
 
   lua_State* lstate = state->GetCState();
   const int stackTop = lua_gettop(lstate);
+  // Added in our engine implementation: the class's own script can delete this object, as one that ends an order does.
+  const WeakPtr<CScriptObject> weakGuard(this);
 
   // Engine fix (#533), not in the binary: running out of Lua memory here is fatal. The binary
   // warns and returns, leaving the object without its script table, and the first engine call
@@ -533,6 +535,9 @@ int CScriptObject::CreateLuaObject(
 
       created = LuaPlus::LuaObject(LuaPlus::LuaStackObject(state, -1));
       lua_settop(lstate, stackTop);
+      if (weakGuard.GetObjectPtr() == nullptr) {
+        return 0;
+      }
     }
 
     SetLuaObject(created);

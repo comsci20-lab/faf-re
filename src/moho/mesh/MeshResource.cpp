@@ -464,6 +464,7 @@ namespace moho
     material.reset();
     bp = nullptr;
     isWreck = false;
+    isTree = false;
   }
 
   /**
@@ -574,6 +575,8 @@ namespace moho
       CreateLOD(*lod, materialArg);
       isWreck = isWreck || autolod::IsWreckModel(lod->mShaderName.c_str(), bp->mBlueprintId.c_str());
     }
+
+    isTree = !isWreck && fartrees::IsTreeModel(bp->mBlueprintId.c_str());
 
     if (!lods.empty() && lods.back()) {
       lods.back()->useDissolve = 1;

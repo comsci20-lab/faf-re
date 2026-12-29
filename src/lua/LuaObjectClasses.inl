@@ -1494,7 +1494,8 @@ namespace
 
     if (object->tt == LUA_TUSERDATA) {
       static_cast<Udata*>(object->value.p)->metatable = &metatableObject->h;
-      // Added in our engine implementation: Lua 5.1's luaC_objbarrier on the userdata.
+      // Added in our engine implementation: lua_GcUpdate's hook, and Lua 5.1's luaC_objbarrier on the userdata.
+      gc_update::NoteUserdataWritten(state->l_G, static_cast<GCObject*>(object->value.p));
       LuaGcBarrierObject(state, static_cast<GCObject*>(object->value.p), metatableObject);
       return;
     }
@@ -2361,11 +2362,9 @@ int32_t LuaObject::ToStrLen()
  */
 int32_t LuaObject::ToInteger() const
 {
-  TObject numericValue{};
-  if (m_object.tt == LUA_TNUMBER || luaV_tonumber(&m_object, &numericValue) != 0) {
-    return static_cast<int32_t>(m_object.value.n);
-  }
-  return 0;
+  TObject parsed{}; // holds the number when this value is a text
+  const TObject* const number = luaV_tonumber(&m_object, &parsed);
+  return number != nullptr ? static_cast<int32_t>(number->value.n) : 0;
 }
 
 /**
@@ -2374,11 +2373,9 @@ int32_t LuaObject::ToInteger() const
  */
 double LuaObject::ToNumber() const
 {
-  TObject numericValue{};
-  if (m_object.tt == LUA_TNUMBER || luaV_tonumber(&m_object, &numericValue) != 0) {
-    return static_cast<double>(platform::NanFromPc(m_object.value.n));
-  }
-  return 0.0;
+  TObject parsed{}; // holds the number when this value is a text
+  const TObject* const number = luaV_tonumber(&m_object, &parsed);
+  return number != nullptr ? static_cast<double>(platform::NanFromPc(number->value.n)) : 0.0;
 }
 
 /**

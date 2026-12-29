@@ -12,7 +12,6 @@
 
 #include <atomic>
 
-#include "scfa/core/utils/Logging.h"
 #include "platform/Window.h"
 #include "platform/sdl/WindowSdlPlatform.h"
 
@@ -41,7 +40,7 @@ namespace
     return type;
   }
 
-  // A wake in SDL's queue for the task just given; false while SDL's events are not there.
+  // A wake in SDL's queue for a task; false while the queue is full or SDL's events are not there.
   [[nodiscard]] bool Wake()
   {
     const Uint32 type = WakeType();
@@ -219,9 +218,7 @@ namespace platform::window::touch
     const std::uint64_t argument
   )
   {
-    if (!gQueue.Push(task, argument, &Wake)) {
-      scfa::Warnf("Touch: a task was given before SDL's events, and is dropped");
-    }
+    gQueue.Push(task, argument, &Wake);
   }
 
   void RunNewestOnGameThread(
@@ -229,9 +226,7 @@ namespace platform::window::touch
     const std::uint64_t argument
   )
   {
-    if (!gQueue.PushNewest(task, argument, &Wake)) {
-      scfa::Warnf("Touch: a task was given before SDL's events, and is dropped");
-    }
+    gQueue.PushNewest(task, argument, &Wake);
   }
 
   void RunWhenIdle(
@@ -239,9 +234,7 @@ namespace platform::window::touch
     const std::uint64_t argument
   )
   {
-    if (!gQueue.PushIdle(task, argument, &Wake)) {
-      scfa::Warnf("Touch: an idle task was given before SDL's events, and is dropped");
-    }
+    gQueue.PushIdle(task, argument, &Wake);
   }
 
   void MouseMove(
@@ -345,6 +338,7 @@ namespace platform::window::touch
   )
   {
     const SDL_Event& event = *static_cast<const SDL_Event*>(sdlEvent);
+    gQueue.GiveOwedWakes(&Wake);
     if (event.type == WakeType()) {
       platform::touch::host_queue::Entry entry;
       if (gQueue.Take(entry, &Wake)) {

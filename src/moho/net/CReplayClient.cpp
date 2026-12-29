@@ -5,7 +5,6 @@
 #include <utility>
 #include <cstdint>
 #include <mutex>
-#include <new>
 
 #include "CClientManagerImpl.h"
 #include "EClientMsg.h"
@@ -250,7 +249,7 @@ void CReplayClient::Start()
   }
 
   if (mReplayThread == nullptr) {
-    auto* const worker = new (std::nothrow) fa::thread(MakeReplayThreadCallback(this));
+    auto* const worker = new fa::thread(MakeReplayThreadCallback(this));
     ReplaceReplayThread(mReplayThread, worker);
   }
 

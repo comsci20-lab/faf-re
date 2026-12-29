@@ -11,6 +11,8 @@
 #include <utility>
 #include <vector>
 
+#include "moho/render/lights/GroundOverShader.h"
+
 namespace moho::lights
 {
   namespace
@@ -669,25 +671,6 @@ float3 DynLightTerrainFew(float3 worldPos, float3 normal)
     return total;
 }
 
-float4 dynGround = float4(2.0, 0.7, 1.0, 0.8);   // x: a light's brightness on the ground's colour; y: the share of the room up to white it may fill; z: white (above 1 when the HDR pass maps the frame); w: how much brighter than its lit colour a light may make the ground
-float4 dynGroundBright = float4(0, 0, 0, 0);   // x: how fast that share falls on ground that is bright already (0: not), times the square of its brightness
-
-// The lit ground with the lights over it: the light shines on the ground's own colour whatever the map's sun, and fills
-// the room between the lit colour and white smoothly, never more than dynGround.y of it, so bright ground does not turn
-// white under a flash and the effect's own particle stays visible over it. The room is also held to dynGround.w of the
-// lit colour (a floor in deep shadow): a light reads against the scene's own brightness, whatever the exposure. That
-// share falls on bright ground, which a light adds little to: sand in the sun stays sand under a fight.
-float3 DynLightsOver(float3 lit, float3 albedo, float3 light)
-{
-    float3 added = albedo * light * dynGround.x;
-    float top = max(added.x, max(added.y, added.z));
-    float litTop = max(lit.x, max(lit.y, lit.z));
-    float share = dynGround.w / (1.0 + dynGroundBright.x * litTop * litTop);
-    float room = min(dynGround.y * max(dynGround.z - litTop, 0.0), share * max(litTop, 0.2));
-    float fill = room * (1.0 - exp(-top / max(room, 0.001)));
-    return lit + added * (fill / max(top, 0.0001));
-}
-
 // The map's light on the ground without the shadow: a composite that lights itself is divided by it to find the colour a
 // light shines on.
 float3 DynLightsGroundSun(float3 normal)
@@ -706,7 +689,8 @@ float4 NAME( VS_OUTPUT inV ) : COLOR
     float3 total = DynLightTerrain(inV.mTexWT.xzy, normal);
     clip(max(total.x, max(total.y, total.z)) - 0.002);
     float4 lit = CALL;
-    return float4(DynLightsOver(lit.rgb, lit.rgb / DynLightsGroundSun(normal), total), 0);
+    float3 own = DynLightsOwnColour(lit.rgb, DynLightsGroundSun(normal));
+    return float4(DynLightsOver(lit.rgb, own, total, own * dynGroundBright.yzw), 0);
 }
 )HLSL";
 
@@ -1440,14 +1424,16 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
     }
     s.insert(
       s.find(waterTint),
-      "    color.rgb = DynLightsOver(color.rgb, inAlbedo, DynLightTerrainFew(worldTerrain.xzy, inNormal));   // FAF "
-      "dynamic lights\n"
+      "    color.rgb = DynLightsOver(color.rgb, inAlbedo, DynLightTerrainFew(worldTerrain.xzy, inNormal), "
+      "inAlbedo * dynGroundBright.yzw);   // FAF dynamic lights\n"
     );
     {
       const size_t p = s.find(anchor);
       // the define tells the snow pass appended after the file (WeatherSnow.h) that the terrain's lights are there
       s.insert(
-        p, string("#define SCFA_DYN_LIGHTS_TERRAIN 1\n") + kCommonDecl + kFieldDecl + kTerrainLightFunction + "\n"
+        p,
+        string("#define SCFA_DYN_LIGHTS_TERRAIN 1\n") + kCommonDecl + kFieldDecl + kGroundOverSource +
+          kTerrainLightFunction + "\n"
       );
     }
 

@@ -6,7 +6,7 @@
 // effect takes the level of the sun-under-water dimming from the field. Called from main() in LightCollectorTests.cpp.
 
 #include <cmath>
-#include "platform/EnvNames.h"
+#include "../StockEffects.h"
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -174,30 +174,13 @@ namespace
     }
   }
 
-  bool ReadFile(
-    const std::string& path,
-    std::string& out
-  )
-  {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-      return false;
-    }
-    out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-    return true;
-  }
-
   // The patched terrain effect: the sun-under-water function reads the level from the field, after the field block
   // that defines the reader and before CalculateLighting and every other read of the shadow it wraps.
   void TestTerrainPatch(
-    const std::string& dir
+    std::string text,
+    std::string water
   )
   {
-    std::string text;
-    if (!ReadFile(dir + "/terrain.fx", text)) {
-      std::printf("water levels: no terrain.fx in SCFA_STOCK_FX_DIR, patch check skipped\n");
-      return;
-    }
     const EffectPatchResult r = PatchTerrainEffect(text);
     LCHECK(r.patched);
     const auto find = [&](const std::string& needle) {
@@ -216,13 +199,10 @@ namespace
     // back to the map's level otherwise
     LCHECK(find("dynFieldWater.x > 0.5") != std::string::npos);
     LCHECK(find("return fallback;") != std::string::npos);
-    std::string water;
-    if (ReadFile(dir + "/water2.fx", water)) {
-      const EffectPatchResult w = PatchWaterEffect(water);
-      LCHECK(w.patched);
-      // the water effect carries the same declaration (its per-lake level is its own WaterElevation, set per draw)
-      LCHECK(water.find("float4 dynFieldWater;") != std::string::npos);
-    }
+    const EffectPatchResult w = PatchWaterEffect(water);
+    LCHECK(w.patched);
+    // the water effect carries the same declaration (its per-lake level is its own WaterElevation, set per draw)
+    LCHECK(water.find("float4 dynFieldWater;") != std::string::npos);
   }
 } // namespace
 
@@ -235,9 +215,17 @@ int RunWaterLevelTests(
   TestPacking();
   TestTableAndLookup();
   TestPathFraction();
-  if (const char* const dir = std::getenv(SCFA_ENV("STOCK_FX_DIR")); dir != nullptr && *dir != '\0') {
-    TestTerrainPatch(dir);
-  }
+  checks += gLevelChecks;
+  return gLevelFailures;
+}
+
+int RunStockWaterLevelTests(
+  int& checks
+)
+{
+  gLevelChecks = 0;
+  gLevelFailures = 0;
+  TestTerrainPatch(stock_effects::Read("terrain.fx"), stock_effects::Read("water2.fx"));
   checks += gLevelChecks;
   return gLevelFailures;
 }

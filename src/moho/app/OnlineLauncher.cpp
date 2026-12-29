@@ -33,6 +33,7 @@
 #include "scfa/core/diagnostics/BuildInfo.h"
 #include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
+#include "moho/app/AppRuntimeTypes.h"
 #include "moho/app/KeptReplays.h"
 #include "moho/app/LanShare.h"
 #include "moho/app/LauncherPaths.h"
@@ -49,6 +50,7 @@
 #include "moho/net/Common.h"
 #include "moho/sim/CWldSession.h"
 #include "moho/sim/CWldSessionLoaderImpl.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/sim/SimDriver.h"
 #include "moho/ui/IUIManager.h"
 #if SCFA_SERVER_MODE
@@ -65,12 +67,15 @@
 #include "online/FafUid.h"
 #include "online/GameLink.h"
 #include "online/HostedGame.h"
+#include "online/SeatMeeting.h"
 #include "online/LaunchArgs.h"
 #include "online/LauncherHandoff.h"
+#include "online/MasterRooms.h"
 #include "online/ReplayRelay.h"
 #include "platform/PlatformDefines.h"
 #include "platform/Process.h"
 #include "platform/SecretStore.h"
+#include "platform/Window.h"
 #include "platform/shell/app.h"
 #include "update/FafServers.h"
 #include "update/UpdateRules.h"
@@ -129,10 +134,12 @@ namespace
   }
 
   /**
-   * Our control services (docs/servers/CONTROL_SERVICE.md) whose lobbies the launcher lists beside FAF's games: one
-   * address per line in control-services.txt in DataFolder() ('#' starts a comment), else `builtIn`.
+   * The addresses in `file` in DataFolder(), one per line ('#' starts a comment), else `builtIn`; and those of the
+   * environment variable `test`, separated by commas.
    */
-  std::vector<std::string> ControlServiceAddresses(
+  std::vector<std::string> ServiceAddresses(
+    const char* const file,
+    const char* const testVariable,
     const std::string& builtIn
   )
   {
@@ -157,7 +164,7 @@ namespace
         out.push_back(line);
       }
     };
-    std::ifstream in(DataFolder() / "control-services.txt");
+    std::ifstream in(DataFolder() / file);
     if (in.is_open()) {
       for (std::string line; std::getline(in, line);) {
         add(line);
@@ -165,7 +172,7 @@ namespace
     } else {
       add(builtIn);
     }
-    if (const char* const test = std::getenv(SCFA_ENV("ONLINE_CONTROL")); test != nullptr) {
+    if (const char* const test = std::getenv(testVariable); test != nullptr) {
       std::string all = test;
       for (std::size_t start = 0; start <= all.size();) {
         const std::size_t comma = all.find(',', start);
@@ -177,6 +184,24 @@ namespace
       }
     }
     return out;
+  }
+
+  /** Our control services (docs/servers/CONTROL_SERVICE.md) whose lobbies the launcher lists beside FAF's games. */
+  std::vector<std::string> ControlServiceAddresses(
+    const std::string& builtIn
+  )
+  {
+    return ServiceAddresses("control-services.txt", SCFA_ENV("ONLINE_CONTROL"), builtIn);
+  }
+
+  /**
+   * The master server whose rooms the launcher shows (docs/servers/CLIENT_SERVER.md, "Rooms"), or empty. The build
+   * names none yet, as no room server is open to everyone.
+   */
+  [[maybe_unused]] std::string RoomServerAddress()
+  {
+    const std::vector<std::string> set = ServiceAddresses("room-server.txt", SCFA_ENV("ONLINE_ROOMS"), "");
+    return set.empty() ? std::string() : set.front();
   }
 
   std::string Lower(
@@ -339,9 +364,9 @@ namespace
 
   /**
    * How long a match found lifts the minimized window's mute (SND_LiftMute): the launcher looks every half second
-   * and plays its short alert (UI_Announcement_Open) then.
+   * and plays its short alert (UI_Announcement_Open) then, a few times (notify.lua, kMatchChimes).
    */
-  constexpr float kMatchFoundSoundSeconds = 4.0f;
+  constexpr float kMatchFoundSoundSeconds = 8.0f;
 
   /** The init file this game goes back to after a replay on its own game files, or empty (kReturnInitArg). */
   const std::string& ReturnInit()
@@ -453,8 +478,53 @@ namespace
     "from a forwarded port; 0: not asked, the master server fills in the address. Read when hosting starts.",
     &net_StunCheck
   );
+  bool net_ServerPunch = true;
+  moho::TConVar<bool> gTConVar_net_ServerPunch(
+    "net_ServerPunch",
+    "1 (default): a server game a player hosts on their computer is also reached when no port is forwarded: the "
+    "host's server and the joining game learn their outside addresses from two public STUN servers (Google's and "
+    "Cloudflare's), the master server passes them on, and both send at once; 0: only the listed address is tried. "
+    "Hosting needs net_StunCheck 1 for it. Read when hosting or joining starts.",
+    &net_ServerPunch
+  );
   constexpr const char* kStunServers[] = {"stun.l.google.com:19302", "stun.cloudflare.com:3478"};
   std::chrono::steady_clock::time_point gHostedJoinSince;
+
+  /**
+   * Issue #802: the meeting with the server of a player's game this one is joining. Its thread calls the control
+   * service, so it goes before that one does (`DropSeatMeeting`).
+   */
+  // Stopped before the end by `ONLINE_Shutdown`.
+  std::unique_ptr<scfa::online::SeatMeeting> gSeatMeeting;
+  std::string gSeatMeetingSaid; // the last line about it in the log
+
+  void DropSeatMeeting()
+  {
+    gSeatMeeting.reset();
+    gSeatMeetingSaid.clear();
+  }
+
+  /** What a join that fails can be judged by: where this game is seen from outside and where the host is asked for. */
+  void LogSeatMeeting(
+    const std::size_t stunServers,
+    const std::vector<scfa::remote::net::SEndpoint>& outside,
+    const std::vector<scfa::remote::net::SEndpoint>& host
+  )
+  {
+    const auto list = [](const std::vector<scfa::remote::net::SEndpoint>& addresses) {
+      std::string text;
+      for (const auto& at : addresses) {
+        text += (text.empty() ? "" : ", ") + at.Text();
+      }
+      return text.empty() ? std::string("not known yet") : text;
+    };
+    std::string line = "server game: seen from outside at " + list(outside) + " (" + std::to_string(stunServers) +
+      " STUN addresses asked); the host's other addresses: " + list(host);
+    if (line != gSeatMeetingSaid) {
+      LogLine(line.c_str());
+      gSeatMeetingSaid = std::move(line);
+    }
+  }
 
   /**
    * Takes the hosted game off the list and ends its server. Before its control service goes (sign-out, the end of
@@ -471,6 +541,8 @@ namespace
 #endif
   /// A player-hosted game's lobby key in the games list: this, then the master server's id for it.
   [[maybe_unused]] constexpr const char* kPlayerGameKey = "player/";
+  /** A room of the master server in the lists of server games: this and the room's id. */
+  [[maybe_unused]] constexpr const char* kRoomKey = "room/";
   /// The game this player hosts, joined over the loopback address.
   [[maybe_unused]] constexpr const char* kOwnGameKey = "player/own";
   /// The server program beside the game's own.
@@ -484,8 +556,7 @@ namespace
 
   // A closing socket can outlive the account that opened it. Keep the one-viewer limit
   // across sign-out and server changes without joining its HTTP or WebSocket work here.
-  // The program can stand at its end when it waits for this thread:
-  // https://github.com/Draiget/scfa-re/issues/913
+  // Stopped before the end by `ONLINE_JoinThreads`.
   std::future<void> gClosingViewer;
 
   struct Service
@@ -673,6 +744,9 @@ namespace
     std::string accountWritten; ///< the name last written to this server's account file
     /// Our control services (ControlServiceAddresses), followed while the player is signed in to FAF.
     std::vector<std::unique_ptr<ControlServiceClient>> controls;
+    /// The master server's rooms (RoomServerAddress), followed as long; null without a room server.
+    std::unique_ptr<scfa::online::MasterRooms> rooms;
+    std::string roomJoined; ///< the room whose game this player was sent to
     /// The player's Discord status (issue #561, UpdateDiscord): null while the player turned it off.
     std::unique_ptr<DiscordPresence> discord;
     std::chrono::steady_clock::time_point discordCheckAt{};
@@ -861,6 +935,7 @@ namespace
       }
 #if SCFA_SERVER_MODE
       StopHostedGame();
+      DropSeatMeeting();
 #endif
       if (gServerRequest) {
         gServerRequest->stop = true;
@@ -869,6 +944,7 @@ namespace
         }
         gServerRequest.reset();
       }
+      rooms.reset(); // leaves the player's open room
       for (const auto& control : controls) {
         control->Stop();
       }
@@ -1538,6 +1614,25 @@ namespace
 
   const char* ControlStateName(ControlServiceClient::State state);
 
+  /** The master server's rooms as FafOnline_Status names them: none (no room server), connecting, failed, live. */
+  const char* RoomsStateName(
+    const Service& s
+  )
+  {
+    if (!s.rooms) {
+      return "none";
+    }
+    switch (s.rooms->Look().state) {
+    case scfa::online::MasterRooms::State::Connecting:
+      return "connecting";
+    case scfa::online::MasterRooms::State::Failed:
+      return "failed";
+    case scfa::online::MasterRooms::State::Live:
+      return "live";
+    }
+    return "none";
+  }
+
   /** The control services the player is shown: all but a quiet one that hasn't answered yet. */
   [[nodiscard]] std::vector<ControlServiceClient*> ShownControls(
     const Service& s
@@ -1653,6 +1748,7 @@ namespace
     SetField(L, "servers", servers);
     SetField(L, "serversMessage", serversMessage);
     SetField(L, "serverCount", static_cast<double>(shown.size()));
+    SetField(L, "rooms", RoomsStateName(s)); // the room server: none, connecting, failed, live
     // For the status bar: every control service followed, a quiet one not reached yet too (as "connecting", so the
     // player sees our servers are being reached), each with the game hosts its stream told of: serviceList = {
     // {address, state, message, hosts = {{name, region, reachable, lobbies, playerHosting}, ...}}, ...}.
@@ -2226,6 +2322,17 @@ namespace
     return 0;
   }
 #endif
+
+  /** FafOnline_BringToFront(): the game's window comes up and asks for the player, for a match found. */
+  int BringToFrontBody(
+    lua_State*
+  )
+  {
+    if (moho::sMainWindow != nullptr) {
+      platform::window::AskForAttention(moho::sMainWindow->GetPlatformWindow());
+    }
+    return 0;
+  }
 
   /** FafChat_Private(nick): a private conversation with that player among the chat's channels (Leave closes it). */
   int ChatPrivateBody(
@@ -3279,6 +3386,27 @@ namespace
     return {};
   }
 
+  /** Why the player can't go into a room of the master server, or empty. */
+  std::string WhyNotInRoom(
+    const scfa::online::MasterRoom& room
+  )
+  {
+    if (std::string why = ServerJoinUnavailable(); !why.empty() || room.member) {
+      return why;
+    }
+    if (room.state != "open") {
+      return "This game is starting.";
+    }
+    if (room.maxPlayers <= static_cast<int>(room.members.size())) {
+      return "This room is full.";
+    }
+    if (const int mine = moho::SCFA_GetGameDataVersion(); room.gameVersion != mine) {
+      return "It plays FAF's game version " + std::to_string(room.gameVersion) + "; you have " + std::to_string(mine) +
+        ".";
+    }
+    return {};
+  }
+
 #if SCFA_SERVER_MODE
   /**
    * A join line as our servers hand it out: `/connectserver <address> /servertoken <token> /serveruid <uid>`; the
@@ -3382,6 +3510,61 @@ namespace
     return {};
   }
 
+  /** Goes into room `id`, or, in it and with its game on a server, to that game. The room's window tells the rest. */
+  std::expected<void, std::string> JoinRoom(
+    Service& s,
+    const std::string& id,
+    const std::string& code
+  )
+  {
+    if (!s.rooms) {
+      return std::unexpected(std::string("no room server is set up"));
+    }
+    const auto own = s.rooms->Look().own;
+    if (!own || own->id != id) {
+      s.rooms->Join(id, code, moho::SCFA_GetGameDataVersion());
+      return {};
+    }
+    if (own->join.empty()) {
+      return {};
+    }
+    s.roomJoined = id;
+    return BeginServerJoin(s, kRoomKey + id, own->join);
+  }
+
+  /** Once a frame: the player goes to their room's game when it stands on a server, and leaves it for another game. */
+  void PollRoom(
+    Service& s
+  )
+  {
+    if (!s.rooms) {
+      return;
+    }
+    const bool inGame = s.match != MatchState::Idle && s.match != MatchState::Failed;
+    s.rooms->SetPaused(inGame);
+    const auto own = s.rooms->Look().own;
+    if (!own) {
+      return;
+    }
+    const bool itsGame = s.roomJoined == own->id;
+    if (inGame) {
+      if (!itsGame && own->member && own->state == "open") {
+        LogLine(("room " + own->id + ": left for another game").c_str());
+        s.rooms->Leave();
+        s.rooms->Forget();
+      }
+      return;
+    }
+    if (itsGame && s.match == MatchState::Idle) {
+      s.rooms->Forget(); // back from its game. After a failed join it stays, to be joined again.
+    } else if (!itsGame && !own->join.empty() && ServerGameBusy(s).empty()) {
+      LogLine(("room " + own->id + ": its game is ready, joining").c_str());
+      if (auto joined = JoinRoom(s, own->id, ""); !joined) {
+        Fail(s, joined.error());
+      }
+    }
+  }
+
   /** The listing of player-hosted game `id` and the control service that lists it, or nulls. */
   std::pair<ControlServiceClient*, std::optional<PlayerGame>> FindPlayerGame(
     Service& s,
@@ -3413,6 +3596,9 @@ namespace
     if (std::string why = ServerGameBusy(s); !why.empty()) {
       return std::unexpected(why);
     }
+    if (key.starts_with(kRoomKey)) {
+      return JoinRoom(s, key.substr(std::strlen(kRoomKey)), code);
+    }
     if (key.starts_with(kPlayerGameKey)) {
       const std::string id = key.substr(std::strlen(kPlayerGameKey));
       auto [control, game] = FindPlayerGame(s, id);
@@ -3423,11 +3609,28 @@ namespace
         return std::unexpected(std::string("that game has started"));
       }
       // One request to the master; its own time limit bounds the wait (the launcher shows "joining" meanwhile).
-      auto join = control->ClaimSeat(id, code);
-      if (!join) {
-        return std::unexpected(join.error());
+      auto seat = control->ClaimSeat(id, code);
+      if (!seat) {
+        return std::unexpected(seat.error());
       }
-      return BeginServerJoin(s, key, *join);
+      auto begun = BeginServerJoin(s, key, seat->join);
+      DropSeatMeeting(); // an earlier join's
+      if (begun && net_ServerPunch) {
+        gSeatMeeting = scfa::online::SeatMeeting::Start(
+          {std::begin(kStunServers), std::end(kStunServers)},
+          seat->punch,
+          [raw = control,
+           id,
+           code](const std::vector<std::string>& outside) -> std::expected<std::vector<std::string>, std::string> {
+          auto again = raw->ClaimSeat(id, code, outside);
+          if (!again) {
+            return std::unexpected(again.error());
+          }
+          return std::move(again->punch);
+        }
+        );
+      }
+      return begun;
     }
     const ServerRoom* found = nullptr;
     ControlServiceClient* foundControl = nullptr;
@@ -3548,12 +3751,26 @@ namespace
   )
   {
 #if SCFA_SERVER_MODE
+    if (gSeatMeeting && (!s.serverGame || s.match != MatchState::Preparing)) {
+      gSeatMeeting->Finish(); // the join was given up
+    }
     if (!s.serverGame) {
       return;
     }
     if (s.match == MatchState::Preparing) {
+      if (gSeatMeeting) {
+        const auto stun = gSeatMeeting->StunServers();
+        const auto host = gSeatMeeting->Host();
+        const auto outside = scfa::remote::MeetServerSession(stun, host);
+        gSeatMeeting->SetOutside(outside);
+        LogSeatMeeting(stun.size(), outside, host);
+      }
       std::string error;
-      switch (scfa::remote::PollServerSession(&StartLauncherServerLobby, error)) {
+      const auto started = scfa::remote::PollServerSession(&StartLauncherServerLobby, error);
+      if (gSeatMeeting && started != scfa::remote::EServerSessionStart::NotRequested) {
+        gSeatMeeting->Finish(); // met, or not
+      }
+      switch (started) {
       case scfa::remote::EServerSessionStart::NotRequested:
         return;
       case scfa::remote::EServerSessionStart::Started:
@@ -3674,7 +3891,150 @@ namespace
       }
 #endif
     }
+    if (const auto& rooms = TheService().rooms) {
+      for (const scfa::online::MasterRoom& room : rooms->Look().rooms) {
+        lua_newtable(L);
+        SetField(L, "key", kRoomKey + room.id);
+        const auto owner = std::find_if(room.members.begin(), room.members.end(), [](const auto& member) {
+          return member.owner;
+        });
+        SetField(L, "host", owner == room.members.end() ? std::string() : owner->name);
+        SetField(L, "name", room.name);
+        SetField(L, "state", room.state == "open" ? "lobby" : room.state == "launching" ? "playing" : "ended");
+        SetField(L, "kind", "room");
+        SetField(L, "origin", "room");
+        SetField(L, "tournament", "");
+        SetField(L, "map", room.map);
+        SetField(L, "region", room.region);
+        SetField(L, "humans", static_cast<double>(room.members.size()));
+        SetField(L, "humanSeats", static_cast<double>(room.maxPlayers));
+        SetField(L, "aiSeats", 0.0);
+        const int open = room.maxPlayers - static_cast<int>(room.members.size());
+        SetField(L, "openSeats", static_cast<double>(std::max(open, 0)));
+        SetField(L, "minConnectionKBps", 0.0);
+        SetBool(L, "password", room.needsCode && !room.member);
+        SetBool(L, "seated", room.member);
+        SetBool(L, "stale", false);
+        const std::string why = WhyNotInRoom(room);
+        SetBool(L, "joinable", why.empty());
+        SetField(L, "why", why);
+        lua_rawseti(L, -2, index++);
+      }
+    }
     return 1;
+  }
+
+  /**
+   * table FafOnline_Room(): the room the player is in, with id, name, map, region, gameVersion, maxPlayers, state,
+   * waiting, error, yours, ready, allReady, joined and members = {{name, ready, owner}, ...}; and always busy, refusal
+   * and regions. Nil without a room server.
+   */
+  int RoomBody(
+    lua_State* const L
+  )
+  {
+    const Service& s = TheService();
+    if (!s.rooms) {
+      lua_pushnil(L);
+      return 1;
+    }
+    const scfa::online::MasterRooms::View view = s.rooms->Look();
+    lua_newtable(L);
+    SetBool(L, "busy", view.busy);
+    SetField(L, "refusal", view.refusal);
+    lua_pushstring(L, "regions");
+    lua_newtable(L);
+    int index = 0;
+    for (const std::string& region : view.regions) {
+      lua_pushstring(L, region.c_str());
+      lua_rawseti(L, -2, ++index);
+    }
+    lua_rawset(L, -3);
+    if (!view.own) {
+      return 1;
+    }
+    const scfa::online::MasterRoom& own = *view.own;
+    SetField(L, "id", own.id);
+    SetField(L, "name", own.name);
+    SetField(L, "map", own.map);
+    SetField(L, "region", own.region);
+    SetField(L, "gameVersion", static_cast<double>(own.gameVersion));
+    SetField(L, "maxPlayers", static_cast<double>(own.maxPlayers));
+    SetField(L, "state", own.state);
+    SetField(L, "waiting", own.waiting);
+    SetField(L, "error", own.error);
+    SetBool(L, "yours", own.yours);
+    SetBool(L, "allReady", own.AllReady());
+    SetBool(L, "joined", s.roomJoined == own.id);
+
+    bool ready = false;
+    lua_pushstring(L, "members");
+    lua_newtable(L);
+    index = 0;
+    for (const scfa::online::RoomMember& member : own.members) {
+      lua_newtable(L);
+      SetField(L, "name", member.name);
+      SetBool(L, "ready", member.ready);
+      SetBool(L, "owner", member.owner);
+      SetBool(L, "you", member.you);
+      ready = ready || (member.you && member.ready);
+      lua_rawseti(L, -2, ++index);
+    }
+    lua_rawset(L, -3);
+    SetBool(L, "ready", ready);
+    return 1;
+  }
+
+  /** ok, why = FafOnline_MakeRoom{name, map, region, players, code}: a room of the player's on the room server. */
+  int MakeRoomBody(
+    lua_State* const L
+  )
+  {
+    Service& s = TheService();
+    std::string why = ServerJoinUnavailable();
+    if (why.empty() && !s.rooms) {
+      why = "no room server is set up";
+    }
+    if (why.empty() && !lua_istable(L, 1)) {
+      why = "FafOnline_MakeRoom takes a table";
+    }
+    if (!why.empty()) {
+      PushResult(L, std::unexpected(why));
+      return 2;
+    }
+    scfa::online::NewRoom room;
+    room.name = TableString(L, 1, "name");
+    room.map = TableString(L, 1, "map");
+    room.region = TableString(L, 1, "region");
+    room.code = TableString(L, 1, "code");
+    room.maxPlayers = static_cast<int>(std::clamp(TableNumber(L, 1, "players").value_or(2.0), 2.0, 16.0));
+    room.gameVersion = moho::SCFA_GetGameDataVersion();
+    s.rooms->Make(room);
+    PushResult(L, {});
+    return 2;
+  }
+
+  /** FafOnline_RoomDo(what): 'ready', 'notready', 'start', 'leave', or 'forget' a room that failed or closed. */
+  int RoomDoBody(
+    lua_State* const L
+  )
+  {
+    Service& s = TheService();
+    const char* const text = lua_tostring(L, 1);
+    const std::string_view what = text != nullptr ? text : "";
+    if (!s.rooms) {
+      return 0;
+    }
+    if (what == "ready" || what == "notready") {
+      s.rooms->SetReady(what == "ready");
+    } else if (what == "start") {
+      s.rooms->StartGame();
+    } else if (what == "leave") {
+      s.rooms->Leave();
+    } else if (what == "forget") {
+      s.rooms->Forget();
+    }
+    return 0;
   }
 
   /** One host request record (`request` in the service's answers) into `job`, under its lock. */
@@ -3979,6 +4339,40 @@ namespace
     return 2;
   }
 
+#if SCFA_SERVER_MODE
+  /** Where the server program of a game this player hosts belongs: beside the game's own. */
+  [[nodiscard]] std::expected<std::string, std::string> ServerProgramPath()
+  {
+    const auto program = platform::process::CurrentProgram();
+    if (!program) {
+      return std::unexpected(program.error());
+    }
+    return moho::PathToUtf8(moho::PathFromUtf8(*program).parent_path() / kServerProgram);
+  }
+#endif
+
+  /**
+   * ok, why = FafOnline_CanHostServerGame(): whether this game can start a server here at all: it was built with server
+   * mode, the server program is beside it, and the system lets a game start programs.
+   */
+  int CanHostServerGameBody(
+    lua_State* const L
+  )
+  {
+#if SCFA_SERVER_MODE
+    const auto program = ServerProgramPath();
+    std::string why = program ? scfa::online::WhyNoServer(*program) : program.error();
+    if (!why.empty()) {
+      PushResult(L, std::unexpected(std::move(why)));
+      return 2;
+    }
+    PushResult(L, {});
+#else
+    PushResult(L, std::unexpected(std::string("no server mode")));
+#endif
+    return 2;
+  }
+
   /**
    * ok, why = FafOnline_HostServerGame{name, map, scenario, seats, code, port}: starts the server program beside the
    * game with a game this player hosts (seat 1, a host's powers in the lobby).
@@ -4027,12 +4421,12 @@ namespace
     }
     spec.hostUid = std::atoi(s.me.id.c_str());
     spec.hostName = s.me.login;
-    const auto program = platform::process::CurrentProgram();
+    const auto program = ServerProgramPath();
     if (!program) {
       PushResult(L, std::unexpected(program.error()));
       return 2;
     }
-    spec.serverProgram = moho::PathToUtf8(moho::PathFromUtf8(*program).parent_path() / kServerProgram);
+    spec.serverProgram = *program;
     if (!s.realInit.empty()) {
       spec.engineArgs = {"/init", s.realInit};
     }
@@ -4048,6 +4442,7 @@ namespace
     if (net_StunCheck) {
       spec.stunServers.assign(std::begin(kStunServers), std::end(kStunServers));
     }
+    spec.meeting = net_ServerPunch;
     spec.log = [](const char* const line) {
       LogLine((std::string("hosted game: ") + line).c_str());
     };
@@ -4098,11 +4493,12 @@ namespace
     lua_newtable(L);
     SetBool(L, "running", gHostedGame->Running());
     SetField(L, "status", gHostedGame->Status());
-    // Issue #802: whether other players can reach the server ("open", "closed", "behind" or "unknown") and why.
+    // Issue #802: whether other players can reach the server ("open", "through", "closed", "behind" or "unknown") and
+    // why.
     const scfa::online::SHostReach reach = gHostedGame->Reach();
-    static constexpr const char* kReach[] = {"unknown", "open", "closed", "behind"};
+    static constexpr const char* kReach[] = {"unknown", "open", "closed", "behind", "through"};
     static constexpr const char* kCause[] = {
-      "", "direct", "forwarded", "carriernat", "doublenat", "notforwarded", "notyet", "off"
+      "", "direct", "forwarded", "carriernat", "doublenat", "notforwarded", "notyet", "off", "meeting"
     };
     SetField(L, "reach", kReach[static_cast<int>(reach.reach)]);
     SetField(L, "reachCause", kCause[static_cast<int>(reach.cause)]);
@@ -4569,6 +4965,14 @@ namespace
       "FafOnline_DesktopNotice(title, text) - show a launcher notification while another application has focus."
     );
 #endif
+    static CScrLuaBinder bringToFront(
+      moho::SCR_UserLuaInitSet(),
+      "FafOnline_BringToFront",
+      &Binding<&BringToFrontBody>,
+      nullptr,
+      "<global>",
+      "FafOnline_BringToFront() - brings the game's window up, or has its taskbar entry flash."
+    );
     static CScrLuaBinder queues(
       moho::SCR_UserLuaInitSet(),
       "FafOnline_Queues",
@@ -4717,6 +5121,32 @@ namespace
       "<global>",
       "table FafOnline_ServerGames() - the games on our servers, from the control services in control-services.txt."
     );
+    static CScrLuaBinder room(
+      moho::SCR_UserLuaInitSet(),
+      "FafOnline_Room",
+      &Binding<&RoomBody>,
+      nullptr,
+      "<global>",
+      "table FafOnline_Room() - the room server's regions and the room this player is in, or nil without a room server."
+    );
+    static CScrLuaBinder makeRoom(
+      moho::SCR_UserLuaInitSet(),
+      "FafOnline_MakeRoom",
+      &Binding<&MakeRoomBody>,
+      nullptr,
+      "<global>",
+      "bool, string FafOnline_MakeRoom{name, map, region, players, code} - a room in which players gather for a game "
+      "on "
+      "our servers."
+    );
+    static CScrLuaBinder roomDo(
+      moho::SCR_UserLuaInitSet(),
+      "FafOnline_RoomDo",
+      &Binding<&RoomDoBody>,
+      nullptr,
+      "<global>",
+      "FafOnline_RoomDo(what) - in the player's room: 'ready', 'notready', 'start', 'leave' or 'forget'."
+    );
     static CScrLuaBinder joinServer(
       moho::SCR_UserLuaInitSet(),
       "FafOnline_JoinServer",
@@ -4733,6 +5163,14 @@ namespace
       "<global>",
       "bool, string FafOnline_HostServerGame{name, map, scenario, seats, code, port} - hosts a game on a server this "
       "game starts, listed on the master server."
+    );
+    static CScrLuaBinder canHostServerGame(
+      moho::SCR_UserLuaInitSet(),
+      "FafOnline_CanHostServerGame",
+      &Binding<&CanHostServerGameBody>,
+      nullptr,
+      "<global>",
+      "bool, string FafOnline_CanHostServerGame() - whether this game can start a server on this computer, or why not."
     );
     static CScrLuaBinder hostedGame(
       moho::SCR_UserLuaInitSet(),
@@ -5223,6 +5661,14 @@ void moho::ONLINE_Frame()
       LogLine(("control service " + address + ": following its lobbies").c_str());
       s.controls.push_back(std::move(control));
     }
+#if SCFA_SERVER_MODE
+    if (const std::string address = RoomServerAddress(); !address.empty()) {
+      s.rooms = std::make_unique<scfa::online::MasterRooms>(scfa::online::CallMasterOverHttp(
+        address, std::string("scfa-re-client/") + scfa::diag::BuildVersion(), s.Tokens()
+      ));
+      LogLine(("room server " + address + ": following its rooms").c_str());
+    }
+#endif
   } else if (!s.SignedIn() && s.auth.GetState() == FafAuth::State::LoggedOut && s.lobbyStarted) {
     s.lobby.Disconnect();
     s.lobbyStarted = false;
@@ -5230,7 +5676,9 @@ void moho::ONLINE_Frame()
     s.lobbyFailures = 0;
 #if SCFA_SERVER_MODE
     StopHostedGame(); // listed through one of the services that go now
+    DropSeatMeeting();
 #endif
+    s.rooms.reset();
     for (const auto& control : s.controls) {
       control->Stop();
     }
@@ -5415,6 +5863,7 @@ void moho::ONLINE_Frame()
   }
 #if SCFA_SERVER_MODE
   PollHostedGame(s);
+  PollRoom(s);
 #endif
   PollServerGame(s);
   // The match's map first (it may end the match when it can't be had), polled while a download runs even after.
@@ -5726,4 +6175,14 @@ void moho::ONLINE_Shutdown()
     moho::CFG_ClearLaunchArgs();
   }
   gService.reset();
+}
+
+void moho::ONLINE_JoinThreads()
+{
+#if !SCFA_PLATFORM_ANDROID // a phone is only ever shared to
+  moho::PHONESHARE_Shutdown();
+#endif
+  if (gClosingViewer.valid()) {
+    gClosingViewer.wait();
+  }
 }

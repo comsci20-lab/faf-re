@@ -2267,6 +2267,7 @@ namespace difffuzz
     constexpr u32 kLuaString = 4;
     constexpr u32 kNoNode = 0xFFFFFFFFu;
 
+#if defined(DIFFFUZZ_ENGINE_LINKED)
     /// A value's 32 bits as retail holds them, for the pointer lane `p`: on 64-bit the lane keeps a pointer less the
     /// Lua range's base (lua/LuaArena.h), so the bits go in as the pointer they stand for.
     [[nodiscard]] void* RawLuaPointer(
@@ -2279,6 +2280,7 @@ namespace difffuzz
       return reinterpret_cast<void*>(static_cast<std::uintptr_t>(bits));
 #endif
     }
+#endif
 
     struct LuaTableDesc
     {

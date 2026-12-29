@@ -28,15 +28,27 @@ namespace moho
     /** On for this frame: `ren_Fxaa`, the renderer and the program allow it. */
     [[nodiscard]] bool IsActive();
 
+    /** Whether RenderWhole can be used. */
+    [[nodiscard]] bool RendersWhole() const
+    {
+      return mSupported && mWholeProgram != nullptr;
+    }
+
     /**
      * Draws the anti-aliased image of `copy` (a copy of the bound colour target, `width` by `height`)
      * into the bound colour target over the current viewport, colour only.
      */
     void Render(scfa::gal::RenderTarget& copy, int width, int height);
 
+    /** The same into a target that holds no picture yet: the glow in the alpha of `picture` goes along. */
+    void RenderWhole(scfa::gal::RenderTarget& picture, int width, int height);
+
   private:
     scfa::gal::Device* mDevice = nullptr;
     bool mSupported = false;
     std::shared_ptr<scfa::gal::GpuProgram> mProgram;
+    std::shared_ptr<scfa::gal::GpuProgram> mWholeProgram;
+
+    void Draw(scfa::gal::GpuProgram* program, scfa::gal::RenderTarget& picture, int width, int height);
   };
 } // namespace moho

@@ -136,4 +136,56 @@ namespace
     worker.Stop();
     EXPECT_TRUE(elsewhere);
   }
+
+  /** A job as small as a std::function keeps inside itself, and copies when it is moved (libc++). */
+  struct SmallJob
+  {
+    struct Record
+    {
+      std::atomic<bool> ran{false};
+      std::atomic<bool> giving{false};
+      std::atomic<bool> outlived{false}; ///< a copy was let go in Give after the job had run
+      std::thread::id giver = std::this_thread::get_id();
+    };
+    Record* record;
+
+    explicit SmallJob(
+      Record& where
+    ) noexcept
+      : record(&where)
+    {}
+    SmallJob(const SmallJob&) noexcept = default;
+    ~SmallJob()
+    {
+      if (!record->giving || std::this_thread::get_id() != record->giver) {
+        return;
+      }
+      for (int i = 0; i < 100 && !record->ran; ++i) { // time for the thread to take the job, if it can
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      }
+      if (record->ran) {
+        record->outlived = true;
+      }
+    }
+    void operator()() const
+    {
+      record->ran = true;
+    }
+  };
+
+  TEST(
+    BackgroundWorker,
+    NoCopyOfAJobStaysBehindWithItsGiver
+  )
+  {
+    SmallJob::Record record;
+    BackgroundWorker worker;
+    BackgroundWorker::Job job = SmallJob(record);
+    record.giving = true;
+    worker.Give(std::move(job));
+    record.giving = false;
+    worker.Stop();
+    EXPECT_TRUE(record.ran);
+    EXPECT_FALSE(record.outlived);
+  }
 } // namespace

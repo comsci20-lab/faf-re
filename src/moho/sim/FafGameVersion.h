@@ -233,6 +233,10 @@ namespace moho
    */
   [[nodiscard]] std::uint32_t SCFA_ParseSimFixNames(std::string_view text, std::string& unknown);
 
+  /// Added in our engine implementation (#1173): what a launch plays with and this build doesn't have, by the names
+  /// of `SCFA_SimFixNames`, comma-separated: its game will desync here. Empty when nothing is missing.
+  [[nodiscard]] std::string SCFA_MissingSimFixes(std::string_view scenarioInfoText);
+
   /**
    * Added in our engine implementation (#712): the fixes a new game this client starts with `options` (the launch's
    * `ScenarioInfo.Options`) plays with: the game data's version, the launch's own options and the `sim_Fix*` switches.

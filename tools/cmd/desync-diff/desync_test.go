@@ -126,6 +126,20 @@ func TestUploadCompareAndRead(t *testing.T) {
 	}
 }
 
+// A dump that could not be written is an error for the game that sent it, not a 201.
+func TestADumpThatCannotBeStoredIsRefused(t *testing.T) {
+	out := t.TempDir()
+	if err := os.WriteFile(filepath.Join(out, "424242"), nil, 0o644); err != nil { // a file where the folder goes
+		t.Fatal(err)
+	}
+	s := &server{options: options{prefix: "/dumps", out: out, token: "up", readToken: "rd", maxMB: 64}}
+	rec := request(t, s, "POST", "/dumps", fakeDump(t, 0, "12000.0 0x463b8000"), map[string]string{
+		"Authorization": "Bearer up", "X-FAF-Dump": "desync_424242_beat300_army0.tar.gz"})
+	if rec.Code != 500 {
+		t.Fatalf("a dump that was not stored: %d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestCompareSameDumpExitsZero(t *testing.T) {
 	a := fakeDump(t, 0, "1.0 0x3f800000")
 	read := func(string) ([]byte, error) { return a, nil }

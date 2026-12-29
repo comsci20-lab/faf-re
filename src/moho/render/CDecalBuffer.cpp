@@ -372,7 +372,7 @@ bool CDecalBuffer::IsDecalVisibleForArmy(
 bool moho::sim_DecalSettledSkip = true;
 TConVar<bool> gTConVar_sim_DecalSettledSkip(
   "sim_DecalSettledSkip",
-  "64-bit: the per-tick decal walk skips decals that hold every visibility bit a visit can set and whose focus state "
+  "64-bit: the per-tick decal walk skips decals to which a visit can add no visibility bit and whose focus state "
   "matches, until alliances, the army list or the focus army change (same sim).",
   &sim_DecalSettledSkip
 );
@@ -432,13 +432,18 @@ void CDecalBuffer::CleanupTick()
       static CWalkMemo sMemo; // Added in our engine implementation (sim_WalkMemo): the decals' order of the last walk
       sMemo.Begin();
       static constexpr std::size_t kLines[] = {64u, 128u, 192u};
-      // One visit; returns what `shouldBeVisible` came out as.
-      const auto visit = [&](CDecalHandle* const handle) -> bool {
+      // One visit; returns whether `shouldBeVisible` is true and whether future visits may still set army flags.
+      struct VisitResult
+      {
+        bool shouldBeVisible;
+        bool canGainBits;
+      };
+      const auto visit = [&](CDecalHandle* const handle) -> VisitResult {
+        const bool bypassRecon = handle->mInfo.mIsSplat == 0u;
+        const bool graceWindow = handle->mInfo.mStartTick != 0u && (handle->mCreatedAtTick + 10u > curTick);
+        const bool canGainBits = bypassRecon || graceWindow;
         if (rotatingArmyMask != 0u && (handle->mArmyVisibilityFlags & rotatingArmyMask) == 0u) {
-          const bool bypassRecon = handle->mInfo.mIsSplat == 0u;
-          const bool graceWindow = handle->mInfo.mStartTick != 0u && (handle->mCreatedAtTick + 10u > curTick);
-
-          if (bypassRecon || graceWindow) {
+          if (canGainBits) {
             CArmyImpl* sourceArmy = nullptr;
             if (handle->mInfo.mArmy < armyCount) {
               sourceArmy = armiesBegin[handle->mInfo.mArmy];
@@ -476,13 +481,14 @@ void CDecalBuffer::CleanupTick()
           mPendingHideObjectIds.push_back(handle->mInfo.mObj);
           handle->mVisibleInFocus = 0u;
         }
-        return shouldBeVisible;
+        return {shouldBeVisible, canGainBits};
       };
 
 #if SCFA_ARCH_64BIT
       if (sim_DecalSettledSkip) {
         // Every bit a visit can set: rotating army r (non-civilian, index < 32) sets the bit of each army allied
-        // with it. A decal holding all of them, whose focus state matches, is left as it is by every visit.
+        // with it. A decal holding all of them, or a splat past its first ticks, whose focus state matches, is left
+        // as it is by every visit.
         std::uint32_t reachable = 0u;
         for (std::size_t r = 0; r < armyCount && r < 32u; ++r) {
           const CArmyImpl* const observer = armiesBegin[r];
@@ -520,11 +526,9 @@ void CDecalBuffer::CleanupTick()
           if (sim_WalkMemo) {
             CWalkMemo::Load(sActiveMemo.Visit(handle, 8u), kActiveLines);
           }
-          const bool shouldBeVisible = visit(handle);
-          if (
-            (handle->mArmyVisibilityFlags & reachable) == reachable &&
-            handle->mVisibleInFocus == (shouldBeVisible ? 1u : 0u)
-          ) {
+          const VisitResult result = visit(handle);
+          const bool flagsSettled = !result.canGainBits || (handle->mArmyVisibilityFlags & reachable) == reachable;
+          if (flagsSettled && handle->mVisibleInFocus == (result.shouldBeVisible ? 1u : 0u)) {
             node->ListUnlink(); // settled
           }
           node = next;

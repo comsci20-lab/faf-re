@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <exception>
 #include <mutex>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -22,6 +23,7 @@
 #include "moho/console/CConCommand.h"
 #include "moho/sim/SimWorkerPool.h"
 #include "moho/sim/WorkerJobChunks.h"
+#include "platform/GiveWay.h"
 
 namespace moho
 {
@@ -48,9 +50,17 @@ namespace moho
     &user_Workers
   );
 
+  TConVar<bool> gTConVar_user_GiveWay(
+    "user_GiveWay",
+    "Background work that no frame waits for gives way to the frame and the simulation when the processor is full. "
+    "Never affects the simulation.",
+    &platform::gGiveWay
+  );
+
   struct CUserWorkerPool::Impl
   {
-    unsigned int workerCount = 0;
+    unsigned int asked = 0;       // what the setting asked for when the pool last took it
+    unsigned int workerCount = 0; // the same, or fewer once the system refused some of them
     std::vector<std::thread> threads;
 
     std::mutex mutex; // guards everything below except `chunks`
@@ -173,7 +183,7 @@ namespace moho
       }
     }
 
-    /** Each worker is given its placement, for the reason given at CSimWorkerPool's Start. */
+    /** Each worker is given its placement, for the reason given at CSimWorkerPool's Start; refused threads too. */
     void Start()
     {
       std::uint64_t startGeneration = 0;
@@ -182,11 +192,23 @@ namespace moho
         startGeneration = generation;
       }
       threads.reserve(workerCount);
-      for (unsigned int index = 0; index < workerCount; ++index) {
-        const SThreadPlacement placement = PlacementFor(EThreadRole::UserWorker, index);
-        threads.emplace_back([this, index, placement, startGeneration] {
-          WorkerMain(index, placement, startGeneration);
-        });
+      try {
+        for (unsigned int index = 0; index < workerCount; ++index) {
+          const SThreadPlacement placement = PlacementFor(EThreadRole::UserWorker, index);
+          CheckWorkerStartLimit(threads.size());
+          threads.emplace_back([this, index, placement, startGeneration] {
+            WorkerMain(index, placement, startGeneration);
+          });
+        }
+      } catch (const std::system_error& error) {
+        scfa::Warnf(
+          "UserWorkerPool: the system gave %zu of %u worker threads (%s); the main thread does the rest of their work",
+          threads.size(),
+          workerCount,
+          error.what()
+        );
+        workerCount = static_cast<unsigned int>(threads.size());
+        return;
       }
       scfa::Logf("UserWorkerPool: started %u worker threads", workerCount);
     }
@@ -266,21 +288,21 @@ namespace moho
     Impl& impl = *mImpl;
     {
       const unsigned int wanted = ConfiguredWorkerCount();
-      if (wanted != impl.workerCount) {
+      if (wanted != impl.asked) {
         impl.Stop();
+        impl.asked = wanted;
         impl.workerCount = wanted;
       }
     }
 
+    if (impl.workerCount > 0u && count > grain && impl.threads.empty()) {
+      impl.Start();
+    }
     if (impl.workerCount == 0u || count <= grain) {
       for (std::size_t begin = 0; begin < count; begin += grain) {
         fn(context, begin, std::min(count, begin + grain));
       }
       return;
-    }
-
-    if (impl.threads.empty()) {
-      impl.Start();
     }
 
     impl.Open(count, grain, fn, context);

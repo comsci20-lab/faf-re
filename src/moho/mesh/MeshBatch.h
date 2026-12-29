@@ -181,6 +181,14 @@ namespace moho
     static void UploadBonePalettes();
 
     /**
+     * Added in our engine implementation (ren_FarTrees): the record that a draw of this unskinned batch reads for
+     * `instance` where it now stands, RecordStride() bytes, and the draws of `count` such records.
+     */
+    [[nodiscard]] static std::uint32_t RecordStride();
+    void FormatRecord(const MeshInstance& instance, std::uint8_t* record) const;
+    void RenderRecords(const std::uint8_t* records, std::int32_t count);
+
+    /**
      * Releases the default-pool resources all hardware batches share - the bone palette texture and the per-instance
      * ring buffer - ahead of a device reset or shutdown. Both are rebuilt on first use.
      */
@@ -209,6 +217,8 @@ namespace moho
     void* mScratchVertexData = nullptr;
     // Added in our engine implementation (ren_WreckGlow): the mesh is a wreck's, by its shader.
     bool mIsWreckage = false;
+    // Added in our engine implementation (ren_ModernProps): a missile's, unit's or effect's mesh, not a map's.
+    bool mIsNoProp = false;
     /// Added in our engine implementation: names this batch in the instances whose bones a frame wrote for it; an
     /// address would name a later batch too.
     std::uint32_t mBoneBatchId = 0;

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -372,6 +373,36 @@ func TestSettingsHaveTheSpectatorDelay(t *testing.T) {
 		if n != 1 {
 			t.Errorf("%s: %d times in the settings", name, n)
 		}
+	}
+}
+
+func TestAHostSaysItsGameVersionAndRefusesAnother(t *testing.T) {
+	s, err := parseSettings([]byte(`{"game_version": 3841, "lobby": {"globalOpts": [{"key": "Victory", "label": "Victory", "default": 1, "values": [{"key": "demoralization", "text": "Assassination"}]}]}}`))
+	if err != nil || s.GameVersion != 3841 {
+		t.Fatalf("the settings' game version: %d %v", s.GameVersion, err)
+	}
+	m := testManager(t)
+	m.pool = Pool{Enabled: true, Access: "open", CPUs: []int{0, 1}, MaxGames: 2, MaxPlayers: 8, LobbyMinutes: 5}
+	m.settings = &settingsSource{base: &s}
+	m.settings.version.Store(3841)
+	a := &api{token: "0123456789abcdef0123", m: m, maps: m.maps, procDir: t.TempDir(), hostName: "h", settings: m.settings}
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/host", nil)
+	req.Header.Set("Authorization", "Bearer "+a.token)
+	rec := httptest.NewRecorder()
+	a.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), `"game_version":3841`) {
+		t.Errorf("the host's answer: %s", rec.Body)
+	}
+	body := RequestBody{Player: "Ann", Map: "scmp_009", GameVersion: 3840}
+	if _, status, err := m.submitRequest(body, "198.51.100.1"); status != http.StatusConflict || !strings.Contains(fmt.Sprint(err), "3841") {
+		t.Errorf("players with other game data: %d %v", status, err)
+	}
+	seats := []Seat{{Seat: 1, Kind: "human", Name: "Ann", UID: 1}}
+	if text := matchFile(&Lobby{ID: "l1", Control: "player", Seats: seats, GameVersion: 3841}, "x"); !strings.Contains(text, "GameVersion = 3841") {
+		t.Errorf("the match doesn't hold its server to the version:\n%s", text)
+	}
+	if text := matchFile(&Lobby{ID: "l2", Control: "player", Seats: seats}, "x"); strings.Contains(text, "GameVersion") {
+		t.Errorf("a match that asks for no version:\n%s", text)
 	}
 }
 

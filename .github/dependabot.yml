@@ -39,15 +39,6 @@ updates:
     groups:
       all:
         patterns: ["*"]
-  - package-ecosystem: cargo
-    directory: /tools/netmodel
-    schedule:
-      interval: weekly
-    commit-message:
-      prefix: "build(deps)"
-    groups:
-      all:
-        patterns: ["*"]
   - package-ecosystem: gradle
     directory: /android
     schedule:

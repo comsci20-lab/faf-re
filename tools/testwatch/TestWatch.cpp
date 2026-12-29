@@ -33,7 +33,7 @@
 #include <vector>
 
 #if SCFA_PLATFORM_WINDOWS
-#include <windows.h>
+#include "StartRest.h"
 
 #include <tlhelp32.h>
 #else
@@ -344,7 +344,7 @@ namespace
       std::map<Id, Test> tests;
       bool same = true;
       for (const auto& [id, program] : programs) {
-        if (program.parent != mCtest) {
+        if (!IsTest(programs, program)) {
           continue;
         }
         Test test;
@@ -378,6 +378,22 @@ namespace
     }
 
   private:
+    /// ctest starts a GoogleTest program through scfa_test_end (TestEnd.cpp), which only waits for it.
+    [[nodiscard]] bool IsTest(
+      const Programs& programs,
+      const Program& program
+    ) const
+    {
+      const auto starts = [](const Program& one) {
+        return one.name == "scfa_test_end" || one.name == "scfa_test_end.exe";
+      };
+      if (program.parent == mCtest) {
+        return !starts(program);
+      }
+      const auto parent = programs.find(program.parent);
+      return parent != programs.end() && parent->second.parent == mCtest && starts(parent->second);
+    }
+
     struct Test
     {
       Programs parts; ///< the test and every process below it
@@ -480,30 +496,10 @@ namespace
     const int skipped
   )
   {
-    // The rest of the own command line as it came: quoting it again would change it.
-    const wchar_t* rest = GetCommandLineW();
-    for (int word = 0; word < skipped; ++word) {
-      for (bool quoted = false; *rest != 0 && (quoted || (*rest != L' ' && *rest != L'\t')); ++rest) {
-        quoted ^= *rest == L'"';
-      }
-      while (*rest == L' ' || *rest == L'\t') {
-        ++rest;
-      }
-    }
-    std::wstring command = rest;
-    STARTUPINFOW start{};
-    start.cb = sizeof(start);
-    start.dwFlags = STARTF_USESTDHANDLES;
-    start.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
-    start.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
-    start.hStdError = GetStdHandle(STD_ERROR_HANDLE);
     PROCESS_INFORMATION child{};
-    if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr, &start, &child)) {
-      std::fprintf(stderr, "scfa_test_watch: the program does not start (error %lu)\n", GetLastError());
+    if (!scfa::testwatch::StartRest(skipped, "scfa_test_watch", child)) {
       return 127;
     }
-    CloseHandle(child.hThread);
-    (void)SetConsoleCtrlHandler(nullptr, TRUE); // Ctrl+C is for ctest, which ends its tests
     Watch watch(child.dwProcessId);
     const auto between = static_cast<DWORD>(gBetweenLooks.count());
     while (WaitForSingleObject(child.hProcess, between) == WAIT_TIMEOUT) {

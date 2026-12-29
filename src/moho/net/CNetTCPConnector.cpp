@@ -5,7 +5,6 @@
 #include <atomic>
 #include <cstddef>
 #include <cstring>
-#include <new>
 
 #include "CMessageStream.h"
 #include "CNetTCPConnection.h"
@@ -225,12 +224,7 @@ INetConnection* CNetTCPConnector::Connect(
 
   scfa::Logf("CNetTCPConnector::Connect(%s:%d)...", NET_GetDottedOctetFromUInt32(address).c_str(), port);
 
-  auto* const connection = new (std::nothrow) CNetTCPConnection(this, socket, address, port, kNetStateConnecting);
-  if (!connection) {
-    // FA/Moho behavior: allocation failure returns null without closing opened socket.
-    return nullptr;
-  }
-  return connection;
+  return new CNetTCPConnection(this, socket, address, port, kNetStateConnecting);
 }
 
 /**
@@ -268,7 +262,7 @@ INetConnection* CNetTCPConnector::Accept(
     }
   }
 
-  return new (std::nothrow) CNetTCPConnection(this, platform::net::kInvalidSocket, address, port, kNetStateAnswering);
+  return new CNetTCPConnection(this, platform::net::kInvalidSocket, address, port, kNetStateAnswering);
 }
 
 /**

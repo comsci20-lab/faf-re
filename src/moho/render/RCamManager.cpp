@@ -98,14 +98,12 @@ namespace moho
   )
   {
     CameraImpl* camera = nullptr;
-    CameraImpl* const storage = static_cast<CameraImpl*>(::operator new(sizeof(CameraImpl), std::nothrow));
-    if (storage != nullptr) {
-      try {
-        camera = new (storage) CameraImpl(name, map, luaState);
-      } catch (...) {
-        ::operator delete(storage);
-        throw;
-      }
+    CameraImpl* const storage = static_cast<CameraImpl*>(::operator new(sizeof(CameraImpl)));
+    try {
+      camera = new (storage) CameraImpl(name, map, luaState);
+    } catch (...) {
+      ::operator delete(storage);
+      throw;
     }
 
     mCams.push_back(camera);
@@ -113,15 +111,15 @@ namespace moho
   }
 
   void RCamManager::ForgetCamera(
-    const CameraImpl* const camera
+    const RCamCamera* const camera
   )
   {
     if (camera == nullptr) {
       return;
     }
 
-    CameraImpl* const needle = const_cast<CameraImpl*>(camera);
-    CameraImpl** const compactedEnd = fa::remove(mCams.begin(), mCams.end(), needle);
+    // The camera is half destroyed by now, so it is compared as the base that is left of it.
+    CameraImpl** const compactedEnd = fa::remove(mCams.begin(), mCams.end(), camera);
     if (compactedEnd != mCams.end()) {
       mCams.erase(compactedEnd, mCams.end());
     }

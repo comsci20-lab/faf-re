@@ -19,8 +19,9 @@
 
 namespace moho::griff::draft
 {
-  /// The limit: a draft holds this many plans, and a line has no more places than that.
-  constexpr std::size_t kMaxPlans = 30;
+  /// The limit: a draft holds this many plans, as many as the engine queues orders for a builder
+  /// (UserCommandIssue.cpp), and a line has no more places than that.
+  constexpr std::size_t kMaxPlans = 500;
 
   /// What a building must stand on: nothing, or a resource deposit of a kind, where FAF builds it only.
   enum class Deposit
@@ -157,6 +158,8 @@ namespace moho::griff::draft
     std::size_t building = 0;
     float x = 0;
     float z = 0;
+
+    [[nodiscard]] bool operator==(const Plan&) const = default;
   };
 
   /// A place a deposit's building could take there, the deposit's middle (FAF's ResourceDeposit: its cells' rectangle,
@@ -252,29 +255,40 @@ namespace moho::griff::draft
       return mPlans.size() >= kMaxPlans;
     }
 
-    /// Whether a building there would take ground of a plan, but the one numbered `except`.
+    /// Whether a building there would take ground of a plan.
     [[nodiscard]] bool OnPlan(
       const Building& building,
       const float x,
-      const float z,
-      const int except = 0
+      const float z
     ) const
     {
       const Rect rect = SkirtRect(building, x, z);
       return std::any_of(mPlans.begin(), mPlans.end(), [&](const Plan& plan) {
-        return plan.id != except && SkirtRect(BuildingOf(plan), plan.x, plan.z).Overlaps(rect);
+        return SkirtRect(BuildingOf(plan), plan.x, plan.z).Overlaps(rect);
       });
     }
 
-    /// Whether a plan's ground is taken: by another plan's, or by what FAF's own check refuses.
+    /// Of each plan, in their order, whether its ground is taken: by another plan's, or by what FAF's own check
+    /// refuses.
     template <typename Free>
-    [[nodiscard]] bool Taken(
-      const Plan& plan,
+    [[nodiscard]] std::vector<bool> Taken(
       Free&& free
     ) const
     {
-      const Building& building = BuildingOf(plan);
-      return OnPlan(building, plan.x, plan.z, plan.id) || !free(building, plan.x, plan.z);
+      const std::vector<Rect> grounds = Grounds();
+      std::vector<bool> taken(mPlans.size());
+      for (std::size_t at = 0; at < mPlans.size(); ++at) {
+        for (std::size_t other = at + 1; other < mPlans.size(); ++other) {
+          if (grounds[at].Overlaps(grounds[other])) {
+            taken[at] = true;
+            taken[other] = true;
+          }
+        }
+        if (!taken[at]) {
+          taken[at] = !free(BuildingOf(mPlans[at]), mPlans[at].x, mPlans[at].z);
+        }
+      }
+      return taken;
     }
 
     /// Where a plan of the picked building at this world place would land: on FAF's grid.
@@ -418,9 +432,14 @@ namespace moho::griff::draft
         return line;
       }
       const Building& building = BuildingOf(*start);
+      const std::vector<Rect> grounds = Grounds();
       for (const moho::griff::draft::Place& at :
            Line(building, moho::griff::draft::Place{start->x, start->z}, moho::griff::draft::Place{x, z})) {
-        line.emplace_back(at, !OnPlan(building, at.x, at.z) && free(building, at.x, at.z));
+        const Rect rect = SkirtRect(building, at.x, at.z);
+        const bool onPlan = std::any_of(grounds.begin(), grounds.end(), [&rect](const Rect& ground) {
+          return ground.Overlaps(rect);
+        });
+        line.emplace_back(at, !onPlan && free(building, at.x, at.z));
       }
       return line;
     }
@@ -524,6 +543,17 @@ namespace moho::griff::draft
     }
 
   private:
+    /// The ground each plan takes, in their order.
+    [[nodiscard]] std::vector<Rect> Grounds() const
+    {
+      std::vector<Rect> grounds;
+      grounds.reserve(mPlans.size());
+      for (const Plan& plan : mPlans) {
+        grounds.push_back(SkirtRect(BuildingOf(plan), plan.x, plan.z));
+      }
+      return grounds;
+    }
+
     bool Add(
       const std::size_t building,
       const moho::griff::draft::Place& at

@@ -555,9 +555,8 @@ namespace scfa::headless
         host.previousIds.push_back(record.id);
       }
     }
-    remote::wire::SViewFrame merged;
-    const bool applied = host.merger.Decode(own, team, host.codec, merged) &&
-      host.rebuilder->ApplyFrame(std::move(merged), own.size() + team.size(), packet);
+    const bool applied = host.merger.Decode(own, team, host.codec, host.merged) &&
+      host.rebuilder->SwapInFrame(host.merged, own.size() + team.size(), packet);
     host.rebuilder->SetPoseLane(nullptr);
     if (!applied) {
       ++host.framesBad;

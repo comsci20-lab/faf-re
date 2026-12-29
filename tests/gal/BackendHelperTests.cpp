@@ -101,6 +101,7 @@ TEST(
   ErrorsCarryFileLineAndTheHresultText
 )
 {
+  EXPECT_THROW(backend::ThrowHresult("DeviceD3D12.cpp", 42, E_OUTOFMEMORY), scfa::gal::OutOfMemory);
   const Thrown hresult = Catch([] {
     backend::ThrowHresult("DeviceD3D12.cpp", 42, E_OUTOFMEMORY);
   });

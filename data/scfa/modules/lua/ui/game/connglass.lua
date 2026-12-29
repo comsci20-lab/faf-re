@@ -16,6 +16,23 @@ local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
 local Glass = import('/scfa/modules/lua/ui/remaster/glass.lua')
 local ClientArmies = import('/scfa/modules/lua/ui/game/clientarmies.lua')
 
+local langMod
+local function Lang()
+    if langMod == nil then
+        local ok, m = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+        langMod = ok and type(m) == 'table' and type(m.T) == 'function' and m or false
+    end
+    return langMod or nil
+end
+local LangUI = {
+    T = function(text, ...)
+        local m = Lang()
+        if m then return m.T(text, unpack(arg)) end
+        return arg.n > 0 and string.format(text, unpack(arg)) or text
+    end,
+    WidthChars = Glass.WidthChars,
+}
+
 local P = Vector.Parts
 local N = P.N
 local Argb = Glass.Argb
@@ -115,9 +132,10 @@ local function Create(clients, quietNames)
 
     local c = dialog.canvas
     local T = c.T
-    c.Text(dialog.fixed, kW / 2, 47, 'Connection Interrupted', 27, 'fff4fbfc', 'title', 'middle')
+    local title = LangUI.T('Connection Interrupted')
+    c.Text(dialog.fixed, kW / 2, 47, title, 27, 'fff4fbfc', 'title', 'middle')
     c.Picture(dialog.fixed, kW / 2 - 504, 29, 1008, 18, 7, 'ctitle', function()
-        return P.HoloTitle(T, kW / 2, 47 - 27 * 0.34, 1000, string.len('Connection Interrupted') * 27 * 0.3 + 30)
+        return P.HoloTitle(T, kW / 2, 47 - 27 * 0.34, 1000, LangUI.WidthChars(title) * 27 * 0.3 + 30)
     end)
     local L, R = 36, kW - 36
     local top = 146
@@ -125,10 +143,9 @@ local function Create(clients, quietNames)
     c.Solid(dialog.fixed, L + cw + kGap / 2, top + 6, 1, per * kRow - 12, 3, Argb(T.dim, 0.35))
     local fy = top + per * kRow + 10
     c.Solid(dialog.fixed, L + 8, fy, R - L - 16, 1, 3, Argb(T.dim, 0.35))
-    c.Text(dialog.fixed, L + 12, fy + 26, 'The game is paused for everyone until each player is back or ejected. ' ..
-        'Each row says whom that player voted to eject; click Votes to light up the voters.', 14.5, Argb(T.soft))
+    c.Text(dialog.fixed, L + 12, fy + 26, LangUI.T('The game is paused for everyone until each player is back or ejected. Each row says whom that player voted to eject; click Votes to light up the voters.'), 14.5, Argb(T.soft))
     -- Leave the Game: FAF's End Game, with its question first.
-    c.Button(dialog.fixed, R - 236, H - 72, 236, 46, 'Leave the Game', 17, function()
+    c.Button(dialog.fixed, R - 236, H - 72, 236, 46, LangUI.T('Leave the Game'), 17, function()
         UIUtil.QuickDialog(GetFrame(0), "<LOC EXITDLG_0001>Are you sure you'd like to quit?",
             '<LOC _Yes>', function() import('/lua/ui/game/tabs.lua').EndGame() end, '<LOC _No>', nil, nil, nil,
             true, { escapeButton = 3, enterButton = 1, worldCover = true })
@@ -187,11 +204,11 @@ local function Paint(dialog, clients)
         if Quiet(index) then table.insert(quietNames, clients[index].name) end
     end
     local waiting = table.getn(quietNames) > 0
-    c.Text(list, kW / 2, 96, waiting and ('Waiting for ' .. table.concat(quietNames, ' and ') .. '.') or
-        'Every player is back. The game goes on.', 18, waiting and 'ffffd2cb' or 'ffd8f4d0', true, 'middle')
+    c.Text(list, kW / 2, 96, waiting and LangUI.T('Waiting for %s.', table.concat(quietNames, LangUI.T(' and '))) or
+        LangUI.T('Every player is back. The game goes on.'), 18, waiting and 'ffffd2cb' or 'ffd8f4d0', true, 'middle')
     if waiting then
-        c.Text(list, kW / 2, 120, 'Eject unlocks after ' .. Clock(dialog.unlock + 5) ..
-            ' without contact; after ' .. Clock(dialog.force + 5) .. ' the game ejects the player itself.', 15,
+        c.Text(list, kW / 2, 120, LangUI.T('Eject unlocks after %s without contact; after %s the game ejects the player itself.',
+            Clock(dialog.unlock + 5), Clock(dialog.force + 5)), 15,
             Argb(T.soft), false, 'middle')
     end
 
@@ -225,10 +242,10 @@ local function Paint(dialog, clients)
         if army then
             c.Sign(list, army.faction, out and 'ff5a6468' or army.color, x + 54, y + 13, 18, 7)
         end
-        c.Text(list, x + 80, y + 28, tostring(client.name) .. (mine and ' (you)' or ''), 17,
+        c.Text(list, x + 80, y + 28, mine and LangUI.T('%s (you)', tostring(client.name)) or tostring(client.name), 17,
             out and 'ff7d8a8e' or 'fff1f6f7', true)
         if ejected then
-            c.Text(list, x + 54, y + 50, table.getn(client.ejectedBy or {}) > 0 and 'Ejected' or 'Not connected', 14,
+            c.Text(list, x + 54, y + 50, table.getn(client.ejectedBy or {}) > 0 and LangUI.T('Ejected') or LangUI.T('Not connected'), 14,
                 'ffff8a7c')
         elseif dead then
             c.Picture(list, x + 53, y + 37, 16, 16, 8, 'cskull', function()
@@ -236,13 +253,14 @@ local function Paint(dialog, clients)
                     '0 0 0 -6.5 6c0 2.3 1.2 3.7 2.6 4.5V6h7.8V3.5C5.3 2.7 6.5 1.3 6.5 -1A6.5 6 0 0 0 0 -7z"/><circle ' ..
                     'cx="-2.4" cy="-1" r="1.7" fill="#05090b"/><circle cx="2.4" cy="-1" r="1.7" fill="#05090b"/></g>'
             end)
-            c.Text(list, x + 74, y + 50, 'Defeated, watching', 14, 'ff8a9599')
+            c.Text(list, x + 74, y + 50, LangUI.T('Defeated, watching'), 14, 'ff8a9599')
         elseif quiet then
             local q = client.quiet / 1000
             local left = math.max(0, dialog.force - dialog.time)
-            c.Text(list, x + 54, y + 50, 'No contact for ' .. Clock(q), 14, 'ffff8a7c', true)
-            c.Text(list, x + 204, y + 50, left > 0 and ('auto eject in ' .. Clock(left)) or 'auto eject now', 13,
-                'ffffb0a6')
+            c.Fit(c.Text(list, x + 54, y + 50, LangUI.T('No contact for %s', Clock(q)), 14, 'ffff8a7c', true), 144)
+            -- the votes stand beside it once there are any, else the Eject button
+            c.Fit(c.Text(list, x + 204, y + 50, left > 0 and LangUI.T('auto eject in %s', Clock(left)) or LangUI.T('auto eject now'),
+                13, 'ffffb0a6'), cw - 204 - (table.getn(voters) > 0 and 248 or 116))
             local fraction = math.min(1, dialog.time / dialog.force)
             c.Solid(list, x + 8, y + rh - 9, cw - 16, 3, 5, '2eff5a4a')
             if fraction > 0 then
@@ -261,14 +279,15 @@ local function Paint(dialog, clients)
                 end
                 return s
             end)
-            c.Text(list, x + 80, y + 50, tostring(math.floor(ping)) .. ' ms', 14, Argb(T.soft))
+            c.Text(list, x + 80, y + 50, LangUI.T('%d ms', math.floor(ping)), 14, Argb(T.soft))
         end
         -- The votes to eject a quiet player: a meter; a click lights up who voted.
         if quiet and table.getn(voters) > 0 then
             local vx, vw = x + cw - 240, 112
             local on = dialog.focus == index
-            c.Text(list, vx, y + 25, on and 'Voters lit' or 'Votes', 12, on and 'ffffd2cb' or Argb(T.soft))
-            c.Text(list, vx + vw + 4, y + 25, table.getn(voters) .. ' of ' .. inGame, 13, 'ffffd2cb', true, 'end')
+            c.Fit(c.Text(list, vx, y + 25, on and LangUI.T('Voters lit') or LangUI.T('Votes'), 12, on and 'ffffd2cb' or Argb(T.soft)),
+                66)
+            c.Text(list, vx + vw + 4, y + 25, LangUI.T('%d of %d', table.getn(voters), inGame), 13, 'ffffd2cb', true, 'end')
             c.Solid(list, vx, y + 33, vw, 5, 6, Argb(T.dim, 0.35))
             c.Solid(list, vx, y + 33, vw * math.min(1, table.getn(voters) / math.max(1, inGame)), 5, 7, 'ffff8a7c')
             local target = index
@@ -290,7 +309,7 @@ local function Paint(dialog, clients)
             end
             if table.getn(by) > 0 then
                 local tx = x + cw - 12 - table.getn(by) * 52
-                c.Text(list, tx - 8, y + 35, mine and 'You voted to eject' or 'Voted to eject', 12.5, 'ffffb0a6', false,
+                c.Text(list, tx - 8, y + 35, mine and LangUI.T('You voted to eject') or LangUI.T('Voted to eject'), 12.5, 'ffffb0a6', false,
                     'end')
                 for _, target in by do
                     local tarmy = armies[target]
@@ -316,14 +335,14 @@ local function Paint(dialog, clients)
                     return '<path d="' .. P.Box(ex, y + 12, 96, 36, 6) .. '" fill="#ff5a4a" fill-opacity=".18" ' ..
                         'stroke="#ff5a4a" stroke-opacity=".7"/>'
                 end)
-                c.Text(list, ex + 48, y + 35, 'Voted', 14, 'ffffd2cb', true, 'middle')
+                c.Fit(c.Text(list, ex + 48, y + 35, LangUI.T('Voted'), 14, 'ffffd2cb', true, 'middle'), 88)
             elseif canEject then
                 local target = index
                 c.Picture(list, ex - 12, y, 120, 60, 8, 'ceject', function()
                     return P.HButton({ glow = 'ff5a4a', core = 'ffd9d3' }, ex, y + 12, 96, 36, 'ff5a4a', false,
                         { c = 7, inset = 6, flat = true })
                 end)
-                c.Text(list, ex + 48, y + 30 + 15 * 0.35, 'Eject', 15, 'ffffd2cb', 'title', 'middle')
+                c.Fit(c.Text(list, ex + 48, y + 30 + 15 * 0.35, LangUI.T('Eject'), 15, 'ffffd2cb', 'title', 'middle'), 82)
                 c.Area(list, ex, y + 12, 96, 36, 20, function(event)
                     if event.Type == 'ButtonPress' and event.Modifiers.Left then
                         EjectSessionClient(target)
@@ -336,7 +355,8 @@ local function Paint(dialog, clients)
                     return '<path d="' .. P.Box(ex, y + 12, 96, 36, 6) .. '" fill="#04080a" fill-opacity=".5" stroke="#' ..
                         T.dim .. '" stroke-opacity=".4"/>'
                 end)
-                c.Text(list, ex + 48, y + 35, 'in ' .. Clock(dialog.unlock - dialog.time), 13, Argb(T.dim), false, 'middle')
+                c.Fit(c.Text(list, ex + 48, y + 35, LangUI.T('in %s', Clock(dialog.unlock - dialog.time)), 13, Argb(T.dim), false,
+                    'middle'), 88)
             end
         end
     end

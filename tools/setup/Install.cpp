@@ -24,7 +24,7 @@ namespace scfa::setup
   {
     using scfa::online::JsonNode;
 
-    /** The release's own release.json, kept with its signature next to the exe (tools/release/release_manifest.py). */
+    /** The release's own release.json, kept with its signature next to the exe (tools/release/check/Manifest.h). */
     constexpr char kReleaseManifestName[] = "release.json";
 
     /** The names of FAF's faf-uid program an older setup put next to the engine and recorded in extras. */
@@ -99,6 +99,7 @@ namespace scfa::setup
       {
         std::ofstream out(target, std::ios::binary | std::ios::trunc);
         out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        out.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
         if (!out) {
           return std::unexpected("unwritable: " + moho::PathToUtf8(target));
         }
@@ -572,8 +573,8 @@ namespace scfa::setup
     }
 
     // The game could have been started since the checks ran.
-    if (const auto running = EngineRunning(s.installDir / s.exeName); running && *running) {
-      return std::unexpected(std::string("the engine is running; close the game and run setup again"));
+    if (const auto running = InstallRunning(s); running && *running) {
+      return std::unexpected(std::string("a game is running; close it and run setup again"));
     }
     InstallRecord old = ReadRecord(s.installDir).value_or(InstallRecord{});
     const auto replaced = SwapIn(s.installDir, stage, backup, *files);
@@ -622,9 +623,14 @@ namespace scfa::setup
       }
     }
     std::ranges::sort(record.originals);
-    // Files an earlier install put here that this package no longer has.
+    // Files an earlier install put here that this package no longer has. The program FAF's client starts stays while
+    // the client does: it starts FAF's game when the engine beside it is too old.
     for (const std::string& f : old.files) {
       if (!Contains(*files, f)) {
+        if (f == kWrapName && ClientStartsEngine(s)) {
+          record.files.push_back(f);
+          continue;
+        }
         std::filesystem::remove(s.installDir / Native(f), error);
       }
     }
@@ -684,8 +690,8 @@ namespace scfa::setup
       }
       return std::unexpected(record.error());
     }
-    if (const auto running = EngineRunning(s.installDir / s.exeName); running && *running) {
-      return std::unexpected(std::string("the engine is running; close the game first"));
+    if (const auto running = InstallRunning(s); running && *running) {
+      return std::unexpected(std::string("a game is running; close it first"));
     }
     if (
       !o.yes &&
@@ -696,6 +702,10 @@ namespace scfa::setup
       )
     ) {
       return {};
+    }
+    // First, as the client could start no game at all once its program is gone.
+    if (const auto client = UnlinkFafClient(s, !o.yes); !client) {
+      return client;
     }
     std::error_code error;
     for (const std::string& f : record->files) {

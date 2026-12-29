@@ -15,7 +15,7 @@
 
 #include <gtest/gtest.h>
 
-#include "platform/EnvNames.h"
+#include "../StockEffects.h"
 #include "moho/render/HdrShader.h"
 #include "moho/render/lighting/ModernLighting.h"
 #include "moho/render/TemporalAAShader.h"
@@ -31,23 +31,6 @@
 namespace
 {
   using namespace moho::lighting;
-
-  bool ReadStock(
-    const char* name,
-    std::string& out
-  )
-  {
-    const char* const dir = std::getenv(SCFA_ENV("STOCK_FX_DIR"));
-    if (dir == nullptr || *dir == '\0') {
-      return false;
-    }
-    std::ifstream in(std::string(dir) + "/" + name, std::ios::binary);
-    if (!in) {
-      return false;
-    }
-    out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-    return true;
-  }
 
   std::size_t Count(
     const std::string& s,
@@ -112,9 +95,9 @@ TEST(
   StockMeshKeepsTheOtherPatchesAnchors
 )
 {
-  std::string text;
-  if (!ReadStock("mesh.fx", text)) {
-    GTEST_SKIP() << "no mesh.fx in SCFA_STOCK_FX_DIR";
+  std::string text = stock_effects::Read("mesh.fx");
+  if (text.empty()) {
+    GTEST_SKIP() << stock_effects::kNoFolder;
   }
   const std::string original = text;
   const PatchResult r = PatchMeshLighting(text);
@@ -136,6 +119,25 @@ TEST(
   EXPECT_FALSE(PatchMeshLighting(again).patched);
   EXPECT_EQ(again, text);
 
+  // trees and rocks: the near ones and the far ones, each reading the shadow map once
+  const std::size_t lookups = Count(text, "ComputeShadow( vertex.shadow, hiDefShadows)");
+  const PatchResult props = PatchPropLighting(text);
+  ASSERT_TRUE(props.patched) << props.error;
+  EXPECT_EQ(props.sites, 4);
+  EXPECT_EQ(Count(text, "color = ScfaModernProp("), 4u);
+  EXPECT_EQ(Count(text, "scfaPropLight.x > 0.5 && vertex.material.w < 0.5"), 4u);
+  EXPECT_EQ(Count(text, "if (maskAlbedo || glow || scfaPropLight.x < 0.5) { environment = "), 1u);
+  EXPECT_EQ(Count(text, "float scfaPropShadow = ComputeShadow( vertex.shadow, hiDefShadows);"), 3u);
+  EXPECT_EQ(Count(text, "float scfaPropShadow = ComputeShadow(vertex.shadow, true);"), 1u);
+  EXPECT_EQ(Count(text, "ComputeShadow( vertex.shadow, hiDefShadows)"), lookups);
+  EXPECT_LT(text.find("float3 ScfaEnvironment("), text.find("float3 ScfaModernProp("));
+  EXPECT_LT(text.find("float3 ScfaModernProp("), text.find("color = ScfaModernProp("));
+  EXPECT_EQ(Braces(text), Braces(original));
+  EXPECT_FALSE(PatchPropLighting(text).patched);
+  std::string unlit = original;
+  EXPECT_FALSE(PatchPropLighting(unlit).patched); // needs the units' lighting first
+  EXPECT_EQ(unlit, original);
+
   // the shadow filter and the dynamic lights continue from this text
   std::string shadowed = text;
   const moho::shadowfilter::PatchResult shadow = moho::shadowfilter::PatchMeshEffect(shadowed, true);
@@ -151,9 +153,9 @@ TEST(
   StockTerrainKeepsTheOtherPatchesAnchors
 )
 {
-  std::string text;
-  if (!ReadStock("terrain.fx", text)) {
-    GTEST_SKIP() << "no terrain.fx in SCFA_STOCK_FX_DIR";
+  std::string text = stock_effects::Read("terrain.fx");
+  if (text.empty()) {
+    GTEST_SKIP() << stock_effects::kNoFolder;
   }
   const std::string original = text;
   // the water levels run first in the chain
@@ -167,9 +169,11 @@ TEST(
     const PatchResult r = PatchTerrainLighting(*source);
     ASSERT_TRUE(r.patched) << r.error;
     EXPECT_EQ(r.sites, 2);
-    EXPECT_EQ(Count(*source, "ScfaModernGround(inNormal, -viewDirection"), 1u);
-    EXPECT_EQ(Count(*source, "color = ScfaModernGround(n, v, albedo, F0"), 1u);
+    EXPECT_EQ(Count(*source, "ScfaModernGround(inNormal, worldTerrain.xy, -viewDirection"), 1u);
+    EXPECT_EQ(Count(*source, "color = ScfaModernGround(n, inV.mTexWT.xy, v, albedo, F0"), 1u);
     EXPECT_EQ(Braces(*source), Braces(before));
+    // the creases know where the pixel lies in the picture of normals
+    EXPECT_EQ(Count(*source, "scfaNormalAt = inTex.xy / inTex.w;"), 1u);
     // the modern colour comes after the classic one and before the water's tint, in both functions
     const std::size_t lit = source->find("// calculate the lit pixels\nfloat4 CalculateLighting(");
     ASSERT_NE(lit, std::string::npos);
@@ -686,18 +690,19 @@ TEST(
   EXPECT_NE(snow.find("hasMap ? normalize(lerp(mappedUp, float3(0, 1, 0), soften))"), std::string_view::npos);
 }
 
-// The bank just above the water stays bare, in the ground's snow pass and in the pass that paints snow where that
-// one does not reach, by the same band and weight, so the two agree along a shore.
+// The strip the waves wash stays bare, however flat the shore, in the ground's snow pass and in the pass that paints
+// snow where that one does not reach, by the same band and weight, so the two agree along a shore.
 TEST(
   WeatherSnowFits,
-  LeavesTheBankAboveTheWaterBare
+  LeavesTheWashedStripAtTheWaterBare
 )
 {
   const std::string_view snow(moho::kWeatherSnowSource);
+  EXPECT_NE(snow.find("static const float WeatherSnowShoreWidth = 3.5;"), std::string_view::npos);
   EXPECT_NE(snow.find("static const float WeatherSnowShoreBand = 1.2;"), std::string_view::npos);
-  EXPECT_NE(snow.find("(p.y - WaterElevation - 0.05) / WeatherSnowShoreBand"), std::string_view::npos);
+  EXPECT_NE(snow.find("clamp(WeatherSnowShoreWidth * tilt, 0.2, WeatherSnowShoreBand)"), std::string_view::npos);
   EXPECT_NE(snow.find("- shore * 1.3) / 0.2"), std::string_view::npos);
   const std::string_view surface(moho::kWeatherShaderSource);
-  EXPECT_NE(surface.find("(p.y - Box.x - 0.05) / 1.2) * (1.0 - onUnit)"), std::string_view::npos);
+  EXPECT_NE(surface.find("clamp(3.5 * tilt, 0.2, 1.2)) * (1.0 - onUnit)"), std::string_view::npos);
   EXPECT_NE(surface.find("- shore * 1.3) / 0.2"), std::string_view::npos);
 }

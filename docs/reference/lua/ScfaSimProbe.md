@@ -44,8 +44,8 @@ table ScfaSimProbe_State()
 
 *Interface · since 2026.12.005 · [source](../../../src/headless/SimProbeLua.cpp)*
 
-The sim-speed probe: running, step, steps, elapsed, finished, outcome, curve, stale.
+The sim-speed probe: running, step, steps, elapsed, finished, outcome, curve, cpuScore, stale.
 
 **Returns**
 
-1. `table`: `running`, `step`, `steps`, `elapsed`, `finished`, `outcome`, `curve` and `stale`
+1. `table`: `running`, `step`, `steps`, `elapsed`, `finished`, `outcome`, `curve`, `cpuScore` and `stale`

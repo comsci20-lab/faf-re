@@ -59,6 +59,9 @@ namespace moho
         desc.cullBackFaces = false;
         desc.sampler = scfa::gal::GpuSampler::LinearClamp;
         mProgram = device->CreateGpuProgram(desc);
+        desc.name = "FxaaWhole";
+        desc.colorWriteMask = 0x0FU;
+        mWholeProgram = device->CreateGpuProgram(desc);
       }
       mSupported = mProgram != nullptr;
       if (mSupported) {
@@ -74,7 +77,26 @@ namespace moho
     const int height
   )
   {
-    if (!mSupported || width <= 0 || height <= 0) {
+    Draw(mProgram.get(), copy, width, height);
+  }
+
+  void FxaaRenderer::RenderWhole(
+    scfa::gal::RenderTarget& picture,
+    const int width,
+    const int height
+  )
+  {
+    Draw(mWholeProgram.get(), picture, width, height);
+  }
+
+  void FxaaRenderer::Draw(
+    scfa::gal::GpuProgram* const program,
+    scfa::gal::RenderTarget& picture,
+    const int width,
+    const int height
+  )
+  {
+    if (!mSupported || program == nullptr || width <= 0 || height <= 0) {
       return;
     }
     const float constants[4] = {
@@ -84,10 +106,10 @@ namespace moho
       static_cast<float>(height),
     };
     scfa::gal::GpuDrawCall draw{};
-    draw.program = mProgram.get();
+    draw.program = program;
     draw.bindings.constants = constants;
     draw.bindings.constantBytes = sizeof(constants);
-    draw.bindings.targets[0] = &copy;
+    draw.bindings.targets[0] = &picture;
     draw.vertexCountPerInstance = 3U;
     draw.instanceCount = 1U;
     mDevice->DrawGpuProgram(draw);

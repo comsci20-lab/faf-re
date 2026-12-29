@@ -53,11 +53,10 @@ macOS was measured on a display. The other rows are read in the documentation an
 
 | Hole | What can happen | Meanwhile |
 |---|---|---|
-| A full screen that switched the display | the desktop's rate is named, not that of the mode in use | the mode in use is the one that was asked for |
+| A full screen that switched the display | the desktop's rate is named, not that of the mode in use | the mode in use is the one that was asked for, and the [frame rate limit](RENDERER_BACKENDS.md#frame-rate-limit) takes that one |
 | A variable rate has no one number | the highest is named, though fewer pictures are shown | right for a limit, wrong for a pace |
 | Windows 11 can change the rate by itself (Dynamic refresh rate) | the mode's rate stays; [`QueryDisplayConfig`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-querydisplayconfig) has a flag for programs that know of it | not tried on such a display |
 | Wayland names no rate, or a false one | the rate is not known, or wrong | the picture is paced by the compositor all the same |
-| The frame limit offers fixed numbers | none of them has to fit the display | [#962](https://github.com/Draiget/scfa-re/issues/962): limits made from this rate |
 
 ## How to change it
 

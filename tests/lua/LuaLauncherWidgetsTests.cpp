@@ -228,6 +228,7 @@ namespace
         ActiveFollowers = function()
           return env.Running()
         end
+        Driver = function() return capturedDriver end
       )");
     }
   };
@@ -976,6 +977,59 @@ namespace
     EXPECT_GT(Num("return afterTwo"), Num("return afterOne"));
     EXPECT_EQ(Num("return aliveAfterJump"), 0.0);
     EXPECT_FLOAT_EQ(Num("return afterJump"), Num("return jumpedPos"));
+  }
+
+  // The lobby opened FAF's new patch notes while its room was still being built: the room took the motion over, and the
+  // list of versions, its rows still clear, stayed empty.
+  TEST_F(
+    LuaLauncherWidgets,
+    RowsThatFadeInArriveWhenAnotherScreenTakesTheMotion
+  )
+  {
+    InstallRealAnimFling();
+    Run(R"(
+      function IsDestroyed(control) return control.destroyed == true end
+      threads = {}
+      function ForkThread(run) table.insert(threads, run) end
+      function WaitSeconds() end
+      function Rows()
+        local rows = {}
+        for i = 1, 5 do
+          rows[i] = Control()
+          rows[i].SetAlpha = function(self, alpha) self.alpha = alpha end
+        end
+        realAnim.RowsIn(rows, 14)
+        return rows
+      end
+      local function Screen()
+        local root = Control()
+        root:Place(0, 0, 1920, 1080)
+        return root
+      end
+      function Alphas(rows)
+        local text = ''
+        for _, row in rows do text = text .. row.alpha .. ' ' end
+        return text
+      end
+
+      moved = Rows()
+      StepAnim(0.05)
+      realAnim.Attach(Screen()) -- the room's
+      for i = 1, 20 do StepAnim(0.05) end
+
+      -- A window over the screen, closed while its rows fade in: they are at their end, and the screen has the motion.
+      under = realAnim.Attached()
+      realAnim.AttachOver(Screen())
+      closed = Rows()
+      local driver = Driver()
+      driver.destroyed = true
+      driver:OnDestroy()
+      for _, run in threads do run() end
+    )");
+    EXPECT_EQ(Str("return Alphas(moved)"), "1 1 1 1 1 ");
+    EXPECT_EQ(Str("return Alphas(closed)"), "1 1 1 1 1 ");
+    EXPECT_EQ(Num("return realAnim.Running()"), 0.0);
+    EXPECT_TRUE(Bool("return realAnim.Attached() == under"));
   }
 
   TEST_F(
@@ -2093,6 +2147,7 @@ namespace
     // a switch to a profile that chose another look: the look follows and the menus are built again, once
     Run(R"(
       threads, applied, rebuilt = {}, 0, 0
+      reopened = 0
       function ForkThread(fn) table.insert(threads, fn) end
       function WaitSeconds() end
       local baseImport = import
@@ -2102,6 +2157,9 @@ namespace
         end
         if path == '/scfa/modules/lua/ui/uiscale.lua' then
           return { CanRebuildMenus = function() return true end, RebuildMenus = function() rebuilt = rebuilt + 1 end }
+        end
+        if path == '/scfa/modules/lua/ui/game/gamemenu.lua' then
+          return { CurrentOptions = function() return {} end, ReopenOptions = function() reopened = reopened + 1 end }
         end
         return baseImport(path)
       end
@@ -2113,6 +2171,7 @@ namespace
       ),
       "modern 1 1"
     );
+    EXPECT_EQ(Num("return reopened"), 1.0);
   }
 
   // gamemenu.lua OwnOptions: ours with the remastered look on or off; the game's own Options and Key bindings only
@@ -2155,6 +2214,24 @@ namespace
     EXPECT_TRUE(Bool("remastered = true return menu.OwnOptions()"));
     EXPECT_TRUE(Bool("platform, remastered = 'android', false return menu.OwnOptions()"));
     EXPECT_FALSE(Bool("fafmenu = true return menu.OwnOptions()"));
+
+    // Opened again in another look, the options stay as they were opened, and who waits for them hears of one close.
+    Run(R"(
+      told, reopened = 0, nil
+      onScreen = { opts = { modal = true, noProfile = true, onClose = function() told = told + 1 end } }
+      function onScreen:Close() if self.opts.onClose then self.opts.onClose() end end
+      menu.CurrentOptions = function() return onScreen end
+      menu.OpenOptions = function(tab, opts)
+        onScreen:Close()
+        reopened = { tab = tab, opts = opts, Close = onScreen.Close }
+        return reopened
+      end
+      menu.ReopenOptions('keys')
+    )");
+    EXPECT_TRUE(Bool("return reopened.tab == 'keys' and reopened.opts.modal and reopened.opts.noProfile"));
+    EXPECT_EQ(Num("return told"), 0.0);
+    EXPECT_EQ(Num("reopened:Close() return told"), 1.0);
+    EXPECT_FALSE(Bool("onScreen = false return menu.ReopenOptions()"));
   }
 
   // The loader of FAF's player pictures, alone: every way a download can end.

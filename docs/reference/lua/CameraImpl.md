@@ -16,7 +16,7 @@ CameraImpl:MoveToPosition(
 )
 ```
 
-*Interface · since next release · [source](../../../src/moho/render/camera/CameraImpl.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/render/camera/CameraImpl.cpp)*
 
 Moves there and keeps the zoom, heading and pitch that aren't given. Engine addition.
 

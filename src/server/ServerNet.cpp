@@ -17,6 +17,7 @@
 #include "remote/SaveVoteMessages.h"
 #include "remote/ServerClient.h"
 #include "remote/net/Datagram.h"
+#include "update/Utf8Path.h"
 
 #if SCFA_PLATFORM_WINDOWS
 #ifndef WIN32_LEAN_AND_MEAN
@@ -164,6 +165,9 @@ namespace scfa::server
   {
     mLobby.SetControl(config.lobbyControl);
     mLinks.SetCompression(config.viewCompression); // plan WP10.13
+    if (!config.meetingFolder.empty()) {
+      mMeeting.emplace(moho::PathFromUtf8(config.meetingFolder));
+    }
   }
 
   CServerNet::~CServerNet()
@@ -233,6 +237,23 @@ namespace scfa::server
     }
   }
 
+  void CServerNet::TickMeeting(
+    const std::uint64_t nowUs
+  )
+  {
+    if (!mMeeting) {
+      return;
+    }
+    if (mCloseLobby.load(std::memory_order_relaxed)) {
+      // The game has its players: their channels keep the way open from here on.
+      mLinks.SetStunServers({});
+      mLinks.SetComingPlayers({});
+      mMeeting.reset();
+      return;
+    }
+    mMeeting->Tick(nowUs, mLinks);
+  }
+
   void CServerNet::Run()
   {
     moho::PlaceNetworkThread();
@@ -250,6 +271,7 @@ namespace scfa::server
       if (mLobby.Open() && mCloseLobby.load(std::memory_order_relaxed)) {
         mLobby.Close();
       }
+      TickMeeting(mNowUs);
       mLinks.Pump(mNowUs - mStartUs, *this);
       if (!mContentKnown) {
         {
@@ -347,8 +369,7 @@ namespace scfa::server
         // It said nothing about what it holds: a whole view, as a returning player gets.
         seat.resumeWait = false;
         seat.tail.Clear();
-        const std::scoped_lock lock(mNewsLock);
-        mReturned.push_back(uid);
+        SendWholeView(uid);
       }
       if (mConfig.resumeBeats != 0u && !seat.gone && (seat.lost || seat.resumeWait || seat.checksOnly)) {
         // Issue #721: nobody takes these views here, but a player coming from another host may go on from them.
@@ -1251,6 +1272,17 @@ namespace scfa::server
     return lines;
   }
 
+  void CServerNet::SendWholeView(
+    const std::int32_t uid
+  )
+  {
+    {
+      const std::scoped_lock lock(mNewsLock);
+      mReturned.push_back(uid);
+    }
+    mIntake.RequestBeat();
+  }
+
   std::vector<std::int32_t> CServerNet::TakeReturned()
   {
     const std::scoped_lock lock(mNewsLock);
@@ -1362,11 +1394,11 @@ namespace scfa::server
       seat.viewBroken = true;
       seat.resumeWait = mayResume;
       seat.resumeWaitSinceUs = mNowUs;
-      const std::scoped_lock lock(mNewsLock);
       if (!mayResume) {
-        mReturned.push_back(uid);
+        SendWholeView(uid);
       }
       if (wasLost) {
+        const std::scoped_lock lock(mNewsLock);
         mPresence.push_back(SPresence{uid, false});
       }
     }
@@ -1486,10 +1518,7 @@ namespace scfa::server
       std::vector<std::vector<std::uint8_t>> lacking;
       if (!reader.Ok() || !seat.tail.Resume(heldView, heldTables, heldLua, lacking)) {
         seat.tail.Clear();
-        {
-          const std::scoped_lock lock(mNewsLock);
-          mReturned.push_back(uid);
-        }
+        SendWholeView(uid);
         Say(
           seat.name + " holds views up to beat " + std::to_string(heldView) +
           ", which this host no longer has the next of; their view comes whole with the next beat"
@@ -1519,10 +1548,7 @@ namespace scfa::server
       }
       seat.lastResyncUs = mNowUs;
       seat.viewBroken = true;
-      {
-        const std::scoped_lock lock(mNewsLock);
-        mReturned.push_back(uid);
-      }
+      SendWholeView(uid);
       Say(seat.name + "'s view didn't match the server's check; it gets it whole with the next beat");
       return;
     case remote::net::ESeatMessage::Lobby: {

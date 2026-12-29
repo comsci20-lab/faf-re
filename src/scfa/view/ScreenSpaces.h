@@ -6,6 +6,8 @@
 // Numbers alone: no window, no graphics card and no class of the original game, so that each case is a test without
 // them.
 
+#include <cmath>
+
 namespace scfa::view
 {
   /** @brief A width and a height in pixels. */
@@ -36,6 +38,30 @@ namespace scfa::view
 
     friend constexpr bool operator==(const Area&, const Area&) noexcept = default;
   };
+
+  /**
+   * @brief Where an area of a window's pixels lies on the screen, in the units that the window system places windows
+   * in.
+   * @param pixels The area, from the window's corner.
+   * @param corner The window's corner on the screen, in those units.
+   * @param pixelsPerUnit 2 on a Retina display, where a unit is a point; 1 on Windows and X11.
+   */
+  [[nodiscard]] inline Area ToScreenUnits(
+    const Area& pixels,
+    const Point corner,
+    const float pixelsPerUnit
+  ) noexcept
+  {
+    const float density = pixelsPerUnit > 0.0f ? pixelsPerUnit : 1.0f;
+    const auto units = [density](const int value) {
+      return static_cast<int>(std::lround(static_cast<float>(value) / density));
+    };
+    const int left = units(pixels.x);
+    const int top = units(pixels.y);
+    return {
+      corner.x + left, corner.y + top, units(pixels.x + pixels.width) - left, units(pixels.y + pixels.height) - top
+    };
+  }
 
   /**
    * @brief The sizes of one frame, and the only conversions between them (docs/graphics/RESOLUTION_AND_SIZE.md,

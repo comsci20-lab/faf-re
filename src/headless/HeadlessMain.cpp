@@ -64,7 +64,7 @@ namespace
 {
   // Exit codes: 0 every recorded checksum matched and the replay reached its end; 1 at least
   // one mismatch; 2 the replay did not reach its end in time; 3 a crash or fatal error;
-  // 4 bad arguments or the replay could not be loaded.
+  // 4 bad arguments, or the replay could not be loaded or needs sim fixes this build doesn't have.
   constexpr int kExitMatched = 0;
   constexpr int kExitMismatch = 1;
   constexpr int kExitIncomplete = 2;
@@ -195,10 +195,24 @@ namespace
     return scfa::headless::ReadNumberOption(CommandLineArgs(), name, value, bad);
   }
 
+  /** A path as UTF-8 text, with the letters that the system's code page doesn't have. */
+  [[nodiscard]] bool ReadPathOption(
+    const char* const name,
+    std::string& value
+  )
+  {
+    if (!ReadOption(name, value)) {
+      return false;
+    }
+    value = moho::DISK_PathText(moho::CFG_GetArgPath(name));
+    return true;
+  }
+
   void PrintUsage()
   {
     std::println(
-      "usage: headless --replay <file.scfareplay> /init <init.lua> [options]\n  --focus <army|-1>         army whose "
+      "usage: headless --replay <file.scfareplay or .fafreplay> /init <init.lua> [options]\n  --focus <army|-1>        "
+      " army whose "
       "view the sim builds (0-based; -1 observer, default)\n  --digests <file>          write \"beat md5\" for every "
       "checksummed beat\n  --tick-times <file>       write each beat's sim-thread time in microseconds; prints "
       "p50/p95/p99\n  --load-trace <file>       with the beat order of --tick-times: units, entities and Lua heap "
@@ -374,6 +388,7 @@ namespace
       "                            that process, which started it, does (issue #720)\n"
       "  --make-seat-key           no game: makes a seat key in the file /rejoinkeyfile names and prints its\n"
       "                            public half, for a match file's MatchSeatKeys (issue #725)\n"
+      "  --play-missing-fixes      play a recording that needs sim fixes this build doesn't have, and desyncs\n"
       "  --checksum-period <n>     sim_ChecksumPeriod for this run (default: "
       "the game's, 50)\n  --lead <n>                beats the sim may run ahead (sim_ReplayLead, default 10)\n  --pace "
       "<ms>               one beat per this many ms, as a live game plays (100 is speed 0); time a late\n              "
@@ -449,7 +464,7 @@ int HEADLESS_Main(
   // Issue #529: one player of a live lockstep game (LiveLockstep.h).
   const bool liveGame = ReadOption("--live-match", options.live.matchPath);
   if (
-    (!ReadOption("--replay", options.replayPath) && !liveRejoin && !liveGame) ||
+    (!ReadPathOption("--replay", options.replayPath) && !liveRejoin && !liveGame) ||
     !moho::CFG_GetArgOption("/init", 1, nullptr)
   ) {
     PrintUsage();
@@ -727,6 +742,7 @@ int HEADLESS_Main(
   (void)ReadIntOption("--loopback-dr", options.loopbackDeadReckoning, bad);
   (void)ReadIntOption("--loopback-turns", options.loopbackTurnTolerance, bad);
   (void)ReadIntOption("--checksum-period", options.checksumPeriod, bad);
+  options.playMissingFixes = moho::CFG_GetArgOption("--play-missing-fixes", 0, nullptr);
   (void)ReadIntOption("--lead", options.replayLead, bad);
   (void)ReadIntOption("--pace", options.paceMs, bad);
   (void)ReadIntOption("--timeout", options.timeoutMinutes, bad);

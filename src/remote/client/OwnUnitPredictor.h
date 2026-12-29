@@ -513,6 +513,20 @@ namespace scfa::remote::client
     /** `Raw` for an aircraft that isn't winged: past the newest view, the sim's hover rule towards its order's point.
      */
     [[nodiscard]] bool RawHover(const SUnit& unit, std::int32_t beat, SSynthTransform& out) const;
+    // The place a hover aircraft in a group flies at, read from its last steps on the order: `goal` only guesses it.
+    // False: it hasn't flown on the order for long enough, or its views are missing.
+    [[nodiscard]] bool HoverSlot(const SUnit& unit, const SGoal& goal, std::int32_t acts, float& x, float& z) const;
+    /** The velocity a hover aircraft wanted, in the middle of some steps: it points to its place. */
+    struct SHoverWant
+    {
+      float atX = 0.0f; ///< where the aircraft was then
+      float atZ = 0.0f;
+      float x = 0.0f;
+      float z = 0.0f;
+      bool full = false; ///< about its top speed, or more: its place may be further away than that
+    };
+    // From the last steps up to the view of beat `last`. False: a view of them is missing.
+    [[nodiscard]] bool HoverWantAt(const SUnit& unit, std::int32_t last, SHoverWant& out) const;
     /** `Raw` between two beats (`beat` plus `part` of the next), interpolating position and orientation. */
     [[nodiscard]] bool RawBetween(const SUnit& unit, std::int32_t beat, float part, SSynthTransform& out) const;
     /** Whether a hover aircraft is shown ahead now: flying level on a move or a Stop of this client's. */

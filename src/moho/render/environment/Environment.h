@@ -7,13 +7,15 @@
 // The map environment (docs/modding/MAP_ENVIRONMENT.md): the hour of the day, the weather, the fog and the exposure
 // of the game being played, as its map's environment file, its scripts and the player's options give them. Drawn by the
 // client only and worked out from game time, so every player and every replay sees the same hour and weather while
-// nothing of it is in the sim. The passes read it here: the terrain's light (CWldTerrainRes), Weather, Atmosphere and
+// nothing of it is in the sim. What a lobby's host picked for everyone (LobbyEnvironment.h) goes before all of them but
+// the interface's scripts. The passes read it here: the terrain's light (CWldTerrainRes), Weather, Atmosphere and
 // HdrRenderer. Everything is off by default.
 
 #include <cstdint>
 #include <string>
 
 #include "moho/render/environment/EnvironmentModel.h"
+#include "moho/render/environment/LobbyEnvironment.h"
 
 namespace moho
 {
@@ -25,6 +27,7 @@ namespace moho
   extern float ren_DayNightMinutes;
   extern float ren_DayNightStep;
   extern int ren_MapEnvironment;
+  extern int ren_LobbyEnvironment;
 
   /** `ren_Weather` values past the three kinds: the map's or a script's weather, and weather that changes by itself. */
   constexpr int kWeatherFromMap = 4;
@@ -51,12 +54,25 @@ namespace moho
       OwnLightScope& operator=(const OwnLightScope&) = delete;
     };
 
-    /** The weather to draw for the player's `ren_Weather`: 0 none, 1 rain, 2 snow, 3 storm. */
+    /** The weather to draw: the lobby host's, or the player's `ren_Weather`: 0 none, 1 rain, 2 snow, 3 storm. */
     [[nodiscard]] int WeatherKind(int option) const noexcept;
     /** How much of it falls, as a factor on the player's amount. */
     [[nodiscard]] float WeatherAmount(int option) const noexcept;
     /** Seconds for the ground to get wet or snowed over: the map's while its weather plays, else `own`. */
     [[nodiscard]] float WeatherRamp(int option, float own) const noexcept;
+
+    /** Whether weather that is not there now can come later in this game, with the player's `ren_Weather`. */
+    [[nodiscard]] bool WeatherMayCome(int own) const noexcept;
+    /** Seconds of game time, with the part of the tick that is drawn now. */
+    [[nodiscard]] double GameSeconds() const noexcept
+    {
+      return mGameSeconds;
+    }
+    /** What the weather's chance comes from: the map, and the number the lobby drew for this game. */
+    [[nodiscard]] std::uint32_t WeatherSeed() const noexcept
+    {
+      return mSeed ^ (mLobby.seed * 0x9e3779b9U);
+    }
 
     /** Factors on the fog's density and the distance haze, and its height (`own` unless the map gives one). */
     [[nodiscard]] float FogDensity() const noexcept
@@ -90,18 +106,31 @@ namespace moho
      */
     [[nodiscard]] const float* DisplayTint() const noexcept
     {
-      return mDisplayTint;
+      return mLook.displayTint;
     }
     /** The same in linear light, for what adds the map's sky texture's light up that way. */
     /** Level ground's light now against the map's own, per colour, as the lighting in use adds it; 1 by day. */
     [[nodiscard]] const float* GroundShare() const noexcept
     {
-      return mGroundShare;
+      return mLook.groundShare;
     }
 
     [[nodiscard]] const float* LightTint() const noexcept
     {
-      return mLightTint;
+      return mLook.lightTint;
+    }
+    /**
+     * Noon's light on open level ground, per colour, by how far the night has come: what a light in the dark may show
+     * the ground by, times the ground's own colour. 0, 0, 0 by day.
+     */
+    [[nodiscard]] const float* NightGround() const noexcept
+    {
+      return mLook.nightGround;
+    }
+    /** How far the night has come in that: 0 by day, 1 once the ground shows half of noon's brightness or less. */
+    [[nodiscard]] float NightShare() const noexcept
+    {
+      return mLook.nightShare;
     }
     /**
      * The water's own sun at this hour: `direction` turned as the hour turned the map's sun, `colour` dimmed and
@@ -152,6 +181,10 @@ namespace moho
     /** A new game or map: forgets the scripts' layers and reads the map's environment file. */
     void StartSession(CWldSession& session);
     void LoadMapFile(CWldSession& session);
+    /** What the lobby's host picked for this game, from the options it was launched with. */
+    void ReadLobby(const CWldSession& session);
+    /** The player's `ren_Weather`, or "from the map" where the host picked the map's own. */
+    [[nodiscard]] int WeatherOption(int option) const noexcept;
     void Publish(const IWldTerrainRes* terrain, const environment::Sky* sky) noexcept;
 
     const CWldSession* mSession = nullptr;
@@ -161,6 +194,7 @@ namespace moho
     environment::Spec mMap;
     environment::Spec mSim;
     environment::Spec mUser;
+    environment::LobbyLook mLobby;
     const CWldSession* mUserOf = nullptr; // the game whose interface asked for mUser
     std::uint32_t mSimSerial = 0U;
     bool mSimSeen = false;
@@ -176,9 +210,7 @@ namespace moho
     float mHaze = 1.0f;
     float mExposureGain = 1.0f;
     float mExposureKey = 1.0f;
-    float mDisplayTint[3]{1.0f, 1.0f, 1.0f};
-    float mLightTint[3]{1.0f, 1.0f, 1.0f};
-    float mGroundShare[3]{1.0f, 1.0f, 1.0f};
+    environment::HourLook mLook;
     // The map's own sun and the hour's, both of length 1, and the hour's colour against the map's.
     float mMapSun[3]{0.0f, 1.0f, 0.0f};
     float mHourSun[3]{0.0f, 1.0f, 0.0f};
@@ -186,6 +218,8 @@ namespace moho
     environment::WeatherNow mMapWeather;      // the map's or the scripts' weather now
     environment::WeatherNow mChangingWeather; // the weather that changes by itself, now
     bool mWeatherAsked = false;
+    environment::LobbyWeather mHostWeather = environment::LobbyWeather::Own; // who says what falls, this frame
+    environment::WeatherNow mHostNow; // the host's weather now, for a kind the host picked or kinds that take turns
     float mWeatherRamp = 60.0f;
 
     // The light: two copies, so a thread that is still reading last frame's is not written under.

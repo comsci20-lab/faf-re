@@ -568,6 +568,10 @@ namespace scfa::plan
             test.command.push_back(path(word));
           }
         }
+        // The program itself comes first, and behind it the one that ctest starts it through: that one counts too.
+        if (test.command.size() > 1 && test.command.front().contains("/scfa_test_end")) {
+          std::ranges::rotate(test.command, test.command.begin() + 1);
+        }
         if (const JsonNode* properties = item.Get("properties"); properties != nullptr) {
           for (const JsonNode& property : properties->items) {
             const std::string name = property.String("name");

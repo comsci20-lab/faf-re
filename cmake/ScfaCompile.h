@@ -17,8 +17,9 @@
  * of tests/launch/compile-cases.txt must end as it says, here and in ScfaCompile.sh.
  *
  * The launcher of the compilers:
- *   scfa-compile <build folder> <checkout> <checkout seen from the build folder> <ccache> <setting>=<value>...
- *     <compiler> <option>...
+ *   scfa-compile <checkout> <checkout seen from the build folder> <ccache> <folder>[|<folder>...]
+ *     <setting>=<value>... <compiler> <option>...
+ * The folders are those in which clang looks for its configuration files.
  * ccache starts it in the place of the preprocessor and of the compiler:
  *   scfa-compile --read <compiler> <option>...
  *   scfa-compile --compile <compiler> <option>...
@@ -72,8 +73,12 @@ namespace scfa::compile
     /** A variable of the environment, "" when there is none. */
     virtual std::string Variable(const std::string& name) = 0;
     virtual void SetVariable(const std::string& name, const std::string& value) = 0;
-    /** The bytes of a small file, "" when there is none. */
+    /** The bytes of a file, "" when there is none. */
     virtual std::string Load(const std::string& path) = 0;
+    /** The files *.cfg in <folder>, by whole paths and in their order. */
+    virtual Words ConfigurationsIn(const std::string& folder) = 0;
+    /** Waits until no other process has <path> and keeps it until this one ends. */
+    virtual bool Lock(const std::string& path) = 0;
     virtual bool Save(const std::string& path, const std::string& bytes) = 0;
     virtual bool Print(bool errors, const std::string& text) = 0;
     /** The digest of all that <feed> hands on, or "". */
@@ -132,6 +137,55 @@ namespace scfa::compile
     return false;
   }
 
+  /** <text> with the literals that stand beside each other joined, as the compiler joins them: ".in" "cbin" is a word
+   * that HidesSomething has to find. */
+  inline std::string JoinLiterals(
+    std::string_view text
+  )
+  {
+    std::string joined;
+    joined.reserve(text.size());
+    for (std::size_t at = 0; at < text.size(); ++at) {
+      if (text[at] == '"') {
+        const std::size_t next = text.find_first_not_of(" \t\r\f\v", at + 1);
+        if (next != std::string_view::npos && text[next] == '"') {
+          at = next;
+          continue;
+        }
+      }
+      joined += text[at];
+    }
+    return joined;
+  }
+
+  /** Whether a line of a text hides something, also in literals that go on in the next line. */
+  class LineReader
+  {
+  public:
+    [[nodiscard]] bool Hides(
+      std::string_view line
+    )
+    {
+      if (line.starts_with('#')) {
+        return HidesSomething(line); // a line between two literals does not part them
+      }
+      if (mOpen.empty() && !line.contains('"')) {
+        return HidesSomething(line);
+      }
+      const std::string whole = JoinLiterals(mOpen + std::string(line));
+      const std::size_t last = whole.find_last_not_of(" \t\r\f\v");
+      const std::size_t length = std::string_view(".include\"").size();
+      mOpen.clear();
+      if (last != std::string::npos && whole[last] == '"') {
+        mOpen = whole.substr(last + 1 > length ? last + 1 - length : 0, length);
+      }
+      return HidesSomething(whole);
+    }
+
+  private:
+    std::string mOpen; ///< the end of the lines before, when a literal ended there
+  };
+
   /** The file that a line like `# 12 "a.h" 1` or `#line 12 "a.h"` names, or "". */
   inline std::string NamedFile(
     std::string_view line
@@ -160,10 +214,61 @@ namespace scfa::compile
     return text.size() >= 32 && text.find_first_not_of("0123456789abcdef") == std::string::npos;
   }
 
-  /** Runs <command>, which prints the text of a source with all that it includes. The digest is of the text, of every
-   * word of <command> and of every word of <given>, the command of the build: ccache leaves out the definitions, as it
-   * expects them to show in the text, and here they do not; it gives some options to the compiler alone; and what
-   * stands behind --ccache-skip has to count as well. */
+  /** What the text does not say of a file of <bytes>: clang gives every line the end of the main file's lines, and the
+   * object holds a digest of the file as it is on the drive. Almost always one letter, else all of it. */
+  inline std::string LineEnds(
+    const std::string& bytes
+  )
+  {
+    std::string ends = bytes.starts_with("\xEF\xBB\xBF") ? "b" : "";
+    ends += bytes.ends_with('\n') ? "" : "e";
+    const auto returns = std::ranges::count(bytes, '\r');
+    if (returns == 0) {
+      return ends + 'n';
+    }
+    std::ptrdiff_t both = 0;
+    for (std::size_t at = bytes.find("\r\n"); at != std::string::npos; at = bytes.find("\r\n", at + 2)) {
+      ++both;
+    }
+    return both == returns && both == std::ranges::count(bytes, '\n') ? ends + 'r' : bytes;
+  }
+
+  /** A digest of the configuration files of clang, which add options that no command shows; "" without one. Nothing
+   * when one leads to another file, whose bytes nobody would count (https://github.com/Draiget/scfa-re/issues/1030). */
+  inline std::optional<std::string> Configured(
+    System& system
+  )
+  {
+    std::string all;
+    const std::string folders = system.Variable("SCFA_COMPILE_FOLDERS") + '|';
+    for (std::size_t from = 0, end = 0; (end = folders.find('|', from)) != std::string::npos; from = end + 1) {
+      if (end == from) {
+        continue;
+      }
+      for (const std::string& file : system.ConfigurationsIn(folders.substr(from, end - from))) {
+        const std::string bytes = system.Load(file);
+        for (const std::string_view word : {"@", "profile", "coverage", "plugin", "list=", "native"}) {
+          if (bytes.contains(word)) {
+            return {};
+          }
+        }
+        all += file + '\0' + bytes + '\0';
+      }
+    }
+    if (all.empty()) {
+      return "";
+    }
+    const std::string digest = system.DigestOf([&](const Take& count) {
+      count(all);
+    });
+    return IsDigest(digest) ? std::optional(digest) : std::nullopt;
+  }
+
+  /** Runs <command>, which prints the text of a source with all that it includes. The digest is of the text, of the
+   * ends of the lines in its files, of the configuration files, of every word of <command> and of every word of
+   * <given>, the command of the build: ccache leaves out the definitions, as it expects them to show in the text, and
+   * here they do not; it gives some options to the compiler alone; and what stands behind --ccache-skip has to count as
+   * well. */
   inline Text ReadText(
     System& system,
     const Words& given,
@@ -172,8 +277,9 @@ namespace scfa::compile
   {
     Text text;
     bool hides = false;
+    LineReader reader;
     const auto look = [&](std::string_view line) {
-      hides = hides || HidesSomething(line);
+      hides = reader.Hides(line) || hides;
       if (std::string file = NamedFile(line); !file.empty()) {
         text.files.insert(std::move(file));
       }
@@ -185,6 +291,7 @@ namespace scfa::compile
         }
         count(std::string_view("\0", 1)); // where the one ends and the other begins
       }
+      count(system.Variable("SCFA_COMPILE_CONFIGURED") + '\0');
       std::string begun; // a line that the next piece ends
       text.status = system.Run(command, false, [&](std::string_view piece) {
         count(piece);
@@ -198,6 +305,9 @@ namespace scfa::compile
         begun.append(piece.substr(from));
       });
       look(begun);
+      for (const std::string& file : text.files) {
+        count(LineEnds(system.Load(file)));
+      }
     });
     if (text.status == 0 && (hides || !IsDigest(text.digest))) {
       text.status = 1;
@@ -547,7 +657,10 @@ namespace scfa::compile
       return 1;
     }
     const Text again = ReadText(system, note->given, note->reading);
-    if (again.status != 0 || again.digest != note->digest || !isTheSame(note->reading) || !areAsBefore()) {
+    if (
+      again.status != 0 || again.digest != note->digest || !isTheSame(note->reading) || !areAsBefore() ||
+      Configured(system) != system.Variable("SCFA_COMPILE_CONFIGURED")
+    ) {
       return 1;
     }
     const std::string shown = TakeShown(messages);
@@ -667,6 +780,10 @@ namespace scfa::compile
       if (word.contains("-fprofile-remapping-file=") || word.ends_with("=native")) {
         return {};
       }
+      // A configuration file by its name: only the folders of them are counted (Launch).
+      if (word.contains("--config") && !word.contains("-dir=")) {
+        return {};
+      }
       // clang counts the regions of the coverage's report, and only the compiler itself knows its folder there.
       if (word.contains("-fcoverage-mapping")) {
         return {};
@@ -691,6 +808,8 @@ namespace scfa::compile
         if (system.StateOf(value) != FileState{} || system.StateOf(value.substr(value.find('=') + 1)) != FileState{}) {
           return {};
         }
+        words.emplace_back("--ccache-skip");
+      } else if (word.starts_with("--config-")) { // ccache refuses it, and Configured reads what is in the folder
         words.emplace_back("--ccache-skip");
       }
       words.push_back(word);
@@ -721,7 +840,7 @@ namespace scfa::compile
   {
     const Folders folders{words[0], words[1]};
     const std::string& ccache = words[2];
-    const auto compiler = std::ranges::find_if(words.begin() + 3, words.end(), [](const std::string& word) {
+    const auto compiler = std::ranges::find_if(words.begin() + 4, words.end(), [](const std::string& word) {
       return !word.contains('=');
     });
     if (compiler == words.end()) {
@@ -732,15 +851,28 @@ namespace scfa::compile
     std::transform(compiler + 1, words.end(), std::back_inserter(command), [&](const std::string& word) {
       return Relative(word, folders, system.IsWindows());
     });
-    if (const std::optional<Words> cached = ForTheCache(system, command)) {
-      system.SetVariable("SCFA_COMPILE_TEXT", ObjectOf(command, system.IsWindows()) + ".text");
-      system.SetVariable("SCFA_COMPILE_CCACHE", ccache);
+    std::string configurations = words[3];
+    for (const std::string& word : command) {
+      if (word.contains("--config-") && word.contains("-dir=")) {
+        configurations += '|' + word.substr(word.find('=') + 1);
+      }
+    }
+    system.SetVariable("SCFA_COMPILE_FOLDERS", configurations);
+    system.SetVariable("SCFA_COMPILE_CCACHE", ccache);
+    // Another build in this folder, as the one that an editor starts, may write to the same object at any moment, and
+    // ccache reads what it keeps from the folder. So one waits for the other, also when it goes past the cache.
+    const std::string object = ObjectOf(command, system.IsWindows());
+    const bool alone = !object.empty() && system.Lock(object + ".lock");
+    const std::optional<std::string> configured = Configured(system);
+    if (const std::optional<Words> cached = ForTheCache(system, command); cached && alone && configured) {
+      system.SetVariable("SCFA_COMPILE_TEXT", object + ".text");
+      system.SetVariable("SCFA_COMPILE_CONFIGURED", *configured);
       system.SetVariable("SCFA_COMPILE_CHECKOUT", folders.checkoutFromBuild);
       // ccache cuts these commands at each space, so it looks for the program in `path`.
       const std::string own = system.OwnPath();
       const std::size_t name = own.find_last_of(system.IsWindows() ? "/\\" : "/") + 1;
       Words through{ccache};
-      through.insert(through.end(), words.begin() + 3, compiler);
+      through.insert(through.end(), words.begin() + 4, compiler);
       through.push_back("prefix_command=" + own.substr(name) + " --compile");
       through.push_back("prefix_command_cpp=" + own.substr(name) + " --read");
       through.push_back("path=" + own.substr(0, name - 1));
@@ -811,8 +943,10 @@ namespace scfa::compile
       words.erase(words.begin());
       return reads ? Read(system, std::move(words)) : Compile(system, words);
     }
-    if (words.size() < 4) {
-      system.Print(true, "usage: scfa-compile <checkout> <checkout from the build folder> <ccache> <compiler> ...\n");
+    if (words.size() < 5) {
+      system.Print(
+        true, "usage: scfa-compile <checkout> <checkout from the build folder> <ccache> <folders> <compiler> ...\n"
+      );
       return 1;
     }
     return Launch(system, words);

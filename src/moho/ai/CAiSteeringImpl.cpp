@@ -28,6 +28,7 @@
 #include "moho/sim/COGrid.h"
 #include "moho/sim/CSimConVarBase.h"
 #include "moho/sim/SFootprint.h"
+#include "platform/NanSign.h"
 #include "moho/sim/Sim.h"
 #include "moho/task/CTaskThread.h"
 #include "moho/unit/core/Unit.h"
@@ -687,7 +688,7 @@ namespace
       const float sideFacing =
         ((side.y * awayFromCollider.y) + (side.z * awayFromCollider.z)) + (side.x * awayFromCollider.x);
       if (!(sideFacing > 0.0f)) {
-        side = {-0.0f - side.x, -0.0f - side.y, -0.0f - side.z};
+        side = {platform::Minus(side.x), platform::Minus(side.y), platform::Minus(side.z)};
       }
 
       if (headingAlignment > kConeCos) {

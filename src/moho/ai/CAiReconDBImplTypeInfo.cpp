@@ -168,40 +168,20 @@ namespace
     return static_cast<ReconBlip*>(upcast.mObj);
   }
 
-  class DeleteWithFlagSlot0
-  {
-  public:
-    virtual void* DeleteWithFlag(int deleteFlag) = 0;
-
-  protected:
-    ~DeleteWithFlagSlot0() = default;
-  };
-
-  /**
-   * Invokes slot-0 delete-with-flag semantics with flag `1` when the runtime
-   * object pointer is non-null.
-   */
+  /** Destroys one `CAiReconDBImpl` and frees its memory. */
   void DeleteAiReconDbObject(
     void* const object
   )
   {
-    auto* const runtime = static_cast<DeleteWithFlagSlot0*>(object);
-    if (!runtime) {
-      return;
-    }
-
-    (void)runtime->DeleteWithFlag(1);
+    delete static_cast<CAiReconDBImpl*>(object);
   }
 
-  /**
-   * Invokes slot-0 delete-with-flag semantics with flag `0` (non-deleting
-   * destructor path).
-   */
+  /** Destroys one `CAiReconDBImpl` and leaves its memory to the owner. */
   void DestroyAiReconDbObject(
     void* const object
   )
   {
-    (void)static_cast<DeleteWithFlagSlot0*>(object)->DeleteWithFlag(0);
+    static_cast<CAiReconDBImpl*>(object)->~CAiReconDBImpl();
   }
 
   /**

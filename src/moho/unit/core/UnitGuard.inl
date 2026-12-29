@@ -137,7 +137,7 @@ void Unit::HandleResourceManagement()
     if (mExtraStorage != nullptr) {
       mExtraStorage->ChangeAmt(storageAmount);
     } else {
-      SetExtraStorage(new (std::nothrow) CEconStorage(storageAmount, ArmyRef->GetEconomy()));
+      SetExtraStorage(new CEconStorage(storageAmount, ArmyRef->GetEconomy()));
     }
   }
 

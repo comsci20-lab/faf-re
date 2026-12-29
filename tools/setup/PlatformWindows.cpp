@@ -11,6 +11,7 @@
 #include <ShlObj.h>
 #include <shobjidl.h>
 #include <objbase.h>
+#include <TlHelp32.h>
 
 #include <cstdio>
 #include <iostream>
@@ -296,6 +297,29 @@ namespace scfa::setup
       return std::unexpected(failure);
     }
     return links;
+  }
+
+  std::filesystem::path FafClientPrefs()
+  {
+    const std::filesystem::path roaming = moho::PathFromEnv("APPDATA");
+    return roaming.empty() ? roaming : roaming / "Forged Alliance Forever" / "client.prefs";
+  }
+
+  bool FafClientRunning()
+  {
+    const HANDLE processes = ::CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (processes == INVALID_HANDLE_VALUE) {
+      return false;
+    }
+    PROCESSENTRY32W process{};
+    process.dwSize = sizeof(process);
+    bool running = false;
+    for (BOOL more = ::Process32FirstW(processes, &process); more && !running;
+         more = ::Process32NextW(processes, &process)) {
+      running = ::_wcsicmp(process.szExeFile, L"faf-client.exe") == 0;
+    }
+    ::CloseHandle(processes);
+    return running;
   }
 
   void AfterInstall(

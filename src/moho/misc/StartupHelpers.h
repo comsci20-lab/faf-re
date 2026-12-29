@@ -20,7 +20,6 @@
 
 struct lua_State;
 struct IDirectSoundBuffer;
-struct _GUID;
 
 namespace scfa::gal
 {
@@ -340,7 +339,7 @@ namespace moho
 
     IDirectSound* mDirectSound;
     [[maybe_unused]] IDirectSoundBuffer* mPrimaryBuffer; // only Windows has DirectSound
-    float mVolume; // hundredths of a dB, DSBVOLUME_MIN..0
+    float mVolume;                                       // hundredths of a dB, DSBVOLUME_MIN..0
   };
 
   /**
@@ -852,22 +851,19 @@ namespace moho
 
   /**
    * Returns user documents path suffix:
-   * `<Documents>\\My Games\\<Company>\\<Product>\\`.
-   */
-  [[nodiscard]] fa::string USER_GetAppDocDir();
-
-  /**
-   * Added in our engine implementation: the same folder by its English name, whatever the game's language, in which
-   * USER_GetAppDocDir names it ("Eigene Spiele"). FAF's init files and the original's SupComDataPath.lua mount the
+   * `<Documents>\\My Games\\<Company>\\<Product>\\`. FAF's init files and the original's SupComDataPath.lua mount the
    * player's maps and mods from there.
    */
-  [[nodiscard]] fa::string USER_GetVaultDir();
+  [[nodiscard]] fa::string USER_GetAppDocDir();
 
   /**
    * Ensures the user document tree exists by creating:
    * `<Documents>\\My Games\\<Company>\\<Product>`.
    */
   void USER_EnsureDocumentDirectories();
+
+  /** Creates the one folder `path`. One that is there already is fine; another failure is warned about. */
+  void USER_CreateFolder(const std::wstring& path);
 
   /**
    * Returns `<USER_GetAppDocDir()> + "savegames\\"`.

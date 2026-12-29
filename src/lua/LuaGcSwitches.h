@@ -2,6 +2,9 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include <atomic>
+#include <cstddef>
+
 // Added in our engine implementation: the switches of the shipped collector's mark and sweep.
 namespace moho
 {
@@ -43,6 +46,45 @@ namespace moho
   /// mark's replay of a table's recorded edges tests and sets the marks inline with the bitmap in
   /// locals instead of a call per edge; the same marks and gray pushes in the same order.
   extern bool lua_GcReplayKernel;
+
+  /// Added in our engine implementation (`lua_GcUpdate`, 64-bit, only with sim workers): a sim collection brings the
+  /// last collection's marks up to date instead of marking the heap again (LuaGcUpdate.inl). The same objects kept and
+  /// freed in the same order.
+  extern bool lua_GcUpdate;
+  /// For tests: how many 256 KB pieces its edge lists may take; past it a collection marks the shipped way.
+  extern unsigned int gLuaGcUpdateListSegments;
+  /// What its tables and lists may take together on a computer with `memory` bytes (0: unknown): half on an 8 GB phone.
+  [[nodiscard]] constexpr std::size_t LuaGcUpdateMaxBytes(
+    const std::uint64_t memory
+  ) noexcept
+  {
+    constexpr std::uint64_t kMost = std::uint64_t{512} << 20;
+    return static_cast<std::size_t>(memory == 0u || memory / 32u > kMost ? kMost : memory / 32u);
+  }
+  /// For tests: that many bytes instead; 0: by this computer's memory.
+  extern std::atomic<std::size_t> gLuaGcUpdateBytes;
+  /// For tests: microseconds its thread between two collections loses before every piece of its work.
+  extern std::atomic<int> gLuaGcUpdateHoldUs;
+  extern std::atomic<int> gLuaGcUpdateHoldGiveBackUs; // the same within each piece that gives memory back
+  /// For tests: that thread's tidying runs out of memory at the so many-th list it moves; 0: only when it really does.
+  extern std::atomic<int> gLuaGcUpdateTidyFails;
+  /// `lua_GcUpdate` since the start, in every heap: its collections, those that marked everything, those it left to the
+  /// shipped mark because something failed, rounds it ended early to get the threads that had left back to work.
+  struct SLuaGcUpdateStats
+  {
+    long collections = 0;
+    long fullMarks = 0;
+    long failures = 0;
+    long spreads = 0;
+    long rereads = 0;        // lists whose new objects came from the links, as the log did not have them all
+    long checked = 0;        // lua_GcCheck: collections whose kept data were compared with the heap
+    long unchecked = 0;      // and those that had given theirs up by then
+    std::size_t memory = 0;  // bytes of its tables and lists now
+    std::size_t scratch = 0; // bytes that only the size of a collection asks for: vectors, room for freed addresses
+    std::size_t room = 0;    // of these, the room: blocks of 2 MB
+    long giveBacks = 0;      // times that a large collection's share of them went back
+  };
+  [[nodiscard]] SLuaGcUpdateStats LuaGcUpdateGetStats() noexcept;
 
   /// Added in our engine implementation, debugging aid (`lua_GcCheck`, default off): every sim
   /// collection is compared with a separate reference walk of the heap, object by object

@@ -47,6 +47,8 @@ usage: scfa-re-setup [options]
   --dir DIR        install into DIR instead of the default (bin_x64 next to FAF's bin on
                    Windows, ~/.local/share/faf-re/engine on Linux)
   --no-shortcut    don't add a desktop or menu shortcut
+  --faf-client     (Windows x64) let FAF's own client start this engine, without asking
+  --no-faf-client  don't offer that; if the client starts this engine, it starts FAF's game again
   --uninstall      remove what an earlier run installed, and its shortcuts
   -y, --yes        don't ask; on Windows, don't wait for Enter at the end
 
@@ -116,6 +118,8 @@ Used by the game's updater, which starts setup and then quits:
       {"game-files", &o.gameFiles},
       {"no-game-files", &o.noGameFiles},
       {"no-shortcut", &o.noShortcut},
+      {"faf-client", &o.fafClient},
+      {"no-faf-client", &o.noFafClient},
       {"uninstall", &o.uninstall},
       {"yes", &o.yes},
       {"y", &o.yes},
@@ -185,6 +189,9 @@ Used by the game's updater, which starts setup and then quits:
       if (!known) {
         return std::unexpected("flag provided but not defined: -" + arg);
       }
+    }
+    if (o.fafClient && o.noFafClient) {
+      return std::unexpected(std::string("--faf-client and --no-faf-client exclude each other"));
     }
     return o;
   }
@@ -316,13 +323,18 @@ Used by the game's updater, which starts setup and then quits:
           }
         }
       }
-      return 0;
-    }
-
-    if (const auto installed = Install(system, o, *package); !installed) {
+    } else if (const auto installed = Install(system, o, *package); !installed) {
       Fail(outcome, installed.error());
       std::fprintf(stderr, "The previous install, if there was one, was left as it was.\n");
       return 1;
+    }
+    if (const auto client = FafClientStep(system, o); !client) {
+      const std::string why = "FAF's client was not changed: " + client.error();
+      if (o.fafClient || o.noFafClient) {
+        Fail(outcome, why);
+        return 1;
+      }
+      std::printf("\n%s\n", why.c_str());
     }
     return 0;
   }
@@ -373,9 +385,8 @@ Used by the game's updater, which starts setup and then quits:
       std::printf("It ended.\n");
       // Windows lets go of the exe a moment after its process ends; setup's checks refuse while it holds it.
       if (const auto system = NewSystem(o)) {
-        const std::filesystem::path exe = system->installDir / system->exeName;
         for (int i = 0; i < 60; ++i) {
-          const auto running = EngineRunning(exe);
+          const auto running = InstallRunning(*system);
           if (!running || !*running) {
             break;
           }

@@ -307,7 +307,7 @@ namespace
     // reach the game.
     if (const unsigned message = MouseMessageOf(event); message != 0) {
       const int wheel = event.type == EventType::MouseWheel ? static_cast<int>(std::lround(event.wheel * 120.0f)) : 0;
-      // Added in our engine implementation (ren_PerformancePanel): its tabs and its cross, and nothing else of it.
+      // Added in our engine implementation (ren_PerformancePanel): its tabs and its keys, and nothing else of it.
       if (moho::perfpanel::OnMouse(message, static_cast<float>(event.x), static_cast<float>(event.y))) {
         return true;
       }

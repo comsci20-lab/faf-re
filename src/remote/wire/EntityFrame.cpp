@@ -2078,38 +2078,36 @@ namespace scfa::remote::wire
     static const std::vector<SEntityRecord> kEmpty;
     const std::vector<SEntityRecord>& before = baseline != nullptr ? baseline->entities : kEmpty;
 
-    // Removals: every id must be in the baseline. The baseline is ascending, so one forward
-    // walk checks them and keeps what stays.
+    // Removals: every id must be in the baseline, which is ascending, so each is looked for from the one before on.
     std::uint32_t removedCount = 0;
     if (!ReadCount(reader, codec, removedCount) || removedCount > before.size()) {
       return false;
     }
-    std::vector<SEntityRecord> kept;
-    kept.reserve(before.size() - removedCount);
+    std::vector<std::size_t> gone; // the removed records' places in the baseline
+    gone.reserve(removedCount);
     {
       CIdCursor cursor;
-      std::size_t b = 0;
+      auto at = before.begin();
       for (std::uint32_t i = 0; i < removedCount; ++i) {
         std::uint32_t id = 0;
         if (!cursor.Next(reader, id)) {
           return false;
         }
-        while (b < before.size() && before[b].id < id) {
-          kept.push_back(before[b++]);
-        }
-        if (b == before.size() || before[b].id != id) {
+        at = std::lower_bound(at, before.end(), id, [](const SEntityRecord& record, const std::uint32_t key) {
+          return record.id < key;
+        });
+        if (at == before.end() || at->id != id) {
           return false;
         }
-        ++b;
-      }
-      while (b < before.size()) {
-        kept.push_back(before[b++]);
+        gone.push_back(static_cast<std::size_t>(at - before.begin()));
+        ++at;
       }
     }
+    const std::size_t keptCount = before.size() - gone.size();
 
     // Creations: ids must not be in what was kept.
     std::uint32_t createdCount = 0;
-    if (!ReadCount(reader, codec, createdCount) || kept.size() + createdCount > codec.maxEntities) {
+    if (!ReadCount(reader, codec, createdCount) || keptCount + createdCount > codec.maxEntities) {
       return false;
     }
     std::vector<SEntityRecord> created;
@@ -2126,27 +2124,35 @@ namespace scfa::remote::wire
           return false;
         }
         record.tickCreated = reader.ReadVarUint();
-        if (!ReadFields(reader, record, fields, codec, beat, false)) {
+        if (!ReadFields(reader, record, fields, codec, beat, false) || !FitsCodec(record, codec, beat)) {
           return false;
         }
-        created.push_back(record);
+        created.push_back(std::move(record));
       }
     }
 
-    // Merge kept and created; an id in both is inconsistent.
-    std::vector<SEntityRecord> merged;
-    merged.reserve(kept.size() + created.size());
+    // Merge what stays of the baseline and the created, over the records `out` holds; an id in both is inconsistent.
+    std::vector<SEntityRecord>& merged = out.entities;
+    merged.resize(keptCount + created.size());
     {
-      std::size_t k = 0;
+      std::size_t m = 0;
       std::size_t c = 0;
-      while (k < kept.size() || c < created.size()) {
-        if (c == created.size() || (k < kept.size() && kept[k].id < created[c].id)) {
-          merged.push_back(std::move(kept[k++]));
-        } else if (k == kept.size() || created[c].id < kept[k].id) {
-          merged.push_back(std::move(created[c++])); // ids stay readable below
-        } else {
+      std::size_t g = 0;
+      for (std::size_t b = 0; b < before.size(); ++b) {
+        if (g < gone.size() && gone[g] == b) {
+          ++g;
+          continue;
+        }
+        while (c < created.size() && created[c].id < before[b].id) {
+          merged[m++] = std::move(created[c++]); // ids stay readable below
+        }
+        if (c < created.size() && created[c].id == before[b].id) {
           return false;
         }
+        merged[m++] = before[b];
+      }
+      while (c < created.size()) {
+        merged[m++] = std::move(created[c++]);
       }
     }
 
@@ -2177,15 +2183,18 @@ namespace scfa::remote::wire
         if (m == merged.size() || merged[m].id != id || (c < created.size() && created[c].id == id)) {
           return false;
         }
-        if (!ReadFields(reader, merged[m], fields, codec, beat, true)) {
+        if (!ReadFields(reader, merged[m], fields, codec, beat, true) || !FitsCodec(merged[m], codec, beat)) {
           return false;
         }
       }
     }
 
-    for (const SEntityRecord& record : merged) {
-      if (!FitsCodec(record, codec, beat)) {
-        return false;
+    // The others passed when they came; only a beat before the baseline's could make one of them unfit.
+    if (baseline != nullptr && beat < baseline->beat) {
+      for (const SEntityRecord& record : merged) {
+        if (!FitsCodec(record, codec, beat)) {
+          return false;
+        }
       }
     }
 
@@ -2193,7 +2202,6 @@ namespace scfa::remote::wire
     out.beat = beat;
     out.simRate = simRate;
     out.serverMs = serverMs;
-    out.entities = std::move(merged);
     return true;
   }
 } // namespace scfa::remote::wire

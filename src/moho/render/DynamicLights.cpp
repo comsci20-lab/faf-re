@@ -103,10 +103,11 @@ namespace moho
       float lights[kDynamicLightSlots * 2][4];
       std::uint32_t drawTiles[kDynamicLightTileWords];    // one bit per screen tile a light can change
       std::uint32_t computeTiles[kDynamicLightTileWords]; // those and the tiles around them
-      float rayGrid[4];                                   // ren_LightLayer: only the layer's program declares it
+      float night[4];
+      float rayGrid[4]; // ren_LightLayer: only the layer's program declares it
     };
     static_assert(
-      sizeof(LightConstants) == 64 + 5 * 16 + kDynamicLightSlots * 2 * 16 + 2 * kDynamicLightTileWords * 4 + 16,
+      sizeof(LightConstants) == 64 + 5 * 16 + kDynamicLightSlots * 2 * 16 + 2 * kDynamicLightTileWords * 4 + 2 * 16,
       "LightConstants matches the shader's cbuffer"
     );
     static_assert(
@@ -276,6 +277,7 @@ namespace moho
       constants.params[3] = over[2];
       constants.limits[0] = over[3];
       constants.limits[3] = over[4];
+      std::copy(over + 5, over + 8, constants.night);
       // Added in our engine implementation (ren_DynamicLightTiles): the tiles of the view a light can reach; the rest
       // is neither computed nor blended, and a light that reaches no pixel is left out. The test light is anywhere.
       const bool tiles = ren_DynamicLightTiles > 0 && ren_DynamicLightTest <= 0.0f;
@@ -446,7 +448,9 @@ namespace moho
     const float now = static_cast<float>(tick);
     for (const SWorldParticle& particle : batch.mParticles) {
       const bool light = std::string_view(particle.mTypeTag.c_str()) == "TLight";
-      if (!light && particle.mBlendMode != SWorldParticle::BlendMode::Mode3) {
+      const bool glows = particle.mBlendMode == SWorldParticle::BlendMode::Mode2 ||
+        particle.mBlendMode == SWorldParticle::BlendMode::Mode3;
+      if (!light && !glows) {
         continue;
       }
       const float position[3] = {particle.mPos.x, particle.mPos.y, particle.mPos.z};
@@ -479,7 +483,8 @@ namespace moho
       mLights.back().intensity *= ramp->strength;
     }
     for (const SWorldBeam& beam : batch.mBeams) {
-      if (beam.mBlendMode != SWorldBeam::BlendMode::Mode3 || beam.mOutsideSimCameras) {
+      const int blend = static_cast<int>(beam.mBlendMode); // 2 to 4, as LightFeedSources.cpp takes them
+      if (blend < 2 || blend > 4 || beam.mOutsideSimCameras) {
         continue; // efx_BeamCullAtDraw queues beams out of view too; they give no light, as before
       }
       // A beam is sent again every beat while it lasts, so each light lives one beat. Its colour is the beam's own
@@ -585,6 +590,7 @@ namespace moho
     limits[2] = hdrCurve ? 1.6f : 1.0f; // white: above 1 under the HDR curve
     limits[3] = lights::RelativeLimit();
     limits[4] = lights::BrightFalloff(hdrCurve);
+    lights::NightGain(limits + 5);
   }
 
   bool DynamicLights::IsOn()

@@ -121,8 +121,7 @@ bool IWinApp::AppInitCommonServices()
       }
     }
     if (logStream != nullptr) {
-      // The program can stand at its end when it waits for this thread:
-      // https://github.com/Draiget/scfa-re/issues/913
+      // Stopped before the end by `StopBackgroundLog`.
       static scfa::StreamLogTarget sStartupLogTarget(*logStream, 3U);
     }
   }

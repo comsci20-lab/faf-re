@@ -3,7 +3,7 @@
 usage: lobby.py mkref <results dir>... --out data/scfa/simspeed/reference.txt [--count N] [--replays DIR]
        lobby.py check <reference.txt> <curve.json>... [--players N] [--ai] [--size 1024]
 
-A results dir is one Replay parity job's results (tools/parity-data/shard.py with perf and load_trace): probe/<n>.lt
+A results dir is one Replay parity job's results (tools/replays with perf and load_trace): probe/<n>.lt
 and .log, three runs of the probe on that job's runner, and series/<id>.json.gz, the replays it played, with
 results.jsonl giving each one's verdict. mkref turns each passing replay into a reference: per dispatched beat the
 regular part of its dispatch time (the dispatch time less the collection the log joined to it) over the runner's

@@ -837,6 +837,11 @@ namespace moho
     return (mRequestingPauseState != 0u ? mRequestingPause : mSessionPauseStateA) != 0u;
   }
 
+  bool CWldSession::IsStanding() const noexcept
+  {
+    return IsGameOver != 0u || IsPausedOrPausing();
+  }
+
   void CWldSession::RequestPause()
   {
     // Added in our engine implementation: a paused game takes no second request.
@@ -2030,13 +2035,19 @@ namespace moho
     (void)sEngineStat_UserSync_SessionTick_NumTickers->SetInt(&tickerCount);
 
     // Added in our engine implementation (wld_TickPrefetch): the units are scattered in memory and Tick reads a few
-    // fields of each, so the cache lines of the unit eight places ahead are asked for first. The spatial database's
-    // unit lane holds only UserUnits.
+    // fields of each, so the cache lines of the unit eight places ahead are asked for first. The list also holds
+    // entities that are no UserUnit. The answer is in an object's first line, which is asked for eight places earlier.
     constexpr std::int32_t kTickPrefetchAhead = 8;
     const bool prefetch = wld_TickPrefetch;
     for (std::int32_t i = 0; i < tickerCount; ++i) {
+      if (prefetch && i + 2 * kTickPrefetchAhead < tickerCount) {
+        __builtin_prefetch(tickers[static_cast<std::size_t>(i + 2 * kTickPrefetchAhead)], 0, 1);
+      }
       if (prefetch && i + kTickPrefetchAhead < tickerCount) {
-        static_cast<const UserUnit*>(tickers[static_cast<std::size_t>(i + kTickPrefetchAhead)])->PrefetchTick();
+        const UserEntity* const ahead = tickers[static_cast<std::size_t>(i + kTickPrefetchAhead)];
+        if (const UserUnit* const unit = ahead->IsUserUnit(); unit != nullptr) {
+          unit->PrefetchTick();
+        }
       }
       UserEntity* const ticker = tickers[static_cast<std::size_t>(i)];
       ticker->Tick(takenCookie);
@@ -2304,10 +2315,9 @@ namespace moho
   }
 
   bool CWldSession::CanSelectUnit(
-    UserUnit* const unit
+    const UserEntity* const entity
   ) const
   {
-    const UserEntity* const entity = static_cast<const UserEntity*>(unit);
     const bool selectableByArmy = entity != nullptr && entity->IsSelectable() && entity->mArmy == GetFocusUserArmy();
     return selectableByArmy || (UI_SelectAnything && static_cast<const void*>(this) != nullptr && IsCheatsEnabled);
   }

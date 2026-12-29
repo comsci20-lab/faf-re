@@ -583,9 +583,9 @@ namespace
 
     const float root = std::sqrt(rootDiscriminant);
     const float inverseGravityMagnitude = 1.0f / gravityMagnitude;
-    float travelTime = -((root - projectedSpeedMagnitude) * inverseGravityMagnitude);
+    float travelTime = platform::Minus((root - projectedSpeedMagnitude) * inverseGravityMagnitude);
     if (!(travelTime >= 0.0f)) {
-      travelTime = -(((-projectedSpeedMagnitude) - root) * inverseGravityMagnitude);
+      travelTime = platform::Minus((platform::Minus(projectedSpeedMagnitude) - root) * inverseGravityMagnitude);
     }
 
     if (!(travelTime >= 0.0f)) {

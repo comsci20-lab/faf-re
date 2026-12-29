@@ -17,9 +17,11 @@
 // After the points come the depths of their blocks' pixels (RayDepthSlot). Whoever writes the first term writes x and y
 // and zeroes the rest: AoCS, or LayerSurfaceCS without traced ambient light.
 
+#include "moho/render/lights/NightLimitShader.h"
+
 namespace moho
 {
-  inline constexpr char kLightLayerShaderHelpers[] = R"hlsl(
+  inline constexpr char kLightLayerShaderHelpers[] = SCFA_NIGHT_LIMIT_HLSL R"hlsl(
 uint LayerSurface(float3 normal, float rough, float ambient)
 {
     const float3 n = normal / (abs(normal.x) + abs(normal.y) + abs(normal.z));
@@ -82,15 +84,23 @@ float3 LayerLight(uint stored)
 
 // The lamps' `light` on the colour `lit`, as LightsOverPS puts it there: within the room between the colour and white.
 // `limits` are the most light, the share of the room a light may fill, white, and the most a light may add to a pixel
-// over its own brightness; `falloff` is how fast that last share falls on bright pixels.
-float3 LayerLampsOver(float3 lit, float3 light, float4 limits, float falloff)
+// over its own brightness; `bright` how fast that last share falls on bright pixels, then how much more light open
+// ground has at noon than now (LightsOverPS's Night).
+float3 LayerLampsOver(float3 lit, float3 light, float4 limits, float4 bright)
 {
-    const float3 added = lit * min(light, limits.x);
-    const float top = max(added.x, max(added.y, added.z));
+    float3 own = lit * (1.0 + bright.yzw);
     const float litTop = max(lit.x, max(lit.y, lit.z));
-    const float share = limits.w / (1.0 + falloff * litTop * litTop);
-    const float room = min(limits.y * max(limits.z - litTop, 0.0), share * max(litTop, 0.2));
-    const float fill = room * (1.0 - exp(-top / max(room, 0.001)));
+    float ownTop = max(own.x, max(own.y, own.z));
+    own *= min(max(litTop, 0.8) / max(ownTop, 0.0001), 1.0);
+    ownTop = min(ownTop, max(litTop, 0.8));
+    light = min(light, limits.x);
+    const float glow = max(light.x, max(light.y, light.z));
+    const float2 limit = NightLimit(ownTop, litTop);
+    const float3 added = NightColour(lerp(lit, own, glow / (glow + 2.0)) * light, limit.y);
+    const float top = max(added.x, max(added.y, added.z));
+    const float share = limits.w / (1.0 + bright.x * litTop * litTop);
+    const float room = min(limits.y * max(limits.z - litTop, 0.0), max(share * max(litTop, 0.2), limit.x - litTop));
+    const float fill = NightFill(top, room, limit.y);
     return lit + added * (fill / max(top, 0.0001));
 }
 )hlsl";
@@ -104,7 +114,7 @@ cbuffer LayerConstants : register(b0)
     float4 Params;     // 1 when the frame holds no more than 1 (8 bits a channel), unused, unused, unused
     float4 RayGrid;    // the points' grid (RayPointsShader.h)
     float4 Lamps;      // LayerLampsOver's limits
-    float4 LampsBright; // its falloff on bright pixels, unused, unused, unused
+    float4 LampsBright; // its falloff on bright pixels, and how much more light open ground has at noon
 };
 
 RWStructuredBuffer<uint4> LayerTerms : register(u0);
@@ -342,7 +352,7 @@ float4 LayerFactorInQuadsPS(float4 position : SV_Position) : SV_Target
 // Ambient light, then the lamps over what it leaves, then bounce light on both.
 float4 LayerOver(float4 position, float ambient, float3 lamps, float3 bounce)
 {
-    float3 lit = LayerLampsOver(Frame.Load(int3(position.xy, 0)).rgb * ambient, lamps, Lamps, LampsBright.x);
+    float3 lit = LayerLampsOver(Frame.Load(int3(position.xy, 0)).rgb * ambient, lamps, Lamps, LampsBright);
     if (Params.x > 0.0) {
         lit = saturate(lit);
     }

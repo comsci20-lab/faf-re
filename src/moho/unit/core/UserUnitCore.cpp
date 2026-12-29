@@ -1331,7 +1331,7 @@ void UserUnit::FinishUnitDataLinks()
       if (creator != nullptr && creator->IsInCategory(fa::string("FACTORY", 7u))) {
         // A unit rolling off a factory inherits that factory's selection-set
         // membership.
-        UserUnit::AddToSelectionSet(this, static_cast<UserUnit*>(creator));
+        UserUnit::AddToSelectionSet(this, creator->IsUserUnit());
       }
     }
   }

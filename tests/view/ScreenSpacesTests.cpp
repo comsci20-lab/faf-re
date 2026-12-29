@@ -259,3 +259,17 @@ TEST(
   EXPECT_FALSE(minimized.ShowsPicture({0, 0}));
   EXPECT_FLOAT_EQ(ScreenSpaces({1920, 1080}, {0, 0}).Enlargement(), 1.0f);
 }
+
+TEST(
+  ScreenSpaces,
+  AnAreaOfTheWindowIsAsLargeOnTheScreenAsTheWindowSystemMeasuresIt
+)
+{
+  using scfa::view::ToScreenUnits;
+  const Area whole{0, 0, 3024, 1964};
+  EXPECT_EQ(ToScreenUnits(whole, {0, 0}, 2.0f), (Area{0, 0, 1512, 982})) << "the full screen of a Retina display";
+  EXPECT_EQ(ToScreenUnits(whole, {-1512, 40}, 2.0f), (Area{-1512, 40, 1512, 982})) << "a display left of the first";
+  EXPECT_EQ(ToScreenUnits(whole, {100, 50}, 1.0f), (Area{100, 50, 3024, 1964}));
+  EXPECT_EQ(ToScreenUnits({480, 0, 2880, 2160}, {0, 0}, 2.0f), (Area{240, 0, 1440, 1080})) << "between two bars";
+  EXPECT_EQ(ToScreenUnits(whole, {7, 9}, 0.0f), (Area{7, 9, 3024, 1964})) << "a density that is not known";
+}

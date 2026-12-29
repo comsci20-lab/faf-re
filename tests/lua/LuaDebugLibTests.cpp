@@ -11,6 +11,7 @@
 namespace moho
 {
   extern bool lua_LeanInterpreter; // LuaObjectBaseLib.inl
+  extern bool lua_TailDispatch;    // LuaObjectBaseLib.inl
   extern bool lua_LeanHookTable;   // LuaObjectBaseLib.inl
   extern bool lua_LeanInterpreterCheck; // LuaObjectBaseLib.inl
 }
@@ -184,20 +185,26 @@ namespace
       return table.concat(trace, ',')
     )";
     const bool previous = moho::lua_LeanInterpreter;
+    const bool previousTail = moho::lua_TailDispatch;
     const bool previousTable = moho::lua_LeanHookTable;
     const bool previousCheck = moho::lua_LeanInterpreterCheck;
     moho::lua_LeanInterpreter = false;
     const std::string full = Str(script);
     EXPECT_FALSE(full.empty());
-    for (const bool table : {true, false}) {
-      for (const bool check : {false, true}) {
-        moho::lua_LeanInterpreter = true;
-        moho::lua_LeanHookTable = table;
-        moho::lua_LeanInterpreterCheck = check;
-        EXPECT_EQ(Str(script), full) << "lua_LeanHookTable=" << table << " lua_LeanInterpreterCheck=" << check;
+    for (const bool tail : {false, true}) {
+      for (const bool table : {true, false}) {
+        for (const bool check : {false, true}) {
+          moho::lua_LeanInterpreter = true;
+          moho::lua_TailDispatch = tail;
+          moho::lua_LeanHookTable = table;
+          moho::lua_LeanInterpreterCheck = check;
+          EXPECT_EQ(Str(script), full) << "lua_TailDispatch=" << tail << " lua_LeanHookTable=" << table
+                                       << " lua_LeanInterpreterCheck=" << check;
+        }
       }
     }
     moho::lua_LeanInterpreter = previous;
+    moho::lua_TailDispatch = previousTail;
     moho::lua_LeanHookTable = previousTable;
     moho::lua_LeanInterpreterCheck = previousCheck;
   }

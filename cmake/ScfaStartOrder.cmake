@@ -164,7 +164,7 @@ endif()
 # ---- The look at one program ----
 
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
-file(STRINGS "${BUILD}/build.ninja" linked REGEX "^build .*: CXX_(EXECUTABLE|SHARED_LIBRARY)_LINKER__${TARGET}_")
+file(STRINGS "${BUILD}/build.ninja" linked ENCODING UTF-8 REGEX "^build .*: CXX_(EXECUTABLE|SHARED_LIBRARY)_LINKER__${TARGET}_")
 string(REGEX REPLACE " [|] .*$" "" linked "${linked}")
 string(REPLACE " " ";" linked "${linked}")
 list(FILTER linked INCLUDE REGEX "[.]o(bj)?$")

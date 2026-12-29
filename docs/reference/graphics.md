@@ -2,7 +2,7 @@
 
 # Graphics features
 
-What this engine adds to the picture of the 2007 game, as the 51 rows it adds to Options > Video. Nearly every row turns one feature on or off or sets its level. All of it is drawing only: none changes what happens in a game, so players with different settings play together and replays stay the same.
+What this engine adds to the picture of the 2007 game, as the 54 rows it adds to Options > Video. Nearly every row turns one feature on or off or sets its level. All of it is drawing only: none changes what happens in a game, so players with different settings play together and replays stay the same.
 
 - **Graphics preset** sets every row at once: Low is the picture of the original game, Ultra turns every addition on. [What each preset sets](#what-each-preset-sets) is the table at the end.
 - A row exists only on the renderers that can draw it (Direct3D 11, Direct3D 12, Vulkan; Direct3D 9 keeps the original picture with a few additions). The default in **bold** is the one a new profile starts with on a strong graphics card; the engine sorts cards into four classes and a weaker one can start lower. Without a driver for the card the processor draws the picture, and the game starts lower still.
@@ -16,7 +16,7 @@ What this engine adds to the picture of the 2007 game, as the 51 rows it adds to
 | Graphics API<br>`graphics_api` | The renderer the game draws with. Automatic uses the newest one this PC can start. Takes effect after a restart, as the renderer is made once, at the start, with every texture, model and shader for it; if the chosen renderer cannot start, the game uses Direct3D 9.<br><sub>Choices: **Automatic (newest available)**, Direct3D 9, Direct3D 11, Direct3D 12, Vulkan · Needs a restart</sub> |
 | Graphics card<br>`graphics_adapter` | The graphics card the game draws with, for a PC with more than one (a laptop's integrated and discrete card). Automatic takes the fastest. Takes effect after a restart, as the renderer is made once, at the start, on its card. The game's log names the card in use.<br><sub>Choices: **Automatic (the fastest)** · Needs a restart</sub> |
 | Display<br>`display_monitor` | Choices: **Automatic (where the window is)** |
-| Frame Rate Limit<br>`fps_limit` | Caps the frames per second the game draws. A cap saves power, heat and fan noise, and avoids the coil whine some graphics cards make when they run at several hundred frames per second. With vsync on, a limit that divides the screen's refresh rate (a half or a quarter) keeps the frames evenly spaced. While a limit is set, the Frametime slider has no effect; Off follows the slider. Render only, never affects the game. Takes effect at once.<br><sub>Choices: **Off**, 30 fps, 60 fps, 90 fps, 120 fps, 144 fps, 165 fps, 200 fps, 240 fps · Switch: `ren_FpsLimit` · On: Direct3D 11, Direct3D 12, Vulkan · More: [RENDERER_BACKENDS.md](../graphics/RENDERER_BACKENDS.md#frame-rate-limit)</sub> |
+| Frame Rate Limit<br>`fps_limit` | The most frames per second the game draws. Display's rate follows the display the window is on; Half, Third and Quarter are parts of it, which keep the frames evenly spaced and save power, heat and fan noise. Unlimited draws as many as the graphics card can; with Vertical Sync on the display still sets the pace. Render only, never affects the game. Takes effect at once.<br><sub>Choices: **30 fps**, 60 fps, 90 fps, 100 fps, 120 fps, 144 fps, 165 fps, 200 fps, 240 fps, Unlimited · Switch: `ren_FpsLimit` · On: Direct3D 11, Direct3D 12, Vulkan · More: [RENDERER_BACKENDS.md](../graphics/RENDERER_BACKENDS.md#frame-rate-limit)</sub> |
 | Render resolution<br>`render_scale` | Draws the world at a lower resolution and scales it up; with temporal anti-aliasing on, it rebuilds the full picture from the last frames. Faster on a slow graphics card, a little softer. The interface stays sharp. Automatic draws about 1.5 million pixels at most. Default draws 75% of each side, but at least 1920x1080, or the whole window when it is smaller.<br><sub>Choices: **Default**, Automatic, 100%, 85%, 75%, 67%, 50% · Switch: `ren_RenderScale` · On: Direct3D 11, Direct3D 12, Vulkan · More: [RENDERER_BACKENDS.md](../graphics/RENDERER_BACKENDS.md)</sub> |
 | Hold frame rate<br>`render_scale_fps` | Holds this frame rate by drawing the 3D world at a lower resolution while the graphics card is too slow for it, and at the Render resolution chosen above again when it has time to spare. It never goes below half the window's width and height, and the interface and text stay sharp. Works with Temporal anti-aliasing on, or with a Render resolution below 100%. Render only, never affects the game. Takes effect at once.<br><sub>Choices: **Off**, 60 fps, 90 fps, 120 fps, 144 fps · Switch: `ren_RenderScaleFps` · On: Direct3D 12, Vulkan</sub> |
 
@@ -26,6 +26,7 @@ What this engine adds to the picture of the 2007 game, as the 51 rows it adds to
 |---|---|
 | Texture filtering<br>`texture_anisotropy` | Keeps ground and unit textures sharp when seen at a slant (anisotropic filtering). Direct3D 11, 12 and Vulkan only.<br><sub>Choices: Trilinear, 4x, **8x**, 16x · Switch: `ren_TextureAnisotropy` · On: Direct3D 11, Direct3D 12, Vulkan</sub> |
 | Ground depth<br>`ground_relief` | Direct3D 12 and Vulkan: real depth in sand, rock and dirt near the camera: ripples, cracks and gaps between stones sink into the ground.<br><sub>Choices: On, **Off** · Switch: `ren_TerrainTessellation` · On: Direct3D 12, Vulkan</sub> |
+| Far trees<br>`far_trees` | Forests stay in view when you zoom out, and the last trees go one after another. Off: all trees vanish at once at one step of the zoom, as in the original game. Takes effect at once.<br><sub>Choices: **On**, Off · Switch: `ren_FarTrees`</sub> |
 | Ground splat limit<br>`splat_budget_tier` | Maximum ground splats drawn in each view, including tread marks. At Medium/High fidelity: Original 2,499; Enhanced 10,000; Very high 25,000; Extreme 50,000. At Low fidelity: 249; 1,000; 2,500; 5,000. Applies after pressing Apply or OK, without restarting. Higher limits use more memory and rendering time. Marks can still disappear when the selected limit or available memory is exceeded. This does not change splat lifetime or every type of decal.<br><sub>Choices: **Original**, Enhanced (about 4x), Very high (about 10x), Extreme (about 20x)</sub> |
 
 ## Lighting
@@ -85,15 +86,17 @@ What this engine adds to the picture of the 2007 game, as the 51 rows it adds to
 | Water Simulation<br>`water_sim` | Wind and shore waves, with splashes from shells and wrecks. Runs on the graphics card every frame. Off also turns off simulated foam and ship wakes. Fully applies at the next map load.<br><sub>Choices: **On**, Off · Switch: `ren_WaterSim` · On: Direct3D 11, Direct3D 12, Vulkan · More: [WATER_SIMULATION.md](../graphics/WATER_SIMULATION.md)</sub> |
 | Simulated foam<br>`water_sim_foam` | Whitecaps and foam on breaking waves, wakes and splashes. Requires Water Simulation.<br><sub>Choices: **On**, Off · Switch: `ren_WaterSimShowFoam` · On: Direct3D 11, Direct3D 12, Vulkan</sub> |
 | Ship wakes<br>`water_sim_wakes` | Waves at the bow and behind units moving through water. Off keeps the original unit effects. Existing waves fade away. Requires Water Simulation.<br><sub>Choices: **On**, Off · Switch: `ren_WaterSimHullWaves` · On: Direct3D 11, Direct3D 12, Vulkan</sub> |
+| Propeller wash<br>`water_particle_wakes` | Start the white wake at the stern of moving ships. Off keeps the original wakes.<br><sub>Choices: On, **Off** · Switch: `ren_WaterParticleWakes` · On: Direct3D 9</sub> |
 
 ## Sky, grass and weather
 
 | Option | What it does |
 |---|---|
-| Sky<br>`sky_sim` | Direct3D 12 and Vulkan: a sky lit by the map's sun, in the map's own colours, with or without clouds. Clouds show only above the horizon, never over the battlefield.<br><sub>Choices: With clouds, Clear, **Classic** · Switch: `ren_Clouds`, `ren_SkySim`</sub> |
+| Sky<br>`sky_sim` | Direct3D 12 and Vulkan: a sky lit by the map's sun, in the map's own colours, with or without clouds. Clouds show only above the horizon, never over the battlefield.<br><sub>Choices: With clouds, Clear sky, **Classic** · Switch: `ren_Clouds`, `ren_SkySim`</sub> |
 | Grass<br>`grass_tufts` | Direct3D 12 and Vulkan: tufts of grass on grassy ground when the camera is close, coloured from the ground and stirring in the wind; farther off, the grassy ground is shaded as a meadow of lush and dry patches, so grass reads from high up. None on decals, cliffs, water or under units.<br><sub>Choices: On, **Off** · Switch: `ren_Grass` · On: Direct3D 12, Vulkan</sub> |
 | Weather<br>`weather` | Direct3D 9, 12 and Vulkan: rain, snow or a storm on any map, seen only by you. Wet ground and snow build up over a minute. Fades out when zoomed far out so units stay easy to see. "From the map" shows the weather set by the author of the map; "Changing" lets rain come and go by itself.<br><sub>Choices: Rain, Snow, Storm, From the map, Changing, **Off** · Switch: `ren_Weather`</sub> |
 | Day and night<br>`day_night` | The sun rises, sets and leaves a moonlit night during the game. From the map: only on maps whose author set a day. Always: on every map. Seen only by you; it never affects the game, and every player and replay sees the same hour.<br><sub>Choices: Always, From the map, **Off** · Switch: `ren_DayNight` · On: Direct3D 9, Direct3D 11, Direct3D 12, Vulkan</sub> |
+| Host's weather and time<br>`lobby_look` | In a game whose host picked the weather or the time of day for everyone: On shows the host's choice, Off your own Weather and Day and night. It is only a look and never affects the game.<br><sub>Choices: **On**, Off · Switch: `ren_LobbyEnvironment` · On: Direct3D 9, Direct3D 11, Direct3D 12, Vulkan</sub> |
 
 ## Edges and sharpness
 
@@ -102,7 +105,7 @@ What this engine adds to the picture of the 2007 game, as the 51 rows it adds to
 | Post-process anti-aliasing<br>`fxaa_on` | Smooths jagged edges on Direct3D 11, 12 and Vulkan. Other renderers ignore it.<br><sub>Choices: Off, **FXAA**, SMAA · Switch: `ren_Fxaa` · On: Direct3D 11, Direct3D 12, Vulkan</sub> |
 | Temporal anti-aliasing<br>`taa` | Direct3D 12 and Vulkan: smooths edges and stops thin lines and far detail from crawling, by blending each frame with the last ones. Replaces FXAA while on.<br><sub>Choices: On, **Off** · Switch: `ren_Taa` · On: Direct3D 12, Vulkan · More: [RENDERER_BACKENDS.md](../graphics/RENDERER_BACKENDS.md)</sub> |
 | Sharpening<br>`sharpen_level` | Brings back edge and texture detail that FXAA and scaling soften. Direct3D 11, 12 and Vulkan only.<br><sub>Choices: Off, Low, **Medium**, High · Switch: `ren_Sharpen` · On: Direct3D 11, Direct3D 12, Vulkan · More: [RENDERER_BACKENDS.md](../graphics/RENDERER_BACKENDS.md)</sub> |
-| Fast scaling<br>`render_scale_fast` | With Render resolution on Automatic or below 100 %: one pass brings the world to the screen in place of the upscale, its sharpening and FXAA, much faster on a large screen such as a tablet's. The picture is a little softer and FXAA is left out; the interface stays sharp. SMAA, temporal anti-aliasing, colour grading or Sharpening above Low keep the usual passes.<br><sub>Choices: **On**, Off · Switch: `ren_RenderScaleFast`</sub> |
+| Fast scaling<br>`render_scale_fast` | With Render resolution on Automatic or below 100 %: one pass brings the world to the screen in place of the upscale, its sharpening, the colour grading's and FXAA, much faster on a large screen such as a tablet's. The picture is a little softer and FXAA is left out; the interface stays sharp. SMAA, temporal anti-aliasing or Sharpening above Low keep the usual passes.<br><sub>Choices: **On**, Off · Switch: `ren_RenderScaleFast`</sub> |
 
 ## What each preset sets
 
@@ -110,6 +113,7 @@ What this engine adds to the picture of the 2007 game, as the 51 rows it adds to
 |---|---|---|---|---|
 | Texture filtering | Trilinear | 4x | 8x | 16x |
 | Ground depth | Off | Off | Off | On |
+| Far trees | Off | On | On | On |
 | Modern lighting | Off | Off | Off | On |
 | HDR lighting | Off | Off | Off | Film |
 | Automatic exposure | Off | Off | Off | On |

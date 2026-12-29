@@ -217,6 +217,24 @@ do
     end
 end
 
+local ScfaLangMod
+local function ScfaT(text, ...)
+    if ScfaLangMod == nil then
+        local ok, m = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+        ScfaLangMod = ok and type(m) == 'table' and m or false
+    end
+    if ScfaLangMod and ScfaLangMod.T then
+        return ScfaLangMod.T(text, unpack(arg))
+    end
+    return arg.n > 0 and string.format(text, unpack(arg)) or text
+end
+
+--- What the engine says (enginetext.lua) in the player's language.
+local function ScfaSaid(text)
+    local ok, m = pcall(import, '/scfa/modules/lua/ui/launcher/enginetext.lua')
+    return ok and type(m) == 'table' and type(m.Say) == 'function' and m.Say(text) or text
+end
+
 -- A lobby on a game server plays no sim mods unless the server says it does (ServerLobbySimMods, its --allow-sim-mods):
 -- the server's sim runs the game with its own content and refuses a launch that names any. There the host's sim mods
 -- are off for the game (their saved choice stays for other lobbies) and the chat says which, so FAF's lobby doesn't
@@ -244,7 +262,7 @@ do
         selectedSimMods = {}
         if toldFor ~= GUI then
             toldFor = GUI
-            AddChatText('A game on a game server runs no sim mods; off for this game: ' .. table.concat(names, ', '))
+            AddChatText(ScfaT('A game on a game server runs no sim mods; off for this game: %s', table.concat(names, ', ')))
         end
     end
 
@@ -334,7 +352,7 @@ do
             if IsPlayer(player.OwnerID) or IsObserver(player.OwnerID) then
                 return false
             end
-            AddChatText(player.PlayerName .. ' has left already. Nobody was kicked.')
+            AddChatText(ScfaT('%s has left already. Nobody was kicked.', player.PlayerName))
             return true
         end
         if HasLeft() then
@@ -367,8 +385,8 @@ do
             elseif seat then
                 fafSlotBehavior(seat, key, name)
             else
-                AddChatText((meant and meant.PlayerName .. ' has left' or 'Somebody has taken') .. ' seat ' .. slot ..
-                    ' meanwhile. Nothing was changed.')
+                AddChatText(meant and ScfaT('%s has left seat %s meanwhile. Nothing was changed.', meant.PlayerName, tostring(slot))
+                    or ScfaT('Somebody has taken seat %s meanwhile. Nothing was changed.', tostring(slot)))
             end
         end
     end)
@@ -443,10 +461,10 @@ do
             local items = {}
             local seats = OpenSeats()
             for _, slot in seats do
-                table.insert(items, { 'Slot ' .. slot, slot = slot })
+                table.insert(items, { ScfaT('Slot %s', tostring(slot)), slot = slot })
             end
             if table.getn(items) == 0 then
-                AddChatText('No open player slots.')
+                AddChatText(ScfaT('No open player slots.'))
                 return
             end
             local view = import('/scfa/modules/lua/ui/room/roomview.lua').Current()
@@ -599,8 +617,8 @@ do
             for _, option in simOptions do
                 local missing = ScfaSimOptionMissing(options, peers, option[1], option[2])
                 if table.getn(missing) > 0 then
-                    AddChatText(option[3] .. " is on, and these players' games don't have it " ..
-                        "(turn it off to play with them): " .. table.concat(missing, ', '))
+                    AddChatText(ScfaT("%s is on, and these players' games don't have it (turn it off to play with them): %s",
+                        ScfaT(option[3]), table.concat(missing, ', ')))
                     return
                 end
             end
@@ -2173,7 +2191,7 @@ do
             end
             local shown, why = pcall(function()
                 local box = launcher.ShowServerJoinScreen(GUI,
-                    'Opening the lobby', 'Connected to the game server; the lobby screen loads.',
+                    ScfaT('Opening the lobby'), ScfaT('Connected to the game server; the lobby screen loads.'),
                     function()
                         returnToMenu(false)
                     end)
@@ -2337,7 +2355,7 @@ do
                     end
                     if not started then
                         LOG('SAVE LOBBY: the save can\'t be restored: ' .. tostring(startWhy))
-                        AddChatText('The save can\'t be restored: ' .. tostring(startWhy))
+                        AddChatText(ScfaT("The save can't be restored: %s", tostring(startWhy)))
                     end
                 end
             end)
@@ -2423,12 +2441,12 @@ do
         local content = dialog.content
         content.Height:Set(content.Height() + LayoutHelpers.ScaleNumber(32))
         dialog.Height:Set(content.Height())
-        local check = UIUtil.CreateCheckbox(content, '/CHECKBOX/', 'Check player order streams')
+        local check = UIUtil.CreateCheckbox(content, '/CHECKBOX/', ScfaT('Check player order streams'))
         LayoutHelpers.AtLeftIn(check, content, 20)
         LayoutHelpers.AtBottomIn(check, content, 57)
         Tooltip.AddCheckboxTooltip(check, {
-            text = 'Order checksums',
-            body = 'Compare player orders in the next game and report mismatched orders in chat.',
+            text = ScfaT('Order checksums'),
+            body = ScfaT('Compare player orders in the next game and report mismatched orders in chat.'),
         })
         check:SetCheck(GetPreference(key, true) ~= false, true)
         check.OnCheck = function(self, enabled)
@@ -2640,6 +2658,15 @@ do
             return unpack(results)
         end
 
+        local create = CreateUI
+        CreateUI = function(maxPlayers)
+            create(maxPlayers)
+            if GUI.rerunBenchmark then
+                Tooltip.AddButtonTooltip(GUI.rerunBenchmark, { text = 'Rerun CPU benchmark',
+                    body = 'Runs the classic FAF CPU benchmark again, then updates the sim speed prediction in the background.' })
+            end
+        end
+
         -- Our screen's reads (roomview.lua).
         if ScfaLobbyApi then
             ScfaLobbyApi.SimSpeed = function(slot)
@@ -2724,22 +2751,22 @@ do
             if not entry then
                 -- The mode is on and the game stays as any other: why, for every player's row.
                 if plan and plan.on and not plan.active and type(player) == 'table' and player.Human then
-                    return 'Carried Players is on, and every PC simulates this game: ' .. tostring(plan.reason) .. '.'
+                    return ScfaT('Carried Players is on, and every PC simulates this game: %s.', tostring(ScfaSaid(plan.reason)))
                 end
                 return nil
             end
             if entry.carriedBy then
-                return 'Carried: this PC doesn\'t simulate the game. ' .. NameOf(entry.carriedBy) ..
-                    '\'s PC sends it what its player sees and takes its orders.'
+                return ScfaT('Carried: this PC doesn\'t simulate the game. %s\'s PC sends it what its player sees and takes its orders.',
+                    NameOf(entry.carriedBy))
             end
             local names = {}
             for _, id in entry.carries or {} do
                 table.insert(names, NameOf(id))
             end
             if table.getn(names) == 0 then
-                return 'Simulates the game.'
+                return ScfaT('Simulates the game.')
             end
-            return 'Simulates the game and carries ' .. table.concat(names, ', ') .. '.'
+            return ScfaT('Simulates the game and carries %s.', table.concat(names, ', '))
         end
 
         --- A slot's sim speed cell after FAF's or the sim speed's own update of it.
@@ -2949,19 +2976,19 @@ do
         end
         bonuses[player.PlayerName] = percent > 0 and percent or nil
         Share(bonuses)
-        -- Everyone reads it, also players who were ready already.
+        -- Everyone reads it, also players who were ready already: in English, as their language may be another.
         PublicChat(percent > 0 and string.format('%s now has +%d%% income.', player.PlayerName, percent) or
-            (player.PlayerName .. ' now has the normal income.'))
+            string.format('%s now has the normal income.', player.PlayerName))
         UpdateGame()
     end
 
     --- The bonuses the host can pick for the player on `slot`: menu keys and their texts.
     function ScfaResourceBonusChoices(slot)
         local now = ScfaResourceBonusOf(gameInfo.PlayerOptions[slot])
-        local keys, strings = { kMenuKey .. '0' }, { 'Income: normal' .. (now == 0 and ' (now)' or '') }
+        local keys, strings = { kMenuKey .. '0' }, { now == 0 and ScfaT('Income: normal (now)') or ScfaT('Income: normal') }
         for _, percent in kBonuses do
             table.insert(keys, kMenuKey .. percent)
-            table.insert(strings, 'Income: +' .. percent .. '%' .. (now == percent and ' (now)' or ''))
+            table.insert(strings, now == percent and ScfaT('Income: +%d%% (now)', percent) or ScfaT('Income: +%d%%', percent))
         end
         return keys, strings
     end
@@ -2995,7 +3022,7 @@ do
             end
             local player = gameInfo.PlayerOptions[slot]
             if meant and not (player and player.Human and player.OwnerID == meant.OwnerID) then
-                AddChatText(meant.PlayerName .. ' has left seat ' .. slot .. ' meanwhile. Nothing was changed.')
+                AddChatText(ScfaT('%s has left seat %s meanwhile. Nothing was changed.', meant.PlayerName, tostring(slot)))
                 return
             end
             ScfaSetResourceBonus(slot, tonumber(string.sub(key, string.len(kMenuKey) + 1)) or 0)
@@ -3059,8 +3086,8 @@ do
                 local peers = lobbyComm and lobbyComm.GetPeers and lobbyComm:GetPeers() or {}
                 local missing = ScfaPlayersWithout('ResourceBonus', peers)
                 if table.getn(missing) > 0 then
-                    AddChatText("Player Handicap is on, and these players' games don't have it " ..
-                        "(turn it off to play with them): " .. table.concat(missing, ', '))
+                    AddChatText(ScfaT("Player Handicap is on, and these players' games don't have it (turn it off to play with them): %s",
+                        table.concat(missing, ', ')))
                     return
                 end
             end
@@ -3075,5 +3102,118 @@ do
     end)
     if not installed then
         WARN('scfa-re lobby (player handicap): not installed: ' .. tostring(problem))
+    end
+end
+
+--- Engine addition (weather and time of day, lobbyoptions.lua): the host's choice of how the game looks for everyone.
+--- It is only drawn, so nobody's game holds up the launch: the host is told once whose game can't show it (the peer
+--- feature LobbyWeather). FAF's own SetGameOptions sends the options, as any other's.
+--- The launch carries a number drawn for this game (ScfaWeatherSeed), so changing weather and lightning are the same for
+--- every player and in the replay, and not the same in each game on a map.
+do
+    local told, missingSince = {}, {}
+
+    local function Set()
+        local options = gameInfo and gameInfo.GameOptions
+        local weather = type(options) == 'table' and options.ScfaWeather or 'own'
+        local time = type(options) == 'table' and options.ScfaTimeOfDay or 'own'
+        return weather ~= 'own' or time ~= 'own', weather ~= 'own'
+    end
+
+    --- The connected players whose game doesn't show the host's weather and time of day.
+    function ScfaPlayersWithoutWeather()
+        local peers = lobbyComm and lobbyComm.GetPeers and lobbyComm:GetPeers() or {}
+        return ScfaPlayersWithout('LobbyWeather', peers)
+    end
+
+    --- Says in the host's chat whose game can't show the weather or the time that the host picked, each player once
+    --- while they are here. The room asks once a refresh (roomview.lua PaintWeather) for those who join later; their
+    --- game says what it can do a moment after it connects, so they count after five seconds. `atOnce`: now.
+    function ScfaTellWithoutWeather(atOnce)
+        local clock = rawget(_G, 'GetSystemTimeSeconds')
+        local now = clock and clock() or 0
+        local here, fresh, set = {}, {}, Set()
+        for _, name in ScfaPlayersWithoutWeather() do
+            here[name] = missingSince[name] or now
+            if set and not told[name] and (atOnce or now - here[name] >= 5) then
+                told[name] = true
+                table.insert(fresh, name)
+            end
+        end
+        missingSince = here
+        for name in told do
+            if not here[name] then
+                told[name] = nil
+            end
+        end
+        if table.getn(fresh) > 0 then
+            AddChatText(ScfaT("These players' games can't show the weather and time of day you picked. They play on as " ..
+                'always: %s', table.concat(fresh, ', ')))
+        end
+    end
+
+    local installed, problem = pcall(function()
+        for name, value in { TryLaunch = TryLaunch or false, SetGameOptions = SetGameOptions or false } do
+            if type(value) ~= 'function' then
+                error(name .. ' is not a function here')
+            end
+        end
+
+        local setGameOptions = SetGameOptions
+        SetGameOptions = function(options, ignoreRefresh)
+            setGameOptions(options, ignoreRefresh)
+            if type(options) ~= 'table' or (options.ScfaWeather == nil and options.ScfaTimeOfDay == nil) then
+                return
+            end
+            ScfaTellWithoutWeather(true)
+        end
+
+        local launch = TryLaunch
+        TryLaunch = function(...)
+            local _, weather = Set()
+            if weather then
+                -- math.random begins the same in each run of the game, so the clock joins in.
+                local clock = rawget(_G, 'GetSystemTimeSeconds')
+                local passed = clock and math.floor(clock() * 1000) or 0
+                gameInfo.GameOptions.ScfaWeatherSeed = string.format('%d',
+                    1 + math.mod(passed + math.random(1, 999999), 999999))
+            end
+            launch(unpack(arg))
+        end
+
+        if ScfaLobbyApi then
+            ScfaLobbyApi.PlayersWithoutWeather = ScfaPlayersWithoutWeather
+            ScfaLobbyApi.TellWithoutWeather = ScfaTellWithoutWeather
+        end
+    end)
+    if not installed then
+        WARN('scfa-re lobby (weather): not installed: ' .. tostring(problem))
+    end
+end
+
+-- What the engine says in the lobby (enginetext.lua) shows in the player's language: its lines in the chat, which no
+-- player wrote (a whisper has no player id either: "<<From Ann>> ..."), and why this player is out. Last in this file: every wrapper above gets the translated words.
+do
+    local chat = rawget(getfenv(1), 'AddChatText')
+    if type(chat) == 'function' then
+        AddChatText = function(text, playerID, scrollToBottom)
+            local engines = playerID == nil and type(text) == 'string' and string.sub(text, 1, 2) ~= '<<'
+            return chat(engines and ScfaSaid(text) or text, playerID, scrollToBottom)
+        end
+    end
+    local setup = rawget(getfenv(1), 'InitLobbyComm')
+    if type(setup) == 'function' then
+        InitLobbyComm = function(...)
+            setup(unpack(arg))
+            local comm = lobbyComm
+            for _, event in { 'ConnectionFailed', 'Ejected' } do
+                local shown = comm and comm[event]
+                if shown then
+                    comm[event] = function(self, text)
+                        return shown(self, ScfaSaid(text))
+                    end
+                end
+            end
+        end
     end
 end

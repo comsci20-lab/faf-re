@@ -3,6 +3,7 @@
 #include "headless/ReplayLaunchCheck.h"
 #include "platform/EnvNames.h"
 #include "headless/ReplayLuaState.h"
+#include "headless/ReplayRunner.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -346,12 +347,13 @@ namespace scfa::headless
   )
   {
     SLaunchCheckResult result;
-    fa::auto_ptr<moho::SWldSessionInfo> sessionInfo = moho::VCR_SetupReplaySession(replayPath.c_str());
+    std::string why;
+    fa::auto_ptr<moho::SWldSessionInfo> sessionInfo = OpenReplay(replayPath, why);
     if (
       sessionInfo.get() == nullptr || sessionInfo->mLaunchInfo.get() == nullptr ||
       sessionInfo->mLaunchInfo->GetNew() == nullptr
     ) {
-      result.error = "cannot read the replay's header";
+      result.error = "cannot read the replay's header: " + why;
       return result;
     }
     const moho::LaunchInfoNew& source = *sessionInfo->mLaunchInfo->GetNew();
@@ -360,12 +362,12 @@ namespace scfa::headless
     // what this check does with the host's header).
     fa::auto_ptr<moho::SWldSessionInfo> expectInfo;
     if (!expectPath.empty()) {
-      expectInfo = moho::VCR_SetupReplaySession(expectPath.c_str());
+      expectInfo = OpenReplay(expectPath, why);
       if (
         expectInfo.get() == nullptr || expectInfo->mLaunchInfo.get() == nullptr ||
         expectInfo->mLaunchInfo->GetNew() == nullptr
       ) {
-        result.error = "cannot read the expected replay's header";
+        result.error = "cannot read the expected replay's header: " + why;
         return result;
       }
     }

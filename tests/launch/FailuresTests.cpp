@@ -43,6 +43,33 @@ clang++: error: linker command failed with exit code 1 (use -v to see invocation
 )text");
 }
 
+// The error itself stays, also between more lines than the output shows
+// (https://github.com/Draiget/scfa-re/issues/1340).
+TEST(
+  Failures,
+  OfALongFailureKeepTheError
+)
+{
+  const auto lines = [](const std::string& before, const std::string& behind, const int from, const int to) {
+    std::string text;
+    for (int number = from; number <= to; ++number) {
+      const std::string name = std::to_string(number);
+      text += before + (behind.contains('[') ? name + behind + name + "]\n" : name + behind + '\n');
+    }
+    return text;
+  };
+  const std::string army = "src/moho/sim/Army.cpp:";
+  EXPECT_EQ(
+    Failures("long.txt"),
+    "FAILED: CMakeFiles/scfa_sim.dir/src/moho/sim/Army.cpp.o\n" + lines(army, ":7: warning: unused variable [", 1, 35) +
+      "(5 lines left out)\n" + army + "90:9: error: unknown type name 'Strng'\n(6 lines left out)\n" +
+      lines(army, ":3: note: here [", 97, 110) + "1 error generated.\n\nFAILED: scfa_lua_tests\n" +
+      lines("ld.lld: warning: symbol ", " is defined twice", 1, 35) +
+      "ld.lld: error: undefined symbol: Entity::Destroy()\n(5 lines left out)\n" +
+      lines(">>> referenced by main.o:(", ")", 6, 20)
+  );
+}
+
 // Of a program with a failed test only that one, of a crash the test it came in, and everything of a program that
 // failed though its tests passed: there a sanitizer has spoken. A skipped test did not fail.
 TEST(

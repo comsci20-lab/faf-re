@@ -13,6 +13,7 @@ local UIUtil = import('/lua/ui/uiutil.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local N = Lang.N
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
@@ -212,14 +213,14 @@ function FetchMap(view, mission, after)
                     { filter = 'folderName=="' .. mission.folder .. '"', ['page[size]'] = '1' })
             end
             if not id then
-                failure = T("FAF's map vault can't be asked: %s", tostring(why))
+                failure = T("FAF's map vault can't be asked: %s", EngineSays(why))
             else
                 local state = Wait(id, false)
                 local found = state and state.state == 'done' and state.data and state.data.data
                 local version = type(found) == 'table' and found[1]
                 url = version and version.attributes and version.attributes.downloadUrl
                 if not (state and state.state == 'done') then
-                    failure = T("FAF's map vault didn't answer: %s", tostring(state and state.message or T('no answer')))
+                    failure = T("FAF's map vault didn't answer: %s", EngineSays(state and state.message or T('no answer')))
                 elseif not url then
                     failure = T('FAF has no download of the map %s', mission.folder)
                 end
@@ -233,7 +234,7 @@ function FetchMap(view, mission, after)
             if not install or not state or state.state ~= 'done' then
                 local why = err or (state and state.message)
                 failure = T("the map %s didn't download: %s", mission.folder,
-                    (why and why ~= '') and tostring(why) or T("no answer from FAF's content server"))
+                    (why and why ~= '') and EngineSays(why) or T("no answer from FAF's content server"))
             end
         end
         Widgets.ForgetScenario(mission.folder)
@@ -1048,7 +1049,7 @@ function Build(launcher, page)
         end
         local id, why = FafLibrary_Api(path, query)
         if not id then
-            view.failure = view.failure or (not quiet and tostring(why) or nil)
+            view.failure = view.failure or (not quiet and EngineSays(why) or nil)
             return
         end
         view.jobs[key] = { id = id, done = done, quiet = quiet }
@@ -1203,7 +1204,7 @@ function Build(launcher, page)
         launcher.lastError = false
         local function Start(chosen)
             local ok, why = launcher:PlayCoopAlone(chosen.folder)
-            self.statusText = ok and T('Starting %s...', chosen.name) or tostring(why)
+            self.statusText = ok and T('Starting %s...', chosen.name) or EngineSays(why)
             self.statusColor = ok and C.accent or C.bad
         end
         if self.mapFetch then
@@ -1247,7 +1248,7 @@ function Build(launcher, page)
     function view:HostNow(mission)
         local ok, why = launcher:HostRequest({ title = mission.name, map = mission.folder, mod = 'coop',
             visibility = self.visibility or 'public' })
-        self.statusText = ok and T('Hosting %s...', mission.name) or tostring(why)
+        self.statusText = ok and T('Hosting %s...', mission.name) or EngineSays(why)
         self.statusColor = ok and C.accent or C.bad
         LOG('LAUNCHER: co-op: host ' .. mission.name .. ' (' .. mission.folder .. '): ' .. tostring(ok) ..
             (ok and '' or (', ' .. tostring(why))))
@@ -1272,7 +1273,7 @@ function Build(launcher, page)
                 launcher:ShowPage('replays')
                 launcher.replaysView:WatchPath(job.path)
             else
-                self.statusText = T('The download failed: %s', tostring(job and job.message or T('no answer')))
+                self.statusText = T('The download failed: %s', EngineSays(job and job.message or T('no answer')))
                 self.statusColor = C.bad
             end
         end
@@ -1288,7 +1289,7 @@ function Build(launcher, page)
                 elseif job.quiet then
                     LOG('LAUNCHER: co-op: no answer for ' .. key .. ': ' .. tostring(state and state.message))
                 else
-                    self.failure = (state and state.message ~= '' and state.message) or T("FAF's API didn't answer.")
+                    self.failure = (state and state.message ~= '' and EngineSays(state.message)) or T("FAF's API didn't answer.")
                 end
                 if key == 'missions' then
                     self.loading = false
@@ -1305,7 +1306,7 @@ function Build(launcher, page)
         elseif item.kind == 'load' then
             return T('Saved games')
         elseif item.kind == 'film' then
-            return item.locked and T('Finish the campaign first') or T('Film')
+            return item.locked and T('Finish the campaign first') or T('Campaign film')
         end
         local best = item.id and self.own[item.id]
         if best then
@@ -1532,11 +1533,11 @@ function Build(launcher, page)
         if launcher.hosted then
             line, color = T('You stay connected to the lobby. Switching games requires confirmation.'), C.accent
         elseif status.match == 'preparing' or status.match == 'running' then
-            line, color = status.matchMessage ~= '' and status.matchMessage or T('Starting the game'), C.accent
+            line, color = status.matchMessage ~= '' and EngineSays(status.matchMessage) or T('Starting the game'), C.accent
         elseif launcher.modInstall then
             line, color = launcher.modInstall.message, C.accent
         elseif status.match == 'failed' and (status.matchMessage or '') ~= '' then
-            line, color = status.matchMessage, C.bad
+            line, color = EngineSays(status.matchMessage), C.bad
         elseif launcher.lastError then
             line, color = launcher.lastError, C.bad
         elseif line == '' and self.failure and not self.missions then

@@ -6,21 +6,49 @@
 
 #include <Windows.h>
 
+#include "platform/PlatformDefines.h"
+#include "platform/sdl/TypingKeys.h"
+
 namespace platform::window::sdl
 {
   /**
+   * @brief The virtual-key code the system's keyboard layout has at one of Windows' scan codes.
+   * @return 0 where the system has no such codes (TypingKeys.h).
+   */
+  [[nodiscard]] static inline int LayoutKeyCode(
+    [[maybe_unused]] const int hardwareScancode
+  )
+  {
+#if SCFA_PLATFORM_WINDOWS
+    return static_cast<int>(
+      ::MapVirtualKeyExW(static_cast<UINT>(hardwareScancode), MAPVK_VSC_TO_VK, ::GetKeyboardLayout(0))
+    );
+#else
+    return 0;
+#endif
+  }
+
+  /**
    * @brief Translate an SDL layout keycode to the Windows virtual key the engine consumes.
+   * @param scancode The key's place, for a sign without a code of its own; SDL_SCANCODE_UNKNOWN when there is none.
    * @return The Windows virtual-key code, or zero if the SDL key has no mapping.
    */
   [[nodiscard]] static inline int VirtualKeyOf(
-    const SDL_Keycode key
+    const SDL_Keycode key,
+    const SDL_Scancode scancode
   )
   {
-    if (key >= SDLK_A && key <= SDLK_Z) {
-      return 'A' + static_cast<int>(key - SDLK_A);
+    if (const int code = CodeOfSign(key); IsLetterOrDigit(code)) {
+      return code;
     }
-    if (key >= SDLK_0 && key <= SDLK_9) {
-      return '0' + static_cast<int>(key - SDLK_0);
+    if (const TypingKey* const typing = FindTypingKey(scancode); typing != nullptr) {
+      // The system's own code where it has one, so that key settings made with the original game go on working.
+      if (const int code = LayoutKeyCode(typing->hardware); code != 0) {
+        return code;
+      }
+      return CodeOfTypingKey(*typing, [&](const SDL_Scancode at) {
+        return at == typing->scancode ? key : SDL_GetKeyFromScancode(at, SDL_KMOD_NONE, true);
+      });
     }
     if (key >= SDLK_F1 && key <= SDLK_F12) {
       return VK_F1 + static_cast<int>(key - SDLK_F1);
@@ -124,31 +152,8 @@ namespace platform::window::sdl
     case SDLK_LALT:
     case SDLK_RALT:
       return VK_MENU;
-    case SDLK_SEMICOLON:
-      return VK_OEM_1;
-    case SDLK_EQUALS:
-    case SDLK_PLUS:
-      return VK_OEM_PLUS;
-    case SDLK_COMMA:
-      return VK_OEM_COMMA;
-    case SDLK_MINUS:
-      return VK_OEM_MINUS;
-    case SDLK_PERIOD:
-      return VK_OEM_PERIOD;
-    case SDLK_SLASH:
-      return VK_OEM_2;
-    case SDLK_GRAVE:
-      return VK_OEM_3;
-    case SDLK_LEFTBRACKET:
-      return VK_OEM_4;
-    case SDLK_BACKSLASH:
-      return VK_OEM_5;
-    case SDLK_RIGHTBRACKET:
-      return VK_OEM_6;
-    case SDLK_APOSTROPHE:
-      return VK_OEM_7;
     default:
-      return 0;
+      return CodeOfSign(key); // a keyboard on the screen has no scan code
     }
   }
 
@@ -165,7 +170,7 @@ namespace platform::window::sdl
   {
     for (int code = 0; code < SDL_SCANCODE_COUNT; ++code) {
       const SDL_Keycode key = SDL_GetKeyFromScancode(static_cast<SDL_Scancode>(code), SDL_KMOD_NONE, true);
-      if (key != SDLK_UNKNOWN && VirtualKeyOf(key) == virtualKey) {
+      if (key != SDLK_UNKNOWN && VirtualKeyOf(key, static_cast<SDL_Scancode>(code)) == virtualKey) {
         keycode = key;
         scancode = code;
         return true;

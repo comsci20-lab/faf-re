@@ -40,8 +40,16 @@ local function CopyTable(source)
     return copy
 end
 
-local function Text(value)
-    return LOC(value or '')
+function Text(value)
+    local s = value or ''
+    if string.sub(s, 1, 5) == '<LOC ' then
+        return LOC(s)
+    end
+    local translated = T(s)
+    if translated ~= s then
+        return translated
+    end
+    return LOC(s)
 end
 
 --- An option's help in the player's language: FAF's tooltip (options_<key>, translated by the game's own LOC), else
@@ -425,11 +433,16 @@ function Build(launcher, page)
     if sharing then
         table.insert(tabs, { 'phone', T('Share to phone') })
     end
-    if not launcher.only then
+    local androidFiles = not launcher.only and not SessionIsActive() and rawget(_G, 'ScfaAndroid_OpenGameFiles') ~= nil
+    if androidFiles then
+        table.insert(tabs, { 'files', T('Game files') })
+    end
+    if not launcher.only and not launcher.noProfile then
         table.insert(tabs, { 'profile', T('Profile') })
     end
     -- The tab last shown, while it still exists (Menu Settings is there only when its options are).
-    local known = lastTab == 'keys' or lastTab == 'profile' or (lastTab == 'phone' and sharing) or
+    local known = lastTab == 'keys' or (lastTab == 'profile' and not launcher.noProfile) or
+        (lastTab == 'phone' and sharing) or (lastTab == 'files' and androidFiles) or
         (lastTab and view.data[lastTab] ~= nil)
     view.tab = launcher.only or known and lastTab or view.sections[1] or 'profile'
     view.tabs = Widgets.Tabs(page, tabs, function(key)
@@ -683,10 +696,30 @@ function Build(launcher, page)
 
     Model(view)
 
+    --- The benchmark's rows under Video: only in the launcher, and not from a lobby, as it starts a game of its own.
+    local function AddBenchmark(entries)
+        if launcher.StartBenchmark and not launcher.hosted then
+            table.insert(entries, { kind = 'header', title = T('Benchmark') })
+            table.insert(entries, { kind = 'benchmark', title = T('Measure the frame rate'), button = T('Start'),
+                about = T('Two battles of a fixed size with your video options, about a minute. ' ..
+                    'Then it shows the frame rate and what holds it back.') })
+        end
+    end
+
     --- The rows: the tab's items, or every item whose title matches the search (with its tab's name).
     function view:Entries()
         local entries = {}
         local filter = string.lower(self.search.edit:GetText())
+        if self.tab == 'files' and filter == '' then
+            table.insert(entries, { kind = 'header', title = T('Game files and storage') })
+            table.insert(entries, { kind = 'android_files', title = T('Open Game files'), button = T('Open'),
+                about = T('Verify files, sync missing files from a computer, or change data folder. The app restarts into setup.') })
+            if rawget(_G, 'ScfaLogs_Share') then
+                table.insert(entries, { kind = 'android_logs', title = T('Share game log'), button = T('Share'),
+                    about = T('Send current and previous game logs for troubleshooting.') })
+            end
+            return entries
+        end
         if self.tab == 'profile' and filter == '' then
             local profiles = GetPreference('profile.profiles') or {}
             local current = GetPreference('profile.current')
@@ -721,12 +754,18 @@ function Build(launcher, page)
                     end
                 end
             end
+            if string.find(string.lower(T('Benchmark') .. ' ' .. T('Measure the frame rate')), filter, 1, true) then
+                AddBenchmark(entries)
+            end
             return entries
         end
         local section = self.data[self.tab]
         for _, item in section and section.items or {} do
             table.insert(entries, item.type == 'header' and { kind = 'header', title = Text(item.title) } or
                 { kind = 'item', item = item })
+        end
+        if self.tab == 'video' then
+            AddBenchmark(entries)
         end
         return entries
     end
@@ -955,6 +994,32 @@ function Build(launcher, page)
                         end)
                     end)
                 end)
+            elseif entry and entry.kind == 'android_files' then
+                SavePreferences()
+                local ok, why = ScfaAndroid_OpenGameFiles()
+                if ok then
+                    ExitApplication()
+                else
+                    view.fileSaid = { kind = 'android_files', text = tostring(why or T('Could not open Game files.')), bad = true }
+                    if launcher.optionsView == view then
+                        view:Paint()
+                    end
+                end
+            elseif entry and entry.kind == 'benchmark' then
+                if view:Changed() > 0 then -- it would measure the options as they were
+                    view.fileSaid = { kind = 'benchmark', text = T('Apply or revert your changes first.'), bad = true }
+                    view:Paint()
+                else
+                    launcher:StartBenchmark()
+                end
+            elseif entry and entry.kind == 'android_logs' then
+                local ok, why = ScfaLogs_Share()
+                view.fileSaid = { kind = 'android_logs',
+                    text = ok and T('Log share sheet opened.') or tostring(why or T('Could not share logs.')),
+                    bad = not ok }
+                if launcher.optionsView == view then
+                    view:Paint()
+                end
             elseif entry and (entry.kind == 'export' or entry.kind == 'import') then
                 -- How far it is stands in the entry's line of help. The page may be gone when it ends.
                 local function Say(text, bad)
@@ -1017,9 +1082,10 @@ function Build(launcher, page)
             local kind = entry and entry.kind
             local item = entry and entry.item
             local isFile = kind == 'export' or kind == 'import'
-            Theme.SetVisible(row.back, kind == 'item' or kind == 'profile' or kind == 'manage' or isFile)
-            Theme.SetVisible(row.title, kind == 'item' or kind == 'profile' or kind == 'manage' or isFile)
-            Theme.SetVisible(row.about, kind == 'item' or isFile)
+            local isAction = isFile or kind == 'android_files' or kind == 'android_logs' or kind == 'benchmark'
+            Theme.SetVisible(row.back, kind == 'item' or kind == 'profile' or kind == 'manage' or isAction)
+            Theme.SetVisible(row.title, kind == 'item' or kind == 'profile' or kind == 'manage' or isAction)
+            Theme.SetVisible(row.about, kind == 'item' or isAction)
             Theme.SetVisible(row.heading, kind == 'header')
             local isToggle = kind == 'item' and item.type == 'toggle'
             local isSlider = kind == 'item' and item.type == 'slider'
@@ -1039,7 +1105,7 @@ function Build(launcher, page)
             end
             Theme.SetVisible(row.value, isSlider)
             Theme.SetVisible(row.sliderArea, isSlider)
-            Theme.SetVisible(row.use, kind == 'profile' or kind == 'manage' or isFile)
+            Theme.SetVisible(row.use, kind == 'profile' or kind == 'manage' or isAction)
             if kind == 'header' then
                 Theme.SetText(row.heading, Theme.Upper(entry.title))
             elseif kind == 'item' then
@@ -1080,7 +1146,7 @@ function Build(launcher, page)
                 row.back:SetSolidColor(C.clear)
                 row.use:SetLabel(T('Manage profiles'))
                 row.use:SetEnabled(not launcher.hosted)
-            elseif isFile then
+            elseif isAction then
                 local said = self.fileSaid and self.fileSaid.kind == kind and self.fileSaid
                 Theme.SetText(row.title, entry.title)
                 Theme.SetColor(row.title, C.text)
@@ -1088,7 +1154,7 @@ function Build(launcher, page)
                 Theme.SetColor(row.about, said and (said.bad and C.bad or C.accent) or C.subtle)
                 row.back:SetSolidColor(C.clear)
                 row.use:SetLabel(entry.button)
-                row.use:SetEnabled(not launcher.hosted)
+                row.use:SetEnabled(not isFile or not launcher.hosted)
             end
         end
         for i = shown + 1, table.getn(self.rows) do

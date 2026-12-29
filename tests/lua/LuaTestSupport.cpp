@@ -127,6 +127,18 @@ namespace scfa_lua_tests
   void LuaFixture::LoadLauncherLang()
   {
     LoadModule("launcherLang", std::string(SCFA_LAUNCHER_LUA_DIR) + "/lang.lua");
+    // The engine's sentences come from the real list, whatever modules the test makes up for the rest.
+    std::ifstream in(std::string(SCFA_LAUNCHER_LUA_DIR) + "/enginetext.lua", std::ios::binary);
+    ASSERT_TRUE(in.good()) << SCFA_LAUNCHER_LUA_DIR << "/enginetext.lua";
+    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    state.GetGlobals().SetString("launcherEngineTextSource", source.c_str());
+    Run(
+      "launcherEngineText = setmetatable({ import = function() return launcherLang end }, { __index = _G }) "
+      "local chunk = assert(loadstring(launcherEngineTextSource, 'enginetext.lua')) "
+      "setfenv(chunk, launcherEngineText) chunk() "
+      "launcherLang.import = function(path) "
+      "return path == '/scfa/modules/lua/ui/launcher/enginetext.lua' and launcherEngineText or import(path) end"
+    );
   }
 
   void LuaFixture::LoadLauncherServers()

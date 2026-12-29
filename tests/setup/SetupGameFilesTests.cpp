@@ -11,6 +11,7 @@
 #include <set>
 #include <string>
 
+#include "../FailedWrite.h"
 #include "SetupTestSupport.h"
 #include "TestServer.h"
 #include "online/Url.h"
@@ -344,7 +345,10 @@ TEST_F(
 }
 
 // The lobby and replay links FAF's user service gives name its usual addresses; they are reached at the entry's own.
-TEST(FafServers, ServiceLinksGoToTheChosenAddresses)
+TEST(
+  FafServers,
+  ServiceLinksGoToTheChosenAddresses
+)
 {
   const auto on = [](const char* const server, const char* const url) {
     return scfa::update::ServiceUrlOn(scfa::update::FafServerNamed(server), url);
@@ -579,4 +583,22 @@ TEST_F(
   s.faInstall.clear();
   ASSERT_TRUE(WriteFaPath(s, "", 0).has_value());
   EXPECT_EQ(Read(s.fafData / "fa_path.lua"), want);
+}
+
+TEST_F(
+  SetupGameFilesTest,
+  AFaPathThatCouldNotBeWrittenKeepsItsOldText
+)
+{
+  System s;
+  s.fafData = mFaf.Path();
+  s.faInstall = mFa / "FA";
+  const std::string before = "fa_path = \"X:/old\"\nGameType = \"faf\"\nGameVersion = \"3841\"\n";
+  Write(s.fafData / "fa_path.lua", before);
+  {
+    const scfa::test::CRefusedWrites refused(s.fafData / "fa_path.lua.part");
+    EXPECT_FALSE(WriteFaPath(s, "faf", 3842).has_value());
+  }
+  EXPECT_EQ(Read(s.fafData / "fa_path.lua"), before);
+  EXPECT_FALSE(Exists(s.fafData / "fa_path.lua.part"));
 }

@@ -254,6 +254,10 @@ float4 scfa_ray_water(float3 surface, float3 direction, float4x4 worldToClip, fl
           out += " if (waterSsrParams2.w > 0.5) { const float scfa_tolerance = 0.75 + 0.02 * scfa_water_hit.w; "
                  "scfa_water_hit.z *= 1 - saturate((abs(ScfaWaterSceneZ(scfa_water_hit.xy) - scfa_water_hit.w) - "
                  "scfa_tolerance) / scfa_tolerance); }";
+          if (body.contains("float scfaTraced = 0.0;")) {
+            out +=
+              " scfaTraced = scfa_water_hit.z;"; // the water shows what stands there from above too (ren_WaterMirror)
+          }
         }
         out += head + "lerp(" + call_text + ", tex2D(RefractionSampler, scfa_water_hit.xy), scfa_water_hit.z);";
         out += body.substr(semicolon);

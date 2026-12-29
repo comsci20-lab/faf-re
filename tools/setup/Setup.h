@@ -42,6 +42,8 @@ namespace scfa::setup
     bool noGameFiles = false;
     std::string dir;
     bool noShortcut = false;
+    bool fafClient = false;
+    bool noFafClient = false;
     bool uninstall = false;
     bool yes = false;
 
@@ -127,6 +129,8 @@ namespace scfa::setup
   {
     /** GitHub's API for this repository's releases. */
     std::string githubApi = "https://api.github.com/repos/Draiget/scfa-re";
+    /** The same releases' download links, which answer when the API refuses (it allows few calls per network). */
+    std::string githubDownloads = "https://github.com/Draiget/scfa-re/releases";
     /** The key a release.json's signature must check against. */
     moho::Ed25519Key releaseKey = moho::kReleaseSigningKey;
     /** How patient downloads are. */
@@ -138,6 +142,10 @@ namespace scfa::setup
       makeShortcuts;
     /** Runs after an install (what to start, what scfa-launch finds); by default AfterInstall. */
     std::function<void(const System&, bool shortcut)> afterInstall;
+    /** The settings file of FAF's client; by default FafClientPrefs. */
+    std::function<std::filesystem::path()> fafClientPrefs;
+    /** Whether FAF's client runs; by default FafClientRunning. */
+    std::function<bool()> fafClientRunning;
   };
 
   /** The hooks every step reads. */
@@ -284,6 +292,30 @@ namespace scfa::setup
   [[nodiscard]] std::vector<std::string>
   DropRetiredUid(const std::filesystem::path& installDir, const std::vector<std::string>& extras);
 
+  // FafClient.cpp ---------------------------------------------------------------------------------------------------
+
+  /** The program FAF's client starts in place of its game (FafWrap.h), beside the x64 engine. */
+  inline constexpr char kWrapName[] = "scfa-faf-wrap.exe";
+
+  /** What the client's setting "Command Line Format for Executable" holds when it starts this install's engine. */
+  [[nodiscard]] std::string WrapCommand(const System& system);
+
+  /** That setting in the text of a client.prefs, empty when it isn't set, or why the text can't be read. */
+  [[nodiscard]] std::expected<std::string, std::string> ClientCommand(const std::string& prefs);
+
+  /** The text of a client.prefs with that setting changed, or without it for an empty command. */
+  [[nodiscard]] std::expected<std::string, std::string>
+  WithClientCommand(const std::string& prefs, const std::string& command);
+
+  /** Whether FAF's client starts the engine of this install. */
+  [[nodiscard]] bool ClientStartsEngine(const System& system);
+
+  /** FAF's client starts FAF's own game again, if it started this install's; `ask`: the player can close it now. */
+  [[nodiscard]] std::expected<void, std::string> UnlinkFafClient(const System& system, bool ask);
+
+  /** Offers to let FAF's client start this engine, or does what --faf-client and --no-faf-client say. */
+  [[nodiscard]] std::expected<void, std::string> FafClientStep(const System& system, const Options& options);
+
   // GameFiles.cpp ---------------------------------------------------------------------------------------------------
 
   /** Marks FAF's data folder while setup downloads into it; still there, an earlier download stopped part way. */
@@ -338,9 +370,18 @@ namespace scfa::setup
   /** Whether `exe` is running now. */
   [[nodiscard]] std::expected<bool, std::string> EngineRunning(const std::filesystem::path& exe);
 
+  /** Whether the engine of this install runs, or a game that FAF's client started through its wrapper. */
+  [[nodiscard]] std::expected<bool, std::string> InstallRunning(const System& system);
+
   /** Adds the shortcuts (Windows) or entries (Linux) of the desktop and the menu, where `wanted`; the files made. */
   [[nodiscard]] std::expected<std::vector<std::string>, std::string>
   CreateShortcuts(const System& system, const ShortcutWanted& wanted);
+
+  /** The settings file of FAF's client; empty where setup doesn't set the client up (not Windows). */
+  [[nodiscard]] std::filesystem::path FafClientPrefs();
+
+  /** Whether FAF's client runs now. */
+  [[nodiscard]] bool FafClientRunning();
 
   /** What to start, and how, after an install. */
   void AfterInstall(const System& system, bool shortcut);

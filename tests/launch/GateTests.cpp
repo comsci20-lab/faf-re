@@ -298,6 +298,24 @@ namespace
     EXPECT_EQ(LooksAt(), Words{});
   }
 
+  // Its library has no sinf, and the headers call sin for it.
+  TEST_F(
+    MathGate,
+    WindowsOnX86HasTheFunctionsForDoublesAlone
+  )
+  {
+    system.files[kAllowed] += "sinf g(float)\n";
+    system.files["a.o"] = "sin g(float)\n";
+    for (const char* const other : {"", "x86_64-pc-windows-msvc", "i686-linux-android"}) {
+      question.target = other;
+      EXPECT_EQ(Check().refused, Words{"sin g(float)    (a.o)"}) << other;
+    }
+    question.target = "i686-pc-windows-msvc";
+    EXPECT_EQ(Check().refused, Words{});
+    system.files["a.o"] = "sin h(float)\ncos g(float)\npowf fa::pow(double, double)\n";
+    EXPECT_EQ(Check().refused.size(), 3u) << "another function, another symbol, and a float one for doubles";
+  }
+
   TEST_F(
     MathGate,
     ACheckThatEndedHalfWayLeavesNothingThatCounts
@@ -434,6 +452,38 @@ namespace
     EXPECT_EQ(
       Normalized("g(std::__ndk1::vector<std::__ndk1::span<int> >)"), "g(std::__1::vector<std::__1::span<int>>)"
     );
+    // As Windows writes them, and as the list does.
+    for (const auto& [windows, here] : std::to_array<std::pair<const char*, const char*>>({
+           {"double __cdecl fa::asin(double)", "fa::asin(double)"},
+           {"public: virtual void __cdecl moho::CSimDriver::GetSyncData(struct moho::SSyncData *&)",
+            "moho::CSimDriver::GetSyncData(moho::SSyncData*&)"},
+           {"void __cdecl `anonymous namespace'::ApplySharedStart(struct 0x5A7AE12D::SkewClock &, int, int, class "
+            "moho::CClientManagerImpl &)",
+            "(anonymous namespace)::ApplySharedStart((anonymous namespace)::SkewClock&, int, int, "
+            "moho::CClientManagerImpl&)"},
+           // the number of a file loses its leading zeros
+           {"void __cdecl `anonymous namespace'::Start(struct 0x2F5CD22::SkewClock &)",
+            "(anonymous namespace)::Start((anonymous namespace)::SkewClock&)"},
+           {"public: float __thiscall A::Raw(struct A::SUnit const &, unsigned __int64)const ",
+            "A::Raw(A::SUnit const&, unsigned long) const"},
+           {"class B<enum E, void (__cdecl *)(int)> __cdecl f<class C>(void)", "f<C>()"},
+           {"int __cdecl g(struct superclass __cdecl *, class_x)", "g(superclass __cdecl*, class_x)"},
+           {"_GLOBAL__sub_I_A.cpp", "_GLOBAL__sub_I_A.cpp"},
+           // A lambda is of the function that it stands in, and its number is one of the file.
+           {"public: auto __cdecl `private: void __cdecl A::f(struct B &, "
+            "int)'::`1'::<lambda_10>::operator()(void)const ",
+            "A::f(B&, int)"},
+           {"public: auto __cdecl `public: auto __cdecl `void __cdecl `anonymous namespace'::f(void)'::`2'::<lambda_1>"
+            "::operator()(int)const '::`1'::<lambda_2>::operator()(void)const ",
+            "(anonymous namespace)::f()"},
+           {"A::f(B&, int)::$_0::operator()() const", "A::f(B&, int)"},
+           {"A::f() const::$_12::operator()(int) const::$_13::operator()() const", "A::f() const"},
+           {"(anonymous namespace)::$_3::operator()(int) const", "(anonymous namespace)::$_3::operator()(int) const"},
+           {"g<f(int)::$_0>(f(int)::$_0&)", "g<f(int)::$_0>(f(int)::$_0&)"},
+           {"auto __cdecl <lambda_3>::operator()(int)const ", "<lambda_3>::operator()(int) const"},
+         })) {
+      EXPECT_EQ(Normalized(windows), here);
+    }
   }
 
   // As the tools of Apple print an object: sections with a segment, '_' before each name, labels of the assembler.
@@ -451,7 +501,7 @@ namespace
       "0000000000000030 <__GLOBAL__sub_I_A.cpp>:\n\t\t0000000000000030:  ARM64_RELOC_BRANCH26\t_exp\n",
       "RELOCATION RECORDS FOR [__text]:\nOFFSET TYPE VALUE\n0000000000000000 ARM64_RELOC_BRANCH26     _sinf\n\n"
       "RELOCATION RECORDS FOR [__const]:\nOFFSET TYPE VALUE\n0000000000000000 ARM64_RELOC_UNSIGNED     _pow\n",
-      true,
+      scfa::gates::math::Format::MachO,
       [](std::string_view address) {
       return address == "0000000000000000" ? "moho::First()" : "";
     }
@@ -463,6 +513,41 @@ namespace
         {"cos", "moho::Later()"},
         {"tan", "_GLOBAL__sub_I_"},
         {"exp", "_GLOBAL__sub_I_A.cpp"},
+        {"pow", "(an address in data)"}
+      })
+    );
+  }
+
+  // As the tools print an object of Windows: a section for each function, and '_' before a name of C on x86.
+  TEST(
+    MathCalls,
+    OfAWindowsObject
+  )
+  {
+    const auto calls = scfa::gates::math::CallsIn(
+      "a.obj:\tfile format coff-x86-64\n\nDisassembly of section .text:\n\n"
+      "0000000000000000 <public: void __cdecl A::Tick(struct B *)>:\n"
+      "       0:      \tcallq\t0x5 <public: void __cdecl A::Tick(struct B *)+0x5>\n"
+      "\t\t0000000000000001:  IMAGE_REL_AMD64_REL32\tsinf\n"
+      "\t\t0000000000000008:  IMAGE_REL_AMD64_REL32\t__imp_hypotf\n"
+      "0000000000000010 <_f>:\n\t\t00000012:  IMAGE_REL_I386_REL32\t_cos\n"
+      "\t\t00000018:  IMAGE_REL_I386_DIR32\t__imp___hypot\n\t\t00000020:  IMAGE_REL_I386_REL32\t_floor\n"
+      "0000000000000030 <__GLOBAL__sub_I_A.cpp>:\n\t\t00000032:  IMAGE_REL_I386_REL32\t_tan\n",
+      "RELOCATION RECORDS FOR [.text]:\nOFFSET TYPE VALUE\n0000000000000001 IMAGE_REL_AMD64_REL32 sinf\n\n"
+      "RELOCATION RECORDS FOR [.rdata]:\nOFFSET TYPE VALUE\n0000000000000000 IMAGE_REL_AMD64_ADDR64 pow\n",
+      scfa::gates::math::Format::Coff,
+      [](std::string_view) {
+      return std::string{};
+    }
+    );
+    EXPECT_EQ(
+      calls,
+      (scfa::gates::math::Calls{
+        {"sinf", "A::Tick(B*)"},
+        {"hypotf", "A::Tick(B*)"},
+        {"cos", "_f"},
+        {"hypot", "_f"},
+        {"tan", "_GLOBAL__sub_I_A.cpp"},
         {"pow", "(an address in data)"}
       })
     );
@@ -480,7 +565,7 @@ namespace
       "RELOCATION RECORDS FOR [.text.hot.]:\nOFFSET TYPE VALUE\n0000000000000001 R_X86_64_PLT32 expf-0x4\n\n"
       "RELOCATION RECORDS FOR [.llvm.call-graph-profile]:\nOFFSET TYPE VALUE\n0000000000000000 R_X86_64_NONE expf\n\n"
       "RELOCATION RECORDS FOR [.data]:\nOFFSET TYPE VALUE\n0000000000000000 R_X86_64_64 sin\n",
-      false,
+      scfa::gates::math::Format::Elf,
       [](std::string_view) {
       return std::string{};
     }

@@ -9,6 +9,7 @@ local Prefs = import('/lua/user/prefs.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local N = Lang.N
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
@@ -150,7 +151,7 @@ function FetchPool(name, onDone)
             include = 'mapVersion', ['page[size]'] = '1000' })
         local answer = id and WaitJob(id)
         if not answer or answer.state ~= 'done' or type(answer.data) ~= 'table' then
-            pool.why = tostring(why or (answer and answer.message) or T('no answer'))
+            pool.why = EngineSays(why or (answer and answer.message) or T('no answer'))
             WARN('LAUNCHER: the maps of the queue ' .. name .. ' couldn\'t be listed: ' .. pool.why)
             Finish('failed')
             return
@@ -224,7 +225,7 @@ function PoolNote(name)
     elseif pool.state == 'done' and pool.failed > 0 then
         return T("%d of its maps didn't download; a match on one gets it before the game starts", pool.failed)
     elseif pool.state == 'failed' then
-        return T("Its maps couldn't be listed (%s); a match gets its map before the game starts", tostring(pool.why))
+        return T("Its maps couldn't be listed (%s); a match gets its map before the game starts", EngineSays(pool.why))
     end
     return nil
 end
@@ -293,7 +294,7 @@ function Build(launcher, page)
         { icon = 'plus', width = 110, height = 30 })
     view.partyLeave = Theme.Button(view.party, T('Leave'), function()
         local ok, why = FafOnline_PartyLeave()
-        view.notice = (not ok) and T('You are still in the party: %s.', tostring(why)) or nil
+        view.notice = (not ok) and T('You are still in the party: %s.', EngineSays(why)) or nil
         view:Refresh()
     end, 'ghost', { icon = 'logout', width = 100, height = 30 })
     view.partyLeave.Right:Set(function() return view.party.Right() - Scale(10) end)
@@ -333,7 +334,7 @@ function Build(launcher, page)
         member.kick = Theme.Button(member, '', function()
             if member.id then
                 local ok, why = FafOnline_PartyKick(member.id)
-                view.notice = (not ok) and T('Not removed: %s.', tostring(why)) or nil
+                view.notice = (not ok) and T('Not removed: %s.', EngineSays(why)) or nil
                 view:Refresh()
             end
         end, 'ghost', { icon = 'close', width = 24, height = 24 })
@@ -471,7 +472,7 @@ function Build(launcher, page)
         end
         Prefs.SetToCurrentProfile(kFactionsPref, now)
         local ok, why = FafOnline_SetFactions(now)
-        self.notice = (not ok) and T('FAF kept your factions as they were: %s.', tostring(why)) or nil
+        self.notice = (not ok) and T('FAF kept your factions as they were: %s.', EngineSays(why)) or nil
         self:Refresh()
     end
 
@@ -487,7 +488,7 @@ function Build(launcher, page)
         if not queue.searching then
             local going, why = launcher:LeaveForSearch(queue.name)
             if going or why then
-                self.notice = why
+                self.notice = why and EngineSays(why)
                 self:Refresh()
                 return
             end
@@ -518,7 +519,7 @@ function Build(launcher, page)
         if launcher.updates and not queue.searching then
             local go, why = launcher.updates:BeforeMatch({ method = 'SearchQueue', args = { queue.name } })
             if not go then
-                self.notice = why
+                self.notice = why and EngineSays(why)
                 self:Refresh()
                 return
             elseif go == 'later' then
@@ -530,7 +531,7 @@ function Build(launcher, page)
             -- The matchmaker gives one of the factions picked here.
             FafOnline_SetFactions(self:Factions())
         end
-        self.notice = (not ok) and T("The search didn't change: %s.", tostring(why)) or nil
+        self.notice = (not ok) and T("The search didn't change: %s.", EngineSays(why)) or nil
         self:Refresh()
     end
 
@@ -547,7 +548,7 @@ function Build(launcher, page)
         else
             ok, why = FafOnline_PartyDecline(invite.id)
         end
-        self.notice = (not ok) and T('The invite stands: %s.', tostring(why)) or nil
+        self.notice = (not ok) and T('The invite stands: %s.', EngineSays(why)) or nil
         self:Refresh()
     end
 
@@ -580,7 +581,7 @@ function Build(launcher, page)
                         kind = 'player' },
                 }, function(item)
                     local ok, why = FafOnline_PartyInvite(item.id)
-                    view.notice = ok and nil or T('Not invited: %s.', tostring(why))
+                    view.notice = ok and nil or T('Not invited: %s.', EngineSays(why))
                     view.invited = ok and item.login or nil
                     Close()
                     view:Refresh()
@@ -617,7 +618,7 @@ function Build(launcher, page)
         elseif self.invited then
             hint = T('Invited %s; they join when they accept.', self.invited)
         else
-            hint = (party.note ~= '' and (party.note .. ' ') or '') .. T('Invite a friend to queue together.')
+            hint = (party.note ~= '' and (EngineSays(party.note) .. ' ') or '') .. T('Invite a friend to queue together.')
         end
         Theme.SetText(self.partyHint, hint)
         for slot, member in self.members do
@@ -706,7 +707,7 @@ function Build(launcher, page)
             text, color = T("Connect to FAF on Custom games first; the matchmaker is part of FAF's lobby."), C.warn
         elseif status.match == 'preparing' and (status.matchMessage or '') ~= '' then
             -- The match found is getting ready here (its map downloaded or made first): how far it is.
-            text, color, busy = status.matchMessage .. '...', C.good, true
+            text, color, busy = EngineSays(status.matchMessage) .. '...', C.good, true
         elseif info.state == 'found' then
             text, color, busy = T('Match found in %s. Starting the game...', (QueueInfo(info.matched or ''))), C.good, true
         elseif info.state == 'cancelled' then
@@ -720,7 +721,7 @@ function Build(launcher, page)
                 (poolNote and (' ' .. poolNote .. '.') or ''), C.accent, true
         elseif status.match == 'failed' and (status.matchMessage or '') ~= '' then
             -- The last match didn't start (its map couldn't be had, the game couldn't launch): why, until a new search.
-            text, color = status.matchMessage, C.bad
+            text, color = EngineSays(status.matchMessage), C.bad
         end
         if self.notice then
             text, color = self.notice, C.bad

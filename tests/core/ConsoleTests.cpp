@@ -2,8 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // moho/console/CConCommand: parsing and unparsing console lines, the typed console variables' argument forms, the
 // command registry (lookup, prefix matches, listing, register and unregister), semicolon chains, the saved-command
-// history and a failing command. The engine's own test variables (con_TestVar, con_TestVarBool, con_TestVarUByte,
-// con_TestVarFloat, con_TestVarStr) are used and put back after each test.
+// history, a failing command, and the names of the sim's commands. The engine's own test variables (con_TestVar,
+// con_TestVarBool, con_TestVarUByte, con_TestVarFloat, con_TestVarStr) are used and put back after each test.
 
 #include "legacy/exceptions/StdExcept.h"
 #include "lua/LuaObject.h"
@@ -11,6 +11,7 @@
 #include "moho/console/CConCommand.h"
 #include "moho/core/Thread.h"
 #include "moho/misc/IConOutputHandler.h"
+#include "moho/sim/CSimConCommand.h"
 
 #include "scfa/core/utils/Logging.h"
 
@@ -18,6 +19,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -25,6 +27,28 @@
 
 namespace
 {
+  /** A command of the sim that does nothing. */
+  class IdleSimCommand final : public moho::CSimConCommand
+  {
+  public:
+    explicit IdleSimCommand(
+      const char* const name
+    )
+      : CSimConCommand(true, name)
+    {}
+
+    int Run(
+      moho::Sim*,
+      ParsedCommandArgs*,
+      moho::math::Vector3f*,
+      moho::CArmyImpl*,
+      moho::EntitySetTemplate<moho::Unit>*
+    ) override
+    {
+      return 0;
+    }
+  };
+
   std::vector<std::string> Parse(
     const char* text,
     std::string* remainder = nullptr
@@ -768,16 +792,55 @@ TEST(
     moho::CON_Execute("test_ConsoleScoped 4");
     EXPECT_EQ(value, 4);
 
-    moho::TConVar<int> duplicate("test_ConsoleScoped", "second definition", &value);
-    EXPECT_TRUE(log.Has("Redundant definition of console command \"test_ConsoleScoped\""));
-    EXPECT_EQ(moho::CON_FindCommand("test_ConsoleScoped"), &scoped) << "the first definition stays";
+    {
+      moho::TConVar<int> duplicate("test_ConsoleScoped", "second definition", &value);
+      EXPECT_TRUE(log.Has("Redundant definition of console command \"test_ConsoleScoped\""));
+      EXPECT_EQ(moho::CON_FindCommand("test_ConsoleScoped"), &scoped) << "the first definition stays";
+    }
+    EXPECT_EQ(moho::CON_FindCommand("test_ConsoleScoped"), &scoped) << "also when the refused one goes";
+    moho::CON_Execute("test_ConsoleScoped 7");
+    EXPECT_EQ(value, 7);
+
+    moho::TConVar<int> otherCase("TEST_consolescoped", "the name in other letters", &value);
+    moho::UnregisterConCommand(otherCase);
+    EXPECT_EQ(moho::CON_FindCommand("test_ConsoleScoped"), &scoped) << "names are the same in any case";
   }
-  // The duplicate, destroyed first, removes the name both share; the original's destructor then finds no entry and
-  // warns.
   EXPECT_EQ(moho::CON_FindCommand("test_ConsoleScoped"), nullptr);
-  EXPECT_TRUE(log.Has("Removing an unrecognised console command: \"test_ConsoleScoped\""));
   moho::CON_Execute("test_ConsoleScoped 9");
-  EXPECT_EQ(value, 4);
+  EXPECT_EQ(value, 7);
+}
+
+// The first of two commands with one name goes first: its name goes with it, and the refused one has none to remove.
+TEST(
+  ConsoleRegistry,
+  TheRegisteredCommandTakesItsNameWithItAndTheRefusedOneWarns
+)
+{
+  LogLines log;
+  int value = 0;
+  auto first = std::make_unique<moho::TConVar<int>>("test_ConsoleFirst", "registered", &value);
+  auto refused = std::make_unique<moho::TConVar<int>>("test_ConsoleFirst", "refused", &value);
+  first.reset();
+  EXPECT_EQ(moho::CON_FindCommand("test_ConsoleFirst"), nullptr);
+  EXPECT_FALSE(log.Has("Removing an unrecognised console command"));
+  refused.reset();
+  EXPECT_TRUE(log.Has("Removing an unrecognised console command: \"test_ConsoleFirst\""));
+}
+
+// The sim's own commands: the later of two with one name replaces the first, whose end must not take it away.
+TEST(
+  ConsoleRegistry,
+  AReplacedCommandOfTheSimLeavesTheOneThatReplacedIt
+)
+{
+  auto first = std::make_unique<IdleSimCommand>("test_SimScoped");
+  {
+    const IdleSimCommand later("TEST_simscoped");
+    EXPECT_EQ(moho::FindRegisteredSimConCommand("test_SimScoped"), &later);
+    first.reset();
+    EXPECT_EQ(moho::FindRegisteredSimConCommand("test_SimScoped"), &later) << "also when the replaced one goes";
+  }
+  EXPECT_EQ(moho::FindRegisteredSimConCommand("test_SimScoped"), nullptr);
 }
 
 TEST(

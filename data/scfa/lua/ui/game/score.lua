@@ -29,6 +29,29 @@ do
         return false
     end
 
+    -- FAF stores the sum of the rows' heights in the frame as a number, which a new UI scale in the match leaves as it
+    -- was, so the last rows stood outside. As a function it follows every row; FAF sets the number again as it adds
+    -- the observer's row.
+    local rowsInFrame = 0
+
+    local function FrameFollowsRows()
+        local rows = table.getn(controls.armyLines or {})
+        if rows ~= rowsInFrame and controls.armyGroup then
+            rowsInFrame = rows
+            controls.armyGroup.Height:Set(armyGroupHeight)
+        end
+    end
+
+    local fafCreateScoreUI = CreateScoreUI
+    function CreateScoreUI(parent)
+        rowsInFrame = 0
+        fafCreateScoreUI(parent)
+        local ok, why = pcall(FrameFollowsRows)
+        if not ok then
+            WARN('scfa-re score hook: the frame does not follow the UI scale: ' .. tostring(why))
+        end
+    end
+
     function _OnBeat()
         local guard = observerLine and rawget(observerLine, 'listed') == nil and observerLine:IsHidden() and Listed()
         if guard then
@@ -41,10 +64,13 @@ do
         if not ok then
             error(why, 0)
         end
-        ok, why = pcall(KeepObserverRowWithPanel)
+        ok, why = pcall(FrameFollowsRows)
+        if ok then
+            ok, why = pcall(KeepObserverRowWithPanel)
+        end
         if not ok and not warned then
             warned = true
-            WARN('scfa-re score hook: the observer row was not kept with the panel: ' .. tostring(why))
+            WARN('scfa-re score hook: the observer row or the frame was not kept with the panel: ' .. tostring(why))
         end
     end
 end

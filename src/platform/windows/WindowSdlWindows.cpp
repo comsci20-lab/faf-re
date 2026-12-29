@@ -306,6 +306,18 @@ namespace platform::window::sdl
 
   void Buzz() {}
 
+  void ClearTextInput() {}
+
+  void PrepareTextInput(
+    bool,
+    int,
+    int,
+    int,
+    int,
+    int
+  )
+  {}
+
   float ScreenMillimetres()
   {
     return 0.0f; // the touch host runs where the system half takes SDL's mouse from the fingers, not on Windows

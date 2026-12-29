@@ -11,8 +11,10 @@
 #include <cstdint>
 #include <cstdio>
 #include <limits>
+#include <string_view>
 #include <vector>
 
+#include "../StockEffects.h"
 #include "moho/render/lights/LightCollector.h"
 #include "moho/render/lights/LightModel.h"
 
@@ -151,9 +153,12 @@ namespace
     CHECK(c.Stored() == 2); // nuke and T3 stay
     c.SetQuality(model::kLow);
     CHECK(c.Stored() == 1);
-    c.SetQuality(model::kOff);
-    CHECK(c.Stored() == 0);
+    c.SetQuality(model::kOff); // kept for a switch back on in a paused game, where no new light comes
+    CHECK(c.Stored() == 1);
+    c.Add(Flash(kNukeSize));
+    CHECK(c.Stored() == 1);
     c.SetQuality(99); // clamped to Ultra
+    CHECK(c.Stored() == 1);
     CHECK(c.Quality() == model::kUltra);
     c.SetQuality(-3);
     CHECK(c.Quality() == model::kOff);
@@ -639,14 +644,30 @@ namespace
   }
 } // namespace
 
-int RunGridTests(int& checks);       // LightGridTests.cpp
-int RunPatchTests(int& checks);      // LightEffectPatchTests.cpp
-int RunTextureTests(int& checks);    // LightTextureTests.cpp
-int RunMeshTests(int& checks);       // LightMeshEmissionTests.cpp
-int RunWaterLevelTests(int& checks); // LightWaterLevelTests.cpp
+int RunGridTests(int& checks);            // LightGridTests.cpp
+int RunPatchTests(int& checks);           // LightEffectPatchTests.cpp
+int RunStockPatchTests(int& checks);      // the same file, on the game's own effect files
+int RunTextureTests(int& checks);         // LightTextureTests.cpp
+int RunMeshTests(int& checks);            // LightMeshEmissionTests.cpp
+int RunWaterLevelTests(int& checks);      // LightWaterLevelTests.cpp
+int RunStockWaterLevelTests(int& checks); // the same file, on the game's own effect files
 
-int main()
+// With --stock only the checks on the game's own effect files, a test of its own in ctest.
+int main(
+  const int argc,
+  const char* const* const argv
+)
 {
+  if (argc > 1 && std::string_view(argv[1]) == "--stock") {
+    if (stock_effects::Read("mesh.fx").empty()) {
+      std::printf("skipped: %s\n", stock_effects::kNoFolder);
+      return stock_effects::kSkipped;
+    }
+    gFailures += RunStockPatchTests(gChecks);
+    gFailures += RunStockWaterLevelTests(gChecks);
+    std::printf("%d checks, %d failures\n", gChecks, gFailures);
+    return gFailures == 0 ? 0 : 1;
+  }
   TestModelClasses();
   TestOffIsFree();
   TestQualityGate();

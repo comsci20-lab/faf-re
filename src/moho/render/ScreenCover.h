@@ -2,8 +2,9 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// Added in our engine implementation (ren_HdrUiRect): the rectangle of a view that surely holds everything some shapes
-// in the world cover, for a pass that works on the pixels around them and no others (HdrRenderer::BeginInterface).
+// Added in our engine implementation (ren_HdrUiRect, ren_RefractionCopyRect): the rectangle of a view that surely holds
+// everything some shapes in the world cover, for a pass that works on the pixels around them and no others
+// (HdrRenderer::BeginInterface, WRenViewport::RenderRefractingEffects).
 // Shapes are cut at the eye's plane and at the view's sides before they are measured, so one that reaches behind the
 // camera counts with what the view shows of it. Whatever can't be measured, a number that isn't one or a volume round
 // the camera, makes it the whole view.
@@ -123,6 +124,46 @@ namespace moho
         }
         AddClipped(polygon, 4U);
       }
+    }
+
+    /** Everything inside a ball. */
+    void AddBall(
+      const float middle[3],
+      const float radius
+    ) noexcept
+    {
+      const Point point = Transform(middle[0], middle[1], middle[2]);
+      double reach[3]{}; // how far x, y and w can be from the middle's in the ball
+      for (int i = 0; i < 3; ++i) {
+        const int c = i == 2 ? 3 : i;
+        reach[i] =
+          std::hypot(
+            static_cast<double>(mMatrix[c]), static_cast<double>(mMatrix[4 + c]), static_cast<double>(mMatrix[8 + c])
+          ) *
+          radius;
+      }
+      if (!std::isfinite(point.x + point.y + point.w + reach[0] + reach[1] + reach[2])) {
+        AddWholeView();
+        return;
+      }
+      if (point.w + reach[2] < 0.0) {
+        return; // behind the eye
+      }
+      if (point.w - reach[2] < kEyePlane) {
+        AddWholeView();
+        return;
+      }
+      // The least and the most of a quotient: over the smallest or the largest w, by the sign of what is divided.
+      const auto over = [&point, &reach](const double at, const bool least) {
+        return at / ((at < 0.0) == least ? point.w - reach[2] : point.w + reach[2]);
+      };
+      const double low[2] = {over(point.x - reach[0], true), over(point.y - reach[1], true)};
+      const double high[2] = {over(point.x + reach[0], false), over(point.y + reach[1], false)};
+      if (low[0] > kReach || low[1] > kReach || high[0] < -kReach || high[1] < -kReach) {
+        return;
+      }
+      Include(low[0], low[1]);
+      Include(high[0], high[1]);
     }
 
     /** Four flat tiles, one at each of `places`, with the corners `offsets` from it (in order round the tile). */

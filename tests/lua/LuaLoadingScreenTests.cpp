@@ -177,6 +177,73 @@ namespace
 
   TEST_F(
     LuaLoadingScreen,
+    APlaceHasItsLobbyNumberUnlessItIsSecret
+  )
+  {
+    Run(R"(
+      -- the map's own list gives the numbers: its armies can have any name and order
+      local function Numbers(spawn, armies)
+        local model = Screen.Model({ player = 'Bob', scenario = { name = 'Map', Options = { TeamSpawn = spawn },
+          Configurations = armies and { standard = { teams = { { name = 'Other', armies = { 'ARMY_Bob' } },
+            { name = 'FFA', armies = armies } } } } }, armies = { Army('Zoe', 2, true), Army('Bob', 3, true) } }, {})
+        local text = {}
+        for _, row in model.rows do
+          table.insert(text, row.name .. tostring(row.number))
+        end
+        return table.concat(text, ' ')
+      end
+      local armies = { 'ARMY_Bob', 'ARMY_None', 'ARMY_Zoe' }
+      assert(Numbers('fixed', armies) == 'Zoe3 Bob1', Numbers('fixed', armies))
+      assert(Numbers('random_reveal', armies) == 'Zoe3 Bob1')
+      -- the number would tell the place
+      assert(Numbers('random', armies) == 'Zoenil Bob1', Numbers('random', armies))
+      assert(Numbers('fixed', nil) == 'Zoenil Bobnil')
+    )");
+  }
+
+  TEST_F(
+    LuaLoadingScreen,
+    TheWordsOnAMarkReadOnEveryColour
+  )
+  {
+    Run(R"(
+      local dark, light = 'ff020507', 'ffffffff'
+      for color, ink in { fffafa00 = dark, ffffffff = dark, ff66ffcc = dark, FFFF873E = dark, ff901427 = light,
+          FF2929e1 = light, FF2F4F4F = light, FFe80a0a = light } do
+        assert(Screen.Ink(color) == ink, color)
+      end
+    )");
+  }
+
+  TEST_F(
+    LuaLoadingScreen,
+    MarksStayInThePictureAndDoNotCoverEachOther
+  )
+  {
+    Run(R"(
+      local function Row(name, number, known)
+        return { army = name, number = number, faction = 1, known = known ~= false }
+      end
+      local model = { scenario = { size = { 1000, 1000 } }, rows = { Row('A', 1), Row('B', 12),
+        Row('C', 3, false), Row('D', 4) } }
+      -- far apart: at full size, the ones at the edge moved in, no mark for a secret place or one the map doesn't have
+      local marks, scale = Screen.Marks(model, { A = { 0, 0 }, B = { 1000, 1000 }, C = { 500, 500 } }, 400)
+      assert(table.getn(marks) == 2 and scale == 1)
+      assert(marks[1].x == marks[1].w / 2 and marks[1].y == 11)
+      assert(marks[2].x == 400 - marks[2].w / 2 and marks[2].y == 389)
+      assert(marks[2].w > marks[1].w)
+      -- close together: smaller, and then clear of each other
+      marks, scale = Screen.Marks(model, { A = { 500, 500 }, B = { 575, 510 }, D = { 500, 700 } }, 400)
+      assert(scale < 1 and scale > 0.6, scale)
+      assert(marks[2].x - marks[1].x > (marks[1].w + marks[2].w) / 2 * scale)
+      -- one place on another: still large enough to read
+      marks, scale = Screen.Marks(model, { A = { 500, 500 }, B = { 500, 500 } }, 400)
+      assert(scale == 0.6)
+    )");
+  }
+
+  TEST_F(
+    LuaLoadingScreen,
     TheHookFallsBackToTheOriginalScreen
   )
   {

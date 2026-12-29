@@ -97,6 +97,43 @@ namespace
 
   TEST_F(
     LuaLobbySpectatorDelay,
+    TheOptionsFollowALanguageChange
+  )
+  {
+    Run(R"(
+      globalOpts, tongue = {}, 'de '
+      lobbyImports['/scfa/modules/lua/ui/launcher/lang.lua'] = {
+        T = function(text, ...) return tongue .. string.format(text, unpack(arg)) end,
+        N = function(count) return tongue .. count end,
+      }
+    )");
+    LoadOptions();
+    // The words stay English with a <LOC> key, for LOC to look up where they show.
+    EXPECT_TRUE(Bool(R"(
+      local function Keyed(text) return string.find(text, '^<LOC scfa_lobopt_%d+>%u') ~= nil end
+      for _, option in globalOpts do
+        if not Keyed(option.label) or not Keyed(option.help) then return false end
+        local minutes = option.key == 'ScfaWeatherMinutes' or option.key == 'ScfaDayMinutes'
+        for _, value in option.values do
+          if minutes then
+            if value.text ~= 'de ' .. value.key or string.sub(value.help, 1, 3) ~= 'de ' then return false end
+          elseif not Keyed(value.text) or not Keyed(value.help) then
+            return false
+          end
+        end
+      end
+      return table.getn(globalOpts) == 8
+    )"));
+    // The minutes are named again for every lobby.
+    Run("ScfaSpectatorDelayOption(true) value = globalOpts[OptionAt()].values[2]");
+    EXPECT_EQ(Str("return value.text"), "de 1");
+    Run("tongue = 'fr ' ScfaSpectatorDelayOption(true)");
+    EXPECT_EQ(Str("return value.text"), "fr 1");
+    EXPECT_EQ(Str("return string.sub(value.help, 1, 29)"), "fr Spectators see the game fr");
+  }
+
+  TEST_F(
+    LuaLobbySpectatorDelay,
     TheServersListOfSettingsHasIt
   )
   {

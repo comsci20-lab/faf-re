@@ -2,7 +2,7 @@
 
 Direct3D 12 and Vulkan on GPUs with inline ray queries (DXR 1.1 / `VK_KHR_ray_query`). Direct3D 11 cannot trace and the rows are not listed there. Every ray-traced option is off until the player turns it on.
 A phone or tablet (the Lowest and the Low class, `ren_DeviceClass`) doesn't set ray tracing up (`ren_RayTracing -1`), even where its graphics card can trace, and doesn't list the rows.
-Switches: [SWITCHES.md](../reference/SWITCHES.md) (`ren_RayTracing`, `ren_RayAlphaMeshes`, `ren_RayTerrainStep`, `ren_RayBuildBudget`, `ren_RayAo*`, `ren_RayBounce*`, `ren_RayPoints`, `ren_RayPointsMax`, `ren_RayWaterReflections`).
+Switches: [SWITCHES.md](../reference/SWITCHES.md) (`ren_RayTracing`, `ren_RayAlphaMeshes`, `ren_RayTerrainStep`, `ren_RayBuildBudget`, `ren_RayAo*`, `ren_RayBounce*`, `ren_RayPoints`, `ren_RayPointsMax`, `ren_RayRoofs`, `ren_AoReadOnce`, `ren_RayWaterReflections`).
 AO background: [AMBIENT_OCCLUSION.md](AMBIENT_OCCLUSION.md).
 
 **Sun shadows always come from the shadow map.** Ray-traced sun shadows (`ren_RayTracedShadows`, the soft variant `ren_RaySunAngle`) were removed on 2026-12-21. They traced from every lit pixel of ground and units, cost 1 to 5 ms a frame hard and 5 to 21 ms soft on a Radeon RX 7900 XTX (the measurements below), and were not clearly better than the cascaded shadow map. The rays' coarse scene (the traced ground is sampled more sparsely than the drawn one far away) also made dark patches the shadow map doesn't have. The sections below are kept as the record of why.
@@ -26,6 +26,12 @@ Ray AO, the lamps (`ren_DynamicLights`) and bounce light are three calls of a vi
 The pass does what the separate ones do, in the same order: ambient light, the lamps within the room left up to white, bounce light on both. With lamps in view it reads a copy of the frame, which the rays of bounce light read too; without lamps it is a blend, the rays read the frame itself and no copy is made (`ren_LightCopySkip`). The rays now read the frame before ambient light and lamps are on it, so the kernel adds those of the point nearest to where a ray hits.
 
 An effect that is on alone, and ambient light from the screen's depth (Standard, GTAO), draw as with `ren_LightLayer 0`. `tests/render/LightLayerTests.cpp` compares the pass with the separate ones on a software device, `LightLayerPlanTests.cpp` checks which call draws for every set of effects.
+
+## Rays that can meet nothing (`ren_RayRoofs`)
+
+Most points lie on open ground, where every ray of ray AO and bounce light ends in the air. `RayRoofs` (`src/moho/render/RayRoofs.h`) keeps how high the scene reaches in cells over the map: the ground from the same samples its tiles are built from, written when a tile is rebuilt, and the meshes from the boxes around their placed pieces, written every frame they change. Heights are rounded up. The kernels (`RayRoofsShader.h`) cut a ray into parts no wider than a cell and leave it out when each part stays above its cells; the rest are traced as before. Where the map knows nothing (a tile not built yet, a traced ground finer than its 1280 cells) every ray is traced. `tests/render/RayRoofsTests.cpp` follows each ray it leaves out through every triangle of a scene.
+
+A smaller cut belongs to it. `ren_AoReadOnce`: the four depths around a point serve its normal and its roughness. `RayKernels` (`src/moho/render/RayKernels.h`) builds a kernel for each choice of the two when it is first needed.
 
 ## What was measured here (2026-11-12, the removed ray-traced shadows)
 

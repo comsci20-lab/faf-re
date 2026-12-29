@@ -99,6 +99,17 @@ namespace
       front ? commandQueue->mCommandVec.front() : commandQueue->mCommandVec.back();
     return slot.GetObjectPtr();
   }
+
+  /**
+   * Added in our engine implementation: a patrol follows its order; there is none once a script that ran while the
+   * order was taken up (the formation's, for example) has ended it.
+   */
+  [[nodiscard]] bool HasOrderToPatrolFor(
+    const moho::CCommandTask* const dispatchTask
+  ) noexcept
+  {
+    return ResolvePatrolQueueCommand(dispatchTask->mUnit->CommandQueue, /*front=*/true) != nullptr;
+  }
 } // namespace
 
 namespace moho
@@ -200,7 +211,13 @@ namespace moho
           clearTarget.position = moho::math::Vector3f{0.0f, 0.0f, 0.0f};
           clearTarget.targetPoint = -1;
           clearTarget.targetIsMobile = false;
+          // Added in our engine implementation: a script of the weapons can end the order, which deletes this task
+          // while it is made.
+          const CTaskDestroyWatch watch(*this);
           attacker->SetDesiredTarget(&clearTarget);
+          if (IsTaskDestroyed(watch.Flag())) {
+            return;
+          }
         }
       }
     }
@@ -728,6 +745,8 @@ namespace moho
    */
   int CUnitPatrolTask::Execute()
   {
+    // Added in our engine implementation: a script of a task started below can end the order, which deletes this one.
+    const bool* const destroyed = mDestroyFlag;
     Unit* const unit = mUnit;
     (void)unit->GetBlueprint();
 
@@ -766,7 +785,10 @@ namespace moho
       CAiTarget attackTarget{};
       attackTarget.UpdateTarget(enemy);
       // The respect-formation factory, no formation, overcharge off.
-      (void)CAttackTargetTask::CreateRespectFormation(mDispatch, &attackTarget, nullptr, false);
+      CAttackTargetTask::CreateRespectFormation(mDispatch, &attackTarget, nullptr, false);
+      if (IsTaskDestroyed(destroyed)) {
+        return 7;
+      }
       mMoving = false;
       return 7;
     }
@@ -798,7 +820,10 @@ namespace moho
     if (Unit* const candidateUnit = reclaimCandidate->IsUnit(); candidateUnit != nullptr) {
       CArmyImpl* const candidateArmy = reclaimCandidate->ArmyRef;
       if (unit->ArmyRef->GetAllianceWith(candidateArmy) == ALLIANCE_Ally) {
-        (void)CUnitRepairTask::Allocate(mDispatch, candidateUnit, false);
+        CUnitRepairTask::Allocate(mDispatch, candidateUnit, false);
+        if (IsTaskDestroyed(destroyed)) {
+          return 7;
+        }
         mMoving = false;
         return 7;
       }
@@ -888,19 +913,23 @@ namespace moho
    * Allocates one patrol-task object and forwards constructor arguments into
    * in-place construction.
    */
-  CUnitPatrolTask* CUnitPatrolTask::Create(
+  void CUnitPatrolTask::Create(
     CCommandTask* const dispatchTask,
     const void* const goalPayload,
     const bool inFormation
   )
   {
+    if (!HasOrderToPatrolFor(dispatchTask)) {
+      return;
+    }
+
     void* const storage = ::operator new(sizeof(CUnitPatrolTask));
     if (!storage) {
-      return nullptr;
+      return;
     }
 
     try {
-      return ::new (storage) CUnitPatrolTask(dispatchTask, goalPayload, nullptr, inFormation);
+      (void)::new (storage) CUnitPatrolTask(dispatchTask, goalPayload, nullptr, inFormation);
     } catch (...) {
       ::operator delete(storage);
       throw;
@@ -911,19 +940,23 @@ namespace moho
    * Formation-instance allocation overload used by `IAiCommandDispatchImpl::DispatchTask` when an existing
    * `IFormationInstance` must be bound to the new patrol task.
    */
-  CUnitPatrolTask* CUnitPatrolTask::CreateWithFormation(
+  void CUnitPatrolTask::CreateWithFormation(
     CCommandTask* const dispatchTask,
     const void* const goalPayload,
     IFormationInstance* const formationInstance
   )
   {
+    if (!HasOrderToPatrolFor(dispatchTask)) {
+      return;
+    }
+
     void* const storage = ::operator new(sizeof(CUnitPatrolTask));
     if (!storage) {
-      return nullptr;
+      return;
     }
 
     try {
-      return ::new (storage) CUnitPatrolTask(dispatchTask, goalPayload, formationInstance, false);
+      (void)::new (storage) CUnitPatrolTask(dispatchTask, goalPayload, formationInstance, false);
     } catch (...) {
       ::operator delete(storage);
       throw;

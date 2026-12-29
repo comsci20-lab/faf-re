@@ -24,6 +24,7 @@ local Group = import('/lua/maui/group.lua').Group
 local Prefs = import('/lua/user/prefs.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local T = import('/scfa/modules/lua/ui/launcher/lang.lua').T
+EngineSays = import('/scfa/modules/lua/ui/launcher/lang.lua').EngineSays
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local Battle = import('/scfa/modules/lua/ui/launcher/battle.lua')
 local C = Theme.Colors
@@ -236,7 +237,7 @@ function Updates:Offer(newest)
     elseif not system then
         self.autoWhy = T("This build can't update itself.")
     elseif not system.canInstall then
-        self.autoWhy = T("This build can't update itself: %s.", tostring(system.why))
+        self.autoWhy = T("This build can't update itself: %s.", EngineSays(system.why))
     elseif not (HasAsset(newest, 'release.json') and HasAsset(newest, 'release.json.sig')) then
         self.autoWhy = T('%s came out before automatic updates.', newest.tag_name)
     else
@@ -307,14 +308,14 @@ function Updates:PollStaging()
         else
             self.stageFailure = why
             WARN('LAUNCHER: updates: setup didn\'t start: ' .. tostring(why))
-            self:Notify(T('Update not installed'), tostring(why) .. ' ' .. Theme.Clicks('Click for the download page.'),
+            self:Notify(T('Update not installed'), EngineSays(why) .. ' ' .. Theme.Clicks('Click for the download page.'),
                 function() self:Open() end)
         end
     elseif state.state == 'failed' and self.failNoted ~= self.staging then
         self.failNoted = self.staging
         self.stageFailure = state.message
         WARN('LAUNCHER: updates: ' .. self.staging .. ' didn\'t download: ' .. tostring(state.message))
-        self:Notify(T('Update not downloaded'), tostring(state.message) .. '. ' ..
+        self:Notify(T('Update not downloaded'), EngineSays(state.message) .. '. ' ..
             Theme.Clicks('Click for the download page.'),
             function() self:Open() end)
     end
@@ -328,7 +329,7 @@ function Updates:RestartNow()
     end
     local ok, why = ScfaUpdate_Install(true)
     if not ok then
-        self:Notify(T("Can't restart"), tostring(why), nil)
+        self:Notify(T("Can't restart"), EngineSays(why), nil)
         return
     end
     LOG('LAUNCHER: updates: restarting to install ' .. tostring(self.staging))
@@ -382,7 +383,7 @@ function Updates:PollGameFiles()
             -- A download that broke off (the network dropped) goes again soon; what it finished stays staged.
             self.nextGameFilesCheck = GetSystemTimeSeconds() + kFailedRecheckSeconds
             LOG('LAUNCHER: game files: the check failed: ' .. tostring(state.message))
-            self:ResumeMatch(tostring(state.message))
+            self:ResumeMatch(EngineSays(state.message))
             return
         end
         SetFrontEndValue(CheckedKey(), GetSystemTimeSeconds())
@@ -518,7 +519,7 @@ function Updates:RunAfter(after, delay)
         local ok, why = launcher[after.method](launcher, unpack(after.args or {}))
         if ok == false and why then
             WARN('LAUNCHER: ' .. after.method .. ' after the game files check: ' .. tostring(why))
-            updates:Notify(T('Game not started'), tostring(why), nil)
+            updates:Notify(T('Game not started'), EngineSays(why), nil)
         end
     end)
 end
@@ -592,7 +593,7 @@ function Updates:ResumeMatch(failure)
         if not applied then
             self:Notify(T('Game not started'), T("FAF game version %s is downloaded but can't be installed yet " ..
                 "(%s): close the other game or FAF's client, then try again.", tostring(self.stagedGameVersion),
-                tostring(why)), nil)
+                EngineSays(why)), nil)
         end
         return
     end
@@ -610,7 +611,7 @@ function Updates:BeforeMatch(after)
         local applied, why = self:ApplyGameFiles(after)
         if not applied then
             return nil, T("FAF game version %s is downloaded but can't be installed yet (%s): close the other " ..
-                "game or FAF's client, then try again.", tostring(staged), tostring(why))
+                "game or FAF's client, then try again.", tostring(staged), EngineSays(why))
         end
         if why ~= 'nothing staged' or after then
             return 'later' -- with `after`, ApplyGameFiles runs it already
@@ -655,8 +656,8 @@ function Updates:Poll()
     self.job = nil
     self.nextCheck = GetSystemTimeSeconds() + kRecheckSeconds
     if not state or state.state ~= 'done' then
-        self.failure = state and state.message or T("GitHub didn't answer")
-        LOG('LAUNCHER: updates: the release list didn\'t load: ' .. tostring(self.failure))
+        self.failure = state and state.message and EngineSays(state.message) or T("GitHub didn't answer")
+        LOG('LAUNCHER: updates: the release list didn\'t load: ' .. tostring(state and state.message))
         return
     end
     self.releases = state.data or {}
@@ -717,7 +718,7 @@ function Updates:Open(list, heading)
             math.floor(100 * (self.stageState.received or 0) / total)) or
             T('Downloading %s; it installs when you close the game.', tostring(self.staging))
     elseif self.stageFailure then
-        hintText = T('The update failed (%s); install it the way you installed this build.', tostring(self.stageFailure))
+        hintText = T('The update failed (%s); install it the way you installed this build.', EngineSays(self.stageFailure))
     elseif self.app then
         hintText = T("Open the browser's download to install it over this one; your settings stay.")
     elseif self.autoWhy then
@@ -790,7 +791,7 @@ function Updates:StartChecks()
         local result = ScfaUpdate_LastResult()
         if result and not result.ok then
             self:Notify(T('The update to %s failed', tostring(result.tag)),
-                tostring(result.message) .. '. ' .. T('The game you run is as it was.'), function() self:Open() end)
+                EngineSays(result.message) .. '. ' .. T('The game you run is as it was.'), function() self:Open() end)
         end
     end
     -- On a replay's own game files the version is the replay's, on purpose.

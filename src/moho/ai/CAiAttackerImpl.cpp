@@ -502,10 +502,8 @@ UnitWeapon* CAiAttackerImpl::CreateWeapon(
   auto* const view = this;
   const int weaponIndex = static_cast<int>(view->mWeapons.size());
 
-  UnitWeapon* weapon = static_cast<UnitWeapon*>(SCFA_PART_SLAB_RAW_NEW(UnitWeapon, std::nothrow));
-  if (weapon != nullptr) {
-    weapon = new (weapon) UnitWeapon(this, weaponBlueprint, weaponIndex);
-  }
+  UnitWeapon* weapon = static_cast<UnitWeapon*>(SCFA_PART_SLAB_RAW_NEW(UnitWeapon));
+  weapon = new (weapon) UnitWeapon(this, weaponBlueprint, weaponIndex);
 
   view->mWeapons.push_back(weapon);
 #if SCFA_ARCH_64BIT

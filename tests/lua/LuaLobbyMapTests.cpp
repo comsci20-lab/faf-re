@@ -453,6 +453,8 @@ namespace
       lobbyImports['/lua/ui/maputil.lua'] = MapUtil
       LOC = function(text) return text end
     )");
+    LoadModule("lobbyweather", std::string(SCFA_LAUNCHER_LUA_DIR) + "/../lobby/lobbyweather.lua");
+    Run("lobbyImports['/scfa/modules/lua/ui/lobby/lobbyweather.lua'] = lobbyweather");
     LoadModule("room", std::string(SCFA_LAUNCHER_LUA_DIR) + "/../room/roomview.lua");
     Run(R"(
       local Room
@@ -467,7 +469,7 @@ namespace
           IsHost = function() return false end }, { __index = ScfaLobbyApi }),
         mapName = {}, mapSizeText = {}, mapPlayers = {}, mapVersion = {}, mapDescription = {}, descriptionChars = 40,
         changeMap = { SetEnabled = function() end }, preview = picture,
-        mapNote = { SetText = function(self, text) self.text = text end }, mapAgain = {} }, Room)
+        mapWeather = {}, mapNote = { SetText = function(self, text) self.text = text end }, mapAgain = {} }, Room)
       picture.shows = 'the map before'
       SetMap(A) RunThreads() RunThreads()
       screen:RefreshMap() screen:RefreshMap()

@@ -73,6 +73,9 @@ std::vector<std::filesystem::path> moho::FafDataFolders(
   }
 #if SCFA_PLATFORM_POSIX
   if (const std::filesystem::path home = PathFromEnv("HOME"); home.is_absolute()) {
+#if SCFA_PLATFORM_ANDROID // Android stores FAF data in visible faf/ (dotfiles are hidden); keep .faforever fallback
+    add(home / "faf");
+#endif
     add(home / ".faforever");
   }
 #else

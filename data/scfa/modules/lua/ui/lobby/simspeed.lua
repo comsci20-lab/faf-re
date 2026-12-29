@@ -1,10 +1,30 @@
--- The simulation curve is separate from FAF's classic CPU score. It travels in the optional
--- Curve field of the CPUBenchmark message. The engine saves it in SimProbeCurve. From every
+-- The lobby sends the classic CPU benchmark separately from the simulation curve.
+-- The engine stores that curve in SimProbeCurve and sends it in the optional Curve field.
+-- From every
 -- player's curve and the recorded reference games closest to the one being set up, ScfaSimSpeed_Predict estimates what
 -- the slot shows: the speed the game settles on, the lowest speed it can drop to, game time per real time, the p99
 -- beat, the share of reference games in which the speed falls below +0, and when and for how long that happens.
 
 local MapUtil = import('/lua/ui/maputil.lua')
+
+local langMod
+local function Lang()
+    if langMod == nil then
+        local ok, m = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+        langMod = ok and type(m) == 'table' and type(m.T) == 'function' and m or false
+    end
+    return langMod or nil
+end
+local function T(text, ...)
+    local m = Lang()
+    if m then return m.T(text, unpack(arg)) end
+    return arg.n > 0 and string.format(text, unpack(arg)) or text
+end
+local function N(count, one, other, ...)
+    local m = Lang()
+    if m and type(m.N) == 'function' then return m.N(count, one, other, unpack(arg)) end
+    return string.format(count == 1 and one or other, count, unpack(arg))
+end
 
 local curves = {} -- player name -> curve text
 local startedOnce = false
@@ -38,8 +58,9 @@ function Progress()
     return string.format('step %d of %d', state.step + 1, state.steps)
 end
 
---- Starts the probe when this PC has no fresh curve (none, another build or CPU, or 30 days old), or always with
---- `force`. Once a session, unless a game's start or the lobby's map load stopped it. True when it started.
+--- Starts the probe when this PC has no fresh curve (none, another build, CPU or number of worker threads, or 30 days
+--- old), or always with `force`. Once a session, unless a game's start or the lobby's map load stopped it. True when
+--- it started.
 function MaybeStart(force)
     local state = State()
     if not state or state.running then
@@ -71,6 +92,12 @@ function Wait(onTick)
         state = State()
     end
     return state.finished > before and state.outcome == 'done'
+end
+
+--- This PC's value for FAF's CPU bar: its curve on the scale of FAF's CPU score, or nil without a usable curve.
+function LocalValue()
+    local state = State()
+    return state and state.cpuScore or nil
 end
 
 --- Keeps a player's curve text; longer than the engine accepts (4,096 characters), it is dropped. True when it changed.
@@ -215,23 +242,23 @@ end
 --- The tooltip's first line.
 function Headline(p, measuring)
     if measuring or not p or not p.known then
-        return 'Sim speed: ' .. Short(p, measuring)
+        return T('Sim speed: %s', Short(p, measuring))
     elseif p.lowest and p.lowest < p.speed then
-        return 'Sim speed estimate: ' .. Short(p, measuring) .. ', it can slow down'
+        return T('Sim speed estimate: %s, it can slow down', Short(p, measuring))
     elseif p.lowest and p.lowest > p.speed then
-        return 'Sim speed estimate: ' .. Signed(p.speed)
+        return T('Sim speed estimate: %s', Signed(p.speed))
     end
-    return 'Sim speed estimate: ' .. Signed(p.speed) .. ' for the whole game'
+    return T('Sim speed estimate: %s for the whole game', Signed(p.speed))
 end
 
 --- When in a game a slowdown starts, from its share of the game's length.
 local function Phase(at)
     if at < 1 / 3 then
-        return 'early in the game'
+        return T('early in the game')
     elseif at < 2 / 3 then
-        return 'in the middle of the game'
+        return T('in the middle of the game')
     end
-    return 'late in the game'
+    return T('late in the game')
 end
 
 --- The tooltip's lines for a player's (or the game's) prediction. `measuring` is true while this PC measures, and
@@ -239,53 +266,55 @@ end
 --- which can be more than the `references` they are out of.
 function Describe(p, references, measuring, games)
     if measuring == 'cpu' then
-        return 'Running the classic FAF CPU benchmark. The best of three runs is kept.'
+        return T('Running the classic FAF CPU benchmark. The best of three runs is kept.')
     elseif measuring == 'predicting' then
-        return 'Working out the sim speed for this game.'
+        return T('Working out the sim speed for this game.')
     elseif measuring then
-        return 'Measuring this PC\'s sim speed (' .. (Progress() or 'starting') .. '). The lobby stays usable.'
+        local s = State()
+        local prog = (not s or not s.running) and T('starting')
+            or (s.step < 0 and T('loading') or T('step %d of %d', s.step + 1, s.steps))
+        return T('Measuring this PC\'s sim speed (%s). The lobby stays usable.', prog)
     elseif not p or not p.known then
-        return 'No sim-speed measurement from this player yet. Players on an older build or the FAF client send none.'
+        return T('No sim-speed measurement from this player yet. Players on an older build or the FAF client send none.')
     end
     local held, count, slowed = Held(p, references)
     games = games or count
     local lines = {}
     if slowed == 0 then
         if p.lowest and p.lowest < p.speed then
-            table.insert(lines, string.format('Estimate: %s, at times down to %s.', Signed(p.speed),
-                Signed(p.lowest)))
+            table.insert(lines, T('Estimate: %s, at times down to %s.', Signed(p.speed), Signed(p.lowest)))
         else
-            table.insert(lines, string.format('Estimate: %s for the whole game.', Signed(p.speed)))
+            table.insert(lines, T('Estimate: %s for the whole game.', Signed(p.speed)))
         end
-        table.insert(lines, string.format('Chance of dropping below +0: under 1 in %d, from the %d recorded test ' ..
-            'games closest to this one run at this speed.', count, games))
+        table.insert(lines, T('Chance of dropping below +0: under 1 in %d, from the %d recorded test games closest to this one run at this speed.', count, games))
     else
         local when = Phase(p.slowAt or 1)
         if p.from >= 0 then
             when = when .. (p.to - p.from >= 1 and
-                string.format(' (minute %d to %d)', math.floor(p.from), math.ceil(p.to)) or
-                string.format(' (around minute %d)', math.floor(p.from + 0.5)))
+                T(' (minute %d to %d)', math.floor(p.from), math.ceil(p.to)) or
+                T(' (around minute %d)', math.floor(p.from + 0.5)))
         end
         local below = math.floor(100 * (p.below or 0) + 0.5)
         if p.lowest and p.lowest < p.speed then
-            table.insert(lines, string.format('Estimate: %s, dropping as low as %s %s; below +0 for about %d%% of ' ..
-                'the game.', Signed(p.speed), Signed(p.lowest), when, below))
+            table.insert(lines, T('Estimate: %s, dropping as low as %s %s; below +0 for about %d%% of the game.',
+                Signed(p.speed), Signed(p.lowest), when, below))
         else
             -- A game that swings around its settled speed holds nothing lower for 10 seconds.
-            table.insert(lines, string.format('Estimate: %s; below +0 for about %d%% of the game, starting %s.',
+            table.insert(lines, T('Estimate: %s; below +0 for about %d%% of the game, starting %s.',
                 Signed(p.speed), below, when))
         end
-        table.insert(lines, string.format('Chance of dropping below +0: %d in %d, from the %d recorded test games ' ..
-            'closest to this one run at this speed.', slowed, count, games))
+        table.insert(lines, T('Chance of dropping below +0: %d in %d, from the %d recorded test games closest to this one run at this speed.',
+            slowed, count, games))
     end
-    table.insert(lines, string.format('About %.2f game minutes per real minute; the slowest 1 in 100 sim ticks ' ..
-        'takes about %d ms (100 ms at +0).', p.throughput, math.floor(p.p99 + 0.5)))
+    table.insert(lines, T('About %.2f game minutes per real minute; the slowest 1 in 100 sim ticks takes about %d ms (100 ms at +0).',
+        p.throughput, math.floor(p.p99 + 0.5)))
     if p.beyond then
-        table.insert(lines, 'Some of those games have more units than the measurement reached: less certain.')
+        table.insert(lines, T('Some of those games have more units than the measurement reached: less certain.'))
     end
     if p.missing and p.missing > 0 then
-        table.insert(lines, string.format('Leaves out %d %s without a measurement, who may be slower.', p.missing,
-            p.missing == 1 and 'player' or 'players'))
+        table.insert(lines, N(p.missing,
+            'Leaves out %d player without a measurement, who may be slower.',
+            'Leaves out %d players without a measurement, who may be slower.'))
     end
     return table.concat(lines, '\n')
 end
@@ -302,15 +331,11 @@ function Tip(entry, all, measuring, extra)
     end
     local game = all and all.game
     if game and game.known and not measuring and (known > 1 or (game.missing or 0) > 0) then
-        text = text .. '\n\nThe whole game runs at its slowest player\'s speed:\n' ..
+        text = text .. '\n\n' .. T('The whole game runs at its slowest player\'s speed:') .. '\n' ..
             Describe(game, all.references, false, all.games)
     end
     if entry and entry.known and not measuring then
-        text = text .. '\n\nAn estimate from a model, not a measurement of this game: the lobby runs each PC\'s ' ..
-            'measured sim speed through recorded test games of similar map size and player count. It can be off by ' ..
-            'a speed step or more: in two games played on a test PC, sim ticks took 26 to 33% longer than ' ..
-            'estimated. After ' ..
-            'each longer game (about 8 minutes with 100 or more units), the lobby corrects this PC\'s estimate.'
+        text = text .. '\n\n' .. T('An estimate from a model, not a measurement of this game: the lobby runs each PC\'s measured sim speed through recorded test games of similar map size and player count. It can be off by a speed step or more: in two games played on a test PC, sim ticks took %d to %d%% longer than estimated. After each longer game (about 8 minutes with 100 or more units), the lobby corrects this PC\'s estimate.', 26, 33)
     end
     if extra then
         text = text .. '\n\n' .. extra

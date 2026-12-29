@@ -18,6 +18,7 @@
 
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/PipelineDiskCache.h"
+#include "scfa/gal/backends/common/SnapshotFile.h"
 
 namespace scfa::gal::vulkan
 {
@@ -25,10 +26,7 @@ namespace scfa::gal::vulkan
   {
     constexpr const char* kFileName = "pipelines-vulkan.bin";
 
-    // As the Direct3D 12 cache: each save numbers its snapshot, and a write older than the one on disk is dropped.
-    std::mutex gWriteMutex;
-    std::uint64_t gWrittenSnapshot = 0U; // under gWriteMutex
-    std::atomic<std::uint64_t> gNextSnapshot{0U};
+    backend::SnapshotFile gFile;
 
     [[nodiscard]] bool StartupFlagDisables()
     {
@@ -52,41 +50,6 @@ namespace scfa::gal::vulkan
         bytes.clear();
       }
       return bytes;
-    }
-
-    /** Writes through a temporary file renamed over the old one, so a crash mid-write leaves the old file. */
-    void WriteFileBytes(
-      const std::string& path,
-      const std::vector<std::uint8_t>& bytes,
-      const std::uint64_t snapshot
-    ) noexcept
-    {
-      try {
-        const std::lock_guard<std::mutex> lock(gWriteMutex);
-        if (snapshot <= gWrittenSnapshot) {
-          return; // a newer cache is on disk already
-        }
-        gWrittenSnapshot = snapshot;
-        // Unique across game processes writing the same folder: the thread and the time.
-        const auto unique = std::hash<std::thread::id>{}(std::this_thread::get_id()) ^
-          static_cast<std::size_t>(std::chrono::steady_clock::now().time_since_epoch().count());
-        const std::string temporary = path + "." + std::to_string(unique) + ".tmp";
-        bool ok = false;
-        {
-          std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
-          ok = file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())) &&
-            file.flush();
-        }
-        std::error_code error;
-        if (ok) {
-          std::filesystem::rename(temporary, path, error);
-        }
-        if (!ok || error) {
-          std::filesystem::remove(temporary, error);
-        }
-      } catch (...) {
-        // Out of memory or a file system error: this save is skipped, the next one tries again.
-      }
     }
 
     /** Temporary files a process left when it ended mid-write, untouched for ten minutes (another may be writing). */
@@ -225,8 +188,15 @@ namespace scfa::gal::vulkan
           return;
         }
         bytes.resize(size);
-        mSchedule.Saved(size);
-        WriteFileBytes(mPath, bytes, ++gNextSnapshot);
+        if (gFile.Write(mPath, bytes, gFile.NextSnapshot())) {
+          mSchedule.Saved(size);
+          return;
+        }
+        mSchedule.Failed(std::chrono::steady_clock::now());
+        if (!mFailureLogged) {
+          mFailureLogged = true;
+          scfa::Warnf("Vulkan: pipeline cache %s can't be written; it is tried again", mPath.c_str());
+        }
         return;
       }
     } catch (...) {

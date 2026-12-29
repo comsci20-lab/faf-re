@@ -3,6 +3,7 @@
 
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local T = import('/scfa/modules/lua/ui/launcher/lang.lua').T
+EngineSays = import('/scfa/modules/lua/ui/launcher/lang.lua').EngineSays
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local UI = import('/scfa/modules/lua/ui/core/ui.lua')
 local C = Theme.Colors
@@ -117,7 +118,7 @@ function Open(launcher, subject)
                 self.statusText = T('Uploading...')
                 LOG('LAUNCHER: uploading the ' .. subject.kind .. ' ' .. subject.folder)
             else
-                self.statusText = T('Not uploaded: %s', tostring(why))
+                self.statusText = T('Not uploaded: %s', EngineSays(why))
             end
         end
         self:Paint()
@@ -198,7 +199,7 @@ function Open(launcher, subject)
             self.done = state and state.state == 'done'
             local name = self.plan and (self.plan.name .. ' v' .. self.plan.version) or subject.name
             self.statusText = self.done and T("Uploaded: FAF's vault has %s now.", tostring(name or subject.folder))
-                or T('Not uploaded: %s', tostring(state and state.message or T('no answer')))
+                or T('Not uploaded: %s', EngineSays(state and state.message or T('no answer')))
             if self.done and subject.kind == 'mod' then
                 self.statusText = T('Submitted. Check the vault status in Installed.')
                 -- The preferences file is a Lua chunk. Only identifier-safe names can

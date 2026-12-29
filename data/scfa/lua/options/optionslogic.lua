@@ -100,7 +100,7 @@ for _, pair in scfaBasicOrder do
 end
 local scfaVideoGroups = {
     { name = 'detail', keys = { 'fidelity', 'texture_level', 'texture_anisotropy', 'ground_relief', 'level_of_detail',
-        'splat_budget_tier' } },
+        'far_trees', 'splat_budget_tier' } },
     { name = 'lighting', keys = { 'modern_lighting', 'hdr', 'hdr_auto_exposure', 'hdr_exposure_level', 'hdr_contrast',
         'ambient_occlusion', 'ray_traced_ao_optin', 'ray_bounce_optin', 'atmosphere' } },
     { name = 'glow', keys = { 'hdr_bloom', 'bloom_render', 'bloom_intensity', 'bloom_wide_level', 'grade_on' } },
@@ -109,9 +109,9 @@ local scfaVideoGroups = {
     { name = 'shadows', keys = { 'shadow_quality', 'shadow_resolution', 'shadow_render_distance', 'shadow_filtering',
         'shadow_cascades', 'hill_shadows', 'cloud_shadows' } },
     { name = 'water', keys = { 'water_quality', 'water_reflections', 'ray_water_optin', 'water_detail',
-        'water_caustics', 'water_sim', 'water_sim_foam', 'water_sim_wakes' } },
+        'water_caustics', 'water_sim', 'water_sim_foam', 'water_sim_wakes', 'water_particle_wakes' } },
     { name = 'world', keys = { 'render_skydome', 'sky_sim', 'world_border', 'grass_tufts', 'weather',
-        'day_night' } },
+        'day_night', 'lobby_look' } },
     { name = 'image', keys = { 'antialiasing', 'fxaa_on', 'taa', 'sharpen_level', 'render_scale_fast' } },
 }
 local scfaGroupTitles = {
@@ -395,14 +395,16 @@ do
                     end
                     -- A feature is listed after the entry it names (a neighbour from FAF's file or another feature,
                     -- which is placed first when it is part of this list too). One that names none, or whose
-                    -- neighbour is not on this tab, goes after the Graphics API entry, in the order the features
-                    -- were registered, each after the last one placed that way.
+                    -- neighbour is not on this tab, goes after the Graphics API entry (after the card's, where
+                    -- there is one renderer to choose), in the order the features were registered, each after the
+                    -- last one placed that way.
                     local fallbackKey = 'graphics_api'
                     local function Place(feature)
                         if not optionItemMap[feature.key] then
                             local position = (feature.after ~= '' and PositionAfter(feature.after))
                             if not position then
                                 position = PositionAfter(fallbackKey) or PositionAfter('graphics_api')
+                                    or PositionAfter('graphics_adapter')
                                     or (table.getn(video.items) + 1)
                                 fallbackKey = feature.key
                             end
@@ -588,6 +590,10 @@ do
             if scfaMsaaDropped then
                 return
             end
+        end
+        -- FAF's Vertical Sync moves its Frametime row, which Frame Rate Limit replaced (options.lua)
+        if optionKey == 'frametime' then
+            return
         end
         -- FAF's quality rows show Custom on its Fidelity presets row, which the Graphics preset replaces
         if optionKey == scfaFafPresetKey and scfaFafPresetDropped then
@@ -781,6 +787,19 @@ function ScfaTranslateRows(data)
                             own = nil
                         end
                         item.title = own or item.scfaOwnTitle
+                    end
+                    if item.key == 'selectedlanguage' then
+                        item.scfaOwnTitle = item.scfaOwnTitle or item.title
+                        local translate = rawget(_G, 'LOC')
+                        local okLoc, localized = pcall(function()
+                            return translate and translate(item.scfaOwnTitle) or item.scfaOwnTitle
+                        end)
+                        local shown = okLoc and type(localized) == 'string' and localized or item.scfaOwnTitle
+                        if not string.find(string.lower(shown), 'language', 1, true) then
+                            item.title = 'Language / ' .. shown
+                        else
+                            item.title = item.scfaOwnTitle
+                        end
                     end
                     local tipKey = 'options_' .. item.key
                     scfaTipRows[item.key] = item

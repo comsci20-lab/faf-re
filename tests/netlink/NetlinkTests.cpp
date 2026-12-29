@@ -19,6 +19,7 @@
 #include "netlink/Json.h"
 #include "netlink/Link.h"
 #include "netlink/Signal.h"
+#include "netlink/WebRtc.h"
 
 #include <juice/juice.h>
 
@@ -1428,6 +1429,13 @@ int main(
 )
 {
   ::testing::InitGoogleTest(&argc, argv);
+  struct EndOfTheLibrary
+  {
+    ~EndOfTheLibrary()
+    {
+      EndWebRtcLibrary(); // before exit(), as the game does
+    }
+  } const end;
   std::string marker;
   for (int i = 1; i + 1 < argc; i += 2) {
     if (std::strcmp(argv[i], "--bind") == 0) {

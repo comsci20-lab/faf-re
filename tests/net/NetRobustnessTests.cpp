@@ -2470,6 +2470,29 @@ namespace
     }));
     EXPECT_EQ(gScfaSessionSimFixes, 0u);
 
+    // What a launch needs and this build doesn't have: headless refuses such a recording (issue #1173).
+    EXPECT_EQ(SCFA_MissingSimFixes(""), "");
+    EXPECT_EQ(SCFA_MissingSimFixes(scenarioText([](auto&) {})), "");
+    EXPECT_EQ(
+      SCFA_MissingSimFixes(scenarioText([](auto& o) {
+      o.SetString(kScfaSimFixesOption, "ShieldRepair,FutureFix,InstantAssist,Bogus");
+    })),
+      "FutureFix,Bogus"
+    );
+    const char* const flowField = SCFA_FlowFieldBuilt() ? "" : "FlowFieldPathing";
+    EXPECT_EQ(
+      SCFA_MissingSimFixes(scenarioText([](auto& o) {
+      o.SetBoolean(kScfaFlowFieldOption, true);
+    })),
+      flowField
+    );
+    EXPECT_EQ(
+      SCFA_MissingSimFixes(scenarioText([](auto& o) {
+      o.SetString(kScfaSimFixesOption, "FlowFieldPathing");
+    })),
+      flowField
+    );
+
     // A new game records what it plays with: its version's fixes and its options' own; a session that loads that
     // launch again (a save, a rejoin) plays with the record, whatever this client's version is by then.
     CON_Execute("sim_FafGameVersion 3840");

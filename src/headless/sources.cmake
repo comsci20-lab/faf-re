@@ -15,6 +15,7 @@ set(SCFA_HEADLESS_SOURCES
   headless/ReplayBoneStats.cpp
   headless/ReplayChangeSetCheck.cpp
   headless/ReplayCommandCheck.cpp
+  headless/ReplayFile.cpp
   headless/ReplayFpuReport.cpp
   headless/ReplayInboundCheck.cpp
   headless/ReplayKeyframes.cpp
@@ -31,6 +32,7 @@ set(SCFA_HEADLESS_SOURCES
   headless/SimProbe.cpp
   headless/SimProbeCurve.cpp
   headless/SimProbeMeasure.cpp
+  headless/SimSpeedCompact.cpp
   headless/SimSpeedPredict.cpp
   headless/SimSpeedReport.cpp
   headless/SimProbeLua.cpp
@@ -53,6 +55,13 @@ set(SCFA_HEADLESS_SOURCES
   server/EffectOpEncoder.cpp
   server/EffectOpRecorder.cpp
   server/EffectOpRouter.cpp
+)
+
+# What reads a .fafreplay. The game has these from scfa_online, which headless does without.
+set(SCFA_HEADLESS_RECORDING_SOURCES
+  online/FafReplay.cpp
+  online/Json.cpp
+  update/Utf8Path.cpp
 )
 
 set(SCFA_HEADLESS_SERVER_SOURCES

@@ -451,30 +451,15 @@ extern "C" void traverseproto(
     TString* const varname = f->locvars[index].varname;
     const auto nameBits = reinterpret_cast<std::uintptr_t>(varname);
     if (nameBits < 0x00100000u || (nameBits & 3u) != 0u) {
-      static std::atomic<int> sBadNameBudget{0};
-      if (sBadNameBudget.fetch_add(1, std::memory_order_relaxed) < 10) {
-        char probe[512];
-        sprintf_s(
-          probe,
-          sizeof(probe),
-          "[LOCVARBAD] proto=%p locvars=%p(%d) idx=%d varname=%p | code=%p(%d end=%p) k=%p(%d) p=%p(%d) "
-          "lineinfo=%p(%d)\n",
-          static_cast<const void*>(f),
-          static_cast<const void*>(f->locvars),
-          f->sizelocvars,
+      static std::atomic<bool> sReported{false};
+      if (!sReported.exchange(true)) {
+        scfa::Warnf(
+          "Lua: the name of local variable %d of %d in a function at line %d is damaged (%p); it's left out",
           index,
-          static_cast<const void*>(varname),
-          static_cast<const void*>(f->code),
-          f->sizecode,
-          static_cast<const void*>(f->code + f->sizecode),
-          static_cast<const void*>(f->k),
-          f->sizek,
-          static_cast<const void*>(f->p),
-          f->sizep,
-          static_cast<const void*>(f->lineinfo),
-          f->sizelineinfo
+          f->sizelocvars,
+          f->lineDefined,
+          static_cast<const void*>(varname)
         );
-        ::OutputDebugStringA(probe);
       }
       continue;
     }
@@ -530,6 +515,8 @@ extern "C" void traverselclosure(
         }
       }
       upvalue->marked = 1u;
+    } else if (upvalue != nullptr && NamedUpvalues::IsOpen(upvalue)) {
+      st->named->Note(upvalue); // Added in our engine implementation
     }
   }
 }

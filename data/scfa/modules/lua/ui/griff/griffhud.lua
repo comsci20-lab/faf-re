@@ -21,6 +21,34 @@ local WorldView = import('/lua/ui/game/worldview.lua')
 local Keys = import('/scfa/modules/lua/ui/griff/griffkeys.lua')
 local Opened = import('/scfa/modules/lua/ui/griff/opened.lua')
 
+local langMod
+local function Lang()
+    if langMod == nil then
+        local ok, mod = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+        langMod = (ok and type(mod) == 'table' and type(rawget(mod, 'T')) == 'function') and mod or false
+    end
+    return langMod or nil
+end
+
+local function T(text, ...)
+    local mod = Lang()
+    if mod then
+        return mod.T(text, unpack(arg))
+    end
+    if arg.n > 0 then
+        return string.format(text, unpack(arg))
+    end
+    return text
+end
+
+local function N(count, one, many, ...)
+    local mod = Lang()
+    if mod and type(rawget(mod, 'N')) == 'function' then
+        return mod.N(count, one, many, unpack(arg))
+    end
+    return string.format(count == 1 and one or many, count, unpack(arg))
+end
+
 --- The row's place in FAF's pixels at the HUD's factor: the top an H under FAF's panels at the left edge (138 of its
 --- lines, the multifunction panel's bottom), the left as far in as the multifunction panel's buttons; its buttons as
 --- far apart as FAF's orders grid has them (cells of 50 for a bitmap of 48), the undo's button a gap of a quarter
@@ -78,26 +106,26 @@ local UNDO_NONE, UNDO_WAITING = 0, 2
 
 --- What griff.lua's Hint says, by Griff.cpp's kHint* and the control groups' hook's, with its number where it counts.
 local Words = {
-    [1] = 'No free resource here',
-    [2] = 'Taken',
-    [3] = 'Draft is full',
-    [4] = 'No plan yet',
-    [5] = 'No engineer',
-    [6] = 'All plans are on buildings',
+    [1] = function() return T('No free resource here') end,
+    [2] = function() return T('Taken') end,
+    [3] = function() return T('Draft is full') end,
+    [4] = function() return T('No plan yet') end,
+    [5] = function() return T('No engineer') end,
+    [6] = function() return T('All plans are on buildings') end,
     [7] = function(number)
-        return number == 1 and '1 plan was on a building' or number .. ' plans were on buildings'
+        return N(number, '%d plan was on a building', '%d plans were on buildings')
     end,
-    [8] = 'Tick or cross the draft first',
+    [8] = function() return T('Tick or cross the draft first') end,
     [9] = function(number)
-        return number == 1 and '1 plan was not ordered' or number .. ' plans were not ordered'
+        return N(number, '%d plan was not ordered', '%d plans were not ordered')
     end,
-    [10] = 'Empty group: rest to store',
-    [11] = 'Nothing selected',
-    [12] = function(number) return 'Group ' .. number .. ' stored' end,
-    [13] = 'Cancelled',
-    [14] = 'Undone in part',
-    [15] = 'Not undone',
-    [16] = 'Not deleted',
+    [10] = function() return T('Empty group: rest to store') end,
+    [11] = function() return T('Nothing selected') end,
+    [12] = function(number) return T('Group %d stored', number) end,
+    [13] = function() return T('Cancelled') end,
+    [14] = function() return T('Undone in part') end,
+    [15] = function() return T('Not undone') end,
+    [16] = function() return T('Not deleted') end,
 }
 --- How FAF prints its own messages (userInit.lua PrintText): this size, white, in the screen's middle; a hint goes
 --- sooner.
@@ -333,7 +361,7 @@ local function KeysRows(parent, above)
         OnPress(button, act)
         table.insert(buttons, button)
     end
-    Add('keys', 'Keys', false, function()
+    Add('keys', T('Keys'), false, function()
         Keys.Open(function()
             pieces.keys:Destroy()
             pieces.keys = MadeKeysRows(parent, above)
@@ -411,7 +439,7 @@ function Create(parent)
 
     local undo = OrderButton(row, 'undo')
     LayoutHelpers.RightOf(undo, timeline or groups, UNDO_GAP)
-    undo.label = Label(undo, 'Undo', 12)
+    undo.label = Label(undo, T('Undo'), 12)
     LayoutHelpers.AtVerticalCenterIn(undo.label, undo, -3)
     undo.bar = StatusBar(undo, 0, 1, false, false, UIUtil.SkinnableFile('/game/avatar/health-bar-back_bmp.dds'),
         UIUtil.SkinnableFile('/game/avatar/health-bar.dds'), true, 'Griff undo time')
@@ -644,7 +672,7 @@ function Frame(opened, delta, anchors, hidden, colour, queues, windows)
         pieces.colour = colour
     end
     local undo = pieces.undo
-    undo.label:SetText(undoShown == UNDO_WAITING and 'Undo...' or 'Undo')
+    undo.label:SetText(undoShown == UNDO_WAITING and T('Undo...') or T('Undo'))
     undo.bar:SetValue(undoShown == UNDO_WAITING and 0 or undoLeft)
     local drafting = Griff_DraftPlans() >= 0
     -- The cross is Griff's Esc: it shows while the draft, an armed command mode or the selection is there to put away.

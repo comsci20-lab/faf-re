@@ -508,7 +508,7 @@ namespace scfa::gal
   void DeviceVulkan::Shutdown() noexcept
   {
     if (mDevice != VK_NULL_HANDLE) {
-      Vk().vkDeviceWaitIdle(mDevice);
+      WaitIdle();
     }
     ReleaseGpuDrivenObjects();
     ReleaseRayTracingObjects();
@@ -527,7 +527,6 @@ namespace scfa::gal
     mCursor.Destroy();
     if (mDevice != VK_NULL_HANDLE) {
       mReleaser.Stop();
-      mSubmittedSerial = ~0ULL >> 1U; // everything retired below is complete
       for (Garbage& garbage : mGarbage) {
         garbage.serial = 0U;
       }
@@ -603,9 +602,7 @@ namespace scfa::gal
       if (mDynamicConstantLayout != VK_NULL_HANDLE) {
         Vk().vkDestroyDescriptorSetLayout(mDevice, mDynamicConstantLayout, nullptr);
       }
-      if (mTimeline != VK_NULL_HANDLE) {
-        Vk().vkDestroySemaphore(mDevice, mTimeline, nullptr);
-      }
+      mSubmissions.Destroy();
       mUpload.Release();
       mMemory.Release();
       Vk().vkDestroyDevice(mDevice, nullptr);
@@ -837,6 +834,15 @@ namespace scfa::gal
     }
     Vk().vkGetPhysicalDeviceProperties(mPhysical, &mProperties);
     mProperties.apiVersion = DeviceVersion(mPhysical);
+    // Diagnostics: SCFA_GAL_SAMPLER_LIMIT=16 takes the device as one that allows a shader stage only so many samplers,
+    // as MoltenVK does.
+    if (const char* const samplers = std::getenv(SCFA_ENV("GAL_SAMPLER_LIMIT")); samplers != nullptr) {
+      const int limit = std::atoi(samplers);
+      if (limit > 0) {
+        std::uint32_t& allowed = mProperties.limits.maxPerStageDescriptorSamplers;
+        allowed = std::min(allowed, static_cast<std::uint32_t>(limit));
+      }
+    }
 
     // The driver's own name and version text (Vulkan 1.2); driverVersion's
     // encoding is vendor-specific.
@@ -847,6 +853,7 @@ namespace scfa::gal
     properties2.pNext = &driver;
     Vk().vkGetPhysicalDeviceProperties2(mPhysical, &properties2);
     mDriverName = std::string(driver.driverName) + " " + driver.driverInfo;
+    mDriverId = driver.driverID;
   }
 
   void DeviceVulkan::CreateLogicalDevice()
@@ -1047,14 +1054,11 @@ namespace scfa::gal
     }
     Vk().vkGetDeviceQueue(mDevice, mQueueFamily, 0U, &mQueue);
 
-    VkSemaphoreTypeCreateInfo timelineType{};
-    timelineType.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO;
-    timelineType.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
-    timelineType.initialValue = 0U;
-    VkSemaphoreCreateInfo semaphore{};
-    semaphore.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-    semaphore.pNext = &timelineType;
-    CheckVk("DeviceVulkan.cpp", __LINE__, Vk().vkCreateSemaphore(mDevice, &semaphore, nullptr, &mTimeline));
+    const bool withFences = vulkan::TracksWithFences(gVulkanFences, mDriverId);
+    CheckVk("DeviceVulkan.cpp", __LINE__, mSubmissions.Create(mDevice, withFences));
+    if (withFences) {
+      scfa::Logf("Vulkan: a fence tells of each submission's end (ren_VulkanFences %d)", gVulkanFences);
+    }
 
     mMemory.Initialize(mPhysical, mDevice);
     mUpload.Initialize(mMemory, mDevice);
@@ -1109,9 +1113,6 @@ namespace scfa::gal
     }
     VkDescriptorSetLayoutCreateInfo layout{};
     layout.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    layout.bindingCount = static_cast<std::uint32_t>(bindings.size());
-    layout.pBindings = bindings.data();
-    CheckVk("DeviceVulkan.cpp", __LINE__, Vk().vkCreateDescriptorSetLayout(mDevice, &layout, nullptr, &mTextureLayout));
 
     VkDescriptorSetLayoutBinding constants{};
     constants.binding = 0U;
@@ -1157,18 +1158,45 @@ namespace scfa::gal
       mRaySceneBindings.clear();
     }
     // Set 0 gives every stage all of an effect's texture and sampler slots, and the ray-traced scene 64 textures
-    // more, where Vulkan promises a stage only 16 of each; desktop GPUs have hundreds. A layout beyond the device's
-    // limits is invalid, which a driver need not refuse, nor say why when it does: this names the limit. The layout
-    // is made all the same, as the effects draw with no other.
-    const std::string beyond = vulkan::LayoutBeyondLimits(
-      mProperties.limits,
-      {{bindings.data(), static_cast<std::uint32_t>(bindings.size())},
-       {&constants, 1U},
-       {mRaySceneBindings.data(), static_cast<std::uint32_t>(mRaySceneBindings.size())}}
-    );
+    // more, where Vulkan promises a stage only 16 of each; desktop GPUs have hundreds. Where that is too much, set 0
+    // comes from update-after-bind pools, whose limits are higher: MoltenVK allows a stage 16 samplers, and with them
+    // as many as Metal's argument buffers hold. Nothing is updated after its bind; only the limits are wanted.
+    const vulkan::SetBindings textureSet{bindings.data(), static_cast<std::uint32_t>(bindings.size())};
+    const vulkan::SetBindings constantSet{&constants, 1U};
+    const vulkan::SetBindings sceneSet{mRaySceneBindings.data(), static_cast<std::uint32_t>(mRaySceneBindings.size())};
+    const std::string beyond = vulkan::LayoutBeyondLimits(mProperties.limits, {textureSet, constantSet, sceneSet});
+    mAfterBindPools = false;
     if (!beyond.empty()) {
-      scfa::Warnf("Vulkan: the effects' pipeline layout holds %s", beyond.c_str());
+      std::string stillBeyond = "no update-after-bind pools before Vulkan 1.3";
+      if (mProperties.apiVersion >= VK_API_VERSION_1_3) {
+        VkPhysicalDeviceVulkan12Properties afterBind{};
+        afterBind.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES;
+        VkPhysicalDeviceProperties2 properties{};
+        properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+        properties.pNext = &afterBind;
+        Vk().vkGetPhysicalDeviceProperties2(mPhysical, &properties);
+        stillBeyond =
+          vulkan::LayoutBeyondAfterBindLimits(mProperties.limits, afterBind, textureSet, constantSet, sceneSet);
+      }
+      mAfterBindPools = stillBeyond.empty();
+      if (mAfterBindPools) {
+        scfa::Logf("Vulkan: %s: the effects' sets come from update-after-bind pools", beyond.c_str());
+      } else {
+        // A layout beyond the limits is invalid, which a driver need not refuse, nor say why when it does: this names
+        // the limit. The layout is made all the same, as the effects draw with no other.
+        scfa::Warnf(
+          "Vulkan: the effects' pipeline layout holds %s (update-after-bind: %s)", beyond.c_str(), stillBeyond.c_str()
+        );
+      }
     }
+    VkDescriptorSetLayoutCreateInfo textures{};
+    textures.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    textures.flags = mAfterBindPools ? VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT : 0U;
+    textures.bindingCount = textureSet.count;
+    textures.pBindings = textureSet.bindings;
+    CheckVk(
+      "DeviceVulkan.cpp", __LINE__, Vk().vkCreateDescriptorSetLayout(mDevice, &textures, nullptr, &mTextureLayout)
+    );
     const std::uint32_t setCount = mRayQuery ? 3U : 2U;
     const VkDescriptorSetLayout sets[3] = {mTextureLayout, mConstantLayout, mRayLayout};
     VkPipelineLayoutCreateInfo pipeline{};
@@ -1401,7 +1429,7 @@ namespace scfa::gal
       scfa::Warnf(
         "Vulkan: creating the swap chain failed (%s); trying again without the old one", vulkan::ResultName(result)
       );
-      Vk().vkDeviceWaitIdle(mDevice);
+      WaitIdle();
       DestroySwapChain(swapChain, true);
       createWithModes();
     }
@@ -1577,7 +1605,7 @@ namespace scfa::gal
     }
     // The presentation engine may still read the old images, and CreateSwapChain replaces the semaphores the
     // last presents wait on. A resize is rare: wait for the device.
-    Vk().vkDeviceWaitIdle(mDevice);
+    WaitIdle();
     CollectAll();
     const VkExtent2D before = swapChain.extent;
     const VkExtent2D window = WindowExtent(static_cast<std::size_t>(&swapChain - mSwapChains.data()), before);
@@ -2138,13 +2166,6 @@ namespace scfa::gal
         signals.push_back(semaphore);
       }
     }
-    const std::uint64_t serial = ++mSubmittedSerial;
-    VkSemaphoreSubmitInfo timeline{};
-    timeline.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
-    timeline.semaphore = mTimeline;
-    timeline.value = serial;
-    timeline.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-    signals.push_back(timeline);
 
     VkCommandBufferSubmitInfo commands[2]{};
     std::uint32_t commandCount = 0U;
@@ -2160,16 +2181,14 @@ namespace scfa::gal
     submit.pWaitSemaphoreInfos = waits.data();
     submit.commandBufferInfoCount = commandCount;
     submit.pCommandBufferInfos = commands;
-    submit.signalSemaphoreInfoCount = static_cast<std::uint32_t>(signals.size());
-    submit.pSignalSemaphoreInfos = signals.data();
-    CheckFrame(__LINE__, Vk().vkQueueSubmit2(mQueue, 1U, &submit, VK_NULL_HANDLE), "submitting");
-    frame.serial = serial;
+    CheckFrame(__LINE__, mSubmissions.Submit(mQueue, submit, std::move(signals)), "submitting");
+    frame.serial = mSubmissions.Submitted();
     // Waited once; later submissions of the frame need not wait again.
     for (SwapChain& swapChain : mSwapChains) {
       swapChain.acquireWaitPending = false;
     }
     if (wait) {
-      WaitForSerial(serial);
+      WaitForSerial(frame.serial);
     }
     // ren_VulkanDynamicConstants changes only between frames, before the carried pass takes its set.
     if (present) {
@@ -2191,6 +2210,13 @@ namespace scfa::gal
         error.GetFile(),
         error.GetLine()
       );
+    } catch (const std::bad_alloc&) {
+      if (!mSetUp) {
+        throw;
+      }
+      scfa::Die(
+        "Vulkan: out of memory while carrying a pass into the next command buffer, so the game cannot continue."
+      );
     }
     CollectCompleted();
     if (!present) {
@@ -2202,15 +2228,12 @@ namespace scfa::gal
     const std::uint64_t serial
   )
   {
-    if (serial == 0U) {
-      return;
-    }
-    VkSemaphoreWaitInfo info{};
-    info.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO;
-    info.semaphoreCount = 1U;
-    info.pSemaphores = &mTimeline;
-    info.pValues = &serial;
-    CheckFrame(__LINE__, Vk().vkWaitSemaphores(mDevice, &info, ~0ULL), "waiting for a submission");
+    CheckFrame(__LINE__, mSubmissions.Wait(serial), "waiting for a submission");
+  }
+
+  void DeviceVulkan::WaitIdle()
+  {
+    static_cast<void>(mSubmissions.WaitIdle());
   }
 
   void DeviceVulkan::DestroyGarbage(
@@ -2232,8 +2255,7 @@ namespace scfa::gal
   {
     std::vector<Garbage> released;
     std::vector<VkDeviceMemory> emptied; // blocks nothing lies in any more
-    std::uint64_t completed = 0U;
-    Vk().vkGetSemaphoreCounterValue(mDevice, mTimeline, &completed);
+    const std::uint64_t completed = mSubmissions.Completed();
     mUpload.Retire(completed);
     std::size_t kept = 0U;
     for (std::size_t index = 0U; index < mGarbage.size(); ++index) {
@@ -2295,10 +2317,20 @@ namespace scfa::gal
     try {
       return mMemory.Allocate(requirements, required, linear);
     } catch (const Error&) {
-      // The memory of what the thread still destroys may be all that is missing.
-      CollectAll();
+      CollectForMemory();
       return mMemory.Allocate(requirements, required, linear);
     }
+  }
+
+  void DeviceVulkan::CollectForMemory()
+  {
+    // The memory of what the thread still destroys may be all that is missing. With fences, what the GPU is done with
+    // is known only once it was waited for.
+    if (mSubmissions.WithFences()) {
+      const std::lock_guard<std::recursive_mutex> lock(mMutex);
+      WaitForSerial(mSubmissions.Submitted());
+    }
+    CollectAll();
   }
 
   void DeviceVulkan::CollectAll()
@@ -2422,9 +2454,21 @@ namespace scfa::gal
     sinceSubmit += mUpload.TakeAllocatedBytes();
     if (sinceSubmit > (96ULL << 20U) && !mPreparingDraw) {
       sinceSubmit = 0U;
+      // With fences only a wait tells that earlier copies are done, and a level that loads in one frame waits for
+      // nothing else: without this one its upload memory would grow to the limit below. In a battle the frames' own
+      // waits give it back, long before there is so much.
+      if (mSubmissions.WithFences() && mSubmissions.Submitted() != 0U && mUpload.BusyBytes() > (192ULL << 20U)) {
+        WaitForSerial(mSubmissions.Submitted() - 1U);
+      }
       Submit(mUpload.BusyBytes() > (384ULL << 20U), false);
     }
-    return mUpload.Allocate(bytes, std::max<VkDeviceSize>(alignment, 16U), RecordingSerial());
+    const VkDeviceSize aligned = std::max<VkDeviceSize>(alignment, 16U);
+    try {
+      return mUpload.Allocate(bytes, aligned, RecordingSerial());
+    } catch (const Error&) {
+      CollectForMemory();
+      return mUpload.Allocate(bytes, aligned, RecordingSerial());
+    }
   }
 
   vulkan::TrackedBuffer DeviceVulkan::CreateDeviceBuffer(
@@ -2441,14 +2485,20 @@ namespace scfa::gal
     info.usage = usage;
     info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     CheckVk("DeviceVulkan.cpp", __LINE__, Vk().vkCreateBuffer(mDevice, &info, nullptr, &buffer.buffer));
-    VkMemoryRequirements requirements{};
-    Vk().vkGetBufferMemoryRequirements(mDevice, buffer.buffer, &requirements);
-    buffer.memory = AllocateMemory(requirements, memory, true);
-    CheckVk(
-      "DeviceVulkan.cpp",
-      __LINE__,
-      Vk().vkBindBufferMemory(mDevice, buffer.buffer, buffer.memory.memory, buffer.memory.offset)
-    );
+    try {
+      VkMemoryRequirements requirements{};
+      Vk().vkGetBufferMemoryRequirements(mDevice, buffer.buffer, &requirements);
+      buffer.memory = AllocateMemory(requirements, memory, true);
+      CheckVk(
+        "DeviceVulkan.cpp",
+        __LINE__,
+        Vk().vkBindBufferMemory(mDevice, buffer.buffer, buffer.memory.memory, buffer.memory.offset)
+      );
+    } catch (...) {
+      Vk().vkDestroyBuffer(mDevice, buffer.buffer, nullptr);
+      mMemory.Free(buffer.memory);
+      throw;
+    }
     buffer.size = bytes;
     return buffer;
   }
@@ -3897,7 +3947,7 @@ namespace scfa::gal
     scfa::Logf("Vulkan: Reset requested");
 
     ReleaseRenderTargets();
-    Vk().vkDeviceWaitIdle(mDevice);
+    WaitIdle();
     CollectAll();
     for (std::size_t headIndex = 0U; headIndex < mSwapChains.size(); ++headIndex) {
       if (!rebuild[headIndex]) {
@@ -3949,7 +3999,7 @@ namespace scfa::gal
       RebindSwapChainImages(headIndex);
     }
     Submit(true, false);
-    Vk().vkDeviceWaitIdle(mDevice);
+    WaitIdle();
     CollectAll();
     DestroySwapChain(swapChain, false);
   }
@@ -4609,6 +4659,7 @@ namespace scfa::gal
         };
         VkDescriptorPoolCreateInfo info{};
         info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+        info.flags = mAfterBindPools ? VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT : 0U;
         info.maxSets = 4096U;
         info.poolSizeCount = 4U;
         info.pPoolSizes = sizes;
@@ -5164,8 +5215,15 @@ namespace scfa::gal
     }
 
     std::string key = PipelineKey(inputs);
+    // A draw that has to wait for its pipeline is left out of this frame.
+    const auto leaveOut = [&] {
+      mPipelineDeferred = true;
+      NotePipelineMissing(mPipelineWaits, key);
+      return VkPipeline{VK_NULL_HANDLE};
+    };
     auto found = mPipelines.find(key);
     if (found != mPipelines.end()) {
+      NotePipelineBuilt(mPipelineWaits, key, found->second != VK_NULL_HANDLE, "Vulkan");
       mPipelineMemo.Store(inputs, found->second);
       return found->second;
     }
@@ -5178,13 +5236,19 @@ namespace scfa::gal
         continue;
       }
       // A draw that can't wait (a thumbnail, a bake) waits for the worker instead of being skipped.
-      if (defer && pending->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
-        mPipelineDeferred = true;
-        return VK_NULL_HANDLE;
+      if (pending->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+        HurryListedPipelines();
+        if (defer) {
+          return leaveOut();
+        }
       }
       const PipelineSettleTimer settleTimer; // ren_PipelineSettle: a wait for the worker counts
+      while (pending->second.wait_for(std::chrono::milliseconds(1)) != std::future_status::ready) {
+        HurryListedPipelines(); // its thread may not have run yet
+      }
       const VkPipeline built = TakeBuiltPipeline(pending->second);
       builds->erase(pending);
+      NotePipelineBuilt(mPipelineWaits, key, built != VK_NULL_HANDLE, "Vulkan");
       mPipelines.emplace(std::move(key), built);
       return built;
     }
@@ -5192,21 +5256,21 @@ namespace scfa::gal
       CollectFinishedPipelines(mPendingPipelines, mPipelines); // finished builds free their slots
     }
     if (defer && mPendingPipelines.size() >= MaxPendingPipelines()) {
-      mPipelineDeferred = true;
-      return VK_NULL_HANDLE; // the workers are busy: asked again next frame
+      return leaveOut(); // the workers are busy: asked again next frame
     }
 
     std::shared_ptr<PipelineJob> job = MakePipelineJob(inputs, pass);
     if (gPipelineList && !mSwapChains.empty()) {
       mPipelineList.Add(DescribePipeline(inputs, pass));
     }
+    HurryListedPipelines();
     if (defer) {
-      mPendingPipelines.emplace(std::move(key), BuildInBackground(std::move(job)));
-      mPipelineDeferred = true;
-      return VK_NULL_HANDLE;
+      mPendingPipelines.emplace(key, BuildInBackground(std::move(job), EPipelineNeed::Now));
+      return leaveOut();
     }
     const PipelineSettleTimer settleTimer; // ren_PipelineSettle: an in-place build counts
     const VkPipeline pipeline = job->Build(mDevice, mPipelineCache, mBuildWatch, mSlowestBuildMs);
+    NotePipelineBuilt(mPipelineWaits, key, pipeline != VK_NULL_HANDLE, "Vulkan");
     mPipelines.emplace(std::move(key), pipeline);
     return pipeline;
   }
@@ -5441,11 +5505,12 @@ namespace scfa::gal
     return job;
   }
 
-  std::future<VkPipeline> DeviceVulkan::BuildInBackground(
-    std::shared_ptr<PipelineJob> job
+  PipelineBuild<VkPipeline> DeviceVulkan::BuildInBackground(
+    std::shared_ptr<PipelineJob> job,
+    const EPipelineNeed need
   )
   {
-    return std::async(std::launch::async, [job = std::move(job), device = mDevice, cache = mPipelineCache, this] {
+    return BuildOnWorker(need, [job = std::move(job), device = mDevice, cache = mPipelineCache, this] {
       std::unique_lock<std::mutex> alone(mOneBuild, std::defer_lock);
       if (kOnePipelineAtATime) {
         alone.lock();
@@ -5515,6 +5580,13 @@ namespace scfa::gal
     return format == VK_FORMAT_UNDEFINED || (properties.optimalTilingFeatures & feature) != 0U;
   }
 
+  void DeviceVulkan::HurryListedPipelines()
+  {
+    for (auto& [key, build] : mListedPipelines) {
+      build.Hurry();
+    }
+  }
+
   void DeviceVulkan::BuildListedPipelines()
   {
     const VkFormat backBufferFormat = mSwapChains.empty() ? VK_FORMAT_UNDEFINED : mSwapChains.front().format;
@@ -5532,6 +5604,9 @@ namespace scfa::gal
       return;
     }
     CollectFinishedPipelines(mListedPipelines, mPipelines);
+    if (gPipelineListAwaited) {
+      HurryListedPipelines();
+    }
     if (kOnePipelineAtATime) {
       CollectFinishedPipelines(mPendingPipelines, mPipelines);
       if (!mPendingPipelines.empty()) {
@@ -5627,7 +5702,7 @@ namespace scfa::gal
       if (mListedBuilds++ == 0U) {
         mListStarted = std::chrono::steady_clock::now();
       }
-      mListedPipelines.emplace(std::move(key), BuildInBackground(MakePipelineJob(inputs, pass)));
+      mListedPipelines.emplace(std::move(key), BuildInBackground(MakePipelineJob(inputs, pass), EPipelineNeed::Ahead));
     }
     if (mPipelineList.Next() == nullptr && mListedPipelines.empty() && mListedBuilds != 0U) {
       scfa::Logf(

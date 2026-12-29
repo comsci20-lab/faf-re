@@ -38,11 +38,11 @@ namespace scfa::online
   {
     Invalid,
     Public,
-    Private,      ///< 10/8, 172.16/12, 192.168/16
+    Private,      ///< 10/8, 172.16/12, 192.168/16; fc00::/7
     CarrierGrade, ///< 100.64/10: the provider's own NAT
-    LinkLocal,    ///< 169.254/16
+    LinkLocal,    ///< 169.254/16; fe80::/10
     Loopback,
-    Ipv6,
+    Ipv6, ///< an IPv6 address of none of these kinds
   };
   [[nodiscard]] EAddressKind ClassifyAddress(std::string_view address);
 

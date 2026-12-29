@@ -50,6 +50,9 @@ namespace scfa::gal::backend
       {
         const std::lock_guard<std::mutex> lock(mLock);
         mJobs.push_back(std::move(job));
+        // A moved std::function may keep its content (libc++ copies a small one). Emptied before the thread can take
+        // the job, so that what it holds is always let go there.
+        job = nullptr;
       }
       mGiven.notify_one();
     }

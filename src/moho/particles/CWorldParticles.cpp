@@ -137,13 +137,11 @@ namespace
 {
 
   constexpr int kPooledParticleBufferCount = 400;
-  constexpr int kParticleBufferCapacity = 200;
   constexpr int kPooledTrailSegmentBufferCount = 100;
   constexpr std::uint32_t kTrailSegmentCapacity = 100U;
 
   // FAF FA-Binary-Patches #165 (Increase particle and segment render-buffer pool capacities):
   // the pools `Init` fills, 4096 particle buffers (was 400) and 400 trail-segment buffers (was 100).
-  constexpr int kLargePooledParticleBufferCount = 4096;
   constexpr int kLargePooledTrailSegmentBufferCount = 400;
 
   constexpr int kTrailVertexFormatToken = 12;
@@ -336,6 +334,8 @@ namespace
 
       delete segmentBuffer->vertexSheet;
       segmentBuffer->vertexSheet = nullptr;
+      ::operator delete(segmentBuffer->cpuVertices);
+      segmentBuffer->cpuVertices = nullptr;
       ::operator delete(segmentBuffer);
     }
   }
@@ -345,6 +345,15 @@ namespace
 namespace moho
 {
   /// FAF FA-Binary-Patches #165 switch: 0 brings back the original pool sizes. Read when the pools are filled.
+  int ren_RefractionCopyRect = 1;
+  TConVar<int> gTConVar_ren_RefractionCopyRect(
+    "ren_RefractionCopyRect",
+    "Refracting effects (heat haze): 1 (the default) the copy of the frame they bend is made only around them, and not "
+    "at "
+    "all without one in view; 0 of the whole view, as before. The picture is the same.",
+    &ren_RefractionCopyRect
+  );
+
   bool ren_LargeParticlePools = true;
   TConVar<bool> gTConVar_ren_LargeParticlePools(
     "ren_LargeParticlePools",
@@ -954,6 +963,21 @@ namespace moho
     }
   }
 
+  void CWorldParticles::CoverRefractingEffects(
+    ScreenCover& cover,
+    const int tick,
+    const float frameDelta
+  )
+  {
+    Init();
+    for (const auto& [bucketKey, bucket] : mRefractingParticleBuckets) {
+      (void)bucketKey;
+      if (bucket != nullptr && PrepareParticleBucket(*bucket, static_cast<float>(tick))) {
+        CoverRefractingBucket(*bucket, static_cast<float>(tick) + frameDelta, cover);
+      }
+    }
+  }
+
   /**
    * Lazily allocates particle and trail pooled buffers used by world-particle render bucket upload paths (4096 and 400
    * of them since FAF FA-Binary-Patches #165, 400 and 100 originally).
@@ -1059,6 +1083,7 @@ namespace moho
 
     ReleaseTrailSegmentPoolBuffers(sWorldParticles.mTrailSegmentPool);
     sWorldParticles.mTrailSegmentPool.clear();
+    ClearAllGatheredTrails();
 
     sWorldParticles.mBeatsSincePause = 0;
     sWorldParticles.mInstantiated = false;

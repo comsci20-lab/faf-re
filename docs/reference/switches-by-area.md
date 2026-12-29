@@ -17,7 +17,7 @@ A switch is a setting of the engine that has no row in the Options window, or th
 | [Sound](switches-sound.md) | `snd_CreateEarly`, `snd_DistantSounds`, `snd_ReadAhead`, `snd_RetailSpatial` |
 | [Replays and saves](switches-replays-and-saves.md) | `replay_KeyframeEvery`, `replay_KeyframeMaxMB`, `replay_KeyframeQuietDisk`, `replay_PrepareKeyframes` ... |
 | [Diagnostics](switches-diagnostics.md) | `dbg_RulesTraceAlways`, `log_Background`, `sys_FastCores`, `sys_ThreadPlacement` ... |
-| [Start-up flags and other switches](switches-start-up-flags-and-other-switches.md) | `/borderless`, `/monitor <n>`, `/movies`, `/noparticlelowres` ... |
+| [Start-up flags and other switches](switches-start-up-flags-and-other-switches.md) | `/benchmark`, `/borderless`, `/monitor <n>`, `/movies` ... |
 | [Headless program](switches-headless-program.md) | `--any-mod-version`, `--blueprint-order file`, `--bone-stats file`, `--bot-obs file` ... |
 | [Server program](switches-server-program.md) | `--allow-sim-mods`, `--away-pause-seconds <n>`, `--checksum-events`, `--checksum-period <beats>` ... |
 

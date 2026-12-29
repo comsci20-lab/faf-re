@@ -5,6 +5,7 @@
 // reads this PC's curve, the curves other players send, and what they predict for the game being set up.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -21,9 +22,11 @@
 #include <vector>
 
 #include "headless/SimProbe.h"
+#include "headless/SimSpeedCompact.h"
 #include "headless/SimSpeedPredict.h"
 #include "headless/SimSpeedReport.h"
 #include "lua/LuaObject.h"
+#include "moho/console/CConCommand.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/misc/CVirtualFileSystem.h"
@@ -33,6 +36,7 @@
 #include "moho/sim/DesyncRecorder.h"
 #include "moho/sim/DesyncTelemetry.h"
 #include "moho/sim/SimBeatTimes.h"
+#include "moho/sim/SimDriver.h"
 #include "moho/sim/SimSpeedTrace.h"
 #include "scfa/core/utils/Logging.h"
 
@@ -80,6 +84,22 @@ namespace
     }
     const std::lock_guard<std::recursive_mutex> lock(moho::USER_PreferencesLock()); // #247
     return std::string(prefs->GetString("SimProbeCurve", fa::string()).c_str());
+  }
+
+  /** The threads the stored curve was measured with. */
+  [[nodiscard]] scfa::headless::SProbeWorkers StoredWorkers()
+  {
+    moho::IUserPrefs* const prefs = moho::USER_GetPreferences();
+    if (prefs == nullptr) {
+      return {};
+    }
+    const std::lock_guard<std::recursive_mutex> lock(moho::USER_PreferencesLock()); // #247
+    return {
+      prefs->GetInteger("SimProbeWorkers", -1),
+      prefs->GetInteger("SimProbeGcWorkers", -1),
+      prefs->GetInteger("SimProbeWorkersAsked", -1),
+      prefs->GetInteger("SimProbeGcWorkersAsked", -1)
+    };
   }
 
   /** The played games' correction (SimProbePlayed: "count|factor"); none before a game, or after the probe ran. */
@@ -134,10 +154,32 @@ namespace
     lua_settable(L, -3);
   }
 
+  /** Puts a CPUBenchmark that an older build stored on FAF's scale, without waiting for the next measuring. */
+  void CorrectStoredScore(
+    const scfa::headless::SProbeCurve& curve
+  )
+  {
+    moho::IUserPrefs* const prefs = moho::USER_GetPreferences();
+    if (prefs == nullptr) {
+      return;
+    }
+    const std::lock_guard<std::recursive_mutex> lock(moho::USER_PreferencesLock()); // #247
+    if (prefs->GetBoolean("scfa_classic_cpu_measured", false)) {
+      return;
+    }
+    const int stored = prefs->GetInteger("CPUBenchmark", 0);
+    if (const int score = scfa::headless::PROBE_CorrectedCpuScore(curve, stored); score != stored) {
+      prefs->SetInteger("CPUBenchmark", score);
+      scfa::Logf("simprobe: CPUBenchmark %d, an older build's number, is %d on FAF's scale", stored, score);
+    }
+  }
+
   /**
    * table = ScfaSimProbe_State(): { running, step (from 0, -1 while loading), steps, elapsed (s), finished (runs ended
-   * in this process), outcome ("done", "stopped", "failed" or ""), curve (this PC's curve text, or nil), stale (no
-   * usable curve, or one from another build, CPU or CPU count, or older than 30 days) }.
+   * in this process), outcome ("done", "stopped", "failed" or ""), curve (this PC's curve text, refined by its played
+   * games, or nil), cpuScore (the probe's own curve on the scale of FAF's CPU score, or nil: played games don't move
+   * that score), stale (no usable curve, or one from another build, CPU, CPU count or number of worker threads, or
+   * older than 30 days) }.
    */
   int StateBody(
     lua_State* const L
@@ -160,11 +202,14 @@ namespace
     if (parsed) {
       // The curve the lobby sends: the probe's, refined by played games.
       SetString(L, "curve", scfa::headless::PROBE_FormatCurve(scfa::headless::SIMSPEED_Corrected(curve, correction)));
+      SetNumber(L, "cpuScore", scfa::headless::PROBE_FafCpuScore(curve));
+      CorrectStoredScore(curve);
     }
     SetBool(
       L,
       "stale",
       !parsed || scfa::headless::PROBE_CurveStale(curve, static_cast<std::int64_t>(std::time(nullptr))) ||
+        scfa::headless::PROBE_WorkersChanged(StoredWorkers(), scfa::headless::PROBE_GameWorkers()) ||
         scfa::headless::SIMSPEED_CorrectionDrifted(correction)
     );
     return 1;
@@ -194,40 +239,70 @@ namespace
     return 1;
   }
 
-  /** The reference games (data/scfa/simspeed/reference.txt), read on first use. Empty when the file is missing. */
-  [[nodiscard]] const std::vector<scfa::headless::SSimSpeedReference>& References()
+  /** A file the engine ships, or "" when it is missing or can't be read. */
+  [[nodiscard]] std::string ShippedFile(
+    const char* const path
+  )
   {
-    static bool sLoaded = false;
-    static std::vector<scfa::headless::SSimSpeedReference> sReferences;
-    if (sLoaded) {
-      return sReferences;
-    }
-    sLoaded = true;
-    constexpr const char* kPath = "/scfa/simspeed/reference.txt";
     moho::FWaitHandleSet* const files = moho::FILE_GetWaitHandleSet();
     if (files == nullptr || files->mHandle == nullptr) {
-      return sReferences;
+      return {};
     }
     fa::string resolved;
-    (void)files->mHandle->FindFile(&resolved, kPath, nullptr);
+    (void)files->mHandle->FindFile(&resolved, path, nullptr);
     if (resolved.empty()) {
-      scfa::Warnf("simspeed: %s is missing, the lobby predicts no sim speed", kPath);
-      return sReferences;
+      scfa::Warnf("simspeed: %s is missing", path);
+      return {};
     }
     try {
       const scfa::MemBuffer<char> bytes = moho::DISK_ReadFile(resolved.c_str());
-      const std::string text = bytes.mBegin != nullptr ? std::string(bytes.mBegin, bytes.mEnd) : std::string{};
-      if (!scfa::headless::SIMSPEED_ParseReferences(text, sReferences)) {
-        sReferences.clear();
-        scfa::Warnf("simspeed: %s can't be read", kPath);
-      } else {
-        scfa::Logf("simspeed: %zu reference games", sReferences.size());
-      }
+      return bytes.mBegin != nullptr ? std::string(bytes.mBegin, bytes.mEnd) : std::string{};
     } catch (const std::exception& e) {
-      scfa::Warnf("simspeed: %s: %s", kPath, e.what());
+      scfa::Warnf("simspeed: %s: %s", path, e.what());
+      return {};
     }
-    return sReferences;
   }
+
+  /** The reference games (data/scfa/simspeed), read on first use. */
+  [[nodiscard]] scfa::headless::SimSpeedReferences& References()
+  {
+    static scfa::headless::SimSpeedReferences references([] {
+      return ShippedFile("/scfa/simspeed/reference.txt");
+    }, [] {
+      return ShippedFile("/scfa/simspeed/reference.bin");
+    });
+    return references;
+  }
+
+  /** Whether there are reference games to predict from; says once in the log what was read. */
+  [[nodiscard]] bool HaveReferences(
+    const bool compact
+  )
+  {
+    scfa::headless::SimSpeedReferences& references = References();
+    const std::size_t count = references.Count(compact);
+    static std::array<bool, 2> sSaid{}; // UI thread only
+    if (!std::exchange(sSaid[compact ? 1 : 0], true)) {
+      if (const std::string problem = references.CompactProblem(); compact && !problem.empty()) {
+        scfa::Warnf("simspeed: %s, so the reference games themselves are used", problem.c_str());
+      }
+      if (count == 0) {
+        scfa::Warnf("simspeed: no reference games can be read, the lobby predicts no sim speed");
+      } else {
+        scfa::Logf("simspeed: %zu reference games", count);
+      }
+    }
+    return count != 0;
+  }
+
+  bool ui_SimSpeedCompact = false;
+
+  moho::TConVar<bool> gTConVar_ui_SimSpeedCompact(
+    "ui_SimSpeedCompact",
+    "The lobby's sim-speed prediction reads a compact form of its reference games, and the games themselves only where "
+    "that leaves a question open. Off by default.",
+    &ui_SimSpeedCompact
+  );
 
   /** A number field of the table at `table`, clamped to [low, high]; `fallback` when it is missing or not finite. */
   [[nodiscard]] double Field(
@@ -295,6 +370,7 @@ namespace
     std::string key;
     std::vector<std::string> texts;
     scfa::headless::SSimSpeedGame game;
+    bool compact = false; // ui_SimSpeedCompact when it was asked for
   };
 
   /**
@@ -311,7 +387,7 @@ namespace
     bool mStopping = false;
     std::thread mThread;
 
-    ~SPredictWorker()
+    void Stop()
     {
       {
         const std::lock_guard<std::mutex> lock(mLock);
@@ -321,6 +397,11 @@ namespace
       if (mThread.joinable()) {
         mThread.join();
       }
+    }
+
+    ~SPredictWorker()
+    {
+      Stop();
     }
 
     /** Asks for `job`; the newest ask replaces one not started yet. Caller holds mLock. */
@@ -343,7 +424,7 @@ namespace
 
     void Run()
     {
-      const std::vector<scfa::headless::SSimSpeedReference>& references = References();
+      scfa::headless::SimSpeedReferences& references = References();
       for (;;) {
         SPredictJob job;
         {
@@ -367,8 +448,9 @@ namespace
           }
         }
         const std::uint64_t begin = moho::SIM_LoadTraceNow();
+        const std::string problem = references.CompactProblem();
         try {
-          entry.prediction = scfa::headless::SIMSPEED_Predict(references, pointers, job.game);
+          entry.prediction = references.Predict(job.compact, pointers, job.game);
         } catch (const std::exception& e) {
           scfa::Warnf("simspeed: no prediction: %s", e.what());
           const std::lock_guard<std::mutex> lock(mLock);
@@ -376,11 +458,15 @@ namespace
           continue;
         }
         scfa::Logf(
-          "simspeed: predicted %zu players from %zu similar games in %.1f ms",
+          "simspeed: predicted %zu players from %zu similar games in %.1f ms%s",
           job.texts.size(),
           entry.prediction.games,
-          static_cast<double>(moho::SIM_LoadTraceNow() - begin) / 1.0e6
+          static_cast<double>(moho::SIM_LoadTraceNow() - begin) / 1.0e6,
+          job.compact && references.CompactProblem().empty() ? " (compact)" : ""
         );
+        if (const std::string now = references.CompactProblem(); now != problem) {
+          scfa::Warnf("simspeed: %s, so the reference games themselves are used", now.c_str());
+        }
         const std::lock_guard<std::mutex> lock(mLock);
         if (mCache.size() >= 32) {
           mCache.clear();
@@ -393,8 +479,7 @@ namespace
 
   SPredictWorker& PredictWorker()
   {
-    // The program can stand at its end when it waits for this thread:
-    // https://github.com/Draiget/scfa-re/issues/913
+    // Stopped before the end by `gStopSpeedPredictions`.
     static SPredictWorker worker;
     return worker;
   }
@@ -437,8 +522,8 @@ namespace
     lua_State* const L
   )
   {
-    const std::vector<scfa::headless::SSimSpeedReference>& references = References();
-    if (!lua_istable(L, 1) || references.empty()) {
+    const bool compact = ui_SimSpeedCompact;
+    if (!lua_istable(L, 1) || !HaveReferences(compact)) {
       lua_pushnil(L);
       return 1;
     }
@@ -463,8 +548,8 @@ namespace
     }
     lua_pop(L, 1);
 
-    std::string key = std::to_string(game.players) + "|" + (game.ai ? "1" : "0") + "|" + std::to_string(game.mapSize) +
-      "|" + std::to_string(game.requested) + "|" + std::to_string(game.lagMs);
+    std::string key = std::string(compact ? "c" : "") + std::to_string(game.players) + "|" + (game.ai ? "1" : "0") +
+      "|" + std::to_string(game.mapSize) + "|" + std::to_string(game.requested) + "|" + std::to_string(game.lagMs);
     for (const std::string& text : texts) {
       key += "|" + text;
     }
@@ -475,7 +560,7 @@ namespace
       return 1;
     }
     if (worker.mRunningKey != key && (!worker.mQueued || worker.mQueued->key != key)) {
-      worker.AskLocked(SPredictJob{key, std::move(texts), game});
+      worker.AskLocked(SPredictJob{key, std::move(texts), game, compact});
     }
     lua_newtable(L);
     SetBool(L, "pending", true);
@@ -612,14 +697,7 @@ namespace
       scfa::Logf("simspeed: the game was too short or too small to refine this PC's curve (%zu beats)", beats.size());
       return;
     }
-    const std::vector<scfa::headless::SSimSpeedReference>& references = References();
-    std::vector<scfa::headless::SSimSpeedWeighted> similar;
-    for (const auto& [index, weight] : scfa::headless::SIMSPEED_Pick(references, noted.game, 10)) {
-      const double ratio = scfa::headless::SIMSPEED_ReferenceRatio(references[index]);
-      if (ratio > 0.0) {
-        similar.push_back({ratio, weight});
-      }
-    }
+    std::vector<scfa::headless::SSimSpeedWeighted> similar = References().PlayedRatios(ui_SimSpeedCompact, noted.game);
     if (similar.empty()) {
       return;
     }
@@ -659,7 +737,7 @@ namespace
       nullptr,
       "<global>",
       "table ScfaSimProbe_State() - the sim-speed probe: running, step, steps, elapsed, finished, outcome, curve, "
-      "stale."
+      "cpuScore, stale."
     );
     static moho::CScrLuaBinder start(
       moho::SCR_UserLuaInitSet(),
@@ -728,6 +806,9 @@ namespace
     {
       RegisterSimProbeBindings();
       moho::net_CarryMeasuredSpeed = &MeasuredSpeedPermille;
+      moho::gStopSpeedPredictions = [] {
+        PredictWorker().Stop();
+      };
     }
   };
 

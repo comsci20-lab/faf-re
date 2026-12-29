@@ -35,6 +35,7 @@ def site(pages=(), files=()):
     made.files = [*pages, *files]
     made.pages = {name: website.out_name(name) for name in pages}
     made.repository = None
+    made.commit = "a8f1" * 10
     made.copied = set()
     made.missing = []
     made.search = []
@@ -192,7 +193,9 @@ class Function(unittest.TestCase):
             ENTRY, "createlight", "reference/lua/globals-simulation.md", "reference/lua/globals-simulation.html", 2799
         )
         self.assertIn('<section class="function state-sim" id="createlight">', made)
-        self.assertIn(website.REPO + '/blob/master/src/moho/effects/Lights.cpp#L2799">View source</a>', made)
+        self.assertIn(
+            website.REPO + "/blob/%s/src/moho/effects/Lights.cpp#L2799\">View source</a>" % ("a8f1" * 10), made
+        )
         self.assertIn('<span class="chip added">Added in 2026.12.001</span>', made)
         self.assertIn("<p>A light on an entity</p>", made)
         self.assertIn('<blockquote class="alert warning">', made)
@@ -200,6 +203,13 @@ class Function(unittest.TestCase):
         self.assertIn('<span class="note">optional</span>', made)
         self.assertIn("<h3>Returns</h3>", made)
         self.assertIn("if id &lt; 1 then return end</code></pre>", made)
+
+    def test_without_a_commit_a_card_links_the_file_and_no_line(self):
+        made = site()
+        made.commit = None
+        card = made.function_html(ENTRY, "createlight", "reference/lua/a.md", "reference/lua/a.html", 2799)
+        self.assertIn('/blob/master/src/moho/effects/Lights.cpp">View source</a>', card)
+        self.assertNotIn("#L2799", card)
 
     def test_only_long_code_may_break_inside_a_table_cell(self):
         made = website.breakable("<td><code>sim_Workers</code> <code>/con name=value;name2=value2;name3=3</code></td>")

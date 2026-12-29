@@ -918,6 +918,7 @@ CClientManagerImpl::CarriedOrders::~CarriedOrders()
 {
   if (mActive) {
     SendSetCommandSource(mManager, mManager.mLocalStreamSource);
+    mManager.RequestBeat();
   }
   mManager.mLock.unlock();
 }
@@ -2019,6 +2020,29 @@ void CClientManagerImpl::DoBeat()
   }
 
   mInDoBeat = false;
+}
+
+/**
+ * Added in our engine implementation: see the declaration.
+ */
+void CClientManagerImpl::RequestBeat()
+{
+  mBeatRequested.store(true);
+  std::scoped_lock lock(mLock);
+  if (mCurrentEvent != nullptr) {
+    SetEvent(mCurrentEvent);
+  }
+}
+
+/**
+ * Added in our engine implementation: see the declaration.
+ */
+void CClientManagerImpl::EjectWithBeat(
+  IClient& client
+)
+{
+  client.Eject();
+  RequestBeat();
 }
 
 /**

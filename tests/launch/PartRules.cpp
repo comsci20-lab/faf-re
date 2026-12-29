@@ -337,7 +337,7 @@ TEST(
   const std::string work = Work("unbuilt");
   EXPECT_EQ(
     rules::Prints("\"-DWORK=" + work + "\" " + Script("unbuilt.cmake")),
-    "one;/b/one_tests;two;/b/two_tests;three;/b/three_tests;four;/b/four_tests\n"
+    "one;/b/one_tests;two;/b/two_tests;three;/b/three_tests;four;/b/four_tests;five;/b/five_tests\n"
   );
 }
 
@@ -366,6 +366,15 @@ TEST(
   const std::string good = step(0);
   EXPECT_LE(Lines(good), 1) << good;
   EXPECT_LE(good.size(), 100U) << good;
+  const auto after = [&](const std::string& words, int failed = 0) {
+    return rules::Prints(
+      std::format("\"-DWORK={}\" \"-DSAYS={}\" -DFAILED={} {}", work, words, failed, Script("short-output.cmake"))
+    );
+  };
+  const std::string old = "NOTE: The game's profile: 49 % are found.";
+  EXPECT_TRUE(after(old).contains(old)) << "a build with a profile that no longer fits says nothing of it";
+  EXPECT_TRUE(after(old, 1).contains(old)) << "it is said once for a commit, so a build that fails has to say it too";
+  EXPECT_EQ(Lines(after("NOTE: of something else")), Lines(good));
   const std::string one = step(1);
   EXPECT_LE(Lines(one), 2) << one;
   EXPECT_TRUE(one.contains("test_1") && one.contains("Suite.Case1") && one.contains("tmp/logs/")) << one;

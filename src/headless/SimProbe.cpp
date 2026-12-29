@@ -5,7 +5,6 @@
 #include "headless/ReplayRunner.h"
 #include "headless/SimProbeMeasure.h"
 #include "moho/console/CConFunc.h"
-#include "moho/core/CpuBudget.h"
 #include "moho/misc/SessionStartup.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/sim/FafGameVersion.h"
@@ -32,6 +31,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -49,7 +49,7 @@ namespace
   constexpr int kMeasure = 80;
   constexpr int kForced = 2;
   constexpr int kChunk = 500;
-  constexpr int kScoreUnits = 5000; // Reference point for logging the regular beat.
+  constexpr int kLoggedUnits = 5000; // the log line names the regular beat at this many probe units
   constexpr const char* kRoot = "/scfa/maps/scfa_probe";
   constexpr const char* kStock = "/maps/scmp_028/scmp_028";
 
@@ -389,26 +389,6 @@ namespace
     std::map<int, SProbeStepMark> mSteps;
   };
 
-  /** D_m at `units`: linear between the steps, the last segment continued (tools/simspeed Curve, without isotonic). */
-  [[nodiscard]] double CurveAt(
-    const std::vector<SProbeStepResult>& steps,
-    const double units
-  )
-  {
-    if (steps.size() < 2) {
-      return steps.empty() ? 0.0 : steps.front().meanMs;
-    }
-    std::size_t i = 1;
-    while (i + 1 < steps.size() && steps[i].units < units) {
-      ++i;
-    }
-    const SProbeStepResult& a = steps[i - 1];
-    const SProbeStepResult& b = steps[i];
-    const double span = static_cast<double>(b.units - a.units);
-    const double t = span > 0.0 ? (units - a.units) / span : 0.0;
-    return a.meanMs + t * (b.meanMs - a.meanMs);
-  }
-
   void WriteCurve(
     const std::string& path,
     const std::vector<SProbeStepResult>& steps,
@@ -417,7 +397,7 @@ namespace
     const double k,
     const std::vector<int>& repeated,
     const double seconds,
-    const unsigned int workers
+    const scfa::headless::SProbeWorkers& workers
   )
   {
     std::FILE* const file = std::fopen(path.c_str(), "w");
@@ -427,8 +407,9 @@ namespace
     }
     std::fprintf(
       file,
-      "{\"format\": 1, \"cpu\": null, \"workers\": %u, \"source\": \"game\", \"seconds\": %.2f,\n",
-      workers,
+      "{\"format\": 1, \"cpu\": null, \"workers\": %d, \"gcWorkers\": %d, \"source\": \"game\", \"seconds\": %.2f,\n",
+      workers.sim,
+      workers.collections,
       seconds
     );
     std::fprintf(file, " \"steps\": [");
@@ -489,11 +470,9 @@ namespace
   ERunEnd PlayProbe(
     const std::filesystem::path& replay,
     const std::chrono::steady_clock::time_point started,
-    SProbeParts& out,
-    unsigned int& workers
+    SProbeParts& out
   )
   {
-    const scfa::headless::SProbeWorkers budget(moho::sim_Workers, moho::ProcessCpusNow());
     ProbeLogWatch watch;
     moho::CWldSessionLoaderImpl loader;
     loader.mBackground = true; // the UI and the game's next session run beside it
@@ -534,7 +513,6 @@ namespace
     std::vector<void*> freeBlocks = moho::SimBlockLane::TakeFreeBlocks();
 #endif
     const scfa::headless::SReplayResult result = scfa::headless::RunReplay(options);
-    workers = moho::CSimWorkerPool::Get().WorkerCount();
 #if SCFA_ARCH_64BIT
     moho::SimBlockLane::SetFreeBlocks(std::move(freeBlocks));
 #endif
@@ -585,8 +563,9 @@ namespace
     scfa::Logf("simprobe: started (%d beats)", ScheduleTicks());
 
     SProbeParts parts;
-    unsigned int workers = 0;
-    ERunEnd end = PlayProbe(replay, start, parts, workers);
+    ERunEnd end = PlayProbe(replay, start, parts);
+    // A retry only repairs individual steps and can fail, leaving the first run intact.
+    const scfa::headless::SProbeWorkers workers = scfa::headless::PROBE_GameWorkers();
     const double firstRun = secondsSince();
     std::vector<int> disturbed;
     if (end == ERunEnd::Done) {
@@ -602,7 +581,7 @@ namespace
       scfa::Logf("simprobe: %zu steps were uneven after %.1f s, measuring again", disturbed.size(), firstRun);
       gStep.store(-1);
       SProbeParts second;
-      const ERunEnd secondEnd = PlayProbe(replay, start, second, workers);
+      const ERunEnd secondEnd = PlayProbe(replay, start, second);
       if (secondEnd == ERunEnd::Done || secondEnd == ERunEnd::Limit) {
         parts = scfa::headless::PROBE_Repaired(std::move(parts), second);
         if (const std::size_t left = scfa::headless::PROBE_DisturbedSteps(parts).size(); left > 0) {
@@ -643,8 +622,11 @@ namespace
       return;
     }
     const auto [c, k] = scfa::headless::PROBE_CollectionLine(collections);
-    const double scoreMs = CurveAt(steps, kScoreUnits);
-    const int score = static_cast<int>(scoreMs * 10.0 + 0.5);
+    scfa::headless::SProbeCurve curve;
+    for (const SProbeStepResult& s : steps) {
+      curve.steps.push_back({s.units, s.meanMs, s.medianMs, s.p99Ms});
+    }
+    const int score = scfa::headless::PROBE_FafCpuScore(curve);
     double mark = 0.0;
     double sweep = 0.0;
     for (const SProbeCollection& x : collections) {
@@ -652,25 +634,26 @@ namespace
       sweep += x.sweepMs;
     }
     scfa::Logf(
-      "simprobe: done in %.1f s%s, %u workers, %zu collections (mark %.1f ms, sweep %.1f ms), G(H) = %.3f + %.3e H ms, "
+      "simprobe: done in %.1f s%s, %d workers, %zu collections with %d (mark %.1f ms, sweep %.1f ms), G(H) = %.3f + "
+      "%.3e H ms, "
       "%.3f ms at "
-      "%d units: sim probe %d tenths of a ms",
+      "%d units: CPUBenchmark %d",
       seconds,
       end == ERunEnd::Limit ? " (the time limit)" : "",
-      workers,
+      workers.sim,
       collections.size(),
+      workers.collections,
       mark,
       sweep,
       c,
       k,
-      scoreMs,
-      kScoreUnits,
+      scfa::headless::PROBE_BeatAt(curve, kLoggedUnits),
+      kLoggedUnits,
       score
     );
     if (!curvePath.empty()) {
       WriteCurve(curvePath, steps, collections, c, k, disturbed, seconds, workers);
     }
-    scfa::headless::SProbeCurve curve;
     curve.build = scfa::headless::PROBE_Build();
     curve.cpu = scfa::headless::PROBE_CpuModel();
     curve.logicalCpus = static_cast<int>(std::thread::hardware_concurrency());
@@ -678,13 +661,19 @@ namespace
     curve.seconds = seconds;
     curve.gcBaseMs = c;
     curve.gcMsPerByte = k;
-    for (const SProbeStepResult& s : steps) {
-      curve.steps.push_back({s.units, s.meanMs, s.medianMs, s.p99Ms});
-    }
     if (moho::IUserPrefs* const prefs = moho::USER_GetPreferences(); prefs != nullptr && score > 0) {
       const std::lock_guard<std::recursive_mutex> lock(moho::USER_PreferencesLock()); // #247
-      // Leave CPUBenchmark to FAF's three-pass Lua test. The prediction uses the curve alone.
+      // CPUBenchmark is FAF's own preference: its lobby shows the number and keeps it, so it is on FAF's scale.
       prefs->SetString("SimProbeCurve", fa::string(scfa::headless::PROBE_FormatCurve(curve).c_str()));
+      // Keep the measured classic score when the lobby has run its three passes.
+      if (!prefs->GetBoolean("scfa_classic_cpu_measured", false)) {
+        prefs->SetInteger("CPUBenchmark", score);
+      }
+      // Beside the curve and not in its text: other players' builds refuse a text with another field.
+      prefs->SetInteger("SimProbeWorkers", workers.sim);
+      prefs->SetInteger("SimProbeGcWorkers", workers.collections);
+      prefs->SetInteger("SimProbeWorkersAsked", workers.askedSim);
+      prefs->SetInteger("SimProbeGcWorkersAsked", workers.askedCollections);
       // Played games refined the old curve; the new one starts over (headless/SimProbeLua.cpp).
       prefs->SetString("SimProbePlayed", fa::string());
     }
@@ -741,7 +730,13 @@ bool scfa::headless::PROBE_Start(
   gStep.store(-1);
   gStartedAt.store(std::chrono::steady_clock::now().time_since_epoch().count());
   gRunning.store(true);
-  gProbe.thread = std::thread(ProbeMain, curvePath);
+  try {
+    gProbe.thread = std::thread(ProbeMain, curvePath);
+  } catch (const std::system_error& error) {
+    gRunning.store(false);
+    scfa::Warnf("simprobe: not started, the system gave no thread for it: %s", error.what());
+    return false;
+  }
   return true;
 }
 
@@ -761,6 +756,26 @@ void scfa::headless::PROBE_StopAndWait()
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - asked).count()
     );
   }
+}
+
+scfa::headless::SProbeWorkers scfa::headless::PROBE_GameWorkers()
+{
+  if (!moho::CSimWorkerPool::ParallelEnabled()) {
+    return {0, 0, 0, 0};
+  }
+  const moho::CSimWorkerPool& workers = moho::CSimWorkerPool::Get();
+  const moho::CSimWorkerPool& collector = moho::CSimWorkerPool::GetCollector();
+  const unsigned int sim = workers.WantedWorkerCount();
+  const unsigned int asked = workers.AskedWorkerCount();
+  // The collections run on their own pool when that has more threads than the sim workers.
+  const bool ownPool = collector.AskedWorkerCount() > asked;
+  return {
+    static_cast<int>(sim),
+    static_cast<int>(std::max(sim, collector.WantedWorkerCount())),
+    static_cast<int>(asked),
+    static_cast<int>(std::max(asked, collector.AskedWorkerCount())),
+    workers.CountIsKnown() && (!ownPool || collector.CountIsKnown())
+  };
 }
 
 bool scfa::headless::PROBE_Running()

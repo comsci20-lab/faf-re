@@ -77,18 +77,17 @@ Every replay here plays back on master with every recorded checksum matching, so
 `scfa test release replays` does steps 1 to 4 for a few of these games on its own: it builds the game without a window, gets the games and the data of their version, plays them and writes a report. Run it after a change to the simulation, a container, the network code or the replay code: it shows early whether the game still computes the same. A pull request's table still needs the x64 and x86 builds.
 
 1. **Build** your branch for both architectures: `.\build.ps1 -Arch both -Name main_test` copies the x64 build to `C:\ProgramData\FAForever\bin_x64\main_test.exe` and the x86 build to `C:\ProgramData\FAForever\bin\main_test_x86.exe`. Play each replay with both.
-2. **Download and convert** the replay. The engine reads `.scfareplay`; the vault serves `.fafreplay`:
+2. **Download** the replay. The game and headless play the `.fafreplay` as the vault hands it out:
 
    ```bash
    curl -o 26902315.fafreplay https://replay.faforever.com/26902315
-   python scripts/perf/convert_replay.py 26902315.fafreplay 26902315.scfareplay
    ```
 
 3. **Game data.** The installed game data must be the game version the replay was recorded on (`lua/version.lua` in `gamedata/lua.nx2`): 3841 for the sets above, 3835 for the 3835 sets; the engine refuses a replay recorded on another version. Custom maps must be in your vault's `maps` folder, and an M28AI replay needs exactly the M28AI version in the table in `mods/M28AI`: any other version desyncs within minutes in the game window and looks like an engine bug. Headless refuses such a replay before it loads the game: an `ERROR` line names the mod, the recorded version and what the folder holds, and the exit code is 4 (`--any-mod-version` plays it anyway).
 4. **Run** it from the build's own folder:
 
    ```
-   main_test.exe /init init.lua /nobugreport /replay C:\full\path\26902315.scfareplay /replayid 26902315 /nosound /windowed 1280 720 /log game.log
+   main_test.exe /init init.lua /nobugreport /replay C:\full\path\26902315.fafreplay /replayid 26902315 /nosound /windowed 1280 720 /log game.log
    ```
 
    For x86, run `main_test_x86.exe` from the `bin` folder the same way. Press `=` (or numpad `+`) a few times once the game starts so the sim runs flat out. Add `/simworkers 8` to test the threaded sim. Replays without a game-over event stop on their last frame; close the game once the game time stops moving. More options: [scripts/perf/README.md](../../scripts/perf/README.md#playing-a-replay-on-the-rebuilt-engine).
@@ -99,7 +98,7 @@ When a pull request adds or changes a parallel phase of the sim (`CSimWorkerPool
 
 ```
 scfa build dev headless -DSCFA_WORKER_ORDER_CHECK=ON
-headless --replay 26881085.scfareplay /init init.lua /nosound /simworkers 3 /con "sim_WorkerOrderCheck=1" --state-digests order1.txt
+headless --replay 26881085.fafreplay /init init.lua /nosound /simworkers 3 /con "sim_WorkerOrderCheck=1" --state-digests order1.txt
 ```
 
 Play it with 0 too: every value must match the recorded checksums and write the same `--state-digests` file, which also covers a game without recorded checksums.
@@ -109,7 +108,7 @@ Play it with 0 too: every value must match the recorded checksums and write the 
 **Checksums and state digests hold no client-only data** (poses, effects, decals, short records), so an error there passes. For poses, effects, command records, the Lua `Sync` and what each player is sent, play it once more with each value, with a view for every player. Only this run has the phases of the server's views:
 
 ```
-headless --replay 26943656.scfareplay /init init.lua /nosound /simworkers 3 /con "sim_WorkerOrderCheck=1" --keep-client-data --parallel-views --view-bench view1.csv --view-bytes view1.txt --view-poses --view-effects --view-commands --view-tables --lua-routing
+headless --replay 26943656.fafreplay /init init.lua /nosound /simworkers 3 /con "sim_WorkerOrderCheck=1" --keep-client-data --parallel-views --view-bench view1.csv --view-bytes view1.txt --view-poses --view-effects --view-commands --view-tables --lua-routing
 ```
 
 The `--view-bytes` files must be the same for every value, except the lines of the lane `prints`: they hash the log lines, which carry timings. Nothing here compares decals or short records.

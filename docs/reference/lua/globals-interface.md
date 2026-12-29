@@ -2,7 +2,7 @@
 
 # Lua: Global functions (interface)
 
-25 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
+26 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
 
 ## GetConsoleVariable
 
@@ -10,7 +10,7 @@
 value GetConsoleVariable( string name )
 ```
 
-*Interface · since next release · [source](../../../src/moho/sim/UserLuaQueries.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/sim/UserLuaQueries.cpp)*
 
 A console variable's value, a number or a boolean; nil when there is none of that name. Engine addition.
 
@@ -92,7 +92,7 @@ end
 queue GetFactoryQueue( UserUnit unit )
 ```
 
-*Interface · since next release · [source](../../../src/moho/sim/UserLuaQueries.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/sim/UserLuaQueries.cpp)*
 
 What a factory has queued, as a list of { id, count }, without showing it; empty when it has nothing. Engine addition.
 
@@ -183,7 +183,7 @@ The replay's length in ticks; 0 when not known.
 number GetSurfaceHeight( number x, number z )
 ```
 
-*Interface · since next release · [source](../../../src/moho/sim/UserLuaQueries.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/sim/UserLuaQueries.cpp)*
 
 The height of the ground or of the water above it; nil outside a game. Engine addition.
 
@@ -202,7 +202,7 @@ The height of the ground or of the water above it; nil outside a game. Engine ad
 number GetTerrainHeight( number x, number z )
 ```
 
-*Interface · since next release · [source](../../../src/moho/sim/UserLuaQueries.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/sim/UserLuaQueries.cpp)*
 
 The ground's height at a place of the map, under any water; nil outside a game. Engine addition.
 
@@ -221,7 +221,7 @@ The ground's height at a place of the map, under any water; nil outside a game. 
 units GetUnitsByCategory( string expression, boolean onlyIdle, boolean onlyInView )
 ```
 
-*Interface · since next release · [source](../../../src/moho/sim/UserCommandLuaFunctions.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/sim/UserCommandLuaFunctions.cpp)*
 
 The player's own units of a category, without selecting them; an empty table when there are none. Engine addition.
 
@@ -249,7 +249,7 @@ IssueBlueprintCommandToUnits(
 )
 ```
 
-*Interface · since next release · [source](../../../src/moho/sim/UserCommandLuaFunctions.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/sim/UserCommandLuaFunctions.cpp)*
 
 IssueBlueprintCommand for these units of the player; the selection stays as it is. Engine addition.
 
@@ -296,7 +296,7 @@ end
 boolean MoveItemInBuildQueue( integer from, integer to, UserUnit factory )
 ```
 
-*Interface · since next release · [source](../../../src/moho/sim/UserLuaUnits.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/sim/UserLuaUnits.cpp)*
 
 Moves an item of the queue of the factory on show, or of the given one, to another item's place; the unit in production stays first. False when nothing was sent. Engine addition.
 
@@ -421,6 +421,20 @@ ResetEnvironment()
 Takes back everything SetEnvironment asked on this side.
 
 Takes back everything the interface's scripts asked with `SetEnvironment`.
+
+## ScfaRenderers
+
+```lua
+table ScfaRenderers()
+```
+
+*Interface · since 2026.12.006 · [source](../../../src/moho/app/RendererChoice.cpp)*
+
+The graphics_api values this build can start, such as {'d3d9', 'd3d11', 'd3d12', 'vulkan'}.
+
+**Returns**
+
+1. `table`
 
 ## SelectCargoUnits
 

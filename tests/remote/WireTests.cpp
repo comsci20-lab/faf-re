@@ -3147,6 +3147,52 @@ namespace
     EXPECT_FALSE(client.Decode(againstOld.Bytes(), codec, decoded));
   }
 
+  // The client keeps no frame older than the one the newest was encoded against (a big map's frame is megabytes), and
+  // writes each frame over a dropped one: what that one held must not show through.
+  void TestFrameWindowKeepsFewFrames()
+  {
+    using scfa::remote::CClientFrameWindow;
+    SFrameCodec codec{};
+    // Entities come, go and change place in the list, and some carry what a plain one leaves empty.
+    const auto frameAt = [](const std::uint32_t id) {
+      SViewFrame frame{};
+      frame.frameId = id;
+      frame.beat = id;
+      for (std::uint32_t e = 0; e < 40u; ++e) {
+        if ((e * 7u + id) % 5u == 0u) {
+          continue;
+        }
+        SEntityRecord record{};
+        record.id = 0x00300000u + e;
+        record.health = static_cast<float>((id / 3u) * 10u + e);
+        if ((e + id) % 11u == 0u) {
+          record.appearance.attachments = {e, id};
+        }
+        frame.entities.push_back(record);
+      }
+      return frame;
+    };
+    for (const std::uint32_t behind : {1u, 4u}) { // the frame each is encoded against: the one before, or 4 before
+      SCOPED_TRACE(testing::Message() << "encoded against the frame " << behind << " before");
+      CClientFrameWindow client;
+      for (std::uint32_t id = 1; id <= 60u; ++id) {
+        const SViewFrame frame = frameAt(id);
+        const SViewFrame base = frameAt(id > behind ? id - behind : 1u);
+        BitWriter writer;
+        ASSERT_TRUE(EncodeFrame(frame, id > behind ? &base : nullptr, codec, writer));
+        const SViewFrame* const kept = client.Decode(writer.Bytes(), codec);
+        ASSERT_NE(kept, nullptr) << "frame " << id;
+        EXPECT_TRUE(*kept == frame) << "frame " << id;
+        EXPECT_LE(client.Kept(), behind + 1u) << "frame " << id;
+      }
+      // One that doesn't decode leaves the kept frames as they are.
+      const std::vector<std::uint8_t> cut(16u, std::uint8_t{0});
+      EXPECT_EQ(client.Decode(cut, codec), nullptr);
+      ASSERT_NE(client.NewestFrame(), nullptr);
+      EXPECT_TRUE(*client.NewestFrame() == frameAt(60));
+    }
+  }
+
   // Plan WP5.13: the army lane and the grid lane round-trip; unchanged records cost a bit.
   void TestArmyAndGridLanes()
   {
@@ -3474,6 +3520,13 @@ TEST(
 )
 {
   TestFrameWindowLateAcks();
+}
+TEST(
+  Existing_Wire,
+  FrameWindowKeepsFewFrames
+)
+{
+  TestFrameWindowKeepsFewFrames();
 }
 TEST(
   Existing_Wire,

@@ -260,7 +260,6 @@ namespace fa
   [[nodiscard]] double pow(double x, double y) noexcept;
   [[nodiscard]] float expf(float x) noexcept;
   [[nodiscard]] float logf(float x) noexcept;
-  [[nodiscard]] float powf(float x, float y) noexcept;
 
   /**
    * Drop-in spellings for `std::sin` and friends with the same overload resolution: a `float` argument takes the
@@ -320,13 +319,6 @@ namespace fa
   ) noexcept
   {
     return atan2f(y, x);
-  }
-  [[nodiscard]] inline float pow(
-    const float x,
-    const float y
-  ) noexcept
-  {
-    return powf(x, y);
   }
 
   /**

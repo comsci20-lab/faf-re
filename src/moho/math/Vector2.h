@@ -12,6 +12,7 @@
 
 #include "moho/math/IVector2.h" // Vector2i comes with the float vector, as it always has
 #include "moho/math/Scalar.h"
+#include "platform/NanSign.h"
 
 namespace scfa
 {
@@ -134,7 +135,7 @@ namespace moho::math
     }
     [[nodiscard]] constexpr Vector2 operator-() const noexcept
     {
-      return Vector2(-x, -y);
+      return Vector2(platform::Minus(x), platform::Minus(y));
     }
 
     constexpr Vector2& operator+=(

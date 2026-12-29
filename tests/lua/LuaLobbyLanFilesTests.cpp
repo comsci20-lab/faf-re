@@ -411,6 +411,13 @@ namespace
       Run("question.Yes()");
     }
     EXPECT_EQ(Num("return table.getn(jobs)"), 0);
+    // The host's own words for it are cut to a line's length.
+    Run(
+      "question = nil From('1', { give = 'mods', port = 1, key = 'k', mods = { { uid = 'a', name = 'A', "
+      "why = string.rep('No save: ', 20000) } } }) RunThreads()"
+    );
+    EXPECT_NE(Str("return question.text").find("didn't come"), std::string::npos);
+    EXPECT_LT(Num("return string.len(question.text)"), 400);
   }
 
   TEST_F(

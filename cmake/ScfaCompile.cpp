@@ -25,11 +25,14 @@
 #else
 #include <fcntl.h>
 #include <spawn.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include <csignal>
+#include <filesystem>
+#include <system_error>
 
 extern char** environ; // NOLINT(readability-redundant-declaration): no header of macOS has it
 #endif
@@ -523,8 +526,72 @@ namespace
       const std::string& path
     ) override
     {
-      std::fstream from = OpenFile(path, std::ios::in);
-      return {std::istreambuf_iterator<char>(from), {}};
+      std::fstream from = OpenFile(path, std::ios::in | std::ios::ate);
+      const std::streamoff size = from ? static_cast<std::streamoff>(from.tellg()) : 0;
+      std::string bytes(static_cast<std::size_t>(std::max<std::streamoff>(size, 0)), '\0');
+      from.seekg(0);
+      from.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+      bytes.resize(static_cast<std::size_t>(from.gcount()));
+      return bytes;
+    }
+
+    Words ConfigurationsIn(
+      const std::string& folder
+    ) override
+    {
+      Words files;
+#ifdef _WIN32
+      WIN32_FIND_DATAW found{};
+      const HANDLE search = FindFirstFileW(Extended(folder + "\\*.cfg").c_str(), &found);
+      if (search != INVALID_HANDLE_VALUE) {
+        do {
+          files.push_back(folder + '\\' + Narrow(found.cFileName));
+        } while (FindNextFileW(search, &found));
+        FindClose(search);
+      }
+#else
+      std::error_code ignored;
+      for (const auto& entry : std::filesystem::directory_iterator(folder, ignored)) {
+        if (entry.path().extension() == ".cfg") {
+          files.push_back(entry.path().string());
+        }
+      }
+#endif
+      std::ranges::sort(files);
+      return files;
+    }
+
+    bool Lock(
+      const std::string& path
+    ) override
+    {
+#ifdef _WIN32
+      // Windows deletes the file with its last handle, however this process ends. No child gets the handle.
+      for (int refused = 0; refused < 250;) {
+        const HANDLE file = CreateFileW(
+          Extended(path).c_str(),
+          GENERIC_WRITE | DELETE,
+          0,
+          nullptr,
+          OPEN_ALWAYS,
+          FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE,
+          nullptr
+        );
+        if (file != INVALID_HANDLE_VALUE) {
+          return true;
+        }
+        if (const DWORD why = GetLastError(); why == ERROR_ACCESS_DENIED) { // so it is said while the file goes, too
+          ++refused;
+        } else if (why != ERROR_SHARING_VIOLATION) {
+          return false;
+        }
+        Sleep(20);
+      }
+      return false;
+#else
+      const int file = open(path.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0666);
+      return file >= 0 && flock(file, LOCK_EX) == 0;
+#endif
     }
 
     bool Save(

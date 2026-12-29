@@ -4,7 +4,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <unordered_map>
 #include <vector>
 
 #include "moho/misc/WeakPtr.h"
@@ -99,6 +98,8 @@ namespace moho
     {
       return mSteps[index];
     }
+    static constexpr std::size_t kNoIndex = static_cast<std::size_t>(-1);
+    /// The effect's record, or kNoIndex.
     [[nodiscard]] std::size_t IndexOf(const IEffect* effect) const noexcept;
 
     /// True while the manager walks this table: touches are ignored then (see the class note).
@@ -108,8 +109,11 @@ namespace moho
     void ReadKind(SStep& step, std::uint32_t curTick) noexcept;
 
     std::vector<SStep> mSteps;
-    // Only looked up by effect, never walked: its order reaches nothing (the walk order is mSteps').
-    std::unordered_map<const IEffect*, std::uint32_t> mIndex;
+    // An effect's record moves when Compact closes the gaps, so the effect keeps a slot that stays (mStepSlot).
+    static constexpr std::uint32_t kNoSlot = 0xFFFFFFFFu;
+    std::vector<std::uint32_t> mSlots;   // the slot of each record, beside mSteps
+    std::vector<std::uint32_t> mIndices; // the record of each slot; of a free one, the next free one
+    std::uint32_t mFreeSlot = kNoSlot;   // the last one that became free
     std::size_t mEmpty = 0u;
   };
 

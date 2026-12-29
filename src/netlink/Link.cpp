@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "netlink/Link.h"
 #include "platform/EnvNames.h"
+#include "netlink/DelayedSender.h"
 #include "netlink/WebRtc.h"
 #include "remote/net/Datagram.h"
 #include "remote/net/NetChannel.h"
@@ -9,7 +10,6 @@
 #include <juice/juice.h>
 
 #include <algorithm>
-#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -152,6 +152,8 @@ namespace scfa::netlink
     // Send (shared) against destroying the agent (exclusive).
     std::shared_mutex agentMutex;
 
+    DelayedSender::Owner delayed;
+
     // Strings the current agent's configuration points into.
     std::vector<std::string> turnHosts, turnUsers, turnPasswords;
     std::vector<juice_turn_server_t> turnServers;
@@ -167,124 +169,13 @@ namespace scfa::netlink
 
   namespace
   {
-    // Sends the delayed copies of issue #235 for every link: one thread, a
-    // queue ordered by due time. Close cancels a link's copies and waits for
-    // a send in progress, so no copy outlives its link.
-    class DelayedSender
+    // The one for every link of the program.
+    DelayedSender& Delayed()
     {
-    public:
-      using Send = std::function<void(const std::string&)>;
-
-      static DelayedSender& Get()
-      {
-        // The program can stand at its end when it waits for this thread:
-        // https://github.com/Draiget/scfa-re/issues/913
-        static DelayedSender instance;
-        return instance;
-      }
-
-      void Schedule(
-        const void* owner,
-        const Link::Clock::time_point due,
-        std::string bytes,
-        Send send,
-        ThreadPlacer placer
-      )
-      {
-        std::lock_guard lock(mMutex);
-        // The placer travels with its item: Cancel takes both out of the queue, and waits for an item already at work,
-        // which may still be sent. It keeps nobody from putting in a new one meanwhile:
-        // https://github.com/Draiget/scfa-re/issues/1044
-        mQueue.emplace(due, Item{owner, std::move(bytes), std::move(send), std::move(placer)});
-        if (!mThread.joinable()) {
-          mThread = std::thread([this] {
-            Loop();
-          });
-        }
-        mWake.notify_one();
-      }
-
-      void Cancel(
-        const void* owner
-      )
-      {
-        std::unique_lock lock(mMutex);
-        for (auto it = mQueue.begin(); it != mQueue.end();) {
-          it = it->second.owner == owner ? mQueue.erase(it) : std::next(it);
-        }
-        if (mBusy == owner) {
-          mBusyCancelled = true;
-          if (std::this_thread::get_id() == mThread.get_id()) {
-            return; // called from the owner's own placer or send, which cannot wait for itself
-          }
-        }
-        mIdle.wait(lock, [&] {
-          return mBusy != owner;
-        });
-      }
-
-      ~DelayedSender()
-      {
-        {
-          std::lock_guard lock(mMutex);
-          mStop = true;
-          mWake.notify_one();
-        }
-        if (mThread.joinable()) {
-          mThread.join();
-        }
-      }
-
-    private:
-      struct Item
-      {
-        const void* owner;
-        std::string bytes;
-        Send send;
-        ThreadPlacer placer;
-      };
-
-      void Loop()
-      {
-        std::unique_lock lock(mMutex);
-        while (!mStop) {
-          if (mQueue.empty()) {
-            mWake.wait(lock);
-            continue;
-          }
-          const auto due = mQueue.begin()->first;
-          if (Link::Clock::now() < due) {
-            mWake.wait_until(lock, due);
-            continue;
-          }
-          Item item = std::move(mQueue.begin()->second);
-          mQueue.erase(mQueue.begin());
-          // Busy before the lock is given up: from here on Cancel waits, so the owner outlives its placer and its send.
-          mBusy = item.owner;
-          mBusyCancelled = false;
-          lock.unlock();
-          PlaceThisThreadOnce(item.placer); // our own thread, placed once at the class its sends are due at
-          lock.lock();
-          const bool cancelled = mBusyCancelled;
-          lock.unlock();
-          if (!cancelled) {
-            item.send(item.bytes);
-          }
-          lock.lock();
-          mBusy = nullptr;
-          mIdle.notify_all();
-        }
-      }
-
-      std::mutex mMutex;
-      std::condition_variable mWake;
-      std::condition_variable mIdle;
-      std::multimap<Link::Clock::time_point, Item> mQueue;
-      const void* mBusy = nullptr;
-      bool mBusyCancelled = false; // the owner of the item at work was cancelled meanwhile
-      bool mStop = false;
-      std::thread mThread;
-    };
+      // Stopped before the end by `StopDelayedSends`.
+      static DelayedSender instance;
+      return instance;
+    }
 
     // Tests only (issue #242): when SCFA_NETLINK_TEST_SHAPING names a file, every
     // link delays, drops or holds back what it sends as the file's one line
@@ -1376,8 +1267,8 @@ namespace scfa::netlink
     if (mOptions.duplicateGapMs == 0) {
       SendFramed(buf, size + 1);
     } else if (mOptions.duplicateGapMs > 0) {
-      DelayedSender::Get().Schedule(
-        this,
+      Delayed().Schedule(
+        mIn->delayed,
         Clock::now() + std::chrono::milliseconds(mOptions.duplicateGapMs),
         std::string(buf, size + 1),
         [this](const std::string& b) {
@@ -1506,6 +1397,11 @@ namespace scfa::netlink
     }
   }
 
+  void StopDelayedSends()
+  {
+    Delayed().Stop();
+  }
+
   WireTotals GetWireTotals()
   {
     return {sWirePackets.load(std::memory_order_relaxed), sWireBytes.load(std::memory_order_relaxed)};
@@ -1524,11 +1420,9 @@ namespace scfa::netlink
         return true; // tests only: lost on the way
       }
       if (delay > Clock::duration::zero()) {
-        DelayedSender::Get().Schedule(
-          this, Clock::now() + delay, std::string(framed, size), [this](const std::string& b) {
+        Delayed().Schedule(mIn->delayed, Clock::now() + delay, std::string(framed, size), [this](const std::string& b) {
           SendFramedNow(b.data(), b.size());
-        }, mCallbacks.placeThisThread
-        );
+        }, mCallbacks.placeThisThread);
         return true;
       }
     }
@@ -1564,10 +1458,14 @@ namespace scfa::netlink
       return true; // tests only: lost on the way
     }
     if (delay > Clock::duration::zero()) {
-      DelayedSender::Get().Schedule(
-        this, Clock::now() + delay, std::string(static_cast<const char*>(data), size), [rtc](const std::string& b) {
+      Delayed().Schedule(
+        mIn->delayed,
+        Clock::now() + delay,
+        std::string(static_cast<const char*>(data), size),
+        [rtc](const std::string& b) {
         rtc->Send(b.data(), b.size());
-      }, mCallbacks.placeThisThread
+      },
+        mCallbacks.placeThisThread
       );
       return true;
     }
@@ -1577,7 +1475,7 @@ namespace scfa::netlink
   void Link::Close()
   {
     if (mOptions.duplicateGapMs > 0 || TestShaping::Get().Enabled()) {
-      DelayedSender::Get().Cancel(this); // before the agent goes
+      Delayed().Close(mIn->delayed); // before the agent goes
     }
     std::lock_guard lock(mMutex);
     if (mClosed) {
@@ -1692,8 +1590,8 @@ namespace scfa::netlink
           return; // tests only: lost on the way
         }
         if (delay > Clock::duration::zero()) {
-          DelayedSender::Get().Schedule(
-            self, Clock::now() + delay, std::string(data, size), [self](const std::string& b) {
+          Delayed().Schedule(
+            self->mIn->delayed, Clock::now() + delay, std::string(data, size), [self](const std::string& b) {
             self->SendFramedNow(b.data(), b.size());
           }, self->mCallbacks.placeThisThread
           );

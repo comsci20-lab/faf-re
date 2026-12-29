@@ -1114,11 +1114,7 @@ namespace
       RResId resourceId{};
       scfa::STR_CopyFilename(&resourceId.name, &normalizedId);
 
-      blueprint = new (std::nothrow) TBlueprint(rules, resourceId);
-      if (!blueprint) {
-        return nullptr;
-      }
-
+      blueprint = new TBlueprint(rules, resourceId);
       const auto inserted = map.insert(RRuleGameRulesBlueprintMap::value_type(normalizedId, blueprint));
       if (!inserted.second) {
         delete blueprint;
@@ -1161,11 +1157,7 @@ namespace
     }
 
     if (!blueprint) {
-      blueprint = new (std::nothrow) TBlueprint();
-      if (!blueprint) {
-        return nullptr;
-      }
-
+      blueprint = new TBlueprint();
       blueprint->mOwnerRules = rules;
       scfa::STR_CopyFilename(&blueprint->BlueprintId.name, &normalizedId);
 

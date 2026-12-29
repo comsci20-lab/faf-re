@@ -96,9 +96,15 @@ namespace scfa::headless
         const double seconds = std::chrono::duration<double>(Clock::now() - mStart).count();
         delete mArchive;
         mArchive = nullptr;
+        // The last bytes leave the buffer at the flush, where a full disk may refuse them; the close can't tell.
+        const bool written = mFile == nullptr || (std::fflush(mFile.get()) == 0 && std::ferror(mFile.get()) == 0);
         mFile.reset();
         if (mPacked != nullptr) {
           SavePacked(data, seconds);
+        } else if (!written && data.useSuggestedName) {
+          std::error_code ignored;
+          std::filesystem::remove(mOwner.IsPreparing() ? mPath + ".part" : mPath, ignored);
+          mOwner.OnFailed(mBeat, "cannot write " + mPath);
         } else if (mOwner.IsPreparing() && data.useSuggestedName) {
           std::error_code ignored;
           std::filesystem::rename(mPath + ".part", mPath, ignored);

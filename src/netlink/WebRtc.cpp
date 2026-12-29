@@ -6,7 +6,10 @@
 
 #include <rtc/rtc.hpp>
 
+#include <atomic>
+#include <chrono>
 #include <exception>
+#include <future>
 #include <mutex>
 #include <optional>
 #include <utility>
@@ -14,6 +17,18 @@
 
 namespace scfa::netlink
 {
+  namespace
+  {
+    std::atomic<bool> sLibraryStarted{false};
+  } // namespace
+
+  void EndWebRtcLibrary()
+  {
+    if (sLibraryStarted.exchange(false)) {
+      (void)rtc::Cleanup().wait_for(std::chrono::seconds(5));
+    }
+  }
+
   bool IsWebRtcSignal(
     const std::string& json
   )
@@ -95,6 +110,7 @@ namespace scfa::netlink
     }
 
     try {
+      sLibraryStarted = true;
       auto pc = std::make_shared<rtc::PeerConnection>(config);
       Impl* raw = mImpl.get();
       pc->onLocalDescription([raw](rtc::Description d) {

@@ -6,6 +6,7 @@
 // change a result.
 
 #include "moho/app/TestInputLogTarget.h"
+#include "scfa/core/utils/BackgroundLogFile.h"
 #include "scfa/core/utils/Global.h"
 #include "scfa/core/utils/Logging.h"
 
@@ -16,7 +17,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
+#include <fstream>
 #include <future>
+#include <iterator>
+#include <memory>
 #include <new>
 #include <regex>
 #include <sstream>
@@ -404,4 +409,29 @@ TEST(
   constexpr long long kUnixEpochUs = 11644473600LL * 1000000LL;
   const std::string text = scfa::FileTimeToString(kUnixEpochUs + 45678900LL).c_str();
   EXPECT_TRUE(std::regex_match(text, std::regex(R"(\d\d:\d\d:45\.678)"))) << text;
+}
+
+// Issue #913: the program ends the log's thread before its static objects go, and what they log is not lost.
+TEST(
+  BackgroundLog,
+  AMessageAfterTheStopIsWrittenByWhoLogsIt
+)
+{
+  const std::string path = ::testing::TempDir() + "background_log_stop.log";
+  const auto written = [&path] {
+    std::ifstream file(path);
+    return std::string(std::istreambuf_iterator<char>(file), {});
+  };
+  {
+    const std::unique_ptr<std::ostream> log(scfa::OpenBackgroundLogFile(path.c_str()));
+    ASSERT_NE(log, nullptr);
+    *log << "before\n";
+    scfa::StopBackgroundLog();
+    EXPECT_EQ(written(), "before\n");
+    *log << "after\n" << std::flush;
+    EXPECT_EQ(written(), "before\nafter\n");
+    scfa::StopBackgroundLog();
+  }
+  std::error_code ignored;
+  std::filesystem::remove(path, ignored);
 }

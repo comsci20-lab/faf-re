@@ -42,8 +42,10 @@ namespace moho
   float ren_AtmosphereReach = 600.0f;
   int ren_AtmosphereSteps = 16;
   int ren_AtmosphereVolume = 0;
-  int ren_AtmospherePack = 0;
+  int ren_AtmospherePack = -1;
   int ren_AtmosphereQuads = 1;
+  int ren_AtmosphereSunTiles = 1;
+  int ren_AtmosphereSkipEmpty = 1;
   float ren_AtmosphereDrift = 0.5f;
   float ren_AtmosphereLightGlow = 1.0f;
   float ren_AtmosphereHaze = 0.003f;
@@ -124,15 +126,28 @@ namespace moho
     TConVar<int> gTConVar_ren_AtmospherePack(
       "ren_AtmospherePack",
       "ren_Atmosphere: 1 keeps the fog of each second pixel in 12 bytes and reads each sample once in the blend over "
-      "the view; 0 (the default) keeps 32 bytes and reads each twice. Not with ren_AtmosphereVolume.",
+      "the view; 0 keeps 32 bytes and reads each twice; -1 (the default) 1 on a card with ray tracing, as older ones "
+      "take longer to unpack it. Not with ren_AtmosphereVolume.",
       &ren_AtmospherePack
     );
     TConVar<int> gTConVar_ren_AtmosphereQuads(
       "ren_AtmosphereQuads",
       "ren_Atmosphere: 1 (the default) the four pixels of a 2x2 block share the fog's samples around them, each "
       "reading a quarter; 0 every pixel reads all sixteen, as before. The picture is the same. Only for a view at even "
-      "pixels, and not with ren_AtmospherePack.",
+      "pixels.",
       &ren_AtmosphereQuads
+    );
+    TConVar<int> gTConVar_ren_AtmosphereSunTiles(
+      "ren_AtmosphereSunTiles",
+      "ren_Atmosphere: 1 (the default) looks up how high hills shade the air only for the steps near that height, by "
+      "the highest and lowest of each 8x8 cells; 0 for every step. The picture is the same.",
+      &ren_AtmosphereSunTiles
+    );
+    TConVar<int> gTConVar_ren_AtmosphereSkipEmpty(
+      "ren_AtmosphereSkipEmpty",
+      "ren_Atmosphere: 1 (the default) draws nothing where the camera is too high for fog and haze to show; 0 works "
+      "them out all the same. The picture is the same.",
+      &ren_AtmosphereSkipEmpty
     );
     TConVar<float> gTConVar_ren_AtmosphereDrift(
       "ren_AtmosphereDrift",
@@ -177,6 +192,14 @@ namespace moho
 
     /** Sun-height cells across the larger side of the map at most. */
     constexpr std::int32_t kSunHeightCells = 1024;
+
+    /** Tiles of SunBounds over so many sun-height cells (the shader's kSunTile). */
+    [[nodiscard]] constexpr std::uint32_t SunTiles(
+      const std::uint32_t cells
+    )
+    {
+      return (cells + 7U) / 8U;
+    }
 
     /** The fog's light is the scene's: this much of the sun's and the ambient light reaches the camera from it. */
     constexpr float kLightScale = 0.55f;
@@ -237,6 +260,15 @@ namespace moho
         packed.name = "AtmospherePacked";
         packed.computeEntry = "AtmospherePackedCS";
         mPackedCompute = device->CreateGpuProgram(packed);
+        packed.name = "AtmospherePackedTiles";
+        packed.computeEntry = "AtmospherePackedTilesCS";
+        mPackedTilesCompute = device->CreateGpuProgram(packed);
+        packed.name = "AtmosphereTiles";
+        packed.computeEntry = "AtmosphereTilesCS";
+        mTilesCompute = device->CreateGpuProgram(packed);
+        packed.name = "AtmosphereSunBounds";
+        packed.computeEntry = "SunBoundsCS";
+        mBounds = device->CreateGpuProgram(packed);
         packed = composite;
         packed.name = "AtmosphereCompositePacked";
         packed.pixelEntry = "AtmosphereCompositePackedPS";
@@ -250,6 +282,9 @@ namespace moho
         shared.sourceBytes = quads.size();
         shared.pixelEntry = "AtmosphereCompositeInQuadsPS";
         mCompositeInQuads = device->CreateGpuProgram(shared);
+        shared.name = "AtmosphereCompositePackedInQuads";
+        shared.pixelEntry = "AtmosphereCompositePackedInQuadsPS";
+        mPackedCompositeInQuads = device->CreateGpuProgram(shared);
 
         scfa::gal::GpuProgramDesc volume = compute;
         volume.name = "AtmosphereFroxels";
@@ -365,6 +400,10 @@ namespace moho
         mHeights.reset();
         return false;
       }
+      sunDesc.name = "AtmosphereSunBounds";
+      sunDesc.stride = 2U * sizeof(float);
+      sunDesc.capacity = SunTiles(mCellsAcross) * SunTiles(mCellsDown);
+      mSunBounds = mDevice->CreateGpuBuffer(sunDesc);
       mBakedRevision = revision;
       mEditLogs = 0U;
     } else if (revision != mBakedRevision || mRepacking) {
@@ -431,6 +470,17 @@ namespace moho
     bake.groupsX = (mCellsAcross + 7U) / 8U;
     bake.groupsY = (mCellsDown + 7U) / 8U;
     mDevice->DispatchGpuProgram(bake);
+    if (mBounds != nullptr && mSunBounds != nullptr) {
+      scfa::gal::GpuDispatch bounds{};
+      bounds.program = mBounds.get();
+      bounds.bindings.constants = &constants;
+      bounds.bindings.constantBytes = sizeof(constants);
+      bounds.bindings.readBuffers[2] = mSunHeights.get();
+      bounds.bindings.writeBuffers[1] = mSunBounds.get();
+      bounds.groupsX = (SunTiles(mCellsAcross) + 7U) / 8U;
+      bounds.groupsY = (SunTiles(mCellsDown) + 7U) / 8U;
+      mDevice->DispatchGpuProgram(bounds);
+    }
     // A new field, and the first few changes of one (a battle's buildings would fill the log).
     if (*reason == '\0' || mEditLogs < 3U) {
       mEditLogs += (*reason == '\0') ? 0U : 1U;
@@ -480,8 +530,10 @@ namespace moho
     const std::uint32_t needed = samplesAcross * samplesDown;
     const bool useVolume = ren_AtmosphereVolume > 0 && mFroxels != nullptr && mFroxelSum != nullptr &&
       mFroxelApply != nullptr && mVolume != nullptr && mVolumeSum != nullptr;
-    const bool packed =
-      ren_AtmospherePack != 0 && !useVolume && mPackedCompute != nullptr && mPackedComposite != nullptr;
+    // Automatic: a GTX 1060 unpacks 0.07 ms longer than it saves in reads.
+    const bool unpacksFast = (mDevice->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureRayQuery) != 0U;
+    const bool packed = (ren_AtmospherePack > 0 || (ren_AtmospherePack < 0 && unpacksFast)) && !useVolume &&
+      mPackedCompute != nullptr && mPackedComposite != nullptr;
     if (mTerms == nullptr || needed > mTermCapacity || packed != mTermsPacked) {
       mTermsPacked = packed;
       scfa::gal::GpuBufferDesc desc{};
@@ -584,6 +636,15 @@ namespace moho
     // An HDR view keeps light over 1, so a haze towards a bright sky meets it without a clipped edge.
     constants.hazeColor[3] = HdrRenderer::Get().InView() ? 64.0f : 1.0f;
 
+    if (
+      ren_AtmosphereSkipEmpty != 0 && !useVolume &&
+      !AtmosphereShows(
+        constants.haze[0], constants.haze[3], constants.range[0], constants.eye[1], constants.fog[3], constants.eye[3]
+      )
+    ) {
+      return;
+    }
+
     if (useVolume) {
       // Game time moves the drift, so a paused game holds still.
       const float now = (static_cast<float>(REN_GetGameTick()) + REN_GetSimDeltaSeconds()) * 0.1f;
@@ -620,6 +681,7 @@ namespace moho
       cells.bindings.constantBytes = sizeof(constants);
       cells.bindings.writeBuffers[0] = mVolume.get();
       cells.bindings.readBuffers[2] = mSunHeights.get();
+      cells.bindings.readBuffers[3] = horizon;
       cells.groupsX = (kVolumeWidth + 7U) / 8U;
       cells.groupsY = (kVolumeHeight + 7U) / 8U;
       cells.groupsZ = kVolumeDepth;
@@ -637,11 +699,14 @@ namespace moho
     }
 
     scfa::gal::GpuDispatch dispatch{};
-    dispatch.program = (useVolume ? mFroxelApply : packed ? mPackedCompute : mCompute).get();
+    const std::shared_ptr<scfa::gal::GpuProgram>& tilesCompute = packed ? mPackedTilesCompute : mTilesCompute;
+    const bool sunTiles = ren_AtmosphereSunTiles != 0 && !useVolume && tilesCompute != nullptr && mBounds != nullptr &&
+      mSunBounds != nullptr;
+    dispatch.program = (useVolume ? mFroxelApply : sunTiles ? tilesCompute : packed ? mPackedCompute : mCompute).get();
     dispatch.bindings.constants = &constants;
     dispatch.bindings.constantBytes = sizeof(constants);
     dispatch.bindings.writeBuffers[0] = mTerms.get();
-    dispatch.bindings.readBuffers[0] = useVolume ? mVolumeSum.get() : nullptr;
+    dispatch.bindings.readBuffers[0] = useVolume ? mVolumeSum.get() : sunTiles ? mSunBounds.get() : nullptr;
     dispatch.bindings.readBuffers[1] = mHeights.get();
     dispatch.bindings.readBuffers[2] = mSunHeights.get();
     dispatch.bindings.readBuffers[3] = horizon;
@@ -656,8 +721,10 @@ namespace moho
     const scfa::gal::RenderProfileScope profile("AtmosphereBlend");
 
     scfa::gal::GpuDrawCall draw{};
-    const bool inQuads = ren_AtmosphereQuads > 0 && mCompositeInQuads != nullptr && QuadsShareSamples(x, y, 2, 0, 0);
-    draw.program = (packed ? mPackedComposite : inQuads ? mCompositeInQuads : mComposite).get();
+    const std::shared_ptr<scfa::gal::GpuProgram>& alone = packed ? mPackedComposite : mComposite;
+    const std::shared_ptr<scfa::gal::GpuProgram>& shared = packed ? mPackedCompositeInQuads : mCompositeInQuads;
+    const bool inQuads = ren_AtmosphereQuads > 0 && shared != nullptr && QuadsShareSamples(x, y, 2, 0, 0);
+    draw.program = (inQuads ? shared : alone).get();
     draw.bindings.constants = &constants;
     draw.bindings.constantBytes = sizeof(constants);
     draw.bindings.readBuffers[0] = mTerms.get();

@@ -18,6 +18,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,10 +31,10 @@ import java.util.zip.ZipFile;
 /**
  * FAF's game files from FAF's own servers, for a phone without FAF's client and without a sign-in: the game version FAF
  * released last (FAForever/fa's latest release, once FAF's updater has its files), its packages and its init file as
- * FAF's updater publishes them (tools/parity-data/common.py: {@code <package>.<version>.nx2}, {@code
+ * FAF's updater publishes them (tools/replays/Faf.cpp: {@code <package>.<version>.nx2}, {@code
  * init_faf_<version>.lua}), put into FAF's data folder in FAF's own layout (bin/init_faf.lua, gamedata/, fa_path.lua),
  * as scfa-re-setup lays them out on a computer (tools/cmd/scfa-re-setup/gamefiles.go). One request at a time, a second
- * apart, as tools/parity-data asks of FAF's servers. A package a computer's share has at FAF's size comes from the
+ * apart, as tools/replays asks of FAF's servers. A package a computer's share has at FAF's size comes from the
  * computer instead (PcShare), unpaced.
  */
 final class FafFiles {
@@ -45,7 +46,7 @@ final class FafFiles {
     private static final Pattern VERSION = Pattern.compile("\\d{4,6}");
     /** Lower versions tried when FAF's updater doesn't have the latest release's files yet: a deploy lags its tag. */
     private static final int LOWER_TRIES = 5;
-    /** The packages FAF's init file mounts (tools/parity-data/prewarm.py); a version may leave out all but two. */
+    /** The packages FAF's init file mounts (tools/replays/Prewarm.cpp); a version may leave out all but two. */
     private static final String[] PACKAGES = {"effects", "env", "etc", "loc", "lua", "meshes", "mods", "projectiles",
         "textures", "units"};
     private static final Set<String> REQUIRED = Set.of("lua", "units");
@@ -121,9 +122,25 @@ final class FafFiles {
      * size FAF publishes comes from the computer; FAF still names the version and the sizes, and gives the init file.
      */
     GameFiles.Result download(Context context, int version, PcShare.Offer pc, GameFiles.Progress progress) {
-        File part = GameFiles.part(GameFiles.faf(context));
+        return download(context, version, pc, null, progress);
+    }
+
+    GameFiles.Result download(Context context, int version, PcShare.Offer pc, Set<String> forcePaths,
+                              GameFiles.Progress progress) {
+        if (!GameFiles.storageAccessible(context)) {
+            return GameFiles.Result.failed(context.getString(R.string.storage_permission_needed));
+        }
+        File faf = GameFiles.faf(context);
+        File part = GameFiles.part(faf);
         File gamedata = new File(part, "gamedata");
         try {
+            GameFiles.makeFolder(GameFiles.home(context));
+            byte[] initBytes = bytes(GAME_URL + "init_faf_" + version + ".lua");
+            if (cancelled.get()) {
+                return GameFiles.Result.of(GameFiles.Result.Status.CANCELLED);
+            }
+            GameFiles.finishFolder(faf);
+
             // Files another version's download left are that version's.
             File stamp = new File(part, ".version");
             if (part.isDirectory() && !Integer.toString(version).equals(GameFiles.readTextOrEmpty(stamp))) {
@@ -133,9 +150,7 @@ final class FafFiles {
             GameFiles.writeText(stamp, Integer.toString(version));
 
             // What each package weighs; a package this version doesn't publish is left out.
-            Map<String, Long> sizes = new LinkedHashMap<>();
-            long total = 0;
-            long needed = 0;
+            Map<String, Long> published = new LinkedHashMap<>();
             for (String name : PACKAGES) {
                 long size;
                 try {
@@ -149,11 +164,36 @@ final class FafFiles {
                 if (cancelled.get()) {
                     return GameFiles.Result.of(GameFiles.Result.Status.CANCELLED);
                 }
-                sizes.put(name, size);
-                File file = new File(gamedata, name + ".nx2");
+                published.put(name, size);
+            }
+            Plan plan = plan(faf, version, initBytes, published, forcePaths);
+            Map<String, Long> toDownload = plan.packages;
+            long total = 0;
+            long needed = 0;
+            for (Map.Entry<String, Long> entry : toDownload.entrySet()) {
+                long size = entry.getValue();
+                File file = new File(gamedata, entry.getKey() + ".nx2");
                 total = size < 0 || total < 0 ? -1 : total + size;
-                if (!(file.isFile() && file.length() == size)) {
-                    needed += Math.max(0, size - new File(file.getPath() + ".part").length());
+                needed += toFetch(file, size);
+            }
+            if (plan.inPlace && toDownload.isEmpty()) {
+                ensureFaPath(context, faf, version);
+                GameFiles.deleteTree(part);
+                GameFiles.imported(context, GameFiles.Kind.FAF, List.of());
+                return GameFiles.Result.of(GameFiles.Result.Status.OK);
+            }
+            if (pc != null) {
+                long pcBytes = 0;
+                int pcFiles = 0;
+                for (Map.Entry<String, Long> entry : toDownload.entrySet()) {
+                    PcShare.Shared shared = pc.find("faf/gamedata/" + entry.getKey() + ".nx2");
+                    if (shared != null && shared.size == entry.getValue()) {
+                        pcBytes += toFetch(new File(gamedata, entry.getKey() + ".nx2"), shared.size);
+                        pcFiles++;
+                    }
+                }
+                if (pcFiles > 0) {
+                    pc.addPlanned(pcBytes, pcFiles);
                 }
             }
             long room = new StatFs(GameFiles.home(context).getPath()).getAvailableBytes() - 256L * 1024 * 1024;
@@ -162,20 +202,30 @@ final class FafFiles {
             }
 
             long done = 0;
-            for (Map.Entry<String, Long> entry : sizes.entrySet()) {
+            int filesDone = 0;
+            int filesTotal = toDownload.size();
+            for (Map.Entry<String, Long> entry : toDownload.entrySet()) {
                 File file = new File(gamedata, entry.getKey() + ".nx2");
                 long size = entry.getValue();
+                boolean broken = GameFiles.isBrokenFaf(forcePaths, "gamedata/" + file.getName());
+                if (broken && file.isFile() && !GameFiles.isWholeArchive(file, cancelled)) {
+                    file.delete(); // the computer's, from a try that ended before it was read
+                }
                 if (!(file.isFile() && file.length() == size)) {
                     long before = done;
                     long all = total;
-                    Bytes heard = bytes -> progress.copied(before + bytes, all);
+                    int doneFiles = filesDone;
+                    Bytes heard = bytes -> progress.copied(before + bytes, all, doneFiles, filesTotal);
                     String url = GAME_URL + entry.getKey() + "." + version + ".nx2";
                     PcShare.Shared shared = pc != null ? pc.find("faf/gamedata/" + entry.getKey() + ".nx2") : null;
                     boolean had = false;
                     if (shared != null && shared.size == size) {
                         try {
                             downloadPackage(pc.url(shared), file, size, heard);
-                            had = true;
+                            had = !broken || GameFiles.isWholeArchive(file, cancelled);
+                            if (!had) {
+                                file.delete(); // the computer's own copy is damaged too
+                            }
                         } catch (PcShare.Cancelled e) {
                             throw e;
                         } catch (IOException e) {
@@ -186,19 +236,82 @@ final class FafFiles {
                         downloadPackage(url, file, size, heard);
                     }
                 }
+                filesDone++;
                 done += size;
-                progress.copied(done, total);
+                progress.copied(done, total, filesDone, filesTotal);
+            }
+
+            if (plan.inPlace) {
+                List<String> relPaths = new ArrayList<>(toDownload.size());
+                for (String name : toDownload.keySet()) {
+                    relPaths.add("gamedata/" + name + ".nx2");
+                }
+                GameFiles.installRepairedFiles(part, faf, relPaths, cancelled);
+                ensureFaPath(context, faf, version);
+                GameFiles.deleteTree(part);
+                GameFiles.imported(context, GameFiles.Kind.FAF, List.of());
+                return GameFiles.Result.of(GameFiles.Result.Status.OK);
             }
 
             File init = new File(new File(part, "bin"), "init_faf.lua");
             GameFiles.makeFolder(init.getParentFile());
-            GameFiles.writeBytes(init, bytes(GAME_URL + "init_faf_" + version + ".lua"));
+            GameFiles.writeBytes(init, initBytes);
             GameFiles.writeFaPath(new File(part, "fa_path.lua"), GameFiles.fa(context), version, client);
-            return GameFiles.put(part, GameFiles.faf(context), cancelled);
+            GameFiles.Result result = GameFiles.put(part, faf, cancelled);
+            if (result.status == GameFiles.Result.Status.OK) {
+                GameFiles.imported(context, GameFiles.Kind.FAF, List.of());
+            }
+            return result;
         } catch (PcShare.Cancelled e) {
             return GameFiles.Result.of(GameFiles.Result.Status.CANCELLED);
         } catch (IOException | RuntimeException e) {
             return GameFiles.Result.failed(String.valueOf(e.getMessage()));
+        }
+    }
+
+    /** What a download has to get. */
+    static final class Plan {
+        /** `packages` replace those of the same version one by one; else they are all of it, and go in together. */
+        final boolean inPlace;
+        /** Their names and sizes. */
+        final Map<String, Long> packages;
+
+        Plan(boolean inPlace, Map<String, Long> packages) {
+            this.inPlace = inPlace;
+            this.packages = packages;
+        }
+    }
+
+    /**
+     * What of `version`, whose packages are `published` and whose init file is `init`, `faf` lacks: only the packages
+     * that are missing, unreadable or among the `broken` ones when it holds that version already. fa_path.lua says
+     * which one it holds; the init file alone doesn't, as FAF seldom changes it.
+     */
+    static Plan plan(File faf, int version, byte[] init, Map<String, Long> published, Set<String> broken) {
+        File gamedata = new File(faf, "gamedata");
+        Map<String, Long> stale = new LinkedHashMap<>();
+        for (Map.Entry<String, Long> entry : published.entrySet()) {
+            String path = "gamedata/" + entry.getKey() + ".nx2";
+            if (GameFiles.isBrokenFaf(broken, path) || !GameFiles.isIntactFile(new File(faf, path), entry.getValue())) {
+                stale.put(entry.getKey(), entry.getValue());
+            }
+        }
+        String installed = ReplayRequest.version(GameFiles.readTextOrEmpty(new File(faf, "fa_path.lua")));
+        // Without a version to read, packages that all have this one's sizes are this one's.
+        boolean sameVersion = installed.equals(Integer.toString(version)) || (installed.isEmpty() && stale.isEmpty());
+        boolean inPlace = sameVersion && !GameFiles.hasPendingImport(faf) && gamedata.isDirectory()
+            && !GameFiles.isBrokenFaf(broken, "bin/init_faf.lua")
+            && Arrays.equals(GameFiles.readBytesOrNull(new File(faf, "bin/init_faf.lua")), init);
+        return new Plan(inPlace, inPlace ? stale : published);
+    }
+
+    private void ensureFaPath(Context context, File faf, int version) throws IOException {
+        File faPath = new File(faf, "fa_path.lua");
+        String text = GameFiles.readTextOrEmpty(faPath);
+        if (GameFiles.parseFaPath(text) == null || ReplayRequest.version(text).isEmpty()) {
+            GameFiles.writeFaPath(faPath, GameFiles.fa(context), version, client);
+        } else {
+            GameFiles.repairFaPathIfNeeded(GameFiles.home(context));
         }
     }
 
@@ -291,6 +404,15 @@ final class FafFiles {
                 connection.disconnect();
             }
         });
+    }
+
+    /** The bytes of a package of `size` that `file` and its .part, which downloadPackage goes on from, don't have. */
+    static long toFetch(File file, long size) {
+        if (size < 0 || (file.isFile() && file.length() == size)) {
+            return 0;
+        }
+        long have = new File(file.getPath() + ".part").length();
+        return have <= size ? size - have : size;
     }
 
     /**

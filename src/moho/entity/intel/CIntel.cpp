@@ -4,7 +4,6 @@
 
 #include <cstring>
 #include <limits>
-#include <new>
 #include <stdexcept>
 #include <typeinfo>
 
@@ -317,47 +316,46 @@ namespace moho
     switch (intelType) {
     case 1: {
       std::shared_ptr<CIntelGrid> grid = reconDB ? reconDB->ReconGetVisionGrid() : std::shared_ptr<CIntelGrid>{};
-      mIntelHandles[INTEL_Vision].reset(new (std::nothrow) CIntelPosHandle(radius, grid));
+      mIntelHandles[INTEL_Vision].reset(new CIntelPosHandle(radius, grid));
       grid.reset();
       return;
     }
     case 2: {
       std::shared_ptr<CIntelGrid> grid = reconDB ? reconDB->ReconGetWaterGrid() : std::shared_ptr<CIntelGrid>{};
-      mIntelHandles[INTEL_WaterVision].reset(new (std::nothrow) CIntelPosHandle(radius, grid));
+      mIntelHandles[INTEL_WaterVision].reset(new CIntelPosHandle(radius, grid));
       grid.reset();
       return;
     }
     case 3: {
       std::shared_ptr<CIntelGrid> grid = reconDB ? reconDB->ReconGetRadarGrid() : std::shared_ptr<CIntelGrid>{};
-      mIntelHandles[INTEL_Radar].reset(new (std::nothrow) CIntelPosHandle(radius, grid));
+      mIntelHandles[INTEL_Radar].reset(new CIntelPosHandle(radius, grid));
       grid.reset();
       return;
     }
     case 4: {
       std::shared_ptr<CIntelGrid> grid = reconDB ? reconDB->ReconGetSonarGrid() : std::shared_ptr<CIntelGrid>{};
-      mIntelHandles[INTEL_Sonar].reset(new (std::nothrow) CIntelPosHandle(radius, grid));
+      mIntelHandles[INTEL_Sonar].reset(new CIntelPosHandle(radius, grid));
       grid.reset();
       return;
     }
     case 5: {
       std::shared_ptr<CIntelGrid> grid = reconDB ? reconDB->ReconGetOmniGrid() : std::shared_ptr<CIntelGrid>{};
-      mIntelHandles[INTEL_Omni].reset(new (std::nothrow) CIntelPosHandle(radius, grid));
+      mIntelHandles[INTEL_Omni].reset(new CIntelPosHandle(radius, grid));
       grid.reset();
       return;
     }
     case 6:
       mIntelHandles[INTEL_RadarStealthField].reset(
-        new (std::nothrow) CIntelCounterHandle(radius, sim, INTELCOUNTER_RadarStealthField, reconDB)
+        new CIntelCounterHandle(radius, sim, INTELCOUNTER_RadarStealthField, reconDB)
       );
       return;
     case 7:
       mIntelHandles[INTEL_SonarStealthField].reset(
-        new (std::nothrow) CIntelCounterHandle(radius, sim, INTELCOUNTER_SonarStealthField, reconDB)
+        new CIntelCounterHandle(radius, sim, INTELCOUNTER_SonarStealthField, reconDB)
       );
       return;
     case 8:
-      mIntelHandles[INTEL_CloakField].reset(new (std::nothrow)
-                                              CIntelCounterHandle(radius, sim, INTELCOUNTER_CloakField, reconDB));
+      mIntelHandles[INTEL_CloakField].reset(new CIntelCounterHandle(radius, sim, INTELCOUNTER_CloakField, reconDB));
       return;
     case INTEL_Jammer:
       mJamming.present = 1u;

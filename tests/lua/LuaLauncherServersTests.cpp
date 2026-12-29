@@ -108,7 +108,7 @@ namespace
 
   TEST_F(
     LuaLauncherServers,
-    TheMenusOfferTheOtherServerAndBothWays
+    TheMenusOfferBothServersAndBothWays
   )
   {
     RunInLauncher(R"LUA(
@@ -116,19 +116,18 @@ namespace
         local labels = {}
         for _, item in setmetatable({ lastStatus = { server = server } }, { __index = Launcher }):ProfileMenuItems() do
           if type(item.key) == 'string' and string.sub(item.key, 1, 7) == 'server:' then
-            table.insert(labels, string.sub(item.key, 8) .. '=' .. item[1])
+            table.insert(labels, string.sub(item.key, 8) .. '=' .. item[1] .. (item.chosen and '*' or ''))
           end
         end
         return table.concat(labels, '|')
       end
       local function Same(got, want) assert(got == want, got) end
-      -- The other server keeps the way, the other way keeps the server, and the way in use is marked.
-      Same(Labels('main'), 'test=Play on the FAF test server (sign in there)|main=Connection: FAF directly|' ..
-        'main-ru=Connect through the FAF relay in Russia (same server and account)')
-      Same(Labels('main-ru'), 'test-ru=Play on the FAF test server (sign in there)|' ..
-        'main=Connect to FAF directly (same server and account)|main-ru=Connection: FAF relay in Russia')
-      Same(Labels('test-ru'), 'main-ru=Back to the FAF main server as Scout|' ..
-        'test=Connect to FAF directly (same server and account)|test-ru=Connection: FAF relay in Russia')
+      -- The other server keeps the way, the other way keeps the server, and what is in use is marked. Only another
+      -- server names the account it keeps a sign-in for.
+      Same(Labels('main'), 'main=Main server*|test=Test server|main=Direct connection*|main-ru=Relay in Russia')
+      Same(Labels('main-ru'), 'main-ru=Main server*|test-ru=Test server|main=Direct connection|main-ru=Relay in Russia*')
+      Same(Labels('test-ru'), 'main-ru=Main server (Scout)|test-ru=Test server*|test=Direct connection|' ..
+        'test-ru=Relay in Russia*')
       -- Picking the way in use changes nothing; the other one is taken.
       local pickItem
       Widgets.Dropdown = function(anchor, items, pick) pickItem = pick end

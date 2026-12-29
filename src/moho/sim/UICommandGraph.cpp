@@ -2546,6 +2546,7 @@ namespace moho
     queueHeadNode->mWeight += 1.0f;
 
     UserEntity* const hoveredEntity = graph.mSession->GetHoveredUserEntity();
+    UserUnit* const hoveredUnit = hoveredEntity != nullptr ? hoveredEntity->IsUserUnit() : nullptr;
 
     // Pre-scan: does any queued command's entities-under-cursor set contain
     // the hovered entity, or does any command's id match the session's
@@ -2559,9 +2560,9 @@ namespace moho
         continue;
       }
 
-      if (hoveredEntity != nullptr) {
+      if (hoveredUnit != nullptr) {
         WeakSet<UserUnit>* const cursorEntities = ResolveCommandIssueCursorEntities(*helper);
-        if (cursorEntities->Find(static_cast<UserUnit*>(hoveredEntity)) != cursorEntities->end()) {
+        if (cursorEntities->Find(hoveredUnit) != cursorEntities->end()) {
           anyHighlight = true;
           break;
         }

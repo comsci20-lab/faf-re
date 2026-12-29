@@ -104,13 +104,21 @@ jobs:
             exit 1
           fi
           # A release for FAF Develop also needs its notes for FAF: a short summary under FAF's changelog categories
-          # and the full list (tools/release/faf_notes.py draft). With auto_changelog the draft goes out uncut.
+          # and the full list (tools/release/Release.cmake faf-draft). With auto_changelog the draft goes out uncut.
           if [ "$RELEASE" = true ] && [ "$FAF_DEVELOP" = true ] && [ "$AUTO_CHANGELOG" != true ] && ! git cat-file -e "$sha:tools/release/faf/$tag.md" 2>/dev/null; then
             echo "No tools/release/faf/$tag.md at $sha: commit the notes for FAF before making FAF Develop release $tag, or tick auto_changelog." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          # The newest release or nightly the commit descends from.
-          previous=$(git tag --merged "$sha" --sort=-creatordate | head -n 1)
+          # The newest release or nightly the commit descends from. One made beside master counts too: only its
+          # changelog is not behind the commit, so the commit before the tag's is.
+          previous=
+          for name in $(git tag --sort=-creatordate); do
+            if git merge-base --is-ancestor "$name" "$sha" ||
+              { git merge-base --is-ancestor "$name~1" "$sha" && ! git merge-base --is-ancestor "$sha" "$name"; }; then
+              previous=$name
+              break
+            fi
+          done
           # Master did not move since the last nightly (or release): that one already holds this commit.
           skip=false
           if [ "$RELEASE" = true ]; then
@@ -122,12 +130,12 @@ jobs:
             echo "$sha already has a $kind: nothing to publish." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           # More than 5 % of the played replays desync where they didn't before: nothing to publish
-          # (tools/release/parity_gate.py; crashes and other failures don't count). No report at
+          # (tools/release/check/ParityGate.h; crashes and other failures don't count). No report at
           # all fails this step.
           if [ -n "$PARITY_RUN" ]; then
             gh run download "$PARITY_RUN" -R "$GITHUB_REPOSITORY" -n report -D parity-report
             gate=0
-            line=$(python3 tools/release/parity_gate.py parity-report/report.json) || gate=$?
+            line=$(cmake -P tools/release/Release.cmake parity-gate parity-report/report.json) || gate=$?
             echo "Parity run $PARITY_RUN: $line" | tee -a "$GITHUB_STEP_SUMMARY"
             case $gate in
               0) ;;
@@ -212,7 +220,7 @@ jobs:
         with:
           name: fa-lua
           path: data/fa-lua
-          retention-days: 7
+          retention-days: 7 # a record: a release that stopped is finished from it, days later too
 
   build:
     needs: [plan, fa-lua]
@@ -266,7 +274,35 @@ jobs:
             tmp/release/scfa-engine-*.zip
             tmp/release/scfa-re-setup.exe
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 7 # a record: a release that stopped is finished from it, days later too
+
+  # The interface's textures (scfa-ui.nx2) for the Linux package: Chrome draws them, which its container lacks (issue
+  # #898). The other systems' jobs have Chrome and draw their own.
+  ui-textures:
+    needs: plan
+    if: github.repository == 'Draiget/scfa-re' && (needs.plan.outputs.skip != 'true')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: $/.github/actions/python
+        with:
+          packages: pillow numpy
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dependencies/.downloads
+          key: deps-${{ hashFiles('cmake/settings/tools.cmake') }}
+          restore-keys: deps-
+      - run: cmake -DOUT=build/ui-textures/scfa-ui.nx2 -P tools/ui-textures/archive.cmake
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-textures
+          path: build/ui-textures/scfa-ui.nx2
+          if-no-files-found: error
+          retention-days: 7 # a record: a release that stopped is finished from it, days later too
 
   # The native Linux engine (the Linux client, SCFA_LINUX_CLIENT, issue #255) with the pinned toolchain
   # (cmake/settings/tools.cmake) and the headers SDL3 builds its X11,
@@ -274,7 +310,7 @@ jobs:
   # (issue #394; tools/release/linux/package.sh checks it). A .tar.gz, as a zip would lose the
   # executable bit.
   build-linux:
-    needs: [plan, fa-lua]
+    needs: [plan, fa-lua, ui-textures]
     if: github.repository == 'Draiget/scfa-re' && (needs.plan.outputs.skip != 'true')
     runs-on: ubuntu-26.04
     strategy:
@@ -296,6 +332,10 @@ jobs:
         with:
           name: fa-lua
           path: build/fa-lua-refreshed
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ui-textures
+          path: build/ui-textures
       - run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           bash tools/linux/toolchain.sh --client
@@ -314,7 +354,8 @@ jobs:
         run: |
           git tag "$TAG" HEAD
           read -ra words <<< "$WORDS"
-          sh ./scfa package "${words[@]}" --version "$TAG" --fa-lua build/fa-lua-refreshed
+          sh ./scfa package "${words[@]}" --version "$TAG" --fa-lua build/fa-lua-refreshed \
+            -DSCFA_UI_TEXTURES_FILE=build/ui-textures/scfa-ui.nx2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: zip-${{ matrix.name }}
@@ -322,14 +363,14 @@ jobs:
             tmp/release/scfa-engine-*.tar.gz
             tmp/release/scfa-re-setup-linux
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 7 # a record: a release that stopped is finished from it, days later too
       - if: matrix.everybody
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-tools
           path: tmp/release/scfa-release-sign
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 7 # a record: a release that stopped is finished from it, days later too
 
   # The Android app (android/): the arm64 client with the pinned NDK, as in Android client, then its APK, signed with the
   # project's release key so that each release installs over the one before. The key is the PKCS12 keystore as base64
@@ -438,7 +479,7 @@ jobs:
           name: zip-${{ matrix.name }}
           path: tmp/release/scfa-engine-*.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 7 # a record: a release that stopped is finished from it, days later too
 
   # The Linux download loads on the distributions it is for, each in its own container image
   # (tools/release/linux/check-package.sh): the oldest supported and current ones.
@@ -512,7 +553,7 @@ jobs:
           name: zip-${{ matrix.name }}
           path: tmp/release/scfa-engine-*.zip
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 7 # a record: a release that stopped is finished from it, days later too
 
   check-linux:
     if: github.repository == 'Draiget/scfa-re'
@@ -547,7 +588,6 @@ jobs:
           ref: ${{ needs.plan.outputs.sha }}
           fetch-depth: 0
           fetch-tags: true
-      - uses: $/.github/actions/python
       # The packages and the installers (scfa-re-setup.exe from the Windows x64 job, scfa-re-setup-linux from the
       # Linux one), the Android APK when its key is set, and the signing tool from the Linux job.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -559,16 +599,26 @@ jobs:
         with:
           name: release-tools
           path: release-tools
+      # The CMake and the Ninja that build the program for the checks and the notes below (tools/release/Release.cmake).
+      - uses: $/.github/actions/tools
+      # A commit from before that program wrote the notes gets this workflow's, and is looked at with its own data and
+      # settings.
+      - run: |
+          if [ ! -f tools/release/check/ReleaseNotes.h ]; then
+            git checkout --quiet "$GITHUB_WORKFLOW_SHA" -- tools/release/Release.cmake tools/release/check \
+              cmake/ScfaGitVariables.cmake cmake/ScfaPolicy.cmake cmake/ScfaSmallTool.cmake cmake/ScfaTools.cmake \
+              cmake/ScfaXcode.cmake cmake/settings/tools.cmake src/online/Json.cpp src/online/Json.h
+          fi
       # Nobody has played the recorded games with a package called unproved (cmake/settings/released.cmake).
-      - run: python tools/release/release_manifest.py --look zips/*
+      - run: cmake -P tools/release/Release.cmake unproved zips/*
       # The files players get, each reporting this release's version: a "-dirty" or untagged build stops here, before
       # anything is signed or published (#525).
       - env:
           TAG: ${{ needs.plan.outputs.tag }}
-        run: python tools/release/check_version.py --tag "$TAG" zips/scfa-engine-*
+        run: cmake -P tools/release/Release.cmake version "$TAG" zips/scfa-engine-*
       # FAF Develop takes the Windows exe alone, so each one must carry this commit's data/scfa and the interface
       # textures (issue #700), and its package no loose copy, which only a development build would use.
-      - run: python tools/release/check_embedded_data.py --data data/scfa zips/scfa-engine-*-x64*.zip zips/scfa-engine-*-x86*.zip
+      - run: cmake -P tools/release/Release.cmake embedded-data zips/scfa-engine-*-x64*.zip zips/scfa-engine-*-x86*.zip
       - if: github.event_name == 'workflow_run' || inputs.parity_run != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -582,10 +632,10 @@ jobs:
           PREVIOUS: ${{ needs.plan.outputs.previous }}
           NOTE: ${{ inputs.note }}
           RELEASE: ${{ inputs.release && 'true' || 'false' }}
-          # release_manifest.py refuses the mark on a nightly.
+          # The list (Release.cmake manifest, below) refuses the mark on a nightly.
           CHANNEL: ${{ inputs.faf_develop && 'faf-develop' || '' }}
           MACOS_NOTARIZED: ${{ needs.build-macos.outputs.notarized }}
-          # faf_notes.py draft looks for the previous release that carries faf-notes.json.
+          # faf-draft looks for the previous release that carries faf-notes.json.
           GH_TOKEN: ${{ github.token }}
           PARITY_RUN: ${{ github.event.workflow_run.id || inputs.parity_run }}
           PARITY_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id || inputs.parity_run }}
@@ -597,17 +647,17 @@ jobs:
           if [ -n "$CHANNEL" ]; then
             faf="tools/release/faf/$TAG.md"
             if [ ! -f "$faf" ]; then
-              python tools/release/faf_notes.py draft --sha "$SHA" --tag "$TAG" --out faf-draft.md
+              cmake -P tools/release/Release.cmake faf-draft sha="$SHA" tag="$TAG" out=faf-draft.md
               faf=faf-draft.md
             fi
-            python tools/release/faf_notes.py json --tag "$TAG" --in "$faf" --out zips/faf-notes.json --markdown zips/faf-notes.md
+            cmake -P tools/release/Release.cmake faf-notes tag="$TAG" in="$faf" out=zips/faf-notes.json markdown=zips/faf-notes.md
           fi
           # The exes that run on every computer also ship on their own, for replacing one that is already installed.
           (cd zips && for z in "scfa-engine-$TAG-x64.zip" "scfa-engine-$TAG-x86.zip"; do unzip -j -o "$z" 'main*.exe'; done && sha256sum scfa-engine-*.zip scfa-engine-*.tar.gz scfa-engine-*.apk main*.exe scfa-re-setup* faf-notes.* > SHA256SUMS.txt)
           # What the game's updater and setup read: every file with its SHA-256, and the FAF game versions this
           # release was tested on (tools/release/README.md).
-          python tools/release/release_manifest.py --out zips/release.json
-          python tools/release/nightly_notes.py --out notes.md --player-notes player-notes.md
+          cmake -P tools/release/Release.cmake manifest zips/release.json
+          cmake -P tools/release/Release.cmake notes zips notes.md player-notes.md
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
       # The signature the game and setup check before they install a release by themselves. Without the key the
       # release still goes out, and players are told an update exists instead of getting it installed.
@@ -629,7 +679,7 @@ jobs:
             notes.md
             player-notes.md
             zips/faf-notes.*
-          retention-days: 7
+          retention-days: 7 # a record: a release that stopped is finished from it, days later too
       - if: github.event_name == 'workflow_run' || inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -649,6 +699,26 @@ jobs:
           gh release create "$TAG" zips/scfa-engine-*.zip zips/scfa-engine-*.tar.gz "${apk[@]}" zips/main*.exe zips/scfa-re-setup* zips/SHA256SUMS.txt zips/release.json* zips/faf-notes.* player-notes.md --target "$SHA" --latest \
             --title "$title" --notes-file notes.md
           gh release view "$TAG" --json tagName,isPrerelease,url | tee -a "$GITHUB_STEP_SUMMARY"
+      # A release made beside master has its commit on a branch release/<tag>, which nothing needs once the tag holds
+      # that commit. A branch that holds anything else stays, and trouble here doesn't fail a release that is out.
+      - if: inputs.publish && inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          refs="repos/$GITHUB_REPOSITORY/git"
+          branch=$(gh api "$refs/ref/heads/release/$TAG" --jq .object.sha 2>/dev/null) || branch=
+          tagged=$(gh api "$refs/ref/tags/$TAG" --jq .object.sha 2>/dev/null) || tagged=
+          if [ -z "$branch" ]; then
+            echo "No branch release/$TAG to delete."
+          elif [ "$branch" != "$SHA" ] || [ "$tagged" != "$SHA" ]; then
+            echo "::warning::The branch release/$TAG stays: it or the tag isn't at the released commit $SHA"
+          elif gh api -X DELETE "$refs/refs/heads/release/$TAG"; then
+            echo "Deleted the branch release/$TAG: the tag holds its commit." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::The branch release/$TAG could not be deleted"
+          fi
 
   # The docs follow what went out: the Docs workflow writes a release's changelog page and its number into every Lua
   # function that is new in it, brings the other generated pages in step, and builds the website.

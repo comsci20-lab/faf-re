@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace scfa::headless
@@ -49,9 +50,19 @@ namespace scfa::headless
     [[nodiscard]] double operator()(double units) const;
     /** G_m(H): a collection's time at a Lua heap of `heapBytes`. */
     [[nodiscard]] double Collection(double heapBytes) const;
+    /** G_m's fixed part, and its part per byte. */
+    [[nodiscard]] std::pair<double, double> CollectionLine() const
+    {
+      return {mGcBase, mGcPerByte};
+    }
     [[nodiscard]] double LastMeasured() const
     {
       return mXs.empty() ? 0.0 : mXs.back();
+    }
+    /** The units where one straight piece of the curve ends and the next begins, ascending. */
+    [[nodiscard]] const std::vector<double>& Knots() const
+    {
+      return mXs;
     }
 
   private:
@@ -61,6 +72,15 @@ namespace scfa::headless
     double mGcBase = 0.0;
     double mGcPerByte = 0.0;
   };
+
+  inline constexpr int kSimSpeedMinSpeed = -10;
+  inline constexpr int kSimSpeedMaxSpeed = 50;
+
+  /** The speed a client whose median dispatch time is `dispatchMs` advertises. */
+  [[nodiscard]] int SIMSPEED_SpeedOf(double dispatchMs);
+
+  /** The speed the game runs at when it asks for `requested` and its slowest client advertises `client`. */
+  [[nodiscard]] int SIMSPEED_GameSpeed(int requested, int client);
 
   /** The speed a client advertises after each beat: floor(10 log10(100 / median of the last 24)). simspeed.py. */
   [[nodiscard]] std::vector<int> SIMSPEED_AdvertisedSpeeds(const std::vector<double>& dispatchMs);
@@ -138,6 +158,22 @@ namespace scfa::headless
     double slowAt = -1.0;    // in those: when the slowdown starts, as a share of the game's length, median; or -1
     bool beyond = false;     // some reference needs more units than the probe measured
   };
+
+  /** One reference's outcome for one PC or lobby. */
+  struct SSimSpeedGameOutcome
+  {
+    int speed = 0;
+    double throughput = 0.0;
+    double p99 = 0.0;
+    double slowMinute = -1.0; // when the speed first stays below +0 for kSimSpeedSlowBeats beats, or -1
+    int lowest = 0;           // SIMSPEED_LowestHeld of the capped speeds
+    double below = 0.0;       // the share of beats below +0
+    double minutes = 0.0;     // the game's length
+    double weight = 1.0;      // the reference's weight in the pick
+  };
+
+  /** What the lobby shows for the outcomes of the picked references. */
+  [[nodiscard]] SSimSpeedPrediction SIMSPEED_Aggregate(const std::vector<SSimSpeedGameOutcome>& outcomes, bool beyond);
 
   struct SSimSpeedGamePrediction
   {

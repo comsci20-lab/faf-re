@@ -60,6 +60,21 @@ namespace scfa::gal
     return own >= 0.0f ? own : (automatic ? limitFps : 0.0f);
   }
 
+  /**
+   * The share of a display for the share that was chosen under another display's ceiling: both go equally far below
+   * what they may have. `floor` is the smallest share, and a ceiling below it stands.
+   */
+  [[nodiscard]] inline float DynamicResolutionShareFor(
+    const float share,
+    const float itsCeiling,
+    const float ceiling,
+    const float floor
+  ) noexcept
+  {
+    const float part = itsCeiling > 0.0f ? std::min(share / itsCeiling, 1.0f) : 1.0f;
+    return share == itsCeiling ? ceiling : std::clamp(part * ceiling, std::min(floor, ceiling), ceiling);
+  }
+
   class DynamicResolution
   {
   public:

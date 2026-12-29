@@ -136,7 +136,7 @@ function(note_command line)
     list(APPEND uses ANDROID)
   elseif(line MATCHES " --preset (clang|windows)-")
     list(APPEND uses SYSTEM:windows)
-  elseif(line MATCHES " -P cmake/ScfaCheckPresets\\.cmake$") # the presets of this system
+  elseif(line MATCHES " -P (cmake/(ScfaCheckPresets\\.cmake$|gates/Check\\.cmake )|tools/release/Release\\.cmake )") # presets, or a program
     list(APPEND uses TOOLCHAIN)
   endif()
   get_property(needs GLOBAL PROPERTY NEEDS)
@@ -270,14 +270,15 @@ function(runs_itself out name)
 endfunction()
 
 # Sets <out> to the command <line> as both sides are compared: without what only sets the scene, and without what may
-# differ: the name of Python, the folder of a program that was built, the number of jobs and the limit of time.
+# differ: the name of Python, the folder of a program that was built, the number of jobs, the limit of time, and the
+# file that keeps what the command prints.
 function(comparable out line)
   plain(line "${line}")
   string(REGEX REPLACE "[$]{{[^}]*}}" "$value" line "${line}")
   string(REGEX REPLACE "^& " "" line "${line}")
   string(REGEX REPLACE "^python3 " "python " line "${line}")
   string(REGEX REPLACE "^(build|bin|<BUILD>)/([^ ]*/)?([^ /]+)" "\\3" line "${line}")
-  string(REGEX REPLACE " (-j|--parallel|--timeout) [^ ]+" "" line "${line}")
+  string(REGEX REPLACE " (-j|--parallel|--timeout|--output-log|[|]& tee) [^ ]+" "" line "${line}")
   string(REGEX REPLACE " -P[A-Za-z]+=<[A-Z]+>" "" line "${line}")
   string(REPLACE "<value>/" "" line "${line}")
   string(REGEX REPLACE "  +" " " line "${line}")
@@ -318,7 +319,7 @@ endfunction()
 # Sets <out> to the commands of the workflow's <text>: from each `run`, those that start a program of ours or a tool
 # that builds or tests, else the whole of it as one.
 function(commands_of out text)
-  set(programs "^(cmake|ctest|python|python3|node|go|cargo|bash|sh|pwsh|powershell|[.]/[^ ]+|bin/[^ ]+|build/[^ ]+)( |$)")
+  set(programs "^(cmake|ctest|python|python3|node|go|bash|sh|pwsh|powershell|[.]/[^ ]+|bin/[^ ]+|build/[^ ]+)( |$)")
   string(REGEX REPLACE "\\\\\n *" "" text "${text}")
   # Letters that a list would take as its own.
   string(REPLACE ";" "<semicolon>" text "${text}")
@@ -784,7 +785,7 @@ CONTRIBUTING.md, \"How to connect a check\", says how to change this on purpose.
       plain(text "${WORKFLOW_${name}}")
       string(FIND "${text}" "- .github/workflows/${guard}.yml" at)
       if(NOT name STREQUAL guard AND at GREATER -1
-          AND text MATCHES "run: ctest --test-dir build/[a-z0-9-]+ --output-on-failure --no-tests=error( --?[jt][a-z]* [0-9]+)*\n")
+          AND text MATCHES "run: ctest --test-dir build/[a-z0-9-]+ --output-on-failure --no-tests=error( --?[jt][a-z]* [0-9]+)*( --output-log [^ \n]+)?\n")
         set(watched ON)
       endif()
     endforeach()

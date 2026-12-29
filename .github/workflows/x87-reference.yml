@@ -169,7 +169,7 @@ jobs:
             build/check-x87-reference-android-arm64-release/scfa_x87_soft_tests
             build/check-x87-reference-android-arm64-release/scfa_x87_soft_digest
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1 # a hand-over: the machines of this run start them
       # As many machines as the cases need (tools/x87-oracle/X87Parts.h), or none when the base has the same program and
       # digests. The base is the merge commit's first parent, as base.sha can be older, or master before the push.
       # It is built in an empty folder of the same name: paths are equal, and no setting of the head stays behind. With

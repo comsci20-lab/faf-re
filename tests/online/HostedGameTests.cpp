@@ -15,6 +15,9 @@
 #include <filesystem>
 #include <fstream>
 #include <mutex>
+#include <functional>
+#include <iterator>
+#include <optional>
 #include <set>
 #include <string>
 #include <thread>
@@ -26,6 +29,7 @@
 #include "online/link/LinkSocket.h"
 #include "platform/PlatformDefines.h"
 #include "platform/Process.h"
+#include "remote/net/MeetingFiles.h"
 #include "update/Utf8Path.h"
 
 namespace
@@ -128,6 +132,9 @@ TEST(
   HostedGameSpec behindRouter = spec;
   behindRouter.publicHost.clear();
   EXPECT_EQ(scfa::online::PublicAddress(behindRouter), ":27311") << "the master fills in the address";
+  HostedGameSpec ipv6 = spec;
+  ipv6.publicHost = "2001:db8::1";
+  EXPECT_EQ(scfa::online::PublicAddress(ipv6), "[2001:db8::1]:27311");
   const auto args = scfa::online::HostedServerArgs(spec, "m.lua");
   ASSERT_GE(args.size(), 10u);
   EXPECT_EQ(args[0], "--match");
@@ -154,6 +161,15 @@ TEST(
   EXPECT_EQ(mapArgs[8], "--host-maps");
   EXPECT_EQ(mapArgs[9], "C:/maps");
   EXPECT_EQ(mapArgs[10], "/init");
+  // Issue #802: the folder where game and server leave each other's addresses, when there are STUN servers to ask.
+  HostedGameSpec meeting = spec;
+  meeting.meeting = true;
+  EXPECT_EQ(scfa::online::HostedServerArgs(meeting, "m.lua").size(), args.size());
+  meeting.stunServers = {"stun.example:3478"};
+  const auto meetingArgs = scfa::online::HostedServerArgs(meeting, "m.lua");
+  ASSERT_GE(meetingArgs.size(), 12u);
+  EXPECT_EQ(meetingArgs[8], "--meeting-folder");
+  EXPECT_EQ(meetingArgs[9], spec.folder);
 }
 
 TEST(
@@ -166,6 +182,33 @@ TEST(
   const auto started = scfa::online::HostedGame::Start(spec, nullptr);
   ASSERT_FALSE(started.has_value());
   EXPECT_NE(started.error().find("no server program"), std::string::npos);
+}
+
+// Issue #830: the launcher offers "On my PC" only where the server program is there and can be started.
+TEST(
+  HostedGame,
+  AServerIsAFileThatThisSystemStarts
+)
+{
+  const std::filesystem::path folder = std::filesystem::temp_directory_path() / "scfa-hosted-can-start";
+  std::error_code error;
+  std::filesystem::remove_all(folder, error);
+  std::filesystem::create_directories(folder / "server");
+  const auto why = [](const std::filesystem::path& program) {
+    return scfa::online::WhyNoServer(moho::PathToUtf8(program));
+  };
+  EXPECT_NE(scfa::online::WhyNoServer(""), "");
+  EXPECT_NE(why(folder / "none").find("no server program"), std::string::npos);
+  EXPECT_NE(why(folder / "server").find("no server program"), std::string::npos) << "a folder of that name";
+  const std::filesystem::path program = folder / "program";
+  std::ofstream(program, std::ios::binary) << "#!/bin/sh\n";
+#if !SCFA_PLATFORM_WINDOWS // it has no right to run a file
+  std::filesystem::permissions(program, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write);
+  EXPECT_NE(why(program).find("doesn't let the game start"), std::string::npos);
+  std::filesystem::permissions(program, std::filesystem::perms::owner_exec, std::filesystem::perm_options::add);
+#endif
+  EXPECT_EQ(why(program), "");
+  std::filesystem::remove_all(folder, error);
 }
 
 // Issue #833: the game's folder and the data folder named with letters outside ASCII, "ü" and "я" together, so that
@@ -271,6 +314,22 @@ namespace
       return false;
     }
 
+    /** Every answer from now on names these players on their way (issue #802), as JSON; empty: no such member. */
+    void SetPeers(
+      std::string json
+    )
+    {
+      std::lock_guard<std::mutex> guard(mLock);
+      mPeers = std::move(json);
+    }
+
+    /** The server's outside addresses in the last listing. */
+    [[nodiscard]] std::vector<std::string> Punch()
+    {
+      std::lock_guard<std::mutex> guard(mLock);
+      return mPunch;
+    }
+
   private:
     void Answer(
       const net::SocketHandle client
@@ -299,8 +358,18 @@ namespace
       if (const auto listing = scfa::online::ParseJson(request.substr(request.find("\r\n\r\n") + 4u)); listing) {
         std::lock_guard<std::mutex> guard(mLock);
         mMap = listing->String("map");
+        mPunch.clear();
+        if (const auto* const punch = listing->Get("punch"); punch != nullptr) {
+          for (const auto& at : punch->items) {
+            mPunch.push_back(at.text);
+          }
+        }
       }
-      const std::string body = R"({"ok":true,"game":{"id":"ga1"},"heartbeat_seconds":2,"claims":{}})";
+      std::string body = R"({"ok":true,"game":{"id":"ga1"},"heartbeat_seconds":2,"claims":{})";
+      {
+        std::lock_guard<std::mutex> guard(mLock);
+        body += (mPeers.empty() ? "" : ",\"peers\":" + mPeers) + "}";
+      }
       const std::string answer = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n"
                                  "Content-Length: " +
         std::to_string(body.size()) + "\r\n\r\n" + body;
@@ -312,6 +381,8 @@ namespace
     std::atomic<bool> mStop{false};
     std::mutex mLock;
     std::string mMap;
+    std::string mPeers;
+    std::vector<std::string> mPunch;
     std::thread mThread;
   };
 } // namespace
@@ -353,6 +424,83 @@ TEST(
   game.SetMap("open_palms.v0002");
   EXPECT_TRUE(master.Listed("open_palms.v0002")) << game.Status();
   EXPECT_EQ(game.ListingId(), "ga1");
+  game.Stop();
+}
+
+// Issue #802: the server's outside address goes to the master with the listing, and the players on their way from the
+// master's answer to the server, both through the hosted game's folder.
+TEST(
+  HostedGame,
+  PassesAddressesBetweenItsServerAndTheMaster
+)
+{
+  const std::filesystem::path root = std::filesystem::temp_directory_path() / "scfa-hosted-meeting";
+  const std::filesystem::path folder = root / "hosted";
+  std::filesystem::create_directories(folder);
+#if SCFA_PLATFORM_WINDOWS
+  const std::filesystem::path program = root / "server.cmd";
+  {
+    std::ofstream script(program, std::ios::binary | std::ios::trunc);
+    script << "@ping -n 40 127.0.0.1 > nul\r\n";
+  }
+#else
+  const std::filesystem::path program = root / "server";
+  {
+    std::ofstream script(program, std::ios::binary | std::ios::trunc);
+    script << "#!/bin/sh\nexec sleep 40\n";
+  }
+  std::filesystem::permissions(program, std::filesystem::perms::owner_all, std::filesystem::perm_options::add);
+#endif
+  const std::filesystem::path outside = folder / scfa::remote::net::kMeetingOutsideFile;
+  std::ofstream(outside, std::ios::binary) << "127.0.0.1:3478 203.0.113.99:1111\nend\n"; // an earlier game's
+  StandInMaster master;
+  scfa::online::ControlServiceClient control(master.Url(), "scfa-test");
+  control.SetTokens([] {
+    return std::expected<std::string, std::string>("token");
+  });
+  HostedGameSpec spec = Spec();
+  spec.serverProgram = moho::PathToUtf8(program);
+  spec.folder = moho::PathToUtf8(folder);
+  spec.stunServers = {"127.0.0.1:9"}; // nobody answers there: the check takes its whole time
+  spec.meeting = true;
+  master.SetPeers(R"({"11":["198.51.100.2:51000","[fd00::8]:51000"],"12":["198.51.100.3:52000"]})");
+  auto started = scfa::online::HostedGame::Start(spec, &control);
+  ASSERT_TRUE(started.has_value()) << started.error();
+  auto& game = **started;
+  EXPECT_FALSE(std::filesystem::exists(outside)) << "an earlier server's addresses are gone before this one starts";
+  ASSERT_TRUE(master.Listed("scmp_009")) << game.Status();
+  std::ofstream(outside, std::ios::binary) << "127.0.0.1:9 203.0.113.7:40001\n[2001:db8::1]:9 203.0.113.7:40001\nend\n";
+  const auto asked = [&]() -> std::optional<scfa::remote::net::SMeetingAsk> {
+    std::ifstream file(folder / scfa::remote::net::kMeetingAskFile, std::ios::binary);
+    const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    return scfa::remote::net::ReadMeetingAsk(text);
+  };
+  const auto within = [](const std::function<bool()>& done) {
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+    while (!done() && std::chrono::steady_clock::now() < until) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    return done();
+  };
+  EXPECT_TRUE(within([&] {
+    return master.Punch() == std::vector<std::string>{"203.0.113.7:40001"};
+  }));
+  EXPECT_TRUE(
+    within([&] {
+    const auto ask = asked();
+    return ask && ask->players.size() == 2u;
+  })
+  ) << "the private address is not one to send to";
+  const auto ask = asked();
+  ASSERT_TRUE(ask.has_value());
+  ASSERT_EQ(ask->stunServers.size(), 1u);
+  EXPECT_EQ(ask->stunServers[0].Text(), "127.0.0.1:9");
+  EXPECT_EQ(ask->players[0].Text(), "198.51.100.2:51000");
+  master.SetPeers("{}"); // they are in, or gave up
+  EXPECT_TRUE(within([&] {
+    const auto now = asked();
+    return now && now->players.empty();
+  }));
   game.Stop();
 }
 

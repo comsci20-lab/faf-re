@@ -9,7 +9,6 @@
 #include <cstring>
 #include <istream>
 #include <limits>
-#include <new>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -883,7 +882,7 @@ ReadArchive* scfa::CreateTextReadArchive(
 {
   // The allocation size comes from sizeof(TextReadArchive) now that the class
   // declares its own stream lanes.
-  return new (std::nothrow) TextReadArchive(stream);
+  return new TextReadArchive(stream);
 }
 
 /**
@@ -1222,5 +1221,5 @@ ReadArchive* scfa::CreateBinaryReadArchive(
   const std::shared_ptr<std::FILE>& file
 )
 {
-  return new (std::nothrow) BinaryReadArchive(file);
+  return new BinaryReadArchive(file);
 }

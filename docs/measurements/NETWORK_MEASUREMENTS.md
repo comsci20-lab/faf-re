@@ -301,7 +301,7 @@ What the sweeps show:
 
 ## The model
 
-The model predicts, from a network's numbers and a setup's settings, how long beats and views take, how long the game freezes, and what order delay each setup needs. It is the Rust program in `tools/netmodel`: `netmodel predict` for one case, `netmodel check` against bench runs, and `tools/netcompare/model_check.py` against the lab's games. Each rule below is the engine's own, read from its code; nothing is fitted to a result except the constants in [Constants measured once](#constants-measured-once).
+The model predicts, from a network's numbers and a setup's settings, how long beats and views take, how long the game freezes, and what order delay each setup needs. It is the program in `tools/netmodel` (CMake target `scfa_netmodel`): `scfa_netmodel predict` for one case, `scfa_netmodel check` against bench runs, and `tools/netcompare/model_check.py` against the lab's games. Each rule below is the engine's own, read from its code; nothing is fitted to a result except the constants in [Constants measured once](#constants-measured-once).
 
 ### A link
 
@@ -710,26 +710,27 @@ The bench records when each beat (lockstep) or view (client-server) arrived. Loc
 The bench ran on 2026-12-06/07 from branch `feat/netcompare-529`; the model was checked against it again on 2026-12-08 after the fixes to its channel rules (see [NETWORK_COMPARISON.md](NETWORK_COMPARISON.md#the-model-against-the-lab)).
 
 ```bash
-# The bench (Linux; on Windows the target is the same). By hand: no command builds it.
-cmake --build --preset linux-clang-x64-release --target scfa_netbench
+# The bench and the model (Linux; on Windows the targets are the same). By hand: no command builds them. The model's own
+# tests are scfa_netmodel_tests, which run with all others.
+cmake --build --preset linux-clang-x64-release --target scfa_netbench scfa_netmodel
 B=build/linux-clang-x64-release/scfa_netbench
+M=build/linux-clang-x64-release/netmodel-tool/scfa_netmodel
 for S in base grid sweeps; do
   python3 tools/netbench/run.py --bench $B --out bench-$S.jsonl --set $S --seeds 3 --jobs 6
 done
 python3 tools/netbench/run.py --bench $B --out bench-long.jsonl --set long --seeds 3 --seconds 600 --jobs 6
-# The model (Rust): its tests, then the prediction for every bench cell.
-(cd tools/netmodel && cargo test --release && cargo build --release)
+# The model's prediction for every bench cell.
 python3 -c 'import json,sys; sys.path.insert(0,"tools/netbench"); import run; json.dump(run.PROFILES, open("profiles.json","w"))'
 for S in base grid sweeps; do
   # The stored bench predates the channel's reordering reset and the DATA copies' default (both 2026-12-07): give its
   # rows those builds' values. A bench made now needs neither option.
-  tools/netmodel/target/release/netmodel check bench-$S.jsonl --profiles profiles.json --out model-$S.json --display $B       --reorder-persist 0 --convar net_DuplicateGapMs=0
+  $M check bench-$S.jsonl --profiles profiles.json --out model-$S.json --display $B --reorder-persist 0 --convar net_DuplicateGapMs=0
 done
 # Tables and charts (the charts above are docs/images/net-measurements/).
 python3 tools/netbench/fourway.py --model model-base.json model-grid.json model-sweeps.json \
     --runs bench-base.jsonl bench-grid.jsonl bench-sweeps.jsonl --images docs/images/net-measurements --tables tables.md
 # One prediction by hand, e.g. native ICE on the bad network at the shipped order delay:
-tools/netmodel/target/release/netmodel predict setup=channel latency=80 jitter=30 loss=0.03 burst=2 lag=500 --json
+$M predict setup=channel latency=80 jitter=30 loss=0.03 burst=2 lag=500 --json
 # One bench run by hand, e.g. the slow uplink in a client-server late game:
 $B seconds=60 carrier=server view=10000 latency=40 jitter=10 loss=0.005 bandwidth=256 burstat=20 burstbytes=44891
 ```

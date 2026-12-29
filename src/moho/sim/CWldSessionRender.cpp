@@ -4,6 +4,7 @@
 #include "platform/EnvNames.h"
 #include "moho/sim/PlannedFactoryProxy.h"
 #include "moho/ui/UnitBars.h"
+#include "moho/render/camera/StrategicIconGroup.h"
 #include "platform/NanSign.h"
 #include <ranges>
 
@@ -136,6 +137,15 @@ namespace moho
     // `CWldSession::RenderStrategicIcons`'s callee cluster.
     struct StrategicIconAux;
     StrategicIconAux* gStrategicIconAuxiliary = nullptr;
+
+    /** Whether the icon shows what the entity is: not a radar contact that was never identified. */
+    [[nodiscard]] bool IsIdentified(
+      const UserUnit* const unit
+    ) noexcept
+    {
+      // The bit `PickUnitStrategicIconTexture` names `kHasBlueprintIconDataMask`
+      return unit == nullptr || (unit->mIntelStateFlags & 0x10u) != 0u;
+    }
 
     /**
      * One classified entity in the strategic-icon pass. `CWldSession::RenderStrategicIcons` fills one of these per
@@ -370,7 +380,7 @@ namespace moho
         kBusy = 1U << 7U,                    ///< `mUnitVarDat.mIsBusy`
         kBeingBuilt = 1U << 8U,              ///< `IsBeingBuilt()`
         kSkipWhenMeshVisible = 1U << 9U,
-        kHighPriority = 1U << 10U, ///< sort priority below 'A'
+        kHighPriority = 1U << 10U, ///< `IsHighPriorityStrategicIcon`
         kAir = 1U << 11U,          ///< a unit whose blueprint can fly
       };
 
@@ -1081,8 +1091,9 @@ namespace moho
       // NDC to whole pixels, Y flipped, same mapping the resource splats use.
       const float inverseClipW = 1.0f / clipW;
       const float anchorScreenX = std::floor(((clipX * inverseClipW) - -1.0f) * aux.mViewportWidth * 0.5f);
-      const float anchorScreenY =
-        std::floor(((((clipY * inverseClipW) - -1.0f) * (-0.0f - aux.mViewportHeight)) * 0.5f) + aux.mViewportHeight);
+      const float anchorScreenY = std::floor(
+        ((((clipY * inverseClipW) - -1.0f) * platform::Minus(aux.mViewportHeight)) * 0.5f) + aux.mViewportHeight
+      );
 
       const float halfBarWidth = barWidth * 0.5f;
       const float barLeft = anchorScreenX - halfBarWidth;
@@ -2215,8 +2226,7 @@ namespace moho
           return;
         }
 
-        // Sort-priority byte < 'A' always wins the high-priority run.
-        if (blueprint->mStrategicIconSortPriority < static_cast<std::uint8_t>('A')) {
+        if (IsHighPriorityStrategicIcon(blueprint->mStrategicIconSortPriority, IsIdentified(asUnit))) {
           store(EStrategicIconRun::HighPriority, iconData, &icon);
           return;
         }
@@ -2291,7 +2301,10 @@ namespace moho
         // `classify`'s skip test.
         const bool stunned = asUnit != nullptr && asUnit->mUnitVarDat.mStunTicks != 0;
         set(MeshStandsForIcon(asUnit, *blueprint) && !paused && !stunned, StrategicIconSource::kSkipWhenMeshVisible);
-        set(blueprint->mStrategicIconSortPriority < static_cast<std::uint8_t>('A'), StrategicIconSource::kHighPriority);
+        set(
+          IsHighPriorityStrategicIcon(blueprint->mStrategicIconSortPriority, IsIdentified(asUnit)),
+          StrategicIconSource::kHighPriority
+        );
 
         source.mEntity = entity;
         source.mBlueprint = blueprint;

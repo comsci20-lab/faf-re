@@ -165,7 +165,30 @@ namespace
       const std::string& path
     ) override
     {
-      return mNotes[path];
+      const auto file = mFiles.find(Native(path));
+      return file == mFiles.end() ? mNotes[path] : file->second.text;
+    }
+
+    Words ConfigurationsIn(
+      const std::string& folder
+    ) override
+    {
+      Words files;
+      for (const auto& [path, file] : mFiles) {
+        if (path.starts_with(Native(folder + "/")) && path.ends_with(".cfg")) {
+          files.push_back(path);
+        }
+      }
+      return files;
+    }
+
+    bool Lock(
+      const std::string& path
+    ) override
+    {
+      EXPECT_EQ(compiles, compilesWhenLocked) << "it compiled before it was alone";
+      locked.push_back(path);
+      return !lockFails;
     }
 
     bool Save(
@@ -278,12 +301,16 @@ namespace
     std::string cutsListOnce;                    // what the next list ends with
     std::set<std::string> saved;
     std::map<std::string, std::string> variables;
-    bool commandsInFiles = false; // as ccache does with a long one
-    std::string compilerOnly;     // an option that ccache keeps from the preprocessor
-    std::string alsoOpens;        // a file that the compiler opens and the text does not have
-    std::string alsoLists;        // one that clang lists also for the text, which does not show it
+    bool commandsInFiles = false;  // as ccache does with a long one
+    bool textOfAnyLineEnd = false; // the text does not show the line ends of a header, as with clang
+    std::string compilerOnly;      // an option that ccache keeps from the preprocessor
+    std::string alsoOpens;         // a file that the compiler opens and the text does not have
+    std::string alsoLists;         // one that clang lists also for the text, which does not show it
     bool writesNoList = false;
     bool digestFails = false;
+    bool lockFails = false;
+    Words locked; // what it had for itself
+    int compilesWhenLocked = 0;
 
   private:
     struct File
@@ -339,6 +366,9 @@ namespace
       text += "# 1 \"" + named + "\"\n";
       std::istringstream lines(mFiles[Native(path)].text);
       for (std::string line; std::getline(lines, line);) {
+        if (textOfAnyLineEnd) {
+          std::erase(line, '\r');
+        }
         if (line.starts_with("asks ") && mFiles.contains(line.substr(5, 3))) {
           mAsked.push_back((mFiles.contains(Native("first/" + line.substr(5, 3))) ? "first/" : "") + line.substr(5, 3));
           line = line.size() > 8 ? line.substr(9) : "it is there";
@@ -438,7 +468,8 @@ namespace
   {
     computer.checkout = checkout;
     computer.Save("list.d", ""); // Ninja takes it away when it has read it
-    Words words{checkout, "../..", "ccache", "direct_mode=false", "clang-cl"};
+    computer.compilesWhenLocked = computer.compiles;
+    Words words{checkout, "../..", "ccache", "C:/llvm/bin|C:/cfg", "direct_mode=false", "clang-cl"};
     words.insert(words.end(), list.begin(), list.end());
     words.push_back("-I" + checkout + "/src");
     words.insert(words.end(), options.begin(), options.end());
@@ -471,6 +502,9 @@ namespace
         part.push_back(one);
       }
       ASSERT_EQ(part.size(), 6u) << line;
+      for (std::string* const text : {&part[1], &part[2]}) {
+        *text = std::regex_replace(*text, std::regex(R"(\\n)"), "\n"); // as compile.sh reads it
+      }
       for (const Words& list : {kShownList, kWrittenList, Words{"-MD", "-MF", "list.d"}}) {
         const bool windows = list[0] != "-MD";
         Computer computer(windows);
@@ -495,7 +529,7 @@ namespace
         EXPECT_EQ(kept ? "kept" : "not kept", part[5]) << part[0] << ", " << list[0];
       }
     }
-    EXPECT_GE(cases, 6);
+    EXPECT_GE(cases, 9);
   }
 
   TEST(
@@ -509,6 +543,86 @@ namespace
     ASSERT_EQ(Build(computer), 0);
     EXPECT_EQ(computer.compiles, 1);
     EXPECT_EQ(computer.object, first);
+  }
+
+  // The object holds a digest of each file as it is on the drive, and clang gives the text the line ends of the source.
+  // https://github.com/Draiget/scfa-re/issues/1025
+  TEST(
+    CompileProgram,
+    TheEndsOfTheLinesCount
+  )
+  {
+    EXPECT_EQ(LineEnds("a\nb\n"), "n");
+    EXPECT_EQ(LineEnds("a\r\nb\r\n"), "r");
+    EXPECT_EQ(LineEnds("a\r\nb\n"), "a\r\nb\n");
+    EXPECT_EQ(LineEnds("a\nb"), "en");
+    EXPECT_EQ(
+      LineEnds(
+        "\xEF\xBB\xBF"
+        "a\n"
+      ),
+      "bn"
+    );
+    Windows computer;
+    computer.textOfAnyLineEnd = true;
+    ASSERT_EQ(Build(computer), 0);
+    computer.Write("b.h", "int b;\r\n");
+    ASSERT_EQ(Build(computer), 0);
+    EXPECT_EQ(computer.compiles, 2);
+    computer.Write("b.h", "int b;\n");
+    ASSERT_EQ(Build(computer), 0);
+    EXPECT_EQ(computer.compiles, 2);
+  }
+
+  // clang takes options from its configuration files that no command shows, and nobody configures when one changes.
+  // https://github.com/Draiget/scfa-re/issues/1030
+  TEST(
+    CompileProgram,
+    TheConfigurationFilesCount
+  )
+  {
+    Windows computer;
+    const auto compiles = [&](const Words& options = {}) {
+      EXPECT_EQ(Build(computer, options), 0);
+      return computer.compiles;
+    };
+    EXPECT_EQ(compiles(), 1);
+    computer.Write("C:/cfg/clang-cl.cfg", "-fwrapv");
+    EXPECT_EQ(compiles(), 2) << "one that comes";
+    EXPECT_EQ(compiles(), 2);
+    computer.Write("C:/cfg/clang-cl.cfg", "-g");
+    EXPECT_EQ(compiles(), 3) << "one that changes";
+    computer.whenItCompiles = [&] {
+      computer.Write("C:/cfg/clang-cl.cfg", "-O0");
+    };
+    computer.Write("C:/cfg/clang-cl.cfg", "-O1");
+    EXPECT_EQ(compiles(), 5) << "one that changes during the compile: the compiler runs again without the cache";
+    computer.Write("C:/cfg/clang-cl.cfg", "@more.cfg");
+    EXPECT_EQ(compiles(), 6);
+    EXPECT_EQ(compiles(), 7) << "one that leads to a file that nobody counts";
+    computer.Delete("C:/cfg/clang-cl.cfg");
+    EXPECT_EQ(compiles(), 7) << "the first object again";
+    EXPECT_EQ(compiles({"--config-user-dir=C:/mine"}), 8);
+    computer.Write("C:/mine/clang-cl.cfg", "-g");
+    EXPECT_EQ(compiles({"--config-user-dir=C:/mine"}), 9) << "in a folder that the command names";
+    EXPECT_EQ(compiles({"--config=C:/other.cfg"}), 10);
+    EXPECT_EQ(compiles({"--config=C:/other.cfg"}), 11) << "a file that the command names";
+  }
+
+  // An editor starts a build beside that of a command: both write to the same object, and ccache takes it from the
+  // folder. https://github.com/Draiget/scfa-re/issues/1026
+  TEST(
+    CompileProgram,
+    OneAtATimeWritesAnObject
+  )
+  {
+    Windows computer;
+    ASSERT_EQ(Build(computer), 0);
+    EXPECT_EQ(computer.locked, Words{"a.obj.lock"});
+    computer.lockFails = true;
+    ASSERT_EQ(Build(computer), 0);
+    ASSERT_EQ(Build(computer), 0);
+    EXPECT_EQ(computer.compiles, 3) << "it uses the cache though another build may write to the object";
   }
 
   // A form of the list that the program does not know sends every source past the cache, and nothing says so.
@@ -774,9 +888,10 @@ namespace
     Computer computer(true);
     computer.Write("generated/y.cpp", "int y;\n");
     for (int build = 0; build < 2; ++build) {
-      Words words{"C:/tree", "../..", "ccache", "direct_mode=false", "clang-cl"};
+      Words words{"C:/tree", "../..", "ccache", "", "direct_mode=false", "clang-cl"};
       words.insert(words.end(), kWrittenList.begin(), kWrittenList.end());
       words.insert(words.end(), {"/Foa.obj", "-c", "generated/y.cpp"});
+      computer.compilesWhenLocked = computer.compiles;
       ASSERT_EQ(Main(computer, words), 0);
       EXPECT_EQ(computer.cache.size(), 1u);
       EXPECT_EQ(computer.compiles, 1);

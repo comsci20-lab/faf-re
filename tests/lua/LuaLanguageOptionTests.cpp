@@ -162,6 +162,23 @@ namespace
     EXPECT_EQ(Str("return Result()"), "de | loaded XX,de | rebuilt 0");
   }
 
+  // On Android the app follows the game, except to the English the game shows for a language its files lack.
+  TEST_F(
+    LuaLanguageOption,
+    TheAndroidAppFollowsAnInstalledLanguageOnly
+  )
+  {
+    Run("app = 'ko' function ScfaAndroid_SetAppLanguage(code) app = code return true end");
+    Run("missing = 'ko' options.selectedlanguage = 'KO' CatchUp()");
+    EXPECT_EQ(Str("return Result() .. ' | app ' .. app"), "us | loaded KO | rebuilt 0 | app ko");
+    Run("options.selectedlanguage = 'de' CatchUp()");
+    EXPECT_EQ(Str("return app"), "de");
+    Run("OnChosen('selectedlanguage', 'ru', false) NextFrame()");
+    EXPECT_EQ(Str("return app"), "ru");
+    Run("session, menus = true, false OnChosen('selectedlanguage', 'us', false) NextFrame()"); // waits for a restart
+    EXPECT_EQ(Str("return app"), "us");
+  }
+
   // FAF's options dialog with the engine's hook (data/scfa/lua/ui/dialogs/options.lua): work for after it closes.
   class LuaOptionsDialogHook : public scfa_lua_tests::LuaFixture
   {

@@ -1,21 +1,19 @@
 name: Game hosting services
 
 # The Go side of game hosting: the control service (an operator's control plane, its master link and provisioning),
-# server-host and the signed-request package; and desync-diff, the receiver of desync dumps, crash reports and bug
-# reports. They need no engine build; the tests run against fake hosts, a fake master and fake cloud APIs. The control
-# service's tests run twice: on the in-memory cache, and on Redis, which is what it runs on wherever it provisions
-# machines.
+# server-host and the signed-request package; desync-diff, the receiver of desync dumps, crash reports and bug
+# reports; and every other Go program of tools, as all of them are one module: the linters and the tests of each. They
+# need no engine build; the tests run against fake hosts, a fake master and fake cloud APIs. The control service's tests
+# run twice: on the in-memory cache, and on Redis, which is what it runs on wherever it provisions machines.
 on:
   push:
     branches: [master]
     paths: &paths
       - ".github/actions/**"
-      - "tools/cmd/control-service/**"
-      - "tools/cmd/server-host/**"
-      - "tools/cmd/desync-diff/**"
-      - "tools/opsig/**"
+      - "tools/**/*.go"
+      - "tools/scenarios/**" # what the tests of the Go programs read
       - "tools/provision/**"
-      - "tools/oidcmock/**"
+      - "tests/samples/**"
       - "tools/go.mod"
       - "tools/go.sum"
       - ".github/workflows/game-hosting.yml"
@@ -63,10 +61,17 @@ jobs:
           key: ${{ steps.go.outputs.key }}-${{ hashFiles('tools/go.mod', 'tools/go.sum') }}
       - name: Vet
         working-directory: tools
-        run: go vet ./cmd/control-service/ ./cmd/server-host/ ./cmd/desync-diff/ ./opsig/
+        run: go vet ./...
+      # Its version is that of tools/go.mod: https://staticcheck.dev/docs/checks
+      - name: Staticcheck
+        working-directory: tools
+        run: go tool staticcheck ./...
+      - name: Layout # gofmt names the files that it would change, and ends well
+        working-directory: tools
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
       - name: Tests
         working-directory: tools
-        run: go test -count=1 ./cmd/control-service/ ./cmd/server-host/ ./cmd/desync-diff/ ./opsig/
+        run: go test -count=1 ./...
       - name: Control service tests on Redis
         working-directory: tools
         env:

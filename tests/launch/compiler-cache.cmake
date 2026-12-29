@@ -4,7 +4,7 @@
 #
 #   cmake -DBUILD=<a configured build folder> -DWORK=<a folder of its own> -P tests/launch/compiler-cache.cmake
 #
-# It compiles the source a dozen times and writes less than 10 MB, all of it into WORK, the cache too. Without a ccache
+# It compiles the source two dozen times and writes less than 10 MB, all of it into WORK, the cache too. Without a ccache
 # it says so and ends; with SCFA_CCACHE_NEEDED in the environment, as in the workflows, that is a failure.
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
@@ -12,7 +12,7 @@ get_filename_component(SOURCE "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 load_cache("${BUILD}" READ_WITH_PREFIX THE_ CMAKE_CXX_COMPILER CMAKE_TOOLCHAIN_FILE CMAKE_MAKE_PROGRAM)
 file(REMOVE_RECURSE "${WORK}")
 set(ENV{CCACHE_DIR} "${WORK}/cache")
-foreach(name CCACHE_DISABLE CCACHE_CONFIGPATH CCACHE_NAMESPACE CCACHE_REMOTE_STORAGE CL _CL_)
+foreach(name CLANG_NO_DEFAULT_CONFIG CCACHE_DISABLE CCACHE_CONFIGPATH CCACHE_NAMESPACE CCACHE_REMOTE_STORAGE CL _CL_)
   unset(ENV{${name}})
 endforeach()
 set(WRONG 0)
@@ -30,7 +30,9 @@ foreach(checkout first second)
     "target_include_directories(one PRIVATE src)\ntarget_compile_options(one PRIVATE \${OPTIONS})\n")
   file(WRITE "${WORK}/${checkout}/src/one.cpp" "#include \"one.h\"\nnamespace\n{\n  int Hidden(int number)\n  {\n"
     "    return number * kFactor;\n  }\n} // namespace\nint One(int number)\n{\n  return Hidden(number) + SCFA_ADDED;\n}\n")
-  file(WRITE "${WORK}/${checkout}/src/one.h" "#ifndef SCFA_ADDED\n#define SCFA_ADDED 0\n#endif\nconstexpr int kFactor = 3;\n")
+  # On Windows file(WRITE) ends each line with two letters, and a case below changes only that.
+  file(CONFIGURE OUTPUT "${WORK}/${checkout}/src/one.h" NEWLINE_STYLE UNIX
+    CONTENT "#ifndef SCFA_ADDED\n#define SCFA_ADDED 0\n#endif\nconstexpr int kFactor = 3;\n")
 endforeach()
 
 # Runs a program, which has to succeed, and sets <out> to what it prints.
@@ -77,6 +79,15 @@ function(compile what checkout wanted)
   elseif("\n${stats}" MATCHES "\ncache_miss\t1\n")
     set(got miss)
   endif()
+  file(GLOB left "${object}.*")
+  if(CMAKE_HOST_WIN32) # ScfaCompile.h writes its one note anew at each compile
+    list(REMOVE_ITEM left "${object}.text")
+  endif()
+  if(left)
+    message("WRONG: ${what}: the compile left ${left}")
+    math(EXPR WRONG "${WRONG} + 1")
+    set(WRONG ${WRONG} PARENT_SCOPE)
+  endif()
   if(got STREQUAL wanted)
     message("ok: ${what}: ${wanted}")
   else()
@@ -120,9 +131,58 @@ run(work ${ninja} -n "${one}")
 expect("Ninja compiles the source for another header" work MATCHES "one[.]cpp")
 compile("another header" first miss)
 expect("its object is another one" NOT OBJECT STREQUAL compiled)
-file(WRITE "${WORK}/first/src/one.h" "${header}")
+file(CONFIGURE OUTPUT "${WORK}/first/src/one.h" CONTENT "${header}" NEWLINE_STYLE UNIX)
 compile("the old header again" first hit)
 expect("its object is the first one" OBJECT STREQUAL compiled)
+
+# The object of clang-cl holds a digest of the header as it is on the drive.
+file(CONFIGURE OUTPUT "${WORK}/first/src/one.h" CONTENT "${header}" NEWLINE_STYLE DOS)
+if(CMAKE_HOST_WIN32)
+  compile("only the ends of the header's lines" first miss)
+endif()
+file(CONFIGURE OUTPUT "${WORK}/first/src/one.h" CONTENT "${header}" NEWLINE_STYLE UNIX)
+compile("the old ends again" first hit)
+
+# Options that clang takes from a file, and no command shows. It has to count at once, without a configure of its own.
+set(folder "--config-user-dir=${WORK}/clang")
+compile("a folder for configuration files" first miss ${folder})
+set(compiled "${OBJECT}")
+get_filename_component(driver "${THE_CMAKE_CXX_COMPILER}" NAME_WLE)
+set(inline -fno-inline)
+if(CMAKE_HOST_WIN32)
+  set(driver clang-cl)
+  set(inline /clang:-fno-inline) # clang-cl leaves out the other form, and says so
+elseif(NOT driver MATCHES "^clang[+][+]$")
+  set(driver clang++)
+endif()
+file(WRITE "${WORK}/clang/${driver}.cfg" "${inline}\n")
+compile("a configuration file that comes" first miss ${folder})
+expect("its option is in the object" NOT OBJECT STREQUAL compiled)
+compile("the same file once more" first hit ${folder})
+file(WRITE "${WORK}/clang/${driver}.cfg" "${inline} -fwrapv\n")
+compile("one that changes" first miss ${folder})
+file(WRITE "${WORK}/clang/more.cfg" "-O0\n")
+file(WRITE "${WORK}/clang/${driver}.cfg" "@more.cfg\n")
+compile("one that leads to another file" first nothing ${folder})
+set(ENV{CLANG_NO_DEFAULT_CONFIG} 1)
+compile("clang told to read none" first nothing ${folder})
+expect("its object is the one without the file" OBJECT STREQUAL compiled)
+unset(ENV{CLANG_NO_DEFAULT_CONFIG})
+file(REMOVE_RECURSE "${WORK}/clang")
+compile("the file gone" first hit ${folder})
+expect("its object is the first one" OBJECT STREQUAL compiled)
+
+# On macOS and Linux the compiler gets a text in which each condition has its result, so the counter would start later.
+if(NOT CMAKE_HOST_WIN32)
+  file(READ "${WORK}/first/src/one.cpp" source)
+  file(WRITE "${WORK}/first/src/one.cpp" "#if __COUNTER__ == 0\nint Counted() { return __COUNTER__; }\n#endif\n")
+  compile("a source that counts in a condition" first "a compile that failed")
+  file(WRITE "${WORK}/first/src/one.cpp" "int Counted() { return 1; }\n")
+  set(counted "${OBJECT}")
+  compile("the number that it has to be" first miss)
+  expect("both have the same object" OBJECT STREQUAL counted)
+  file(WRITE "${WORK}/first/src/one.cpp" "${source}")
+endif()
 
 compile("another macro" first miss -DSCFA_ADDED=7)
 expect("its object is another one" NOT OBJECT STREQUAL compiled)

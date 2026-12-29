@@ -2830,7 +2830,7 @@ namespace moho
     // Drop the repair target itself out of the worker selection so a unit
     // does not get tasked to repair itself when the script passed the same
     // unit as both worker and target.
-    (void)workerSelection.Remove(static_cast<Unit*>(targetEntity));
+    (void)workerSelection.Remove(targetEntity);
     if (workerSelection.Empty()) {
       return 0;
     }
@@ -2928,7 +2928,7 @@ namespace moho
     // Drop the reclaim target itself out of the worker selection so a unit does
     // not get tasked to reclaim itself when the script passed the same unit as
     // both worker and target.
-    (void)workerSelection.Remove(static_cast<Unit*>(targetEntity));
+    (void)workerSelection.Remove(targetEntity);
 
     CAiTarget target{};
     target.UpdateTarget(targetEntity);
@@ -2985,7 +2985,7 @@ namespace moho
     // unit as both worker and target. Like Reclaim (and unlike Repair), it
     // keeps issuing even when the resulting worker set is empty (the
     // per-unit dispatcher discards impossible commands at the unit level).
-    (void)workerSelection.Remove(static_cast<Unit*>(targetEntity));
+    (void)workerSelection.Remove(targetEntity);
 
     CAiTarget target{};
     target.UpdateTarget(targetEntity);
@@ -3041,7 +3041,7 @@ namespace moho
     // not tasked to sacrifice into itself when the script passed the same unit
     // as both worker and target. Unlike the sibling Capture/Reclaim callbacks,
     // Sacrifice only issues when a worker unit remains after the removal.
-    (void)workerSelection.Remove(static_cast<Unit*>(targetEntity));
+    (void)workerSelection.Remove(targetEntity);
 
     if (!workerSelection.Empty()) {
       CAiTarget target{};

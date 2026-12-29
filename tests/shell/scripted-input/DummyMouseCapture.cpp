@@ -39,4 +39,35 @@ namespace scripted_input
       SDL_GetMouse()->CaptureMouse = previous;
     }
   }
+
+  DummyRelativeMouse::DummyRelativeMouse(
+    const unsigned refusals
+  )
+  {
+    const auto* const driver = SDL_GetCurrentVideoDriver();
+    if (!driver || std::string_view{driver} != "dummy") {
+      return;
+    }
+    refuses = refusals;
+    releases = 0;
+    on = false;
+    auto& mode = SDL_GetMouse()->SetRelativeMouseMode;
+    previous = mode;
+    mode = [](const bool enabled) {
+      if (!enabled && (++releases, refuses > 0)) {
+        --refuses;
+        return SDL_SetError("the test's driver refuses");
+      }
+      on = enabled;
+      return true;
+    };
+    installed = true;
+  }
+
+  DummyRelativeMouse::~DummyRelativeMouse()
+  {
+    if (installed) {
+      SDL_GetMouse()->SetRelativeMouseMode = previous;
+    }
+  }
 } // namespace scripted_input

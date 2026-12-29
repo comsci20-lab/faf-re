@@ -5,7 +5,7 @@
 #
 #   tools/release/linux/check-package.sh <scfa-engine-*-linux-x64.tar.gz> [image...]
 #
-# In each image `ldd -r` must resolve every library and symbol of ForgedAlliance and of the DXC
+# In each image `ldd -r` must resolve every library and symbol of ForgedAlliance, its server and the DXC
 # libraries (a weak version glibc lacks is fine: libfaf-glibc-compat.so has those functions), and
 # scfa-launch must run. Libraries the engine opens only while it runs (Vulkan, X11 or Wayland, audio)
 # are not checked: those come from the desktop. The picture that setup's menu and desktop entries
@@ -37,15 +37,21 @@ if [ ! -s "$unpack/scfa-re.png" ]; then
   echo "check-package: FAILED: scfa-re.png, the picture of setup's entries, is missing" >&2
   failed=1
 fi
+if [ ! -s "$unpack/scfa-ui.nx2" ]; then
+  echo "check-package: FAILED: scfa-ui.nx2, the interface's textures, is missing" >&2
+  failed=1
+fi
 for image in "${images[@]}"; do
   echo "--- $image"
   # MSYS (Git Bash) would rewrite the container paths into Windows ones.
   if ! MSYS_NO_PATHCONV=1 docker run --rm -v "$unpack:/pkg:ro" "$image" sh -c '
       set -e
       dir=/pkg
-      [ -x "$dir/ForgedAlliance" ] || { echo "ForgedAlliance missing or not executable"; exit 1; }
+      for f in ForgedAlliance server; do
+        [ -x "$dir/$f" ] || { echo "$f missing or not executable"; exit 1; }
+      done
       ldd --version 2>&1 | head -n 1
-      for f in "$dir/ForgedAlliance" "$dir/libdxil.so" "$dir/libdxcompiler.so"; do
+      for f in "$dir/ForgedAlliance" "$dir/server" "$dir/libdxil.so" "$dir/libdxcompiler.so"; do
         problems=$(ldd -r "$f" 2>&1 | grep -v "weak version" | grep -E "not found|undefined symbol" || true)
         if [ -n "$problems" ]; then
           echo "$problems"

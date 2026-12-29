@@ -27,6 +27,7 @@ namespace scfa::gal
   bool gCopyWrittenOnly = true;
   int gUploadIdleMB = 32;
   bool gVulkanScaledPresent = true;
+  int gVulkanFences = -1;
   bool gVulkanPreciseBarriers = true;
 } // namespace scfa::gal
 

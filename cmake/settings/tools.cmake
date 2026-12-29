@@ -57,8 +57,8 @@ scfa_tool(LINUX llvm RELEASE 23.1.7
 
 # A program starts only where the C library is at least as new as the functions that it takes from it. This is the oldest
 # one that the released game starts with, that of RHEL 9; Ubuntu 22.04, Mint 21 and Debian 12 have newer ones
-# (https://github.com/Draiget/scfa-re/issues/394). tools/release/linux/elf_glibc_versions.py stops a build and a package
-# that need a newer one.
+# (https://github.com/Draiget/scfa-re/issues/394). tools/release/Release.cmake stops a build and a package that
+# need a newer one.
 scfa_tool(LINUX oldest-glibc RELEASE 2.34
   FREE "the simulation takes its math from our own code, not from the system"
   HELD "the oldest system that the players' computers have decides it"
@@ -184,12 +184,6 @@ scfa_tool(ALL node RELEASE 26.15.1
   URL linux-x64 https://nodejs.org/dist/v<release>/node-v<release>-linux-x64.tar.xz
   FOLDER linux-x64 node-v<release>-linux-x64/bin
   SHA256 linux-x64 382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae)
-# Builds and tests the model of the network (tools/netmodel).
-scfa_tool(ALL rust RELEASE 1.101.0
-  FREE "builds or checks, and is in nothing that a player gets"
-  NEWEST github:rust-lang/rust
-  UNASKED "OSV names nothing for the releases with known holes either, by tag and by commit"
-  UNCHECKED "rustup fetches it, and compares it with the digests in Rust's own list")
 # These two draw the pictures of the interface (tools/ui-textures), so they decide the bytes of scfa-ui.nx2.
 scfa_tool(ALL pillow RELEASE 13.0.0
   FREE "draws the pictures of our own interface"
@@ -229,6 +223,19 @@ scfa_tool(ALL yamlfmt RELEASE 0.21.0
   SHA256 macos-arm64 4b417ecb94339d57e4c122ecc948c1a00fe328b5853266de9806e652a92858fa
   SHA256 windows-arm64 c1e64d1c72ca8986bc5b8c8edd4ec89f0627804e7e08f8de9f4b484cb5cad897
   SHA256 windows-x64 07f80ce5d741eb4b0a9380ac78a19c7cb5bd44e2a9a47a5a04839e3ba54dd463)
+scfa_tool(ALL typescript RELEASE 7.1.2
+  FREE "builds or checks, and is in nothing that a player gets"
+  NEWEST npm:typescript
+  URL linux-arm64 https://registry.npmjs.org/@typescript/typescript-linux-arm64/-/typescript-linux-arm64-<release>.tgz
+  URL linux-x64 https://registry.npmjs.org/@typescript/typescript-linux-x64/-/typescript-linux-x64-<release>.tgz
+  URL macos-arm64 https://registry.npmjs.org/@typescript/typescript-darwin-arm64/-/typescript-darwin-arm64-<release>.tgz
+  URL windows-arm64 https://registry.npmjs.org/@typescript/typescript-win32-arm64/-/typescript-win32-arm64-<release>.tgz
+  URL windows-x64 https://registry.npmjs.org/@typescript/typescript-win32-x64/-/typescript-win32-x64-<release>.tgz
+  SHA256 linux-arm64 4a04ab4ee5df406b2de7fa09e8c32bdb6992d759cb7d646e176e19bbd8f2d7ea
+  SHA256 linux-x64 aebf2043dea481bfe914e5c5243c3cd988ab3b390a412340de0f96583938e866
+  SHA256 macos-arm64 2b7fe05be9042551561fe37c9e5e9056d2dd44682593e236246a99c45698e673
+  SHA256 windows-arm64 48b913856b0a9dc61c41e755db47c19b41d32b39eb07200617aee8ee173b4646
+  SHA256 windows-x64 8b337c0f12bdd65c6377bee8a9457e0f9ad5684d738601af0557de550f4b6b66)
 scfa_tool(ALL PSScriptAnalyzer RELEASE 1.25.0
   FREE "builds or checks, and is in nothing that a player gets"
   NEWEST github:PowerShell/PSScriptAnalyzer
@@ -249,7 +256,7 @@ scfa_tool(ALL java RELEASE 17
   UNASKED "the one that a computer brings, whose release nobody here knows"
   UNCHECKED "a computer brings its own, and nothing here downloads one")
 # What the app is compiled with, and the newest Android whose changes of behaviour it takes (compileSdk and targetSdk).
-scfa_tool(ANDROID sdk RELEASE 35
+scfa_tool(ANDROID sdk RELEASE 37.2
   FREE "the app around the game"
   NEWEST android-sdk
   NOTES https://developer.android.com/about/versions
@@ -338,6 +345,8 @@ scfa_tool(MACOS runner RELEASE xcode-27
 # scfa_library(<name> RELEASE <the release, or the commit where a project makes none>
 #   NEWEST, HELD: as above. pin:<library>:<path> is the commit that this library's release names there
 #   LICENSE "<its licence>"
+#   TEXT <the systems whose package holds the library, with commas, or all> <the file with the licence, below dependencies/>
+#   UNTOLD "<why no package holds such a file>", in place of TEXT
 #   FOR "<what it does here>"
 #   PATCH <a file of dependencies/patches, without .patch; in the order of the lines>
 #   URL <address; <release> stands for the release, <short> for the first 8 digits of a commit>
@@ -354,6 +363,7 @@ scfa_library(SDL3 RELEASE 3.4.22
   FREE "the window, input and sound of the system, no file of the game"
   NEWEST github:libsdl-org/SDL
   LICENSE "zlib"
+  TEXT all SDL3/LICENSE.txt
   FOR "the client's window, input, clipboard, dialogs and the renderer of the developer windows, on every system"
   PATCH sdl3_scfa_android_background
   PATCH sdl3_scfa_leave_own_mode
@@ -364,6 +374,7 @@ scfa_library(imgui RELEASE 1.93.1-docking
   FREE "the windows of the editor and of the tools"
   NEWEST github:ocornut/imgui
   LICENSE "MIT"
+  TEXT all imgui/LICENSE.txt
   FOR "the panels of the map editor and the developer windows. The docking branch"
   URL https://github.com/ocornut/imgui/archive/refs/tags/v<release>.tar.gz
   FOLDER imgui-<release>
@@ -373,6 +384,7 @@ scfa_library(zlib RELEASE 1.4
   PROOF "old and new unpack each entry of the archives of the game and of FAF to the same bytes: the simulation reads those alone, and the format (RFC 1951) fixes them. Packed bytes may differ, as nothing compares them"
   NEWEST github:madler/zlib
   LICENSE "zlib"
+  TEXT all zlib/LICENSE
   FOR "the game's archives and packed data"
   SUBMODULE dependencies/zlib
   COMMIT 99623ef7097352da7993ba614161fd6a311e046e)
@@ -381,6 +393,8 @@ scfa_library(ffmpeg RELEASE 9.1
   NEWEST files:https://ffmpeg.org/releases/ffmpeg-
   NOTES https://github.com/FFmpeg/FFmpeg/blob/master/Changelog
   LICENSE "LGPL-2.1-or-later"
+  TEXT all ffmpeg/LICENSE.md
+  TEXT all ffmpeg/COPYING.LGPLv2.1
   FOR "the movies, in place of CRI Sofdec and ADX. docs/graphics/SCFA_SFD_COMPATIBILITY.md has its configuration"
   TAG FFmpeg/FFmpeg n<release>
   JUDGED CVE-2026-156392,CVE-2026-156393,CVE-2026-156394,CVE-2026-156395,CVE-2026-156396,CVE-2026-156397 "in libavfilter, which is not built"
@@ -399,6 +413,7 @@ scfa_library(FX11 RELEASE bec3b8fcd8849fcfe0125fbd1a62927e2ada99cc
   FREE "drawing alone"
   HELD "the last commit: Microsoft has closed the project"
   LICENSE "MIT"
+  TEXT windows FX11/LICENSE
   FOR "effects in Direct3D 11"
   SUBMODULE dependencies/FX11
   COMMIT bec3b8fcd8849fcfe0125fbd1a62927e2ada99cc)
@@ -406,6 +421,8 @@ scfa_library(vulkan RELEASE 1.4.372
   FREE "drawing alone"
   NEWEST tags:KhronosGroup/Vulkan-Headers:v
   LICENSE "Apache-2.0 or MIT"
+  TEXT all vulkan/LICENSES/Apache-2.0.txt
+  TEXT all vulkan/LICENSES/MIT.txt
   FOR "the headers of Vulkan"
   SUBMODULE dependencies/vulkan
   COMMIT b32b336a4e540ca06c830c48deee337b6f5bca20)
@@ -413,6 +430,7 @@ scfa_library(libplum RELEASE 0.6.0
   PROOF "a match between this release and the one before it: players of both have to connect"
   NEWEST github:paullouisageneau/libplum
   LICENSE "MPL-2.0"
+  TEXT all libplum/LICENSE
   FOR "port mapping on the router (UPnP-IGD, NAT-PMP, PCP) for a game that the player hosts"
   PATCH libplum_scfa_permanent_lease
   URL https://github.com/paullouisageneau/libplum/archive/refs/tags/v<release>.tar.gz
@@ -423,6 +441,7 @@ scfa_library(libjuice RELEASE 1.7.6
   PROOF "a match between this release and the one before it: players of both have to connect"
   NEWEST github:paullouisageneau/libjuice
   LICENSE "MPL-2.0"
+  TEXT all libjuice/LICENSE
   FOR "the ICE agent of src/netlink, and that of libdatachannel"
   PATCH libjuice_scfa_turn_release
   PATCH libjuice_scfa_consent_requests
@@ -437,6 +456,7 @@ scfa_library(libdatachannel RELEASE 0.25.0
   PROOF "a match between this release and the one before it: players of both have to connect"
   NEWEST github:paullouisageneau/libdatachannel
   LICENSE "MPL-2.0"
+  TEXT all libdatachannel/LICENSE
   FOR "the data channels of WebRTC, without media and WebSocket"
   PATCH libdatachannel_scfa_algorithm_include
   URL https://github.com/paullouisageneau/libdatachannel/archive/refs/tags/v<release>.tar.gz
@@ -447,6 +467,7 @@ scfa_library(usrsctp RELEASE 6a768c4618ca2442cfda21064075f84ff94c1863
   PROOF "a match between this release and the one before it: players of both have to connect"
   NEWEST pin:libdatachannel:deps/usrsctp
   LICENSE "BSD-3-Clause"
+  TEXT all usrsctp/LICENSE.md
   FOR "SCTP for libdatachannel, without sockets of its own"
   URL https://github.com/sctplab/usrsctp/archive/<release>.tar.gz
   FOLDER usrsctp-<release>
@@ -456,6 +477,7 @@ scfa_library(plog RELEASE 94899e0b926ac1b0f4750bfbd495167b4a6ae9ef
   FREE "writes the log of libdatachannel"
   NEWEST pin:libdatachannel:deps/plog
   LICENSE "MIT"
+  TEXT all plog/LICENSE
   FOR "the log of libdatachannel, headers only"
   URL https://github.com/SergiusTheBest/plog/archive/<release>.tar.gz
   FOLDER plog-<release>
@@ -466,6 +488,7 @@ scfa_library(mbedtls RELEASE 3.6.8
   PROOF "a match between this release and the one before it: players of both have to connect"
   NEWEST github:Mbed-TLS/mbedtls@3.6
   LICENSE "Apache-2.0 or GPL-2.0-or-later, used under Apache-2.0"
+  TEXT all mbedtls/LICENSE
   FOR "DTLS for libdatachannel, and TLS on Linux and Android"
   URL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-<release>/mbedtls-<release>.tar.bz2
   FOLDER mbedtls-<release>
@@ -474,6 +497,7 @@ scfa_library(monocypher RELEASE 4.0.3
   PROOF "headless and the server link it. A match between this release and the one before it: players of both have to connect"
   NEWEST github:LoupVaillant/Monocypher
   LICENSE "BSD-2-Clause or CC0-1.0"
+  TEXT all monocypher/LICENCE.md
   FOR "encrypts and signs the datagrams of the net channel (docs/network/NET_CHANNEL.md)"
   URL https://github.com/LoupVaillant/Monocypher/archive/refs/tags/<release>.tar.gz
   FOLDER Monocypher-<release>
@@ -484,6 +508,8 @@ scfa_library(freetype RELEASE 2.15.0
   NEWEST files:https://download.savannah.gnu.org/releases/freetype/freetype-
   NOTES https://freetype.org/index.html#news
   LICENSE "FTL"
+  TEXT all freetype/LICENSE.TXT
+  TEXT all freetype/docs/FTL.TXT
   FOR "reads the outlines of fonts, TrueType and CFF only"
   TAG freetype/freetype VER-<release->
   PATCH freetype_scfa_oom
@@ -496,6 +522,7 @@ scfa_library(msdfgen RELEASE 1.13.1
   FREE "draws the pictures of our own interface"
   NEWEST github:Chlumsky/msdfgen
   LICENSE "MIT"
+  TEXT all msdfgen/LICENSE.txt
   FOR "draws the glyphs of the text from these outlines"
   URL https://github.com/Chlumsky/msdfgen/archive/refs/tags/v<release>.tar.gz
   FOLDER msdfgen-<release>
@@ -505,6 +532,8 @@ scfa_library(lunasvg RELEASE 3.5.0
   FREE "draws the pictures of our own interface"
   NEWEST github:sammycage/lunasvg
   LICENSE "MIT, as the plutovg inside"
+  TEXT all lunasvg/LICENSE
+  TEXT all lunasvg/plutovg/LICENSE
   FOR "draws the vector pictures of the interface"
   PATCH lunasvg_scfa_blur
   URL https://github.com/sammycage/lunasvg/archive/refs/tags/v<release>.tar.gz
@@ -515,6 +544,7 @@ scfa_library(meshoptimizer RELEASE 1.3
   FREE "drawing alone"
   NEWEST github:zeux/meshoptimizer
   LICENSE "MIT"
+  TEXT all meshoptimizer/LICENSE.md
   FOR "makes the coarser triangles of a model (ren_MeshAutoLod)"
   URL https://github.com/zeux/meshoptimizer/archive/refs/tags/v<release>.tar.gz
   FOLDER meshoptimizer-<release>
@@ -524,6 +554,7 @@ scfa_library(exo2 RELEASE 182060cd38adf3cde0d22add3f8009d30bd48cde
   FREE "draws the pictures of our own interface"
   NEWEST commit:NDISCOVER/Exo-2.0
   LICENSE "OFL-1.1"
+  TEXT all exo2/OFL.txt
   FOR "the face of the interface's labels and titles, packed with its OFL.txt into scfa-ui.nx2"
   URL https://github.com/NDISCOVER/Exo-2.0/archive/<release>.tar.gz
   FOLDER Exo-2.0-<release>
@@ -533,6 +564,7 @@ scfa_library(zstd RELEASE 1.6.0
   PROOF "headless and the server link it: the save of a player who comes back has to load between this release and the one before it"
   NEWEST github:facebook/zstd
   LICENSE "BSD-3-Clause"
+  TEXT all zstd/LICENSE
   FOR "packs the save of a player who comes back"
   URL https://github.com/facebook/zstd/releases/download/v<release>/zstd-<release>.tar.gz
   FOLDER zstd-<release>
@@ -541,6 +573,7 @@ scfa_library(libarchive RELEASE 3.8.12
   FREE "Android: unpacks what the app has downloaded by its digest"
   NEWEST github:libarchive/libarchive
   LICENSE "BSD-2-Clause"
+  TEXT android libarchive/COPYING
   FOR "Android: reads the zip, RAR, 7z or tar that the player imports the game's files from"
   URL https://github.com/libarchive/libarchive/releases/download/v<release>/libarchive-<release>.tar.gz
   FOLDER libarchive-<release>
@@ -549,14 +582,27 @@ scfa_library(xz RELEASE 5.8.5
   FREE "Android: unpacks what the app has downloaded by its digest"
   NEWEST github:tukaani-project/xz
   LICENSE "0BSD"
+  TEXT android xz/COPYING
+  TEXT android xz/COPYING.0BSD
   FOR "Android: the decoders of 7z and tar.xz for libarchive"
   URL https://github.com/tukaani-project/xz/releases/download/v<release>/xz-<release>.tar.gz
   FOLDER xz-<release>
   SHA256 any 7393bd41ebac79c9817547f27b599a55db5574978f5902453f5a9e6665fec789)
+# Gradle fetches it for the app (android/app/build.gradle.kts).
+scfa_library(zxing RELEASE 3.6.0
+  FREE "Android: reads a QR code on the setup page, no file of the game"
+  NEWEST github:zxing/zxing
+  TAG zxing/zxing zxing-<release>
+  LICENSE "Apache-2.0"
+  UNTOLD "the app holds the text of this licence already, as dxc-spirv-tools-LICENSE.txt"
+  FOR "Android: the setup page's scanner of the code that a computer shows"
+  URL https://repo1.maven.org/maven2/com/google/zxing/core/<release>/core-<release>.jar
+  SHA256 any 79f35eddfe9d72b3a0c84324a712d6fd4c14263e34cff15cb2ab1f3fad6e5392)
 scfa_library(DirectXTex RELEASE dec2026
   PROOF "each picture of the original game has to be read as before"
   NEWEST github:microsoft/DirectXTex
   LICENSE "MIT"
+  TEXT all DirectXTex/LICENSE
   FOR "decodes textures where d3dx11_43.dll is missing, on the processor only"
   URL https://github.com/microsoft/DirectXTex/archive/refs/tags/<release>.tar.gz
   FOLDER DirectXTex-<release>
@@ -566,6 +612,7 @@ scfa_library(DirectXMath RELEASE jun2026
   PROOF "each picture of the original game has to be read as before"
   NEWEST github:microsoft/DirectXMath
   LICENSE "MIT"
+  TEXT linux,macos,android DirectXMath/LICENSE
   FOR "the math of DirectXTex where there is no Windows SDK, headers only"
   URL https://github.com/microsoft/DirectXMath/archive/refs/tags/<release>.tar.gz
   FOLDER DirectXMath-<release>
@@ -575,6 +622,7 @@ scfa_library(DirectX-Headers RELEASE 1.621.0
   FREE "drawing alone"
   NEWEST github:microsoft/DirectX-Headers
   LICENSE "MIT"
+  TEXT linux,macos,android DirectX-Headers/LICENSE
   FOR "the numbers of DXGI's formats and the reflection of shaders where there is no Windows SDK, headers only"
   URL https://github.com/microsoft/DirectX-Headers/archive/refs/tags/v<release>.tar.gz
   FOLDER DirectX-Headers-<release>
@@ -584,6 +632,7 @@ scfa_library(stb RELEASE 21866938dc8288aec83f31bb02e655a0d3847cd7
   PROOF "each picture of the original game has to be read as before"
   NEWEST commit:nothings/stb
   LICENSE "MIT or public domain"
+  TEXT linux,macos,android stb/LICENSE
   FOR "PNG, BMP and JPG where there is no WIC of Windows"
   URL https://github.com/nothings/stb/archive/<release>.tar.gz
   FOLDER stb-<release>
@@ -593,6 +642,7 @@ scfa_library(FAudio RELEASE 26.12
   PROOF "each sound bank of the original game has to play as before"
   NEWEST github:FNA-XNA/FAudio
   LICENSE "zlib"
+  TEXT linux,macos,android FAudio/LICENSE
   FOR "XACT3 and X3DAudio, the game's sound, outside Windows"
   PATCH faudio_scfa_instance_count
   URL https://github.com/FNA-XNA/FAudio/archive/refs/tags/<release>.tar.gz
@@ -603,6 +653,7 @@ scfa_library(MoltenVK RELEASE 1.4.2
   FREE "drawing alone"
   NEWEST github:KhronosGroup/MoltenVK
   LICENSE "Apache-2.0"
+  TEXT macos MoltenVK/LICENSE
   FOR "macOS: Vulkan over Metal, the project's own build"
   URL https://github.com/KhronosGroup/MoltenVK/releases/download/v<release>/MoltenVK-macos.tar
   FOLDER MoltenVK
@@ -614,6 +665,13 @@ scfa_library(dxc RELEASE 1.10.2611
   FREE "drawing alone"
   NEWEST github:microsoft/DirectXShaderCompiler
   LICENSE "NCSA and MIT, Microsoft's own licence for its parts"
+  TEXT windows dxc/LICENSE-LLVM.txt
+  TEXT windows dxc/LICENCE-MIT.txt
+  TEXT windows dxc/LICENSE-MS.txt
+  TEXT linux dxc-linux/LICENSE-LLVM.txt
+  TEXT linux dxc-linux/LICENSE-MS.txt
+  TEXT macos,android dxc-source/LICENSE.TXT
+  TEXT macos,android dxc-source/ThirdPartyNotices.txt
   FOR "compiles the shaders"
   URL dxc https://github.com/microsoft/DirectXShaderCompiler/releases/download/v<release>/dxc_2026_11_26.zip
   SHA256 dxc c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113
@@ -627,6 +685,7 @@ scfa_library(dxc-spirv-headers RELEASE fb1379425b16e58dcbdda7be0f8604a7f5cdce78
   FREE "drawing alone"
   NEWEST pin:dxc:external/SPIRV-Headers
   LICENSE "MIT"
+  TEXT macos,android dxc-spirv-headers/LICENSE
   FOR "the headers of SPIR-V for dxc-source"
   URL https://github.com/KhronosGroup/SPIRV-Headers/archive/<release>.tar.gz
   FOLDER SPIRV-Headers-<release>
@@ -636,6 +695,7 @@ scfa_library(dxc-spirv-tools RELEASE 340b4c41f92610d914abbf3754ba2354856a580f
   FREE "drawing alone"
   NEWEST pin:dxc:external/SPIRV-Tools
   LICENSE "Apache-2.0"
+  TEXT macos,android dxc-spirv-tools/LICENSE
   FOR "checks and optimizes SPIR-V for dxc-source"
   URL https://github.com/KhronosGroup/SPIRV-Tools/archive/<release>.tar.gz
   FOLDER SPIRV-Tools-<release>
@@ -645,6 +705,7 @@ scfa_library(dxc-directx-headers RELEASE 980971e835876dc0cde415e8f9bc646e64667bf
   FREE "drawing alone"
   NEWEST pin:dxc:external/DirectX-Headers
   LICENSE "MIT"
+  TEXT macos,android dxc-directx-headers/LICENSE
   FOR "the headers of Direct3D for dxc-source"
   URL https://github.com/microsoft/DirectX-Headers/archive/<release>.tar.gz
   FOLDER DirectX-Headers-<release>
@@ -655,6 +716,7 @@ scfa_library(dxsdk RELEASE jun10
   PROOF "each sound bank of the original game plays as before"
   HELD "the last one: Microsoft has ended it"
   LICENSE "Microsoft's, which forbids to pass it on. LEGAL.md has the permission to link it"
+  UNTOLD "its headers and libraries bring none. LEGAL.md, which each package holds, names it"
   UNASKED "Microsoft's, which OSV does not have"
   FOR "Windows: D3DX9, XACT3 and X3DAudio"
   URL https://download.microsoft.com/download/A/E/7/AE743F1F-632B-4809-87A9-AA1BB3458E31/DXSDK_Jun10.exe
@@ -664,6 +726,7 @@ scfa_library(googletest RELEASE 1.18.0
   FREE "builds or checks, and is in nothing that a player gets"
   NEWEST github:google/googletest
   LICENSE "BSD-3-Clause"
+  UNTOLD "only the tests hold it"
   FOR "the tests, without gmock"
   URL https://github.com/google/googletest/archive/refs/tags/v<release>.tar.gz
   FOLDER googletest-<release>
@@ -674,6 +737,7 @@ scfa_library(tracy RELEASE 0.15.1
   FREE "builds or checks, and is in nothing that a player gets"
   NEWEST github:wolfpld/tracy
   LICENSE "BSD-3-Clause"
+  UNTOLD "only a profile build holds it, and nobody publishes one"
   FOR "SCFA_ENABLE_TRACY: tracy is the part in the game, tracy-profiler the Windows program that run_tracy.bat starts"
   URL tracy https://github.com/wolfpld/tracy/archive/refs/tags/v<release>.tar.gz
   FOLDER tracy tracy-<release>
@@ -687,28 +751,56 @@ scfa_library(faf-uid RELEASE 4.0.7
   FREE "signs in to FAF"
   NEWEST github:FAForever/uid
   LICENSE "GPL-3.0"
+  UNTOLD "the game holds the key alone, no part of the program"
   FOR "FAF's public key for the sign-in"
   URL https://github.com/FAForever/uid/releases/download/v<release>/faf-uid.exe
   FILE faf-uid-v<release>.exe
   SHA256 any b9ceaa71dad26c0eb8472c63d4dd27ab7328ffd941407c78d7bfddd90933c337)
-# FAF's map generator is a Java program, and Android has no Java. FoldCraftLauncher builds it, and keeps the files in its
-# repository.
-scfa_library(map-java RELEASE 9ec459d31140b5edb0b32124f6beacaa23fc26f1
+# The effect files that FAF's game brings, which our own changes are applied to when it starts. Tests do the same with
+# these copies (tests/StockEffects.h), so a raise shows whether each change still fits.
+scfa_library(faf-effects RELEASE 3841
+  FREE "builds or checks, and is in nothing that a player gets"
+  NEWEST github:FAForever/fa
+  LICENSE "of the original game"
+  UNTOLD "only the tests read them, and nothing of them is stored here"
+  UNASKED "texts that the tests read, not a program"
+  FOR "the tests of our changes to the game's effect files (cmake/ScfaStockEffects.cmake)"
+  URL mesh.fx https://raw.githubusercontent.com/FAForever/fa/<release>/effects/mesh.fx
+  FILE mesh.fx faf-<release>-mesh.fx
+  SHA256 mesh.fx d9739a0941b4511fd186048076fff7369c3cd91d3d23c717b6547f7d6ddf8e54
+  URL terrain.fx https://raw.githubusercontent.com/FAForever/fa/<release>/effects/terrain.fx
+  FILE terrain.fx faf-<release>-terrain.fx
+  SHA256 terrain.fx 047fccefa96e8a049829ef999dda2048aa193119adc409d7676426b24c99d2b5
+  URL water2.fx https://raw.githubusercontent.com/FAForever/fa/<release>/effects/water2.fx
+  FILE water2.fx faf-<release>-water2.fx
+  SHA256 water2.fx 7262435ea3106c7031e659559f1715f1893eb993e8d793d70ae26cbc7315c2df
+  URL particle.fx https://raw.githubusercontent.com/FAForever/fa/<release>/effects/particle.fx
+  FILE particle.fx faf-<release>-particle.fx
+  SHA256 particle.fx 0dd7cd7c0e418c7657063a3df1b0b997f2fcc127ac15efb21cb83665018a7c8f
+  URL frame.fx https://raw.githubusercontent.com/FAForever/fa/<release>/effects/frame.fx
+  FILE frame.fx faf-<release>-frame.fx
+  SHA256 frame.fx 7e5f74b49498ba938cc726c112d5d0c87ea1ddb8c225e42a2138623a38358387)
+# FAF's map generator is a Java program, and Android has no Java. MojoLauncher builds it for memory pages of
+# 16 KB, and keeps the files in its repository. This release is OpenJDK 25.0.5; FoldCraftLauncher has 25.0.6, for pages
+# of 4 KB alone.
+scfa_library(map-java RELEASE faac2844d29d8d1419bf8bd9e291317641dbca47
   PROOF "the maps that it makes have to be the same for every player of a match"
-  NEWEST commit:FCL-Team/FoldCraftLauncher:FCL/src/main/jreAssets/app_runtime/java/jre25
+  NEWEST commit:MojoLauncher/jre-download:components/jre-25
   LICENSE "GPL-2.0 with Classpath exception"
+  UNTOLD "it brings its own notices, which android/map_java.py packs with it"
   FOR "Android: runs the map generator (android/map_java.py)"
-  URL universal https://raw.githubusercontent.com/FCL-Team/FoldCraftLauncher/<release>/FCL/src/main/jreAssets/app_runtime/java/jre25/universal.tar.xz
-  SHA256 universal 812ba03f24873b4ca566f6dfda611e3133088188f96efc9d4b49d7f63ede5b0a
-  URL bin-arm64 https://raw.githubusercontent.com/FCL-Team/FoldCraftLauncher/<release>/FCL/src/main/jreAssets/app_runtime/java/jre25/bin-arm64.tar.xz
-  SHA256 bin-arm64 b2b4355226ce51c9e2328c5e5329bf45765410a1fd8f97fb3ba7b716680cabda
-  URL bin-x86_64 https://raw.githubusercontent.com/FCL-Team/FoldCraftLauncher/<release>/FCL/src/main/jreAssets/app_runtime/java/jre25/bin-x86_64.tar.xz
-  SHA256 bin-x86_64 ca55e166844cd307a390be3d1ba03db2fedc4da43c16a7797d9089f88f807855)
+  URL universal https://raw.githubusercontent.com/MojoLauncher/jre-download/<release>/components/jre-25/universal.tar.xz
+  SHA256 universal b499d888d76a9c5d8fa16dad6515db3b3a706446c79d3bad5981f84cf09f3fab
+  URL bin-arm64 https://raw.githubusercontent.com/MojoLauncher/jre-download/<release>/components/jre-25/bin-arm64.tar.xz
+  SHA256 bin-arm64 d72f8a4a6d48b170ee26638aa3c31970518cbc2af809df1eed024c5882fb7e09
+  URL bin-x86_64 https://raw.githubusercontent.com/MojoLauncher/jre-download/<release>/components/jre-25/bin-x86_64.tar.xz
+  SHA256 bin-x86_64 36084873a2cecb700c396012c4d9aa92e83197668b8aef55b7d422e1859810f0)
 # The browser of whoever reads the website fetches it (tools/docs/website.py).
 scfa_library(mermaid RELEASE 13.0.0
   FREE "builds or checks, and is in nothing that a player gets"
   NEWEST npm:mermaid
   LICENSE "MIT"
+  UNTOLD "only the website loads it"
   FOR "draws the diagrams of the documents on the website"
   URL https://cdn.jsdelivr.net/npm/mermaid@<release>/dist/mermaid.min.js
   SHA256 any bf855332d909c8a5ec994c173e012110dea009ff1fc5d562cd736a76d4971bc5)
@@ -717,6 +809,7 @@ scfa_library(netlab-javafx RELEASE 25
   FREE "a trial of the network beside the game"
   HELD "the one that FAF's client brings"
   LICENSE "GPL-2.0 with Classpath exception"
+  UNTOLD "only the network lab holds it"
   UNASKED "OSV has no id of JavaFX"
   FOR "the network lab: a part of FAF's ICE adapter"
   URL javafx-base https://repo1.maven.org/maven2/org/openjfx/javafx-base/<release>/javafx-base-<release>-linux.jar
@@ -805,6 +898,8 @@ scfa_image(linux-check-tumbleweed RELEASE opensuse/tumbleweed:latest@sha256:132a
 
 scfa_workflow_writes(ANY "install -y --no-install-recommends git ca-certificates zstd"
   "a container has neither git for the checkout nor zstd for the caches, and before the checkout there is no file")
+scfa_workflow_writes(ANY "apt-get install -y --no-install-recommends gdb"
+  "it reads the stack of a test that crashed, on whichever system the job has, and nothing is built with it")
 scfa_workflow_writes(command "brew install fish"
   "it types the command in this shell, whichever version people have, and nothing is built with it")
 scfa_workflow_writes(command "apt-get install -y fish zsh"

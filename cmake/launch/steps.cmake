@@ -243,6 +243,12 @@ function(scfa_try_logged status_out log text_out)
       endif()
     endif()
     string(APPEND result " (${seconds} s)")
+    # cmake/ScfaPgoShare.cmake says it once, also in a build that fails. Else it stays in the log.
+    foreach(note IN ITEMS "NOTE: The game's profile: " "::warning title=The game's profile::")
+      if(text MATCHES "(^|[\r\n])(${note}[^\r\n]*)")
+        scfa_print("${CMAKE_MATCH_2}")
+      endif()
+    endforeach()
     if(status EQUAL 0)
       set_property(GLOBAL APPEND PROPERTY SCFA_DONE "${result}") # scfa.cmake says it once, at the end
     else()
@@ -846,12 +852,16 @@ endfunction()
 
 # ---- Tests ----
 
+# The program that ctest starts a GoogleTest program through (tools/testwatch/TestEnd.cpp).
+set(_SCFA_TEST_END "[/\\\\]scfa_test_end([.]exe)?")
+
 # Sets <out> to "<test>;<its program>;..." by the files that ctest reads in <folder> and in the folders that they name.
 function(_scfa_programs_of_tests out folder)
   set(all "")
   if(EXISTS "${folder}/CTestTestfile.cmake")
-    file(STRINGS "${folder}/CTestTestfile.cmake" lines REGEX "^(add_test|subdirs)\\(")
+    file(STRINGS "${folder}/CTestTestfile.cmake" lines ENCODING UTF-8 REGEX "^(add_test|subdirs)\\(")
     foreach(line IN LISTS lines)
+      string(REGEX REPLACE "\"[^\"]*${_SCFA_TEST_END}\" +" "" line "${line}")
       if(line MATCHES "^add_test\\((\\[=*\\[|\")?([^]\" ]+)(\\]=*\\]|\")? +\"([^\"]+)\"") # [=[name]=], "name" or name
         list(APPEND all "${CMAKE_MATCH_2}" "${CMAKE_MATCH_4}")
       elseif(line MATCHES "^subdirs\\(\"?([^\")]+)")
@@ -880,6 +890,9 @@ function(scfa_tests folder names programs)
       string(JSON test GET "${tests}" ${index})
       string(JSON name GET "${test}" name)
       string(JSON program ERROR_VARIABLE missing GET "${test}" command 0)
+      if(program MATCHES "${_SCFA_TEST_END}$")
+        string(JSON program ERROR_VARIABLE missing GET "${test}" command 1)
+      endif()
       if(missing) # it is not built, and ctest leaves its name out
         if(NOT DEFINED unbuilt)
           _scfa_programs_of_tests(unbuilt "${SCFA_ROOT}/${folder}")

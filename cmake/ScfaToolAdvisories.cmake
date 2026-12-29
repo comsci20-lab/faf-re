@@ -22,7 +22,7 @@ function(_scfa_ask_osv out path question)
   if(question)
     set(with --data "${question}")
   endif()
-  execute_process(COMMAND curl --silent --show-error --fail --retry 3 ${with} "https://api.osv.dev/v1/${path}"
+  execute_process(COMMAND curl --silent --show-error --fail --retry 3 --speed-limit 1 --speed-time 300 ${with} "https://api.osv.dev/v1/${path}"
     OUTPUT_VARIABLE text RESULT_VARIABLE status)
   if(NOT status EQUAL 0)
     set(text "")

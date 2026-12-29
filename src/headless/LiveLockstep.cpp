@@ -217,6 +217,8 @@ namespace scfa::headless
     // the views, which call them.
     struct SHosting
     {
+      // Issue #717: the driver is made and outlives the network, so the network's thread may ask it for beats.
+      std::atomic<bool> driverMade{false};
       std::vector<std::unique_ptr<remote::CCarriedSeat>> seats;
       std::unique_ptr<remote::COwnSeat> ownSeat; // --live-own-seat: this player's own game window
       std::size_t carried = 0; // the match's carried players among `seats`; the rest simulate and may become carried
@@ -320,6 +322,12 @@ namespace scfa::headless
       {
         std::ofstream file(base + ".tmp", std::ios::binary | std::ios::trunc);
         file << json;
+        file.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
+        if (!file) {
+          std::error_code ignored;
+          std::filesystem::remove(base + ".tmp", ignored);
+          return;
+        }
       }
       std::error_code ignored;
       std::filesystem::rename(base + ".tmp", base + ".json", ignored);
@@ -1204,6 +1212,12 @@ namespace scfa::headless
 
     auto hosting = std::make_unique<SHosting>();
     hosting->net = std::make_unique<server::CServerNet>(netConfig);
+    // A paused game issues no beats of its own, and its players' commands are taken at a beat.
+    hosting->net->Intake().SetBeatRequest([manager = live.manager, &driverMade = hosting->driverMade] {
+      if (driverMade.load(std::memory_order_acquire)) {
+        manager->RequestBeat();
+      }
+    });
     std::map<std::size_t, std::int32_t> viewPlayers;
     // The carried players, then the simulating players that may become carried ones (issue #723).
     std::vector<const SCarried*> served;
@@ -1366,7 +1380,7 @@ namespace scfa::headless
               news.reports
             );
             if (moho::IClient* const client = live.manager->GetClientWithData(uid); client != nullptr) {
-              client->Eject();
+              live.manager->EjectWithBeat(*client);
             }
             peer->ejected = true;
           }
@@ -1414,7 +1428,7 @@ namespace scfa::headless
               live.shownBeat,
               static_cast<double>(waiting.mFloat) / 1000.0
             );
-            client->Eject();
+            live.manager->EjectWithBeat(*client);
             peer->ejected = true;
             continue;
           }
@@ -1436,7 +1450,7 @@ namespace scfa::headless
             live.shownBeat,
             now - peer->downSince
           );
-          client->Eject();
+          live.manager->EjectWithBeat(*client);
         }
         peer->ejected = true;
       }
@@ -1484,7 +1498,7 @@ namespace scfa::headless
           live.shownBeat,
           held ? "the game has waited too long for it" : "another simulating player ejects it"
         );
-        seat->Eject();
+        live.manager->EjectWithBeat(*seat);
       }
       if (!stuck.empty()) {
         std::fflush(stdout);
@@ -1717,6 +1731,9 @@ namespace scfa::headless
       return;
     }
     SLive& live = *sLive;
+    if (live.hosting) {
+      live.hosting->driverMade.store(true, std::memory_order_release);
+    }
     const double now = SecondsSince(live.playStart);
     if (now >= live.nextLinkLog) {
       WriteLinkLine(live, now);

@@ -38,7 +38,7 @@ namespace moho::perfpanel
   namespace opened
   {
     [[nodiscard]] bool Mouse(unsigned message, float x, float y);
-    void Draw(CD3DPrimBatcher* batcher, float screenWidth);
+    void Draw(CD3DPrimBatcher* batcher, float screenWidth, float screenHeight);
   } // namespace opened
 
   /** Before each rendered frame: sample the completed frame and reconcile changes in visibility. */
@@ -82,14 +82,15 @@ namespace moho::perfpanel
     return opened::Mouse(message, x, y);
   }
 
-  /** Draws the panel on a screen of this width, in pixels. */
+  /** Draws the panel on a screen of this size, in pixels. */
   inline void Draw(
     CD3DPrimBatcher* const batcher,
-    const float screenWidth
+    const float screenWidth,
+    const float screenHeight
   )
   {
     if (ren_PerformancePanel) [[unlikely]] {
-      opened::Draw(batcher, screenWidth);
+      opened::Draw(batcher, screenWidth, screenHeight);
     }
   }
 

@@ -16,12 +16,15 @@ The engine draws through `scfa::gal`, the GPG abstraction layer. The shipped bin
 
 Players pick it under Options, Video, **Graphics API**: Automatic, Direct3D 9, Direct3D 11, Direct3D 12 or Vulkan. The choice is stored as the option `graphics_api` (`auto`, `d3d9`, `d3d11`, `d3d12`, `vulkan`; default `auto`) in the profile's options, like `vsync`.
 
+Linux, macOS and Android have Vulkan alone, so the option is not shown there. A choice that the build does not have, in the profile or as a switch, counts as Automatic, and the log says so (`src/moho/app/RendererChoice.h`).
+
 | Choice | Renderers tried, in order |
 |---|---|
 | `auto`, unset, unknown value (x64) | Direct3D 12, Vulkan, Direct3D 11, Direct3D 9 |
 | `auto`, unset, unknown value (x86) | Direct3D 11, Vulkan, Direct3D 12, Direct3D 9 (see [Known issues](#known-issues)) |
 | `d3d12` / `vulkan` / `d3d11` | That one, then Direct3D 9 |
 | `d3d9` | Direct3D 9 |
+| any, on Linux, macOS and Android | Vulkan |
 
 - **Command line wins:** `/d3d9`, `/d3d11`, `/d3d12`, `/vulkan` override the option the same way; `/D3D10` is tried alone.
 - **Fallback:** a renderer counts once its device is created and set up. One that cannot start is logged with the reason, and the next is tried with the same window settings (`CScApp::CreateDevice`, order from `RendererAttemptOrder`).
@@ -262,6 +265,7 @@ If a crash on those still shows up, the log names the HRESULT and the step.
 | `SCFA_IMAGECODEC_DIRECTXTEX=1` | Direct3D 12 and Vulkan: textures decode and encode with DirectXTex even when `d3dx11_43.dll` is installed, the route players without the DirectX runtime take (issue #318) |
 | `SCFA_IMAGECODEC_OWN_DDS=1` | Direct3D 12 and Vulkan: DDS files are always written by the engine, not D3DX11, which exercises on Windows the route Wine takes |
 | `SCFA_GAL_NO_BC=1` | Vulkan: the device is made without BC textures, and BC1 to BC3 textures decode on the CPU, the route a GPU without them takes |
+| `SCFA_GAL_SAMPLER_LIMIT=16` | Vulkan: the device is taken as one that allows a shader stage only so many samplers, as MoltenVK does; the effects' descriptor sets then come from update-after-bind pools |
 | `SCFA_GAL_VULKAN_11=1` | Vulkan: the device is used as one with Vulkan 1.1 alone, the route an older driver takes |
 | `SCFA_GAL_DUMP_DIR`, `SCFA_GAL_DUMP_SECONDS` | Writes the back buffer as BMP every N seconds; for a picture of a resolution of its own what the window gets, bars included |
 | `SCFA_GAL_DUMP_MS` | With `SCFA_GAL_DUMP_DIR`: an interval in milliseconds instead (clips of a moving effect); the files are then numbered 0, 1, 2, ... |
@@ -299,8 +303,9 @@ Registered features:
 | Ambient Occlusion (`ambient_occlusion`, Off / Standard / Low / Medium / High; applies at once; default Standard on Direct3D 12 and Vulkan, Off on Direct3D 11, where Standard draws Low; [AMBIENT_OCCLUSION.md](AMBIENT_OCCLUSION.md)) | no: does not start | yes (GTAO) | yes | yes |
 | Large Particle Quality (`particle_quality`, Full / Half / Quarter resolution, default Half; live) | no: does not start | yes | yes | yes |
 | Soft Particles (`soft_particles`, Off / Low / High, default Low; live) | no: does not start | yes | yes | yes |
-| Frame Rate Limit (`fps_limit`, Off / 30 / 60 / 90 / 120 / 144 / 165 / 200 / 240, default Off; live) | no: does not start | yes | yes | yes |
+| Frame Rate Limit (`fps_limit`, Display's rate / Half / Third / Quarter / 30 / 60 / 90 / 100 / 120 / 144 / 165 / 200 / 240 / Unlimited, default Display's rate; live) | no: does not start | yes | yes | yes |
 | Units Behind Terrain (`hidden_units`, Off / Outline / Silhouette, default Silhouette; live; [below](#units-behind-terrain)) | no: does not start | yes | yes | yes |
+| Far Trees (`far_trees`, On / Off, default On; live; `ren_FarTrees` in [SWITCHES.md](../reference/SWITCHES.md)) | no: does not start | yes | yes | yes |
 
 Dynamic Lights and the Lua block "Explosion and weapon lights" (`dynamic_lights_optin`, upstream's screen-space effect lights) never run together: while Dynamic Lights is on and its effects are patched, the other one collects and draws nothing.
 
@@ -444,9 +449,11 @@ Smoke, fire and explosion quads are flat cards: where one cuts into the ground, 
 
 A cap on the frames per second, for power, heat and fan noise, and against the coil whine some graphics cards make at a few hundred frames per second. It is the main loop's own mechanism. `CScApp::Main` returns to the message pump with `WIN_SetWakeupTimer` for the rest of the frame when less than the shortest frame time has passed. `sc_FrameTimeCarry` gives a late wake-up (the timer sleeps in whole milliseconds) back to the next frame, at most half a frame, so the rate holds on average. The pump keeps running while the loop waits, so input and window messages are never held for a frame.
 
-- **Where:** `src/moho/render/FrameLimiter.{h,cpp}` decides the shortest frame: `FrameLimiterShortestFrameMs()` is 1000 / the limit while a limit is set, else `sc_FrameTimeClamp` (4 ms, 250 FPS). A limit above 250 FPS therefore lets the loop run faster than `sc_FrameTimeClamp` does.
-- **Setting:** Options > Video > Frame Rate Limit (Off, 30, 60, 90, 120, 144, 165, 200, 240; Off is `sc_FrameTimeClamp`: 250 FPS, or what FAF's Frametime slider set), `ren_FpsLimit` (the level), `ren_MaxFps N` (any value, wins over the level) or `/maxfps N` on the command line.
-- **Vsync:** with vsync on, the display's refresh rate paces the frames too; a limit that divides the refresh rate keeps them evenly spaced, and a limit above it changes nothing.
+- **Where:** `src/moho/render/FrameLimiter.{h,cpp}` asks the settings, and [`FrameLimitRule.h`](../../src/moho/render/FrameLimitRule.h) decides the shortest frame: 1000 / the limit while a limit is set, none for Unlimited, else `sc_FrameTimeClamp` (4 ms, 250 FPS). Test: [`FrameLimitTests.cpp`](../../tests/render/FrameLimitTests.cpp).
+- **Setting:** Options > Video > Frame Rate Limit, `ren_FpsLimit` (its level), `ren_MaxFps N` (any value, wins over the level) or `/maxfps N` on the command line.
+- **The display's rate** and its parts are kept as parts and not as numbers, so the limit follows when the window moves to another display or that display's rate changes ([Refresh rate](REFRESH_RATE.md)). The list shows the number behind each. Where the system names no rate, `sc_FrameTimeClamp` counts alone.
+- **It is the only one.** FAF's Frametime set the same thing, and at a match's start FAF put 100 FPS where nobody had chosen, whatever the display could do ([#1186](https://github.com/Draiget/scfa-re/issues/1186)). The row is gone, and so is that step. A profile with vertical sync off whose limit was Off gets once the number nearest to its Frametime, as that was its limit in a match. Every other saved limit stays; Off is called Unlimited.
+- **Vsync:** with vsync on, the display paces the frames. A limit at its rate or above does nothing then: two clocks that are never quite equal would show a picture one refresh late now and then. A floor of three quarters of a refresh, at most `sc_FrameTimeClamp`, stays for a window that another one covers, as nothing waits for the display there. A half, a third or a quarter of the rate keeps the frames evenly spaced.
 - **A phone's game mode:** *battery saver*, which the player sets for this game in Android's game dashboard, holds the limit to 30 whatever the settings say; *standard* and *performance* leave it to them. `platform/Power.h` asks the phone once a second, so it takes effect beside the running game.
 - **Needs** the 1 ms timer resolution the movie manager raises at start (see `/hrtimer` in [SWITCHES.md](../reference/SWITCHES.md)); without it a frame waits a whole system tick.
 

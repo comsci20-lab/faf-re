@@ -75,7 +75,7 @@ namespace
     return "off";
   }
 
-  /** table = ScfaNet_Links(): { mode = 'server'|'peer', links = 'native'|'adapter', peers = { {id, login, state,
+  /** table = ScfaNet_Links(): { mode = 'server'|'peer', links = 'native'|'adapter'|'none', peers = { {id, login, state,
    *  connected, path, localType, remoteType, rtt, lane, sent, resends, copies, received, lost, loss}, ... },
    *  announced = { [client] = bool }, native = { [client] = bool } } (clients 1-based, as GetSessionClients). */
   int LinksBody(
@@ -86,7 +86,7 @@ namespace
     const bool server = scfa::remote::client::CServerLaneMeter::Get().Snapshot().active;
     lua_newtable(L);
     SetString(L, "mode", server ? "server" : "peer");
-    SetString(L, "links", view.mode.empty() ? "adapter" : "native");
+    SetString(L, "links", view.adapterLinks ? "adapter" : view.mode.empty() ? "none" : "native");
 
     lua_pushstring(L, "peers");
     lua_newtable(L);

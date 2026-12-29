@@ -14,6 +14,7 @@ namespace moho
   class CWorldParticles;
   class ID3DVertexSheet;
   class ParticleBuffer;
+  class ScreenCover;
   struct SParticleRenderWorkItem;
   struct SWorldParticle;
   struct SWorldBeam;
@@ -28,6 +29,8 @@ namespace moho
     std::uint8_t unknown04_0F[0x0C]{};
     std::uint32_t maxSegments = 0U;
     void* mappedVertexData = nullptr;
+    void* cpuVertices = nullptr;        // ren_TrailBatch: our own copy of the vertices
+    std::uint64_t writeGeneration = 0U; // Bumped on every upload into cpuVertices (prevents ABA cache hits)
   };
 
   /**
@@ -197,6 +200,12 @@ namespace moho
   );
 
   /**
+   * Added in our engine implementation (`ren_RefractionCopyRect`): adds what the prepared bucket's refracting particles
+   * can draw at `time` (tick plus the frame's fraction); the whole view where that isn't known.
+   */
+  void CoverRefractingBucket(const SParticleRenderBucket& bucket, float time, ScreenCover& cover);
+
+  /**
    * Added in our engine implementation: drops the per-particle copies the estimate above reads (the estimate
    * is no longer made).
    */
@@ -253,6 +262,8 @@ namespace moho
    * pending trail payload lanes, and active work-item lanes.
    */
   void DestroyTrailRenderBucket(STrailRenderBucket& bucket);
+  void ForgetGatheredTrails(const STrailRenderBucket& bucket);
+  void ClearAllGatheredTrails();
 
   /**
    * Advances active particle work items to the target frame and compacts the

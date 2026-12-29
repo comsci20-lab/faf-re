@@ -85,8 +85,8 @@ namespace
       if (!(angleHalfArc > constrained)) {
         constrained = angleHalfArc;
       }
-      if (-angleHalfArc > constrained) {
-        constrained = -angleHalfArc;
+      if (platform::Minus(angleHalfArc) > constrained) {
+        constrained = platform::Minus(angleHalfArc);
       }
       step = (constrained + angleCenter) - currentAngle;
     } else {

@@ -6,7 +6,7 @@
 // Called from main() in LightCollectorTests.cpp.
 
 #include <cstdint>
-#include "platform/EnvNames.h"
+#include "../StockEffects.h"
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -33,19 +33,6 @@ namespace
       std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);                                                      \
     }                                                                                                                  \
   } while (0)
-
-  bool ReadFile(
-    const std::string& path,
-    std::string& out
-  )
-  {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-      return false;
-    }
-    out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-    return true;
-  }
 
   std::size_t Count(
     const std::string& s,
@@ -89,14 +76,9 @@ namespace
   }
 
   void TestStockMesh(
-    const std::string& dir
+    const std::string& original
   )
   {
-    std::string original;
-    if (!ReadFile(dir + "/mesh.fx", original)) {
-      std::printf("skipped: no mesh.fx in SCFA_STOCK_FX_DIR\n");
-      return;
-    }
     std::string text = original;
     const EffectPatchResult r = PatchMeshEffect(text);
     if (!r.patched) {
@@ -145,14 +127,9 @@ namespace
   }
 
   void TestStockTerrain(
-    const std::string& dir
+    const std::string& original
   )
   {
-    std::string original;
-    if (!ReadFile(dir + "/terrain.fx", original)) {
-      std::printf("skipped: no terrain.fx in SCFA_STOCK_FX_DIR\n");
-      return;
-    }
     // The snow pass is appended only to a terrain.fx that has every name it reads (WeatherSnow.h).
     PCHECK(moho::WeatherSnowFits(original));
     std::string withoutShadow = original;
@@ -184,8 +161,11 @@ namespace
     PCHECK(Count(text, "pass PDynLight") == static_cast<std::size_t>(r.techniques));
     PCHECK(Count(text, "int dynLightPasses = 1;") == static_cast<std::size_t>(r.techniques));
     PCHECK(
-      Count(text, "color.rgb = DynLightsOver(color.rgb, inAlbedo, DynLightTerrainFew(worldTerrain.xzy, inNormal));") ==
-      1
+      Count(
+        text,
+        "color.rgb = DynLightsOver(color.rgb, inAlbedo, DynLightTerrainFew(worldTerrain.xzy, inNormal), "
+        "inAlbedo * dynGroundBright.yzw);"
+      ) == 1
     );
     PCHECK(Count(text, "light += DynLightTerrainFew(") == 0);
     PCHECK(Count(text, "float3 DynLightTerrain(") == 1);
@@ -224,14 +204,9 @@ namespace
   // water2.fx: the light patch declares the field and lights the water; the water filter patch (Water Quality) that
   // comes after it in the effect builder still finds its anchors, and the two together do not stack on a second pass.
   void TestStockWater(
-    const std::string& dir
+    const std::string& original
   )
   {
-    std::string original;
-    if (!ReadFile(dir + "/water2.fx", original)) {
-      std::printf("skipped: no water2.fx in SCFA_STOCK_FX_DIR\n");
-      return;
-    }
     std::string text = original;
     const EffectPatchResult r = PatchWaterEffect(text);
     if (!r.patched) {
@@ -260,13 +235,19 @@ int RunPatchTests(
 )
 {
   TestRefusesUnknownText();
-  if (const char* const dir = std::getenv(SCFA_ENV("STOCK_FX_DIR")); dir != nullptr && *dir != '\0') {
-    TestStockMesh(dir);
-    TestStockTerrain(dir);
-    TestStockWater(dir);
-  } else {
-    std::printf("effect patch: SCFA_STOCK_FX_DIR not set, stock-file tests skipped\n");
-  }
+  checks += gPatchChecks;
+  return gPatchFailures;
+}
+
+int RunStockPatchTests(
+  int& checks
+)
+{
+  gPatchChecks = 0;
+  gPatchFailures = 0;
+  TestStockMesh(stock_effects::Read("mesh.fx"));
+  TestStockTerrain(stock_effects::Read("terrain.fx"));
+  TestStockWater(stock_effects::Read("water2.fx"));
   checks += gPatchChecks;
   return gPatchFailures;
 }

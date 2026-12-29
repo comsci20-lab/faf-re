@@ -29,7 +29,7 @@ namespace moho::render
       {"render_scale", {"0", "0", "-1", "-1"}, "50"},
       // Phones show 90 or 120 pictures a second, which doubles the work, and with it the heat, for nothing in a game
       // of ten steps a second. The processor that draws is the one that simulates.
-      {"fps_limit", {"fps60", "fps60", "off", "off"}, "fps30"},
+      {"fps_limit", {"fps60", "fps60", "display", "display"}, "fps30"},
       // Behind the launcher: a battle is a whole game of its own, and the film is decoded by the processor.
       {"scfa_menu_battle", {"false", "false", "true", "true"}},
       {"mainmenu_bgmovie", {"false", "false", "true", "true"}},
@@ -56,6 +56,8 @@ namespace moho::render
     constexpr FormerStart kFormerStarts[] = {
       {"render_scale", DeviceClass::Medium, "100"}, // up to 2026.12.004
       {"render_scale", DeviceClass::High, "100"},
+      {"fps_limit", DeviceClass::Medium, "off"}, // up to 2026.12.006
+      {"fps_limit", DeviceClass::High, "off"},
       {"fidelity", DeviceClass::Medium, "1"}, // up to 2026.12.005
       {"fidelity", DeviceClass::High, "1"},
       {"texture_level", DeviceClass::Medium, "1"},

@@ -72,7 +72,7 @@ function(scfa_x87_codegen_guards)
 
   # Before the simulation and the software compile, so every program that contains one is checked, whichever is built.
   file(GLOB_RECURSE _x87 CONFIGURE_DEPENDS "${_root}/src/legacy/math/x87/*.h" "${_root}/src/legacy/math/x87/*.cpp")
-  file(STRINGS "${CMAKE_BINARY_DIR}/x87-inputs.txt" _settings REGEX "\\.cmake$")
+  file(STRINGS "${CMAKE_BINARY_DIR}/x87-inputs.txt" _settings ENCODING UTF-8 REGEX "\\.cmake$")
   scfa_gate(scfa_x87_commands_gate
     COMMENT "Checking the settings of the software x87"
     COMMAND ${_commands}

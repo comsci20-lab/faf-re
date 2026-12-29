@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <string>
 
+#include "scfa/gal/backends/common/ColourGrade.h"
+
 // Added in our engine implementation: render scale. The 3D world is drawn into a target that is a fraction of the
 // window and then upscaled into the back buffer before the interface, which is drawn at native resolution
 // (docs/graphics/RENDERER_BACKENDS.md, "Render scale"). This header holds the quality table, the pure arithmetic around
@@ -182,20 +184,18 @@ namespace scfa::gal
 
   /**
    * Whether ren_RenderScaleFast's one pass may stand in for the upscale, its sharpening, FXAA and Post, at any scale
-   * below 1: switched on, no TAA, FXAA or no post-process anti-aliasing (not SMAA), no grading, Sharpening Low (0.25)
-   * or off, and not the diagnostic sharpness (< 0).
+   * below 1: switched on, no TAA, FXAA or no post-process anti-aliasing (not SMAA), Sharpening Low (0.25) or off, and
+   * not the diagnostic sharpness (< 0). The pass grades the picture itself.
    */
   [[nodiscard]] inline bool CanUseFastScale(
     bool enabled,
     int taa,
     int aa,
-    int grade,
     float sharpen,
     float scaleSharpness
   ) noexcept
   {
-    return enabled && taa == 0 && (aa == 0 || aa == 1) && grade == 0 && sharpen >= 0.0f && sharpen <= 0.25f &&
-      scaleSharpness >= 0.0f;
+    return enabled && taa == 0 && (aa == 0 || aa == 1) && sharpen >= 0.0f && sharpen <= 0.25f && scaleSharpness >= 0.0f;
   }
 
   /** Size of the scaled target for a window extent: rounded up, at least 1. */
@@ -252,8 +252,9 @@ namespace scfa::gal
     float source[4]; ///< texels of the scaled target: x, y, width, height of the region that is upscaled
     float dest[4];   ///< pixels of the back buffer: x, y, width, height of the region it fills
     float params[4]; ///< sharpness 0..1, then for FastScalePS 1 / the scaled target's width and height, 0
+    float grade[4];  ///< for FastScalePS: ColourGradeValues, 0
   };
-  static_assert(sizeof(RenderScaleConstants) == 48, "three float4");
+  static_assert(sizeof(RenderScaleConstants) == 64, "four float4");
 
   [[nodiscard]] inline RenderScaleConstants BuildRenderScaleConstants(
     const RenderScaleRect& source,
@@ -287,6 +288,7 @@ cbuffer ScaleConstants : register(b0)
     float4 uSource; // texels of the scaled target: x, y, width, height
     float4 uDest;   // back buffer pixels: x, y, width, height
     float4 uParams; // sharpness; for FastScalePS also 1 / the scaled target's width and height
+    float4 uGrade;  // for FastScalePS: ColourGrade's vibrance, contrast and film
 };
 #ifndef SCALE_TEXTURE_REG
 #define SCALE_TEXTURE_REG t4
@@ -427,8 +429,9 @@ float4 SharpenPS(ScaleVertex v) : SV_Target0
 )hlsl";
 
   // ren_RenderScaleFast's pass, after kRenderScaleSource: one bilinear sample of the scaled world, clamped to this
-  // view's texels. With sharpening the phase between texel centres is eased, which steepens edges without ringing.
-  inline constexpr char kFastScaleSource[] = R"hlsl(
+  // view's texels, and the colour grade. With sharpening the phase between texel centres is eased, which steepens edges
+  // without ringing.
+  inline constexpr char kFastScaleSource[] = SCFA_COLOUR_GRADE_HLSL R"hlsl(
 SamplerState FastSampler : register(s0);
 float4 FastScalePS(ScaleVertex v) : SV_Target0
 {
@@ -439,7 +442,8 @@ float4 FastScalePS(ScaleVertex v) : SV_Target0
     texel += (eased - phase) * saturate(2.0 * uParams.x);
     float2 bounded = clamp(texel, uSource.xy, uSource.xy + uSource.zw - 1.0);
     float2 uv = (bounded + 0.5) * uParams.yz;
-    return scfa_scene.SampleLevel(FastSampler, uv, 0); // alpha too: the glow that bloom reads
+    const float4 scene = scfa_scene.SampleLevel(FastSampler, uv, 0);
+    return float4(ColourGrade(scene.rgb, uGrade.x, uGrade.y, uGrade.z), scene.a); // alpha: the glow that bloom reads
 }
 )hlsl";
 

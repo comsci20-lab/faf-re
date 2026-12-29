@@ -554,6 +554,8 @@ namespace moho
     }
 
   private:
+    friend struct SimDriverTestAccess; // tests/server/StandingGameTests.cpp
+
     /**
      * Runs one dispatch beat, then executes sync publication and sim-rate sampling.
      */
@@ -591,6 +593,12 @@ namespace moho
     /// Added in our engine implementation (issue #575): queues a `RequestSaveGameAtBeat` request once its beat has
     /// come. Under `mLock`.
     void PromoteBeatSaveLocked();
+
+    /**
+     * Added in our engine implementation (issue #1336): makes the first of the saves that wait for another one to end
+     * the driver's pending one, when it has none.
+     */
+    void PromoteWaitingSaveLocked();
     // Local source-side adapter for removed out-param command-cookie returns.
     static void JoinAndDeleteThread(fa::thread*& thread);
 
@@ -673,6 +681,9 @@ namespace moho
    * anything and when the app shuts down, when set. The sim-speed probe (headless/SimProbe.h) sets it to stop its sim.
    */
   extern void (*gStopBackgroundSim)();
+
+  /** Added in our engine implementation: when set, called at the end of the game to end the speed predictions. */
+  extern void (*gStopSpeedPredictions)();
 
   /**
    * Factory that transfers stream/client ownership and returns a new `CSimDriver`.

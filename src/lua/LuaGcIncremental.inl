@@ -808,8 +808,10 @@ namespace lua::igc
     }
 
     /// Lua 5.1's `remarkupvals`: an open upvalue a closure reached keeps its value, even when its thread was not.
+    /// `droppedOnly`: every thread that lives is marked by now, and its stack with it.
     void RemarkUpvalues(
-      Collector& c
+      Collector& c,
+      const bool droppedOnly = false
     )
     {
       const auto remark = [&c](lua_State* const thread) {
@@ -821,9 +823,26 @@ namespace lua::igc
       };
       remark(c.g->mainthread);
       for (GCObject* object = c.g->rootgc1; object != nullptr; object = object->gch.next) {
-        if (object->gch.tt == LUA_TTHREAD) {
+        if (object->gch.tt == LUA_TTHREAD && (!droppedOnly || IsWhite(object))) {
           remark(&object->th);
         }
+      }
+    }
+
+    /// `PropagateAll`, and again for the upvalues of dropped threads until nothing new comes of them: functions reached
+    /// late, and chains of such threads. Lua 5.1 asks only once.
+    lu_mem PropagateAllAndRemark(
+      Collector& c
+    )
+    {
+      lu_mem work = PropagateAll(c);
+      for (;;) {
+        RemarkUpvalues(c, true);
+        const lu_mem more = PropagateAll(c);
+        if (more == 0u) {
+          return work;
+        }
+        work += more;
       }
     }
 
@@ -1131,10 +1150,10 @@ namespace lua::igc
       work += PropagateAll(c);
       c.gray = c.grayAgain; // threads, and tables a barrier sent back
       c.grayAgain = nullptr;
-      work += PropagateAll(c);
+      work += PropagateAllAndRemark(c);
       lu_mem finalizedSize = SeparateUserdata(c);
       MarkPendingFinalizers(c);
-      const lu_mem finalizedWork = PropagateAll(c);
+      const lu_mem finalizedWork = PropagateAllAndRemark(c);
       finalizedSize += finalizedWork;
       work += finalizedWork;
       c.stats.weakTablesListed = c.weakTables.size();

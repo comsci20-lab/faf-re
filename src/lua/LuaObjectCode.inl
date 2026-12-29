@@ -915,7 +915,8 @@ namespace
       globalState->rootudata = valtogco(userdata);
       sweep_boundaries::NoteLinked(
         globalState, sweep_boundaries::kListUserdata, valtogco(userdata)
-      ); // Added in our engine implementation: lua_ParallelSweep
+      ); // Added in our engine implementation: lua_ParallelSweep, and lua_GcUpdate
+      lua::gc_log::Note(globalState, lua::gc_log::kUserdata, valtogco(userdata));
     }
 
     state->top->tt = static_cast<int>(userdata->tt);
@@ -966,7 +967,8 @@ extern "C" Udata* luaS_newudata(
   globalState->rootudata = valtogco(userdata);
   sweep_boundaries::NoteLinked(
     globalState, sweep_boundaries::kListUserdata, valtogco(userdata)
-  ); // Added in our engine implementation: lua_ParallelSweep
+  ); // Added in our engine implementation: lua_ParallelSweep, and lua_GcUpdate
+  lua::gc_log::Note(globalState, lua::gc_log::kUserdata, valtogco(userdata));
   return userdata;
 }
 
@@ -1009,6 +1011,7 @@ namespace
     globalState->rootudata = valtogco(userdata);
     sweep_boundaries::NoteLinked(
       globalState, sweep_boundaries::kListUserdata, valtogco(userdata)
-    ); // Added in our engine implementation: lua_ParallelSweep
+    ); // Added in our engine implementation: lua_ParallelSweep, and lua_GcUpdate
+    lua::gc_log::Note(globalState, lua::gc_log::kUserdata, valtogco(userdata));
     return userdata;
   }

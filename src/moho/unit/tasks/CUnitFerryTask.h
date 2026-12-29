@@ -58,17 +58,16 @@ namespace moho
     CUnitFerryTask();
 
     /**
-     * Allocates one ferry-task object and forwards dispatch-position context
-     * into in-place construction.
+     * Allocates one ferry-task object and forwards dispatch-position context into in-place construction. Returns
+     * nothing: a script of the constructor can end the order, which deletes the new task at once.
      */
-    [[nodiscard]] static CUnitFerryTask*
-    CreateFromDispatch(IAiCommandDispatchImpl* dispatch, const moho::math::Vector3f& ferryPosition);
+    static void CreateFromDispatch(IAiCommandDispatchImpl* dispatch, const moho::math::Vector3f& ferryPosition);
 
     /**
-     * Allocates one ferry-task object and forwards constructor arguments into
-     * in-place construction.
+     * Allocates one ferry-task object and forwards constructor arguments into in-place construction. Returns nothing,
+     * as above.
      */
-    [[nodiscard]] static CUnitFerryTask* Create(CCommandTask* parentTask, Unit* targetUnit);
+    static void Create(CCommandTask* parentTask, Unit* targetUnit);
 
     /**
      * Collects the owner army's LAND units that are waiting for a ferry (`UNITSTATE_WaitForFerry`, no assigned

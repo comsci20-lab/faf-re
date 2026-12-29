@@ -934,15 +934,13 @@ CAiBrain::CAiBrain(
     CreateLuaObject(factory, arg1, arg2, arg3);
   }
 
-  mPersonality = new (std::nothrow) CAiPersonality(mSim);
+  mPersonality = new CAiPersonality(mSim);
 
   mAiThreadStage = new CTaskStage();
   mAttackerThreadStage = new CTaskStage();
   mReservedThreadStage = new CTaskStage();
 
-  if (mPersonality) {
-    mPersonality->ReadData();
-  }
+  mPersonality->ReadData();
 }
 
 /**

@@ -37,6 +37,8 @@ namespace moho
   extern int ren_SkySim;
   extern int ren_Clouds;
   extern int ren_CloudsHalf;
+  extern int ren_CloudsQuads;
+  extern int ren_CloudsSkipEmpty;
   extern float ren_CloudShadows;
   extern int ren_SkySimDecals;
   extern int ren_SkySimHidden;
@@ -110,10 +112,12 @@ namespace moho
     std::shared_ptr<scfa::gal::GpuProgram> mSkyProgram;
     std::shared_ptr<scfa::gal::GpuProgram> mSkyDarkProgram; // ren_SkySimRows: the rows without sky
     std::shared_ptr<scfa::gal::GpuProgram> mNoiseProgram;
+    std::shared_ptr<scfa::gal::GpuProgram> mNoiseCellsProgram; // ren_CloudsSkipEmpty
     std::shared_ptr<scfa::gal::GpuProgram> mHorizonProgram;
     std::shared_ptr<scfa::gal::GpuProgram> mCloudsProgram;
     std::shared_ptr<scfa::gal::GpuProgram> mCloudsHalfProgram; // ren_CloudsHalf: the march
     std::shared_ptr<scfa::gal::GpuProgram> mCloudsUpProgram;   // and the blend up
+    std::shared_ptr<scfa::gal::GpuProgram> mCloudsUpInQuads;   // ren_CloudsQuads
     std::shared_ptr<scfa::gal::GpuBuffer> mCloudTerms;
     std::shared_ptr<scfa::gal::GpuProgram> mShadowProgram;
     std::shared_ptr<scfa::gal::GpuProgram> mShadowBlendProgram;
@@ -127,6 +131,9 @@ namespace moho
     std::shared_ptr<scfa::gal::GpuBuffer> mSkyView;
     std::shared_ptr<scfa::gal::GpuBuffer> mNoise;
     std::shared_ptr<scfa::gal::GpuBuffer> mHorizon;
-    bool mHorizonValid = false; // mHorizon holds the sky of a frame the computed sky was drawn in
+    std::vector<std::uint8_t> mHorizonFor; // the constants it was worked out with, without the camera and the time
+    float mHorizonPlace[2]{};              // where the camera stood on the map then, km
+    float mHorizonSeconds = 0.0f;          // and the clouds' time
+    bool mHorizonValid = false;            // mHorizon holds the sky of a frame the computed sky was drawn in
   };
 } // namespace moho

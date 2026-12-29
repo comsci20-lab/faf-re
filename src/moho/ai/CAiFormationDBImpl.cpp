@@ -5,7 +5,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <new>
 #include <typeinfo>
 
 #include "scfa/core/containers/ArchiveSerialization.h"
@@ -637,7 +636,7 @@ CAiFormationInstance* CAiFormationDBImpl::NewFormation(
   // in tuple (scalar-first) order; the caller-facing floats are its named
   // lanes, so it is reassembled here.
   const moho::math::Quaternionf orientation(orientW, orientX, orientY, orientZ);
-  auto* const formation = new (std::nothrow) CAiFormationInstance(
+  auto* const formation = new CAiFormationInstance(
     mSim,
     mSim->mRules,
     static_cast<EUnitCommandType>(commandType),

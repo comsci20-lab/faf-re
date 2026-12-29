@@ -52,7 +52,7 @@ Clip child quads and lines (and axis-aligned glyphs) to this control's bounds
 CMauiControl:SetDrawApart( apart )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/CMauiControl.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/ui/CMauiControl.cpp)*
 
 True: a new draw begins with this control. For one that changes often, so that what is drawn before it can stay the last frame's (ui_DrawApart)
 
@@ -88,7 +88,7 @@ panel:Hide()  -- fades out; panel:IsHidden() is true at once
 CMauiControl:SetKeepHidden( boolean keep )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/CMauiControl.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/ui/CMauiControl.cpp)*
 
 True: showing the parent leaves this control hidden when a script hid it, and showing this control while its parent is hidden lets it appear together with the parent
 

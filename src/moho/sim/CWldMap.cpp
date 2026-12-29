@@ -147,7 +147,7 @@ namespace moho
    */
   CWldProps* WLD_CreateProps()
   {
-    return new (std::nothrow) CWldProps();
+    return new CWldProps();
   }
 
   /**

@@ -9,6 +9,7 @@ local Group = import('/lua/maui/group.lua').Group
 local Prefs = import('/lua/user/prefs.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+EngineSays = Lang.EngineSays
 local GameCards = import('/scfa/modules/lua/ui/launcher/gamecards.lua')
 local JoinObserve = import('/scfa/modules/lua/ui/launcher/joinobserve.lua')
 local SwitchMod = import('/scfa/modules/lua/ui/launcher/switchmod.lua')
@@ -302,7 +303,7 @@ function Build(launcher, page)
         if loaded ~= '' and action.mod ~= '' and action.mod ~= loaded then
             local ok, why = launcher:RestartOn(action.mod, action)
             if not ok then
-                self:Say(tostring(why))
+                self:Say(EngineSays(why))
             end
             return
         end

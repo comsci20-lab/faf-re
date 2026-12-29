@@ -54,19 +54,21 @@ The key id is the hex of the first 16 bytes of the SHA-256 of the raw public key
 
 | Call | Body | Answer |
 |---|---|---|
-| `PUT /api/v1/planes/<name>`, every heartbeat | `{"version", "regions":[{"region","hosts","free_games","games","provisioning","max_hosts","can_provision"}]}` | `{"status","level","heartbeat_seconds"}` |
-| `GET /api/v1/planes/<name>/work?wait=25`, a long poll | none | `{"launches":[{"room","region","name","map","seats":[{"uid","name","faction","team"}],"options"}], "demand":[{"region","rooms","seats"}]}` |
+| `PUT /api/v1/planes/<name>`, every heartbeat | `{"version", "regions":[{"region","hosts","free_games","games","provisioning","max_hosts","can_provision","game_versions":[{"version","hosts","free_games"}],"provision_version"}]}` | `{"status","level","heartbeat_seconds"}` |
+| `GET /api/v1/planes/<name>/work?wait=25`, a long poll | none | `{"launches":[{"room","region","name","map","game_version","seats":[{"uid","name","faction","team"}],"options"}], "demand":[{"region","game_version","rooms","seats"}]}` |
 | `POST /api/v1/planes/<name>/rooms/<room>` | `{"state":"handed","host","request","join":{"<FAF id>":"/connectserver …"}}` or `{"state":"failed","error"}` | `{"ok":true}` |
 
 In the heartbeat:
 
 - `free_games` counts the games the region's reachable hosts can start now through their player-hosting pools.
 - `provisioning` counts the machines being made in that region.
+- `game_versions` says which FAF game version (such as 3841) those hosts and free games have. A host that doesn't say its version is counted in `hosts` and `free_games` only. `provision_version` is the version of the machines the plane makes ([PROVISIONING.md](PROVISIONING.md), `game_version`), and is absent when the configuration doesn't say.
 
 In the work answer:
 
-- `demand` is the rooms the master reserved on this plane, region by region. The provisioner keeps capacity for them. When the master hasn't answered for 2 minutes, the last demand no longer counts, so a master that went away doesn't keep machines up.
-- Each launch becomes a player's request on the region's host with the most free games. The plane waits for that request's lobby, then hands back every player's join line, keyed by FAF id. The master gives each player only their own line.
+- `demand` is the rooms the master reserved on this plane, for each region and game version. The provisioner keeps capacity for them. When the master hasn't answered for 2 minutes, the last demand no longer counts, so a master that went away doesn't keep machines up.
+- `game_version` is the game version the room's players have. The game's server and its players must have the same game data, or the game desyncs, so a room goes only to a host with that version.
+- Each launch becomes a player's request on the region's host with the most free games, among the hosts with the room's game version. When the region has none, the launch fails with a reason that names the versions its hosts have. The plane waits for that request's lobby, then hands back every player's join line, keyed by FAF id. The master gives each player only their own line.
 
 A launch the master sends again is followed, not made again: the plane keeps each room's request under `launch:<room>` in its store. A launch that fails cancels its request on the host and drops that record, so the master may send the room to this plane again.
 

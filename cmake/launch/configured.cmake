@@ -259,6 +259,18 @@ function(scfa_configure_key out folder preset checkout)
 build.ninja ${generated}\ntoolchain ${toolchain}\n${environment}${programs}${dependencies}" PARENT_SCOPE)
 endfunction()
 
+# Sets <out> to what the object files of <preset> are made with, beside what their commands and their sources say: the
+# compiler, the SDK, and what both read from the environment. "" when something cannot be asked. <...> are the arguments
+# of a configure that finds no settings in its build folder.
+function(scfa_objects_key out preset)
+  set(${out} "" PARENT_SCOPE)
+  _scfa_key_environment(environment)
+  _scfa_key_toolchain(toolchain cmake "${preset}" ${ARGN}) # cmake/: a folder without a CMakeCache.txt
+  if(NOT environment STREQUAL "" AND NOT toolchain STREQUAL "")
+    set(${out} "cmake ${CMAKE_VERSION}\ntoolchain ${toolchain}\n${environment}" PARENT_SCOPE)
+  endif()
+endfunction()
+
 # Sets <out> to ON when the build folder <folder> is what a configure with <key> would leave.
 function(scfa_is_configured out folder key)
   set(${out} OFF PARENT_SCOPE)

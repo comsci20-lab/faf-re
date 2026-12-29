@@ -557,13 +557,33 @@ namespace
     Run("view:SimSpeedTip(rows[1], rows[1].parts.cpu)");
     EXPECT_EQ(
       Str("return extras[2]"),
-      "Simulates and carries Bob.\n\nClick to measure this PC again (20 to 60 seconds, in the background)."
+      "Simulates and carries Bob.\n\nClick to rerun the classic FAF CPU benchmark (best of three)."
     ) << "the player's own row: its part, then the click hint";
 
     // The plan changes: Bob simulates too, and his cell shows his speed again.
     Run("parts[2] = 'simulates' view:PaintSlot(rows[2])");
     EXPECT_EQ(Str("return rows[2].parts.cpuText.text"), "?");
     EXPECT_TRUE(Bool("return rows[2].parts.cpuText.shownColor ~= Theme.Colors.accent"));
+  }
+
+  // LocalValue describes the probe curve independently of the classic CPU score saved by the lobby.
+  TEST_F(
+    LuaCountryTip,
+    TheProbeReportsItsOwnScoreIndependentlyOfTheClassicBenchmark
+  )
+  {
+    Module("lobby/simspeed.lua");
+    Run(R"(
+      SimSpeed = modules['/scfa/modules/lua/ui/lobby/simspeed.lua']
+      function ScfaSimSpeed_Predict() end
+      state = { running = false, curve = 'text', cpuScore = 224 }
+      function ScfaSimProbe_State() return state end
+      function GetPreference() return 449 end
+    )");
+    EXPECT_EQ(Str("return tostring(SimSpeed.LocalValue())"), "224");
+    EXPECT_EQ(Str("return SimSpeed.LocalCurve()"), "text");
+    Run("state = { running = false }");
+    EXPECT_EQ(Str("return tostring(SimSpeed.LocalValue())"), "nil");
   }
 
   // The lowest speed is one held for 10 seconds, so a game that swings around its settled speed can hold none below it.

@@ -111,6 +111,8 @@ option(SCFA_FETCH_DEPENDENCIES "Fetch and patch dependencies/ at configure time"
 if(SCFA_FETCH_DEPENDENCIES)
   include(ScfaDependencies)
 endif()
+include(ScfaLicences)
+scfa_write_licences(windows)
 if(DEFINED ENV{DXSDK_DIR})
   file(TO_CMAKE_PATH "$ENV{DXSDK_DIR}" _scfa_dxsdk_default)
 else()

@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/lights/WreckGlowPatch.h"
+#include "moho/render/ExactNoise.h"
 
 #include <cstddef>
 #include <string>
@@ -13,22 +14,14 @@ namespace moho::lights
     // `age` and `born` in game ticks, ten a second. The wrecks of a map are born with the game.
     constexpr const char* kGlowCode = R"HLSL(
 // ---- FAF wreck glow (WreckGlowPatch.cpp, ren_WreckGlow) ----
-float ScfaWreckHash(float3 p)
-{
-    p = frac(p * float3(0.1031, 0.1030, 0.0973));
-    p += dot(p, p.yzx + 33.33);
-    return frac((p.x + p.y) * p.z);
-}
-
+)HLSL" SCFA_EXACT_NOISE_HLSL R"HLSL(
 float ScfaWreckNoise(float3 p)
 {
     float3 cell = floor(p);
     float3 f = p - cell;
     f = f * f * (3.0 - 2.0 * f);
-    float4 low = float4(ScfaWreckHash(cell), ScfaWreckHash(cell + float3(1, 0, 0)), ScfaWreckHash(cell + float3(0, 1, 0)),
-                        ScfaWreckHash(cell + float3(1, 1, 0)));
-    float4 high = float4(ScfaWreckHash(cell + float3(0, 0, 1)), ScfaWreckHash(cell + float3(1, 0, 1)),
-                         ScfaWreckHash(cell + float3(0, 1, 1)), ScfaWreckHash(cell + float3(1, 1, 1)));
+    float4 low, high;
+    ExactCorners3(cell, low, high);
     float4 z = lerp(low, high, f.z);
     float2 y = lerp(z.xy, z.zw, f.y);
     return lerp(y.x, y.y, f.x);

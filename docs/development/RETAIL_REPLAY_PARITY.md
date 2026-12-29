@@ -105,7 +105,7 @@ The same run by player count and game length, before the fixes:
   <img alt="Share of replays that did not pass. By player count: 2 players 3.8 %, 3 players 7.2 %, 4 players 8.7 %, 5 to 7 players 3.7 %, 8 players 0.8 %, 9 to 11 players 0.9 %, 12 or more players 0.8 %. By game length: under 10 minutes 6.1 %, 10 to 20 minutes 2.4 %, 20 to 30 minutes 1.8 %, 30 to 45 minutes 2.8 %, 45 to 60 minutes 3.7 %, 60 to 90 minutes 6.2 %, 90 minutes or more 10.0 %." src="../images/parity-breakdown-light.svg">
 </picture>
 
-48 of the 50 mismatches at 4 players are on survival_horde_ee, survival_horde_ee_ba, survival_cybran_wrath and survival_horde, maps named under maps and content above. In games of 90 minutes or more, 15 of the 20 runner failures are timeouts, where the job's time ran out. `tools/parity-data/chart.py` draws these charts from the run's report.
+48 of the 50 mismatches at 4 players are on survival_horde_ee, survival_horde_ee_ba, survival_cybran_wrath and survival_horde, maps named under maps and content above. In games of 90 minutes or more, 15 of the 20 runner failures are timeouts, where the job's time ran out. `scfa_replays charts` draws these charts from the run's report.
 
 ### All three CI runs
 

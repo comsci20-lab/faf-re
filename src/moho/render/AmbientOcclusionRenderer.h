@@ -8,6 +8,7 @@
 
 #include <memory>
 
+#include "moho/render/RayKernels.h"
 #include "moho/render/RayPoints.h"
 
 namespace scfa::gal
@@ -55,11 +56,8 @@ namespace moho
     /** Re-bakes terrain shadows when the map's heightfield or the sun changed; false when there are none. */
     [[nodiscard]] bool PrepareTerrainShadows(const float sun[3]);
 
-    /** The programs that trace on a coarser grid (ren_RayPoints), made when a view first needs them. */
-    [[nodiscard]] bool PreparePointPrograms();
-
-    /** The program that traces into the light layer (ren_LightLayer), made when a view first needs it. */
-    [[nodiscard]] bool PrepareLayerProgram();
+    /** The pass that brings a coarser grid's points (ren_RayPoints) to the frame, made when a view first needs it. */
+    [[nodiscard]] bool PreparePointComposite();
 
     scfa::gal::Device* mDevice = nullptr;
     bool mSupported = false;
@@ -79,12 +77,11 @@ namespace moho
     std::uint32_t mShadowAcross = 0U;
     std::uint32_t mShadowDown = 0U;
     std::shared_ptr<scfa::gal::GpuProgram> mComposite;
+    std::shared_ptr<scfa::gal::GpuProgram> mQuadComposite; // the same with a quarter of the reads (ren_AoQuads)
     RayPointBuffer mTerms;
-    std::shared_ptr<scfa::gal::GpuProgram> mPointCompute;
+    RayKernels mKernels; // the traced occlusion's
     std::shared_ptr<scfa::gal::GpuProgram> mPointComposite;
-    bool mPointProgramsTried = false;
-    std::shared_ptr<scfa::gal::GpuProgram> mLayerCompute;
-    bool mLayerProgramTried = false;
+    bool mPointCompositeTried = false;
     RayPointBuffer mPointTerms;
     RayPointLog mPointLog;
     std::uint32_t mPointFrame = 0U;

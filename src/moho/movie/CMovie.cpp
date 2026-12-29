@@ -134,15 +134,13 @@ namespace moho
     CMovie** const outMovie
   )
   {
-    CMovie* allocatedStorage = static_cast<CMovie*>(::operator new(sizeof(CMovie), std::nothrow));
+    CMovie* allocatedStorage = static_cast<CMovie*>(::operator new(sizeof(CMovie)));
     CMovie* constructedMovie = nullptr;
-    if (allocatedStorage != nullptr) {
-      try {
-        constructedMovie = ::new (allocatedStorage) CMovie();
-      } catch (...) {
-        ::operator delete(allocatedStorage);
-        throw;
-      }
+    try {
+      constructedMovie = ::new (allocatedStorage) CMovie();
+    } catch (...) {
+      ::operator delete(allocatedStorage);
+      throw;
     }
 
     *outMovie = constructedMovie;

@@ -142,6 +142,53 @@ namespace moho::environment
       sums.ambience * linear(Luminance(light.ambience)) + sums.fill * linear(Luminance(light.shadowFill));
   }
 
+  HourLook HourLookAt(
+    const Light& map,
+    const Light& now,
+    const LightSums& sums,
+    const float strength
+  ) noexcept
+  {
+    HourLook look;
+    const auto linear = [&sums](const float colour) {
+      return std::pow(std::max(colour, 0.0f), sums.power);
+    };
+    // Open level ground under the hour's light against the same under the map's own, added up the same way.
+    const auto level = [&](const Light& light, const float height, const int k) {
+      return sums.sun * linear(light.colour[k]) * height + sums.ambience * linear(light.ambience[k]) +
+        sums.fill * linear(light.shadowFill[k]);
+    };
+    const float mapLength = std::sqrt(
+      map.direction[0] * map.direction[0] + map.direction[1] * map.direction[1] + map.direction[2] * map.direction[2]
+    );
+    const float mapHeight = mapLength > 1.0e-4f ? std::max(map.direction[1] / mapLength, 0.0f) : 1.0f;
+    const float hourHeight = std::max(now.direction[1], 0.0f);
+    for (int k = 0; k < 3; ++k) {
+      const float noon = level(map, mapHeight, k);
+      look.groundShare[k] = std::clamp(level(now, hourHeight, k) / std::max(noon, 1.0e-4f), 0.02f, 4.0f);
+      look.displayTint[k] = std::clamp(PictureShare(look.groundShare[k], sums.power, sums.film), 0.02f, 1.5f);
+    }
+    // A surface that takes this as its whole light would show the hour's colour harder than lit ground does.
+    const float grey = Luminance(look.displayTint);
+    for (int k = 0; k < 3; ++k) {
+      look.displayTint[k] = grey + (look.displayTint[k] - grey) * 0.7f;
+      look.lightTint[k] = LightShare(look.displayTint[k], 2.2f, sums.film);
+    }
+    look.nightShare = std::clamp(2.0f - 2.0f * grey, 0.0f, 1.0f);
+    for (int k = 0; k < 3; ++k) {
+      const float light = map.colour[k] * mapHeight + map.ambience[k];
+      look.nightGround[k] = std::max(strength * light + map.shadowFill[k] * (1.0f - light), 0.0f) * look.nightShare;
+    }
+    return look;
+  }
+
+  float NoonGain(
+    const float displayTint
+  ) noexcept
+  {
+    return std::max(1.0f / std::clamp(displayTint, 0.1f, 1.0f) - 1.0f, 0.0f);
+  }
+
   Sky SkyAt(
     const Spec& spec,
     const Light& map,

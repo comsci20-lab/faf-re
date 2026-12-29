@@ -51,6 +51,7 @@
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/LaunchInfoBase.h"
 #include "moho/misc/SessionStartup.h"
+#include "scfa/core/streams/MemBufferStream.h"
 #include "moho/render/CDecalTypes.h"
 #include "moho/render/camera/CameraImpl.h"
 #include "moho/net/CClientManagerImpl.h"
@@ -82,6 +83,7 @@
 #include "server/ServerNet.h"
 #include "server/ServerViews.h"
 #endif
+#include "headless/ReplayFile.h"
 #include "headless/ReplayFpuReport.h"
 #include "headless/ReplayEffectOps.h"
 #include "headless/ReplayKeyframes.h"
@@ -560,6 +562,32 @@ namespace scfa::headless
     return gChecksumWatch != nullptr ? gChecksumWatch->Mismatches() : 0;
   }
 
+  fa::auto_ptr<moho::SWldSessionInfo> OpenReplay(
+    const std::string& path,
+    std::string& why,
+    std::unique_ptr<scfa::Stream>* const commands,
+    const int skipBeats
+  )
+  {
+    fa::string reason;
+    fa::auto_ptr<moho::SWldSessionInfo> session;
+    if (!IsFafReplay(path)) {
+      session = moho::VCR_SetupReplaySession(path.c_str(), &reason, commands, skipBeats);
+    } else if (const auto stream = UnpackFafReplay(path)) {
+      session = moho::VCR_SetupReplaySessionFromStream(
+        std::make_unique<scfa::MemBufferStream>(scfa::CopyMemBuffer(stream->data(), stream->size())),
+        path.c_str(),
+        &reason,
+        commands,
+        skipBeats
+      );
+    } else {
+      reason = stream.error().c_str();
+    }
+    why = reason.empty() ? "its game version is not supported" : reason.c_str();
+    return session;
+  }
+
   SReplayResult RunReplay(
     const SReplayOptions& options
   )
@@ -663,12 +691,17 @@ namespace scfa::headless
         return result;
       }
     } else {
-      sessionInfo = moho::VCR_SetupReplaySession(
-        options.replayPath.c_str(), nullptr, rejoinRehearsal || options.seats ? &rejoinRecording : nullptr, skipBeats
-      );
+      std::string why;
+      sessionInfo =
+        OpenReplay(options.replayPath, why, rejoinRehearsal || options.seats ? &rejoinRecording : nullptr, skipBeats);
+      if (sessionInfo.get() == nullptr) {
+        result.error = "cannot open the replay: " + why;
+      }
     }
     if (sessionInfo.get() == nullptr) {
-      result.error = "cannot open the replay, or its game version is not supported";
+      if (result.error.empty()) {
+        result.error = "cannot open the replay, or its game version is not supported";
+      }
       return result;
     }
 
@@ -676,6 +709,15 @@ namespace scfa::headless
     const int armyCount = static_cast<int>(launchInfo->mArmyLaunchInfo.size());
     if (options.focusArmy < -1 || options.focusArmy >= armyCount) {
       result.error = "focus army out of range (the replay has " + std::to_string(armyCount) + " armies)";
+      return result;
+    }
+    // Before the load, so nobody waits for a game that says nothing about this build.
+    if (
+      const std::string missing = moho::SCFA_MissingSimFixes(moho::SCFA_SessionScenarioText(*sessionInfo));
+      !missing.empty() && !options.playMissingFixes && !liveLockstep && !liveRejoin
+    ) {
+      result.error = "the recording plays with sim fixes this build doesn't have (" + missing +
+        "), so it would desync; --play-missing-fixes plays it all the same";
       return result;
     }
 

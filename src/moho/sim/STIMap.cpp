@@ -2033,7 +2033,7 @@ namespace moho
 
     const float numerator = PlaneSide(pos, normal, planeDistance);
     const float denominator = Dot3(dir, normal);
-    res->distance = -(numerator / denominator);
+    res->distance = platform::Minus(numerator / denominator);
     return true;
   }
 
@@ -2081,7 +2081,7 @@ namespace moho
 
     const float numerator = PlaneSide(pos, normal, planeDistance);
     const float denominator = Dot3(dir, normal);
-    res->distance = -(numerator / denominator);
+    res->distance = platform::Minus(numerator / denominator);
     return true;
   }
 

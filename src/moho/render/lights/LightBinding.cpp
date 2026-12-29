@@ -16,6 +16,8 @@
 #include "scfa/gal/TextureContext.h"
 #include "moho/console/CConCommand.h"
 #include "moho/render/d3d/ShaderVar.h"
+#include "moho/render/environment/Environment.h"
+#include "moho/render/lighting/ModernLighting.h"
 #include "moho/render/lights/LightField.h"
 
 namespace moho::lights
@@ -64,6 +66,14 @@ namespace moho::lights
     "than dark ground, so many lights at once don't burn them to white. 0 turns it off.",
     &ren_DynLightsBright
   );
+  static float ren_DynLightsNight = 1.0f;
+  static TConVar<float> gTConVar_ren_DynLightsNight(
+    "ren_DynLightsNight",
+    "Dynamic Lights on the ground by night: how bright a light may make the dark ground, against the ground's own look "
+    "at noon, 0 to 2 (1 by default). Fades in through dusk; 0 holds a light to the dark ground's own brightness, as by "
+    "day.",
+    &ren_DynLightsNight
+  );
 
   namespace
   {
@@ -86,6 +96,7 @@ namespace moho::lights
       ShaderVar sunInfo{};
       ShaderVar ground{};
       ShaderVar groundBright{};
+      ShaderVar groundNoon{};
 
       explicit EffectVars(
         const char* effectFile
@@ -106,6 +117,7 @@ namespace moho::lights
         RegisterShaderVar("dynSunInfo", &sunInfo, effectFile);
         RegisterShaderVar("dynGround", &ground, effectFile);
         RegisterShaderVar("dynGroundBright", &groundBright, effectFile);
+        RegisterShaderVar("dynGroundNoon", &groundNoon, effectFile);
       }
     };
 
@@ -396,6 +408,16 @@ namespace moho::lights
     return 1.0f / (half * half);
   }
 
+  void NightGain(
+    float* const gain
+  ) noexcept
+  {
+    const float* const tint = Environment::Get().DisplayTint();
+    for (int k = 0; k < 3; ++k) {
+      gain[k] = environment::NoonGain(tint[k]) * std::clamp(ren_DynLightsNight, 0.0f, 2.0f);
+    }
+  }
+
   void BindGround(
     const bool hdrCurve
   )
@@ -409,8 +431,21 @@ namespace moho::lights
       RelativeLimit(),
     };
     (void)SetVec(GetState().terrain.ground, ground);
-    const float bright[4] = {BrightFalloff(hdrCurve), 0.0f, 0.0f, 0.0f};
+    const float night = std::clamp(ren_DynLightsNight, 0.0f, 2.0f);
+    const float* const noon = Environment::Get().NightGround();
+    const float bright[4] = {BrightFalloff(hdrCurve), night * noon[0], night * noon[1], night * noon[2]};
     (void)SetVec(GetState().terrain.groundBright, bright);
+    // Modern lighting only: the classic composites add the map's colours up as their division does.
+    float own[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    const float share = Environment::Get().NightShare();
+    if (share > 0.0f && lighting::ModernGroundLit()) {
+      const float* const tint = Environment::Get().DisplayTint();
+      for (int k = 0; k < 3; ++k) {
+        own[k] = share / (std::max(noon[k], 0.05f * share) * std::clamp(tint[k], 0.1f, 1.0f));
+      }
+      own[3] = share * std::min(night, 1.0f);
+    }
+    (void)SetVec(GetState().terrain.groundNoon, own);
   }
 
   void SetSunShadowCamera(

@@ -68,7 +68,7 @@ namespace moho
     /** Adds the lamps to the light layer's points; false when none of them reaches the view. */
     [[nodiscard]] bool RenderInLayer(const GeomCamera3& camera, int x, int y, int width, int height);
 
-    /** How the lamps' light goes over a copy of the frame: LayerLampsOver's limits and falloff (LightLayerShader.h). */
+    /** How the lamps' light goes over a copy of the frame: LayerLampsOver's constants (LightLayerShader.h). */
     static void OverLimits(float (&limits)[8]);
 
     /**

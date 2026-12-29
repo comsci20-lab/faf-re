@@ -19,7 +19,9 @@ namespace moho
   extern float ren_RenderScaleFpsFloor;
 
   // The share the next frame draws the world at, given the player's own share (`ceiling`). Called by the view the
-  // temporal resolve rebuilds, or for the scaled world of a head; `ceiling` itself while no frame rate is set.
+  // temporal resolve rebuilds, or for the scaled world of a head; `ceiling` itself while no frame rate is set. The
+  // first display that asks in a frame decides how far below its ceiling the picture goes, the others go as far below
+  // theirs.
   [[nodiscard]] float REN_DynamicRenderScale(float ceiling);
   /// The share the world was last drawn at, for what tells the player of it.
   [[nodiscard]] float REN_RenderShareInUse() noexcept;

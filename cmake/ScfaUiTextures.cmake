@@ -8,7 +8,8 @@
 # Making them needs Python 3 with Pillow and NumPy, and Chrome or Chromium to draw the design. SCFA_UI_TEXTURES:
 # AUTO (default) makes them when those are there and says so when they aren't; ON stops the configure without them;
 # OFF never makes them. Without the archive the game runs as before: the option keeps the original look and the
-# launcher draws its outline emblem where the logo goes.
+# launcher draws its outline emblem where the logo goes. SCFA_UI_TEXTURES_FILE names an archive that was made elsewhere
+# (tools/ui-textures/archive.cmake), for a build without Chrome: it is taken as it is, and nothing is drawn.
 
 include_guard(GLOBAL)
 
@@ -18,9 +19,17 @@ set(SCFA_UI_TEXTURES "AUTO" CACHE STRING "Make scfa-ui.nx2, the engine's interfa
 set_property(CACHE SCFA_UI_TEXTURES PROPERTY STRINGS AUTO ON OFF)
 set(SCFA_UI_ARCHIVE "" CACHE INTERNAL "scfa-ui.nx2 as the build makes it, empty when it isn't made")
 
+set(SCFA_UI_TEXTURES_FILE "" CACHE FILEPATH "A scfa-ui.nx2 made elsewhere, in place of drawing one")
+
 set(_scfa_ui_dir "${PROJECT_SOURCE_DIR}/tools/ui-textures")
 set(_scfa_ui_ok FALSE)
-if(NOT SCFA_UI_TEXTURES STREQUAL "OFF")
+if(SCFA_UI_TEXTURES_FILE)
+  get_filename_component(_scfa_ui_archive "${SCFA_UI_TEXTURES_FILE}" ABSOLUTE BASE_DIR "${PROJECT_SOURCE_DIR}")
+  if(NOT EXISTS "${_scfa_ui_archive}")
+    message(FATAL_ERROR "SCFA_UI_TEXTURES_FILE: there is no file ${_scfa_ui_archive}")
+  endif()
+  set(SCFA_UI_ARCHIVE "${_scfa_ui_archive}" CACHE INTERNAL "scfa-ui.nx2, made elsewhere")
+elseif(NOT SCFA_UI_TEXTURES STREQUAL "OFF")
   find_package(Python3 COMPONENTS Interpreter QUIET)
   set(_scfa_ui_check_error "")
   if(Python3_Interpreter_FOUND)

@@ -109,6 +109,9 @@ namespace
       R"(|(\S*/)?(nproc|id|ps|df|du|stat|lsof|uname|getconf|sysctl|vm_stat|sw_vers|tasklist|xcode-select)(\.exe)? )"
       R"(|sh \S*linux-programs\.sh )" // reads /proc
       R"(|powershell (?!.*(SetValue|Start-|Stop-|Remove-|Set-)).*(Get-CimInstance Win32_Process|::IsProcessorFeaturePresent))"
+      // scfa_program_in of cmake/launch/systems/windows.cmake gives a folder its own name, which fails while someone
+      // works in it
+      R"(|cmd /d /v:on /c ren !SCFA_FROM! !SCFA_TO! )"
       R"(|xcrun .*--(find|show-))"
       R"(|find (?!.*( -delete| rm )))"
       R"(|git (-[cC] \S+ )*(--exec-path|rev-parse|remote --verbose|merge-base|ls-files|diff|describe|show|status|log|check-attr|ls-tree|cat-file|rev-list) )"

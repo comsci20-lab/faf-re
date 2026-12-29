@@ -1,6 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include <atomic>
+#include "moho/terrain/water/WaterlineGrid.h"
 
 namespace moho
 {
@@ -18,5 +20,16 @@ namespace moho::water
 
   // Apply the visible bodies' change in volume once, just before the solver consumes the sources.
   void FeedWaterBodyStep();
+
+  // In a close view, sample a fine pressure wave from the mesh's waterline. This does
+  // not enter the queue of volume changes or displace the hull a second time.
+  bool InBowView(float x, float z);
+  void NoteWetBow(const WetBow& bow);
+
+  // Effects may tick on workers. Read only the last published detail fade.
+  // Negative means the simulated ship effects are disabled.
+  // The headless build also ticks emitters and has no water renderer.
+  inline std::atomic<float> gWakeParticleFade{-1.f};
+
   bool UseWaterSourceMask();
 } // namespace moho::water

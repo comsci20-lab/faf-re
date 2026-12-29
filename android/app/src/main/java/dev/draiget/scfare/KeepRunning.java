@@ -53,8 +53,11 @@ public final class KeepRunning extends Service {
 
     private static final String TAG = "scfa-re";
     private static final String CHANNEL = "background";
+    private static final String CHANNEL_DONE = "transfers";
     private static final int NOTIFICATION = 1;
+    private static final int NOTIFICATION_DONE = 2;
     private static final long CHECK_MS = 30_000;
+    private static final long PROGRESS_THROTTLE_MS = 1_000;
 
     private static Need sNeed = Need.NOTHING;
     /** When the player left the app (elapsedRealtime), 0 while they are in it; and the page they left it from. */
@@ -65,21 +68,86 @@ public final class KeepRunning extends Service {
     /** Android was asked for the service, which comes a moment later and must not be stopped before. */
     private static boolean sStarted;
     private static KeepRunning sService;
+    private static String sProgressText;
+    private static int sProgressPermille = -1;
+    private static long sLastProgressNotify;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable check = this::check;
     private PowerManager.WakeLock wakeLock;
 
+    /** Whether the player is currently away from the app. */
+    static boolean inBackground() {
+        return sLeftAt != 0;
+    }
+
     /** What is under way now. */
     static void need(Context context, Need need) {
         sNeed = need;
+        if (need != Need.WORK) {
+            sProgressText = null;
+            sProgressPermille = -1;
+            sLastProgressNotify = 0;
+        }
         follow(context);
+    }
+
+    /** Updates the ongoing background notification with transfer progress (throttled). */
+    static void progress(Context context, String text, int permille) {
+        sProgressText = text;
+        sProgressPermille = permille;
+        if (sService != null && wanted() && sNeed == Need.WORK) {
+            long now = SystemClock.elapsedRealtime();
+            if (now - sLastProgressNotify >= PROGRESS_THROTTLE_MS) {
+                sLastProgressNotify = now;
+                sService.getSystemService(NotificationManager.class).notify(NOTIFICATION, sService.notification());
+            }
+        }
+    }
+
+    /** Posts a one-shot completion or failure notification when a background transfer ends. */
+    static void notifyTransferFinished(Context context, String title, String text, boolean readyToPlay) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null) {
+            return;
+        }
+        manager.createNotificationChannel(
+            new NotificationChannel(CHANNEL_DONE, context.getString(R.string.transfer_channel),
+                NotificationManager.IMPORTANCE_DEFAULT));
+        Intent back = new Intent(context, SetupActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Notification.Builder builder = new Notification.Builder(context, CHANNEL_DONE)
+            .setSmallIcon(R.drawable.notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(new Notification.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(context, 1, back,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        if (readyToPlay) {
+            Intent playIntent = new Intent(context, SetupActivity.class)
+                .putExtra(SetupActivity.EXTRA_AUTO_PLAY, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent playPending = PendingIntent.getActivity(context, 2, playIntent,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            builder.addAction(
+                new Notification.Action.Builder(null, context.getString(R.string.play), playPending).build());
+        }
+        try {
+            manager.notify(NOTIFICATION_DONE, builder.build());
+        } catch (SecurityException ignored) {
+            // Notifications permission was denied; ignore silently.
+        }
     }
 
     /** The player is in the app: a page's onResume. */
     static void entered(Context context) {
         sLeftAt = 0;
         sGivenUp = false;
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager != null) {
+            manager.cancel(NOTIFICATION_DONE);
+        }
         follow(context);
     }
 
@@ -172,7 +240,12 @@ public final class KeepRunning extends Service {
             .setSmallIcon(R.drawable.notification)
             .setContentTitle(getString(R.string.brand))
             .setOngoing(true);
-        if (sNeed.text != 0) {
+        if (sNeed == Need.WORK && sProgressText != null) {
+            notification.setContentText(sProgressText);
+            if (sProgressPermille >= 0) {
+                notification.setProgress(1000, sProgressPermille, false);
+            }
+        } else if (sNeed.text != 0) {
             notification.setContentText(getString(sNeed.text));
         }
         if (sPage != null) {

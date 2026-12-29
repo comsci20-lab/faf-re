@@ -21,7 +21,7 @@
 # Exit:      0 when every game was compared and the profile is stored, else the
 #            status of the step that failed.
 
-set(SCFA_NEEDS python3)
+set(SCFA_NEEDS curl) # for what scfa_replays gets from FAF
 
 include("${SCFA_ROOT}/cmake/launch/replays.cmake")
 

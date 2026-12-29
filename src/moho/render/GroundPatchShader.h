@@ -2,6 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include "moho/render/ExactNoise.h"
+
 // HLSL shared by what is laid on the ground (WreckGround, HitMarks), put before their own source: noise, the
 // heightfield copy (GroundHeights) and SkySim's sun on the ground.
 
@@ -11,11 +13,15 @@ namespace moho
 StructuredBuffer<uint> TerrainHeights : register(t1); // two 16-bit samples per element, row by row
 StructuredBuffer<float4> SunOnGround : register(t3);  // SkySim's: the clouds' darkening, whether the sun gets there
 
+)hlsl" SCFA_EXACT_NOISE_HLSL R"hlsl(
+// Whole numbers too, for places that are no lattice: takes steps of 1 / 1024.
 float Hash(float3 p)
 {
-    p = frac(p * float3(0.1031, 0.1030, 0.0973));
-    p += dot(p, p.yzx + 33.33);
-    return frac((p.x + p.y) * p.z);
+    uint3 v = asuint(int3(floor(p * 1024.0 + 0.5))) * 1664525u + 1013904223u;
+    v += v.yzx * v.zxy;
+    v ^= v >> 16u;
+    v += v.yzx * v.zxy;
+    return float(v.x >> 8u) * (1.0 / 16777216.0);
 }
 
 float Noise(float2 p, float seed)
@@ -23,8 +29,8 @@ float Noise(float2 p, float seed)
     const float2 i = floor(p);
     const float2 f = p - i;
     const float2 u = f * f * (3.0 - 2.0 * f);
-    return lerp(lerp(Hash(float3(i, seed)), Hash(float3(i + float2(1, 0), seed)), u.x),
-                lerp(Hash(float3(i + float2(0, 1), seed)), Hash(float3(i + float2(1, 1), seed)), u.x), u.y);
+    const float4 h = ExactCorners(i + floor(seed * 64.0 + 0.25) * float2(1.0, 7.0)); // a place of its own for each seed
+    return lerp(lerp(h.x, h.y, u.x), lerp(h.z, h.w, u.x), u.y);
 }
 
 // Three turned octaves, 0..1: no lattice shows.

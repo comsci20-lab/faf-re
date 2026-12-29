@@ -185,6 +185,7 @@ namespace scfa::headless
       std::unique_ptr<remote::wire::CSessionTableReaders> tables;
       std::unique_ptr<remote::client::CSyncRebuilder> rebuilder;
       remote::client::CViewFrameMerger merger;
+      remote::wire::SViewFrame merged; // as `CServerViewClient` keeps it
       std::vector<remote::wire::SUnitPose> poses;
       std::unordered_map<std::uint32_t, std::uint32_t> blips; // the sim's id of each blip with a pose, by its own
       std::uint64_t framesBad = 0;

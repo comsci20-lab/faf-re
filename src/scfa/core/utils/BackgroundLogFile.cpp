@@ -8,7 +8,10 @@
 #include <mutex>
 #include <streambuf>
 #include <string>
+#include <string_view>
 #include <thread>
+
+#include "scfa/core/utils/LogTextQueue.h"
 
 namespace scfa
 {
@@ -36,8 +39,15 @@ namespace scfa
 
       ~BackgroundFileBuf() override
       {
+        StopWriter();
+        std::fclose(mFile);
+      }
+
+      /** From here on each flush writes on the thread that logged. */
+      void StopWriter()
+      {
         {
-          const std::lock_guard<std::mutex> guard(mTextLock);
+          const std::lock_guard<std::mutex> guard(mWakeLock);
           mStop = true;
         }
         mWake.notify_all();
@@ -45,7 +55,6 @@ namespace scfa
           mWriter.join();
         }
         WritePendingNow();
-        std::fclose(mFile);
       }
 
       BackgroundFileBuf(const BackgroundFileBuf&) = delete;
@@ -55,12 +64,9 @@ namespace scfa
        */
       void TryWritePendingNow() noexcept
       {
-        const std::unique_lock<std::mutex> text(mTextLock, std::try_to_lock);
-        const std::unique_lock<std::mutex> file(mFileLock, std::try_to_lock);
-        if (text.owns_lock() && file.owns_lock()) {
-          WriteText(mPending);
-          mPending.clear();
-        }
+        mText.TryWriteOut([this](const std::string& text) {
+          WriteText(text);
+        });
       }
 
     protected:
@@ -89,86 +95,72 @@ namespace scfa
 
       int sync() override
       {
-        if (!log_Background) {
+        if (!log_Background || !AskWriter()) {
           WritePendingNow();
-          return 0;
         }
-        {
-          const std::lock_guard<std::mutex> guard(mTextLock);
-          mFlushWanted = true;
-        }
-        mWake.notify_one();
         return 0;
       }
 
     private:
+      /** False once the writer has ended. */
+      bool AskWriter()
+      {
+        {
+          const std::lock_guard<std::mutex> guard(mWakeLock);
+          if (mStop) {
+            return false;
+          }
+          mFlushWanted = true;
+        }
+        mWake.notify_one();
+        return true;
+      }
+
       void Append(
         const char* const text,
         const std::size_t count
       )
       {
-        bool tooMuch = false;
-        {
-          const std::lock_guard<std::mutex> guard(mTextLock);
-          mPending.append(text, count);
-          tooMuch = mPending.size() > kMaxPendingBytes;
-        }
-        if (tooMuch) {
+        if (mText.Append({text, count}) > kMaxPendingBytes) {
           WritePendingNow();
         }
       }
 
       void WritePendingNow()
       {
-        std::string writing;
-        {
-          const std::lock_guard<std::mutex> guard(mTextLock);
-          writing.swap(mPending);
-        }
-        const std::lock_guard<std::mutex> file(mFileLock);
-        WriteText(writing);
+        mText.WriteOut([this](const std::string& text) {
+          WriteText(text);
+        });
       }
 
-      // Under mFileLock.
+      // Called by mText alone, one thread at a time.
       void WriteText(
         const std::string& text
       ) noexcept
       {
-        if (!text.empty()) {
-          (void)std::fwrite(text.data(), 1U, text.size(), mFile);
-          (void)std::fflush(mFile);
-        }
+        (void)std::fwrite(text.data(), 1U, text.size(), mFile);
+        (void)std::fflush(mFile);
       }
 
       void WriterLoop()
       {
-        std::string writing;
-        std::unique_lock<std::mutex> text(mTextLock);
+        std::unique_lock<std::mutex> wake(mWakeLock);
         while (!mStop) {
-          mWake.wait_for(text, std::chrono::milliseconds(100), [this] {
+          mWake.wait_for(wake, std::chrono::milliseconds(100), [this] {
             return mStop || mFlushWanted;
           });
           mFlushWanted = false;
-          if (mPending.empty()) {
-            continue;
-          }
-          writing.clear();
-          writing.swap(mPending);
-          text.unlock();
-          {
-            const std::lock_guard<std::mutex> file(mFileLock);
-            WriteText(writing);
-          }
-          text.lock();
+          wake.unlock();
+          WritePendingNow();
+          wake.lock();
         }
       }
 
       char mFileBuffer[8192]; // mFile's, which the destructor closes first
       std::FILE* mFile = nullptr;
-      std::mutex mTextLock; // mPending, mFlushWanted, mStop
-      std::mutex mFileLock; // the writes to mFile, so they keep their order
+      LogTextQueue mText;   // the writes to mFile go through it, so they keep the order of the messages
+      std::mutex mWakeLock; // mFlushWanted, mStop
       std::condition_variable mWake;
-      std::string mPending;
       bool mFlushWanted = false;
       bool mStop = false;
       std::thread mWriter;
@@ -213,6 +205,13 @@ namespace scfa
     auto* const stream = new BackgroundLogStream(file);
     sStream = stream;
     return stream;
+  }
+
+  void StopBackgroundLog()
+  {
+    if (sStream != nullptr) {
+      sStream->mBuffer.StopWriter();
+    }
   }
 
   void FlushBackgroundLog() noexcept

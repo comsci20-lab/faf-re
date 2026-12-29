@@ -74,7 +74,11 @@ if(DEFINED WORKER)
     set(log "${WORK}/${preset}.log")
     string(TIMESTAMP begin "%s")
     message(NOTICE "${preset}: configures")
-    execute_process(COMMAND "${CMAKE_COMMAND}" --preset "${preset}" -B "${WORK}/${preset}"
+    set(more "")
+    if(preset STREQUAL "clang-x86-release-pgogen") # it needs a library that LLVM's archive has not, and nothing links here:
+      set(more "-DSCFA_PROFILE_RUNTIME=${WORK}/none.lib") # docs/reference/SWITCHES.md, "The 32-bit profile"
+    endif()
+    execute_process(COMMAND "${CMAKE_COMMAND}" --preset "${preset}" -B "${WORK}/${preset}" ${more}
       WORKING_DIRECTORY "${ROOT}" RESULT_VARIABLE status OUTPUT_FILE "${log}" ERROR_FILE "${log}")
     if(status EQUAL 0)
       message(NOTICE "${preset}: looks at the settings")

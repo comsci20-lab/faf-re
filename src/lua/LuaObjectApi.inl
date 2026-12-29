@@ -1359,6 +1359,24 @@ void luaS_resize(
 }
 
 /**
+ * Added in our engine implementation (`lua_GcUpdate`): luaM_realloc for a new string, which goes into the log of new
+ * objects here: a call more in newlstr changes the machine code of the interpreter's loop, which inlines that.
+ */
+[[gnu::noinline]] void* LuaNewStringBlock(
+  lua_State* const state,
+  void* const block,
+  const lu_mem oldSize,
+  const lu_mem size,
+  const lu_mem accountedOldSize,
+  const lu_mem accountedSize
+)
+{
+  void* const string = luaM_realloc(state, block, oldSize, size, accountedOldSize, accountedSize);
+  lua::gc_log::Note(state->l_G, lua::gc_log::kStrings, static_cast<GCObject*>(string));
+  return string;
+}
+
+/**
  * Allocates one `TString`, copies payload bytes plus terminating NUL, links it into the string-table bucket chain, and
  * triggers table growth when string usage exceeds bucket count.
  */
@@ -1371,7 +1389,9 @@ void luaS_resize(
 {
   constexpr int kLuaStringTableMaxGrowth = 0x3FFFFFFE;
 
-  GCObject* const object = static_cast<GCObject*>(luaM_reallocblock(state, nullptr, {0u, 0u}, sizestring(length)));
+  const LuaBlockSize size = sizestring(length);
+  // Changed in our engine implementation: LuaNewStringBlock, which tells lua_GcUpdate about the string.
+  GCObject* const object = static_cast<GCObject*>(LuaNewStringBlock(state, nullptr, 0u, size.real, 0u, size.accounted));
   TString* const stringObject = &object->ts;
   stringObject->len = length;
   stringObject->hash = hashValue;

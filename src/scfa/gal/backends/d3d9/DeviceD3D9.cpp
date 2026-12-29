@@ -1708,6 +1708,7 @@ namespace scfa::gal
     const unsigned int usageFlags = ((context->usage_ == 2U) ? 0x200U : 0U) | 0x8U;
     const D3DPOOL pool = (context->usage_ == 2U) ? D3DPOOL_DEFAULT : D3DPOOL_MANAGED;
 
+    auto buffer = std::make_shared<VertexBufferD3D9>();
     IDirect3DVertexBuffer9* nativeVertexBuffer = nullptr;
     const HRESULT createResult =
       mDevice->CreateVertexBuffer(byteWidth, usageFlags, 0U, pool, &nativeVertexBuffer, nullptr);
@@ -1715,7 +1716,8 @@ namespace scfa::gal
       ThrowGalErrorFromHresult("DeviceD3D9.cpp", 560, createResult);
     }
 
-    return std::shared_ptr<VertexBuffer>(new VertexBufferD3D9(context, nativeVertexBuffer));
+    buffer->SetBuffer(context, nativeVertexBuffer);
+    return buffer;
   }
 
   /**

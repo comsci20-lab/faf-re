@@ -3975,59 +3975,29 @@ namespace moho
     return (address + sizeof(ClusterMap)) <= regionEnd;
   }
 
-  /// Emits one line per corrupt lane entry, plus the whole array on the first hit, so the shape of the damage is
-  /// visible: a single bad slot means the `ClusterMap` block was recycled.
+  /// Says once in the log that an entry of the path finder's tables is damaged, with what the memory there looks like.
   void ReportCorruptClusterMapLane(
     const PathTables::Impl* const impl,
     ClusterMap** const slot,
     const ClusterMap* const cluster
   ) noexcept
   {
-    static bool sDumpedLane = false;
-
-    char line[256];
-    MEMORY_BASIC_INFORMATION info{};
-    const bool queried = ::VirtualQuery(cluster, &info, sizeof(info)) == sizeof(info);
-    (void)std::snprintf(
-      line,
-      sizeof(line),
-      "[CLUSTERLANE] bad slot=%p index=%d cluster=%p state=%08lX type=%08lX protect=%08lX\n",
-      static_cast<const void*>(slot),
-      static_cast<int>(slot - impl->mMaps.begin()),
-      static_cast<const void*>(cluster),
-      queried ? info.State : 0ul,
-      queried ? info.Type : 0ul,
-      queried ? info.Protect : 0ul
-    );
-    ::OutputDebugStringA(line);
-
-    if (sDumpedLane) {
+    static std::atomic<bool> sReported{false};
+    if (sReported.exchange(true)) {
       return;
     }
-    sDumpedLane = true;
-
-    (void)std::snprintf(
-      line,
-      sizeof(line),
-      "[CLUSTERLANE] impl=%p first=%p last=%p end=%p count=%d\n",
-      static_cast<const void*>(impl),
-      static_cast<const void*>(impl->mMaps.begin()),
-      static_cast<const void*>(impl->mMaps.end()),
-      static_cast<const void*>(impl->mMaps.begin() + impl->mMaps.capacity()),
-      static_cast<int>(impl->mMaps.size())
+    MEMORY_BASIC_INFORMATION info{};
+    const bool queried = ::VirtualQuery(cluster, &info, sizeof(info)) == sizeof(info);
+    scfa::Warnf(
+      "Path finder: entry %d of its %d tables is damaged (%p, memory state %08lX, type %08lX, protection %08lX); it's "
+      "left out, and units may take wrong ways",
+      static_cast<int>(slot - impl->mMaps.begin()),
+      static_cast<int>(impl->mMaps.size()),
+      static_cast<const void*>(cluster),
+      queried ? static_cast<unsigned long>(info.State) : 0ul,
+      queried ? static_cast<unsigned long>(info.Type) : 0ul,
+      queried ? static_cast<unsigned long>(info.Protect) : 0ul
     );
-    ::OutputDebugStringA(line);
-
-    for (ClusterMap** it = impl->mMaps.begin(); it != impl->mMaps.end(); ++it) {
-      (void)std::snprintf(
-        line,
-        sizeof(line),
-        "[CLUSTERLANE]   [%d] = %p\n",
-        static_cast<int>(it - impl->mMaps.begin()),
-        static_cast<const void*>(*it)
-      );
-      ::OutputDebugStringA(line);
-    }
   }
 
   void PathTables::DirtyClusters(

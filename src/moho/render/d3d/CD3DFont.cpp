@@ -15,7 +15,6 @@
 #include <map>
 #include <mutex>
 #include <memory>
-#include <new>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -1723,11 +1722,7 @@ namespace moho
       return {};
     }
 
-    CD3DFont* const createdFont = new (std::nothrow) CD3DFont(createdWin32Font);
-    if (createdFont == nullptr) {
-      DeleteObject(createdWin32Font);
-      return {};
-    }
+    CD3DFont* const createdFont = new CD3DFont(createdWin32Font);
 
     MsdfBinding binding{};
     binding.mFace = lookup.mFace;

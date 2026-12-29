@@ -1250,7 +1250,12 @@ namespace moho
     // Added in our engine implementation (ren_Grass): the ground before its decals, so the grass can keep off them.
     {
       const scfa::gal::RenderProfileScope profileGrass("TerrainGrassCopy"); // render profile: the grass's copy
-      GrassCover::Get().CaptureBeforeDecals();
+      const bool decals = ren_DecalOverDraw || !mSplatVertices.empty() ||
+        (ren_Decals && std::ranges::any_of(mDecalDrawCommands, [](const TerrainDecalDrawCommand& command) {
+        return command.decal->mType != WldTerrainDecalType_Normals &&
+          command.decal->mType != WldTerrainDecalType_NormalsAlpha;
+      }));
+      GrassCover::Get().CaptureBeforeDecals(decals);
     }
     {
       const scfa::gal::RenderProfileScope profileDecals("TerrainDecals"); // render profile: albedo decals

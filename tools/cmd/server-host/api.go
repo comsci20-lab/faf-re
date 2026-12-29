@@ -168,6 +168,7 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"cpus":      a.m.cpusWithLobbies(), "lobbies": a.liveLobbies(), "ai": aiKeys,
 			"nodes": a.m.nodes(), "links": a.m.links(), // plan WP17.16
 			"rtt_echo": a.rttEcho, "rtt_echo_counts": a.echoCounts(),
+			"game_version": a.settings.gameVersion(), // issue #855; 0 while it isn't known
 		}})
 	case p == "/api/v1/maps" && r.Method == http.MethodGet:
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "maps": a.mapList("/api/v1/maps/")})

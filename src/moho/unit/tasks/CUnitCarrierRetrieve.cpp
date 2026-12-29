@@ -63,7 +63,12 @@ namespace moho
       return;
     }
 
+    // Added in our engine implementation: the script can end the order, which deletes this task while it is made.
+    const CTaskDestroyWatch watch(*this);
     (void)mUnit->RunScript("OnStartTransportLoading");
+    if (IsTaskDestroyed(watch.Flag())) {
+      return;
+    }
 
     if (mUnit->SimulationRef != nullptr && mUnit->SimulationRef->mEntityDB != nullptr) {
       mUnit->SimulationRef->mEntityDB->RegisterEntitySet(mTrackedUnits);
@@ -77,15 +82,17 @@ namespace moho
    */
   CUnitCarrierRetrieve::~CUnitCarrierRetrieve()
   {
+    // Added in our engine implementation: reported first, as a script below can end the order, which deletes the task
+    // that asked for this one.
+    *mDispatchResult = static_cast<EAiResult>(mRetrievalComplete ? 1 : 2);
+
     if (mUnit != nullptr) {
       (void)mUnit->RunScript("OnStopTransportLoading");
       mUnit->AiTransport->TransportResetReservation();
       SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskCarrierRetrieve);
     }
 
-    if (mRetrievalComplete) {
-      *mDispatchResult = static_cast<EAiResult>(1);
-    } else {
+    if (!mRetrievalComplete) {
       // Walk every tracked-unit slot and have the still-living loaders drop
       // their in-flight navigator commands.
       for (Entity** it = mTrackedUnits.mVec.start_; it != mTrackedUnits.mVec.end_; ++it) {
@@ -103,7 +110,6 @@ namespace moho
           trackedUnit->AiNavigator->AbortMove();
         }
       }
-      *mDispatchResult = static_cast<EAiResult>(2);
     }
   }
 
@@ -111,18 +117,18 @@ namespace moho
    * Allocates one retrieve-task via `operator new`, then forwards `parentTask` and `trackedUnits` into
    * in-place construction.
    */
-  CUnitCarrierRetrieve* CUnitCarrierRetrieve::Create(
+  void CUnitCarrierRetrieve::Create(
     CCommandTask* const parentTask,
     const EntitySetTemplate<Unit>& trackedUnits
   )
   {
     void* const storage = ::operator new(sizeof(CUnitCarrierRetrieve));
     if (storage == nullptr) {
-      return nullptr;
+      return;
     }
 
     try {
-      return ::new (storage) CUnitCarrierRetrieve(parentTask, trackedUnits);
+      ::new (storage) CUnitCarrierRetrieve(parentTask, trackedUnits);
     } catch (...) {
       ::operator delete(storage);
       throw;
@@ -195,8 +201,12 @@ namespace moho
         SNavGoal surfaceGoal(surfaceCell);
         (void)surfaceGoal;
 
+        // Added in our engine implementation: a script of the surfacing can end the order and delete this task.
+        const bool* const destroyed = mDestroyFlag;
         mUnit->UnitMotion->SetNewTargetLayer(LAYER_Water);
-        mTaskState = TASKSTATE_Waiting;
+        if (!IsTaskDestroyed(destroyed)) {
+          mTaskState = TASKSTATE_Waiting;
+        }
         return 1;
       }
 

@@ -189,55 +189,6 @@ namespace moho::perfpanel
     mLastStep = -1.0;
   }
 
-  std::optional<double> OnePercentLow(
-    std::vector<float> frameMs
-  )
-  {
-    constexpr std::size_t kFewest = 100;
-    if (frameMs.size() < kFewest) {
-      return std::nullopt;
-    }
-    const std::size_t rank = (frameMs.size() * 99 + 99) / 100 - 1;
-    const auto slow = frameMs.begin() + static_cast<std::ptrdiff_t>(rank);
-    std::nth_element(frameMs.begin(), slow, frameMs.end());
-    return *slow > 0.0f ? std::optional<double>(1000.0 / static_cast<double>(*slow)) : std::nullopt;
-  }
-
-  namespace
-  {
-    /**
-     * Less waiting than this is no limit but the ends of the work: the rule of the dynamic resolution, which asks the
-     * same question (scfa/gal/backends/common/DynamicResolution.h).
-     */
-    double Noticed(
-      const double frameMs
-    ) noexcept
-    {
-      return std::max(0.5, 0.12 * frameMs);
-    }
-  } // namespace
-
-  Limit LimitOf(
-    const double frameMs,
-    const double limitWaitMs,
-    const double displayWaitMs,
-    const double cardWaitMs
-  ) noexcept
-  {
-    if (!(frameMs > 0.0)) {
-      return Limit::Unknown;
-    }
-    const double noticed = Noticed(frameMs);
-    const double most = std::max({limitWaitMs, displayWaitMs, cardWaitMs});
-    if (most <= noticed) {
-      return Limit::Cpu;
-    }
-    if (most == limitWaitMs) {
-      return Limit::FrameLimit;
-    }
-    return most == cardWaitMs ? Limit::Gpu : Limit::Display;
-  }
-
   Reading History::Read(
     const double now,
     const double frameLimit,
@@ -479,7 +430,8 @@ namespace moho::perfpanel
   }
 
   Cause PictureCause(
-    const Reading& reading
+    const Reading& reading,
+    const Words& say
   )
   {
     Cause cause;
@@ -487,8 +439,8 @@ namespace moho::perfpanel
       return cause;
     }
     const double frame = *reading.frameMs;
-    const auto of = [&](const double ms) {
-      return Text("%.1f of %.1f ms", ms, frame);
+    const auto of = [&](const char* const words, const double ms) {
+      return say.Filled(words, {Tenths(ms), Tenths(frame)});
     };
 
     // What each of the others would allow. The processor's is the most that it could do: its work is counted without
@@ -500,38 +452,40 @@ namespace moho::perfpanel
     };
     std::vector<Ceiling> others;
     if (reading.limit != Limit::FrameLimit && reading.frameLimit > 0.0) {
-      others.push_back({reading.frameLimit, Whole(reading.frameLimit) + " FPS (frame rate limit)"});
+      others.push_back({reading.frameLimit, say.Filled("{1} FPS (frame rate limit)", {Whole(reading.frameLimit)})});
     }
     if (reading.limit != Limit::Gpu && reading.gpuMs && *reading.gpuMs > 0.0) {
-      others.push_back({1000.0 / *reading.gpuMs, "About " + Whole(1000.0 / *reading.gpuMs) + " FPS (GPU)"});
+      others.push_back({1000.0 / *reading.gpuMs, say.Filled("About {1} FPS (GPU)", {Whole(1000.0 / *reading.gpuMs)})});
     }
     if (reading.limit != Limit::Cpu && reading.waitsTold && reading.workMs > 0.0) {
-      others.push_back({1000.0 / reading.workMs, "About " + Whole(1000.0 / reading.workMs) + " FPS (CPU)"});
+      others.push_back({1000.0 / reading.workMs, say.Filled("About {1} FPS (CPU)", {Whole(1000.0 / reading.workMs)})});
     }
 
     switch (reading.limit) {
     case Limit::FrameLimit:
-      cause.by = "Frame rate limit";
-      cause.reason = "Set to " + Whole(reading.frameLimit) + " FPS";
+      cause.by = say("Frame rate limit");
+      cause.reason = say.Filled("Set to {1} FPS", {Whole(reading.frameLimit)});
       break;
     case Limit::Display:
-      cause.by = reading.scene.vsync ? "Vertical sync" : "The display"; // its queue of pictures can be full without it
-      cause.reason = "Waiting " + of(reading.displayWaitMs);
+      cause.by =
+        say(reading.scene.vsync ? "Vertical sync" : "The display"); // its queue of pictures can be full without it
+      cause.reason = of("Waiting {1} of {2} ms", reading.displayWaitMs);
       break;
     case Limit::Gpu:
       cause.by = "GPU";
-      cause.reason = reading.gpuMs ? "Busy " + of(*reading.gpuMs) : "CPU waits " + of(reading.cardWaitMs);
+      cause.reason =
+        reading.gpuMs ? of("Busy {1} of {2} ms", *reading.gpuMs) : of("CPU waits {1} of {2} ms", reading.cardWaitMs);
       cause.good = false;
       break;
     case Limit::Cpu:
-      cause.by = "CPU, main thread";
-      cause.reason =
-        WhoFills(reading) == Filled::OtherPrograms ? "Other programs use all cores" : "Busy " + of(reading.workMs);
+      cause.by = say("CPU, main thread");
+      cause.reason = WhoFills(reading) == Filled::OtherPrograms ? say("Other programs use all cores")
+                                                                : of("Busy {1} of {2} ms", reading.workMs);
       cause.good = false;
       break;
     case Limit::Unknown:
-      cause.by = "Unknown";
-      cause.reason = "Vulkan and Direct3D 12 tell it";
+      cause.by = say("Unknown");
+      cause.reason = say("Vulkan and Direct3D 12 tell it");
       return cause;
     }
     // Held back at the rate that was asked for is as it should be.
@@ -549,7 +503,8 @@ namespace moho::perfpanel
   }
 
   Cause SpeedCause(
-    const Reading& reading
+    const Reading& reading,
+    const Words& say
   )
   {
     Cause cause;
@@ -561,16 +516,16 @@ namespace moho::perfpanel
     };
     std::vector<Player> slowest = reading.scene.players;
     std::ranges::stable_sort(slowest, {}, &Player::speed);
-    const auto name = [](const Player& player) {
-      return player.here ? std::string("This computer") : player.name;
+    const auto name = [&](const Player& player) {
+      return player.here ? say("This computer") : player.name;
     };
     const auto reach = [&](const Player& player) {
-      return "Up to " + times(player.speed) + " (" + (player.here ? std::string("this computer") : player.name) + ")";
+      return say.Filled("Up to {1} ({2})", {times(player.speed), player.here ? say("this computer") : player.name});
     };
 
     if (StateOf(*reading.speed, reading.speedTarget) == State::Good) {
-      cause.by = "Chosen game speed";
-      cause.reason = "Set to " + times(reading.speedTarget);
+      cause.by = say("Chosen game speed");
+      cause.reason = say.Filled("Set to {1}", {times(reading.speedTarget)});
       if (!slowest.empty()) {
         cause.next = reach(slowest.front());
       }
@@ -585,7 +540,7 @@ namespace moho::perfpanel
       StateOf(*reading.speed, slowest.front().speed) == State::Good
     ) {
       cause.by = name(slowest.front());
-      cause.reason = "Reaches " + times(slowest.front().speed) + " at most";
+      cause.reason = say.Filled("Reaches {1} at most", {times(slowest.front().speed)});
       if (slowest.size() > 1) {
         cause.next = reach(slowest[1]);
       }
@@ -601,18 +556,21 @@ namespace moho::perfpanel
     }
     const double room = 100.0 / reading.speedTarget;
     if (counted != 0 && all / static_cast<double>(counted) >= room * kWorkTooLate) {
-      cause.by = "This computer";
-      cause.reason = Text("A step takes %.0f ms, %.0f are allowed", all / static_cast<double>(counted), room);
+      cause.by = say("This computer");
+      cause.reason =
+        say.Filled("A step takes {1} ms, {2} are allowed", {Whole(all / static_cast<double>(counted)), Whole(room)});
       return cause;
     }
     if (!reading.scene.net.waitsFor.empty()) {
-      cause.by = "Waits for " + reading.scene.net.waitsFor;
-      cause.reason = reading.scene.net.last.wait == Wait::Readiness ? "Not ready yet"
-        : reading.scene.net.last.wait == Wait::Data                 ? "Orders have not arrived"
-                                                                    : "No answer yet";
+      cause.by = say.Filled("Waits for {1}", {reading.scene.net.waitsFor});
+      cause.reason = say(
+        reading.scene.net.last.wait == Wait::Readiness ? "Not ready yet"
+          : reading.scene.net.last.wait == Wait::Data  ? "Orders have not arrived"
+                                                       : "No answer yet"
+      );
       return cause;
     }
-    cause.by = "Unknown";
+    cause.by = say("Unknown");
     return cause;
   }
 
@@ -641,7 +599,8 @@ namespace moho::perfpanel
 
     void AddFrames(
       std::vector<Row>& rows,
-      const Reading& reading
+      const Reading& reading,
+      const Words& say
     )
     {
       Row fps{.label = "FPS", .number = reading.fps ? Whole(*reading.fps) : kNone};
@@ -652,18 +611,19 @@ namespace moho::perfpanel
         fps.state = StateOf(*reading.fps, reading.frameLimit);
       }
       rows.push_back(std::move(fps));
-      rows.push_back({.label = "1% low", .number = reading.fpsLow ? Whole(*reading.fpsLow) : kNone});
+      rows.push_back({.label = say("1% low"), .number = reading.fpsLow ? Whole(*reading.fpsLow) : kNone});
       if (reading.displayedFps) {
-        rows.push_back({.label = "Displayed FPS", .number = Whole(*reading.displayedFps)});
+        rows.push_back({.label = say("Displayed FPS"), .number = Whole(*reading.displayedFps)});
       }
     }
 
     void AddSpeed(
       std::vector<Row>& rows,
-      const Reading& reading
+      const Reading& reading,
+      const Words& say
     )
     {
-      Row speed{.label = "Sim speed", .number = kNone, .unit = "%", .frozen = reading.paused};
+      Row speed{.label = say("Sim speed"), .number = kNone, .unit = "%", .frozen = reading.paused};
       // A share of what the players have set: 100 % is "as asked", also in a game that is set to run faster.
       speed.whole = "/ " + Tenths(reading.speedTarget) + "x";
       if (reading.speed && reading.speedTarget > 0.0) {
@@ -675,25 +635,29 @@ namespace moho::perfpanel
         speed.state = StateOf(*reading.speed, reading.speedTarget);
       }
       if (reading.paused) {
-        speed.label = reading.over ? "Ended at" : "Paused at";
+        speed.label = say(reading.over ? "Ended at" : "Paused at");
       }
       rows.push_back(std::move(speed));
     }
 
     void AddProcessor(
       std::vector<Row>& rows,
-      const Reading& reading
+      const Reading& reading,
+      const Words& say
     )
     {
-      if (reading.cpuShare) {
-        rows.push_back(
-          {.label = "CPU",
-           .number = Whole(*reading.cpuShare * 100.0),
-           .unit = "%",
-           .whole = Text("%.1f / %u cores", *reading.cpuCores, reading.cores),
-           .share = reading.cpuShare}
-        );
+      // The load of the whole processor, as the system's own monitor shows it. A game fills few of many cores, and its
+      // share of them all alone reads as if the processor had nothing to do.
+      const std::optional<double> share = reading.allShare ? reading.allShare : reading.cpuShare;
+      if (!share) {
+        return;
       }
+      Row row{.label = "CPU", .number = Whole(*share * 100.0), .unit = "%", .share = share};
+      if (reading.cpuCores) {
+        row.whole = reading.allShare ? say.Filled("game {1} cores", {Tenths(*reading.cpuCores)})
+                                     : say.Filled("{1} / {2} cores", {Tenths(*reading.cpuCores), Whole(reading.cores)});
+      }
+      rows.push_back(std::move(row));
     }
 
     void AddCard(
@@ -713,10 +677,11 @@ namespace moho::perfpanel
       std::vector<Row>& rows,
       const char* const label,
       const std::uint64_t used,
-      const std::uint64_t total
+      const std::uint64_t total,
+      const Words& say
     )
     {
-      Row row{.label = label, .number = Grouped(used / kMegabyte), .unit = "MB"};
+      Row row{.label = say(label), .number = Grouped(used / kMegabyte), .unit = "MB"};
       if (total != 0) {
         row.whole = "/ " + Grouped(total / kMegabyte);
         row.share = std::min(1.0, static_cast<double>(used) / static_cast<double>(total));
@@ -728,16 +693,17 @@ namespace moho::perfpanel
 
     void AddCause(
       std::vector<Row>& rows,
-      const Cause& cause
+      const Cause& cause,
+      const Words& say
     )
     {
       const State state = cause.good ? State::Plain : State::Low;
-      rows.push_back({.label = "Limited by", .words = cause.by.empty() ? kNone : cause.by, .state = state});
+      rows.push_back({.label = say("Limited by"), .words = cause.by.empty() ? kNone : cause.by, .state = state});
       if (!cause.reason.empty()) {
-        rows.push_back({.label = "Reason", .words = cause.reason});
+        rows.push_back({.label = say("Reason"), .words = cause.reason});
       }
       if (!cause.next.empty()) {
-        rows.push_back({.label = "Without it", .words = cause.next});
+        rows.push_back({.label = say("Without it"), .words = cause.next});
       }
     }
 
@@ -757,40 +723,42 @@ namespace moho::perfpanel
 
     void Overview(
       std::vector<Row>& rows,
-      const Reading& reading
+      const Reading& reading,
+      const Words& say
     )
     {
-      AddFrames(rows, reading);
+      AddFrames(rows, reading, say);
       Group(rows, [&] {
         if (reading.inGame) {
-          AddSpeed(rows, reading);
+          AddSpeed(rows, reading, say);
         }
       });
       Group(rows, [&] {
-        AddProcessor(rows, reading);
+        AddProcessor(rows, reading, say);
         AddCard(rows, reading);
         if (reading.memory != 0) {
-          AddMemory(rows, "RAM", reading.memory, reading.memoryTotal);
+          AddMemory(rows, "RAM", reading.memory, reading.memoryTotal, say);
         }
         if (reading.videoMemory) {
-          AddMemory(rows, "VRAM", *reading.videoMemory, reading.videoMemoryTotal);
+          AddMemory(rows, "VRAM", *reading.videoMemory, reading.videoMemoryTotal, say);
         }
       });
       Group(rows, [&] {
-        AddCause(rows, PictureCause(reading));
+        AddCause(rows, PictureCause(reading, say), say);
       });
     }
 
     void Graphics(
       std::vector<Row>& rows,
-      const Reading& reading
+      const Reading& reading,
+      const Words& say
     )
     {
       const Scene& scene = reading.scene;
-      AddFrames(rows, reading);
+      AddFrames(rows, reading, say);
       const double target = reading.frameLimit > 0.0 ? 1000.0 / reading.frameLimit : 0.0;
       rows.push_back(
-        {.label = "Frame time",
+        {.label = say("Frame time"),
          .number = Whole(reading.longestMs),
          .unit = "ms",
          .graph = TimesGraph(reading.longest, target, kFrameLate, kFrameMissing)}
@@ -798,38 +766,40 @@ namespace moho::perfpanel
       Group(rows, [&] {
         AddCard(rows, reading);
         if (reading.videoMemory) {
-          AddMemory(rows, "VRAM", *reading.videoMemory, reading.videoMemoryTotal);
+          AddMemory(rows, "VRAM", *reading.videoMemory, reading.videoMemoryTotal, say);
         }
       });
       Group(rows, [&] {
         const auto size = [&](const double share) {
           return Text("%.0f \u00d7 %.0f", std::round(scene.width * share), std::round(scene.height * share));
         };
-        rows.push_back({.label = "Resolution", .words = size(1.0)});
+        rows.push_back({.label = say("Resolution"), .words = size(1.0)});
         rows.push_back(
-          {.label = "3D resolution", .words = size(scene.worldShare) + Text(", %.0f %%", scene.worldShare * 100.0)}
+          {.label = say("3D resolution"), .words = size(scene.worldShare) + Text(", %.0f %%", scene.worldShare * 100.0)}
         );
-        rows.push_back({.label = "Draw calls", .number = Grouped(scene.drawCalls)});
-        rows.push_back({.label = "Triangles", .number = Grouped(scene.triangles)});
+        rows.push_back({.label = say("Draw calls"), .number = Grouped(scene.drawCalls)});
+        rows.push_back({.label = say("Triangles"), .number = Grouped(scene.triangles)});
       });
       Group(rows, [&] {
-        rows.push_back({.label = "Renderer", .words = scene.renderer.empty() ? kNone : scene.renderer});
-        rows.push_back({.label = "Vertical sync", .words = scene.vsync ? "On" : "Off"});
-        AddCause(rows, PictureCause(reading));
+        rows.push_back({.label = say("Renderer"), .words = scene.renderer.empty() ? kNone : scene.renderer});
+        rows.push_back({.label = say("Vertical sync"), .words = say(scene.vsync ? "On" : "Off")});
+        AddCause(rows, PictureCause(reading, say), say);
       });
     }
 
     void Processor(
       std::vector<Row>& rows,
-      const Reading& reading
+      const Reading& reading,
+      const Words& say
     )
     {
       const auto share = [&](const char* const label, const double of, const State state) {
         rows.push_back(
-          {.label = label,
+          {.label = say(label),
            .number = Whole(of * 100.0),
            .unit = "%",
-           .whole = Text("%.1f / %u cores", of * static_cast<double>(reading.cores), reading.cores),
+           .whole =
+             say.Filled("{1} / {2} cores", {Tenths(of * static_cast<double>(reading.cores)), Whole(reading.cores)}),
            .share = of,
            .state = state}
         );
@@ -845,7 +815,7 @@ namespace moho::perfpanel
         share("All programs", *reading.allShare, State::Plain);
       }
       for (const platform::processors::Kind& kind : reading.scene.kinds) {
-        Row row{.label = kind.name};
+        Row row{.label = say(kind.name)};
         for (const std::size_t index : kind.members) {
           row.cells.push_back(index < reading.processors.size() ? reading.processors[index] : 0.0);
         }
@@ -854,22 +824,22 @@ namespace moho::perfpanel
         }
       }
       {
-        Row row{.label = "Filled by", .words = "Nothing"};
+        Row row{.label = say("Filled by"), .words = say("Nothing")};
         if (filled == Filled::OtherPrograms) {
-          row.words = "Other programs";
+          row.words = say("Other programs");
           row.state = State::VeryLow;
         } else if (filled == Filled::GameEverywhere) {
-          row.words = "This game, all cores";
+          row.words = say("This game, all cores");
           row.state = State::Low;
         } else if (filled == Filled::GameOneThread) {
-          row.words = "This game, one thread";
+          row.words = say("This game, one thread");
           row.state = State::Low;
         }
         rows.push_back(std::move(row));
       }
       const double frame = reading.frameMs.value_or(0.0);
       const auto part = [&](const char* const label, const double ms) {
-        Row row{.label = label, .number = Tenths(ms), .unit = "ms"};
+        Row row{.label = say(label), .number = Tenths(ms), .unit = "ms"};
         if (frame > 0.0) {
           row.share = std::clamp(ms / frame, 0.0, 1.0);
           row.whole = Whole(*row.share * 100.0) + " %";
@@ -877,8 +847,10 @@ namespace moho::perfpanel
         rows.push_back(std::move(row));
       };
       Group(rows, [&] {
-        rows.push_back({.label = "Frame time", .number = reading.frameMs ? Tenths(frame) : kNone, .unit = "ms"});
-        rows.push_back({.label = "Longest", .number = Tenths(reading.longestMs), .unit = "ms", .whole = "in 10 s"});
+        rows.push_back({.label = say("Frame time"), .number = reading.frameMs ? Tenths(frame) : kNone, .unit = "ms"});
+        rows.push_back(
+          {.label = say("Longest"), .number = Tenths(reading.longestMs), .unit = "ms", .whole = say("in 10 s")}
+        );
       });
       // Without the waits the rest of a frame is not the work.
       if (reading.waitsTold) {
@@ -886,7 +858,7 @@ namespace moho::perfpanel
           // Without a limit there is nothing that the work may take, so a peak is held against the usual work.
           const bool limited = reading.frameLimit > 0.0;
           rows.push_back(
-            {.label = "Work, longest",
+            {.label = say("Work, longest"),
              .number = Tenths(reading.longestWorkMs),
              .unit = "ms",
              .graph = TimesGraph(
@@ -905,22 +877,23 @@ namespace moho::perfpanel
         });
       }
       Group(rows, [&] {
-        AddCause(rows, PictureCause(reading));
+        AddCause(rows, PictureCause(reading, say), say);
       });
     }
 
     void Simulation(
       std::vector<Row>& rows,
-      const Reading& reading
+      const Reading& reading,
+      const Words& say
     )
     {
       if (!reading.inGame) {
-        rows.push_back({.label = "Sim speed", .words = "The game has not begun"});
+        rows.push_back({.label = say("Sim speed"), .words = say("The game has not begun")});
         return;
       }
-      AddSpeed(rows, reading);
+      AddSpeed(rows, reading, say);
       const std::size_t cause = rows.size();
-      AddCause(rows, SpeedCause(reading));
+      AddCause(rows, SpeedCause(reading, say), say);
       for (std::size_t index = cause; index < rows.size(); ++index) {
         rows[index].frozen = reading.paused;
       }
@@ -928,14 +901,14 @@ namespace moho::perfpanel
       for (const float share : reading.speeds) {
         speeds.columns.push_back({share, share > 0.0f ? StateOf(share, 1.0) : State::Plain});
       }
-      rows.push_back({.label = "Last 10 s", .graph = std::move(speeds), .frozen = reading.paused});
+      rows.push_back({.label = say("Last 10 s"), .graph = std::move(speeds), .frozen = reading.paused});
       const std::vector<Tick>& ticks = reading.scene.ticks;
       if (!ticks.empty()) {
         // The time that a step may take before the game falls behind the speed that the players asked for.
         const double room = 100.0 / reading.speedTarget;
         const auto tick = [&](const char* const label, const double ms) {
           rows.push_back(
-            {.label = label,
+            {.label = say(label),
              .number = Tenths(ms),
              .unit = "ms",
              .whole = "/ " + Whole(room) + " ms",
@@ -959,7 +932,7 @@ namespace moho::perfpanel
           tick("Tick", all / static_cast<double>(ticks.size()));
           tick("Longest", most);
           rows.push_back(
-            {.label = "Last 10 s",
+            {.label = say("Last 10 s"),
              .graph = TimesGraph(longest, room, kWorkLate, kWorkTooLate),
              .frozen = reading.paused}
           );
@@ -1008,22 +981,23 @@ namespace moho::perfpanel
 
     void AddServer(
       std::vector<Row>& rows,
-      const ServerLink& server
+      const ServerLink& server,
+      const Words& say
     )
     {
       const auto count = [&](const char* const label, const std::uint64_t number, std::string whole = {}) {
-        rows.push_back({.label = label, .number = Grouped(number), .whole = std::move(whole)});
+        rows.push_back({.label = say(label), .number = Grouped(number), .whole = std::move(whole)});
       };
       Group(rows, [&] {
-        count("Late steps", server.lateViews, "95 % in " + Whole(server.late95Ms) + " ms");
+        count("Late steps", server.lateViews, say.Filled("95 % in {1} ms", {Whole(server.late95Ms)}));
         count("Guessed steps", server.madeUp);
-        count("Missing steps", server.missing, Tenths(server.waitedSeconds) + " s waited");
+        count("Missing steps", server.missing, say.Filled("{1} s waited", {Tenths(server.waitedSeconds)}));
         count("Catch-ups", server.catchUps);
       });
       Group(rows, [&] {
-        rows.push_back({.label = "Prediction", .words = server.predicts ? "On" : "Off"});
+        rows.push_back({.label = say("Prediction"), .words = say(server.predicts ? "On" : "Off")});
         if (server.predicts) {
-          count("Corrections", server.corrections, Text("mean %.2f", server.correctionMean));
+          count("Corrections", server.corrections, say.Filled("mean {1}", {Text("%.2f", server.correctionMean)}));
         }
       });
       double all = 0.0;
@@ -1033,7 +1007,7 @@ namespace moho::perfpanel
       Group(rows, [&] {
         for (const ServerLink::Lane& lane : server.lanes) {
           rows.push_back(
-            {.label = lane.name,
+            {.label = say(lane.name),
              .number = Tenths(lane.bytesPerSecond / 1000.0),
              .unit = "kB/s",
              .share = all > 0.0 ? lane.bytesPerSecond / all : 0.0}
@@ -1044,7 +1018,8 @@ namespace moho::perfpanel
 
     void Network(
       std::vector<Row>& rows,
-      const Reading& reading
+      const Reading& reading,
+      const Words& say
     )
     {
       std::vector<Player> players;
@@ -1056,10 +1031,10 @@ namespace moho::perfpanel
       const std::optional<ServerLink>& server = reading.scene.server;
       const NetReading& net = reading.scene.net;
       if (!server && players.empty()) {
-        rows.push_back({.label = "Connection", .words = "None: nobody else is in this game"});
+        rows.push_back({.label = say("Connection"), .words = say("None: nobody else is in this game")});
         return;
       }
-      rows.push_back({.label = "Connection", .words = server ? "Server" : "Player to player"});
+      rows.push_back({.label = say("Connection"), .words = say(server ? "Server" : "Player to player")});
 
       // ---- the way there and back ----
       double longest = server ? server->pingMs : -1.0;
@@ -1069,10 +1044,10 @@ namespace moho::perfpanel
         lost = std::max(lost, server ? lost : player.lossPercent);
       }
       rows.push_back(
-        {.label = server ? "Ping" : "Longest ping",
+        {.label = say(server ? "Ping" : "Longest ping"),
          .number = longest < 0.0 ? kNone : Whole(longest),
          .unit = "ms",
-         .whole = longest < 0.0 ? std::string() : "jitter " + Whole(net.jitterMs) + " ms",
+         .whole = longest < 0.0 ? std::string() : say.Filled("jitter {1} ms", {Whole(net.jitterMs)}),
          .state = PingState(longest)}
       );
       Graph pings;
@@ -1081,30 +1056,30 @@ namespace moho::perfpanel
         pings.columns.push_back({column.pingMs, column.pingMs > 0.0f ? PingState(column.pingMs) : State::Plain});
         pings.top = std::max(pings.top, static_cast<double>(column.pingMs));
       }
-      rows.push_back({.label = "Last 10 s", .graph = std::move(pings)});
+      rows.push_back({.label = say("Last 10 s"), .graph = std::move(pings)});
       rows.push_back(
-        {.label = server ? "Packet loss" : "Largest loss",
+        {.label = say(server ? "Packet loss" : "Largest loss"),
          .number = lost < 0.0 ? kNone : Tenths(lost),
          .unit = "%",
          .state = LossState(lost)}
       );
       if (server) {
-        rows.push_back({.label = "Data", .number = Tenths(net.bytesPerSecond / 1000.0), .unit = "kB/s"});
+        rows.push_back({.label = say("Data"), .number = Tenths(net.bytesPerSecond / 1000.0), .unit = "kB/s"});
         if (server->reconnects != 0) {
-          rows.push_back({.label = "Reconnects", .number = Whole(server->reconnects)});
+          rows.push_back({.label = say("Reconnects"), .number = Whole(server->reconnects)});
         }
       } else {
         rows.push_back(
           net.last.counted
-            ? Row{.label = "Packets", .number = Whole(net.receivedPerSecond), .unit = "/s", .whole = "out " + Whole(net.sentPerSecond) + " /s"}
-            : Row{.label = "Packets", .words = kNone}
+            ? Row{.label = say("Packets"), .number = Whole(net.receivedPerSecond), .unit = "/s", .whole = say.Filled("out {1} /s", {Whole(net.sentPerSecond)})}
+            : Row{.label = say("Packets"), .words = kNone}
         );
         rows.push_back(
-          net.last.counted ? Row{.label = "Resends",
+          net.last.counted ? Row{.label = say("Resends"),
                                  .number = Whole(net.resendsPerSecond),
                                  .unit = "/s",
-                                 .whole = "copies " + Whole(net.copiesPerSecond) + " /s"}
-                           : Row{.label = "Resends", .words = kNone}
+                                 .whole = say.Filled("copies {1} /s", {Whole(net.copiesPerSecond)})}
+                           : Row{.label = say("Resends"), .words = kNone}
         );
       }
 
@@ -1112,13 +1087,15 @@ namespace moho::perfpanel
       Group(rows, [&] {
         if (server) {
           rows.push_back(
-            {.label = "Steps in hand",
+            {.label = say("Steps in hand"),
              .number = Tenths(std::max(0.0, net.last.depth)),
              .whole = "/ " + Whole(net.last.target)}
           );
         } else {
           rows.push_back(
-            {.label = "Steps in hand", .number = Whole(net.last.ready), .whole = Whole(net.last.coming) + " on the way"}
+            {.label = say("Steps in hand"),
+             .number = Whole(net.last.ready),
+             .whole = say.Filled("{1} on the way", {Whole(net.last.coming)})}
           );
         }
         Graph steps;
@@ -1137,18 +1114,22 @@ namespace moho::perfpanel
             steps.columns.push_back({column.steps, column.steps >= 2.0f ? State::Good : State::Low});
           }
         }
-        rows.push_back({.label = "Last 10 s", .graph = std::move(steps)});
-        Row waits{.label = "Waits", .number = Whole(net.waits), .whole = Tenths(net.waitedSeconds) + " s in all"};
+        rows.push_back({.label = say("Last 10 s"), .graph = std::move(steps)});
+        Row waits{
+          .label = say("Waits"),
+          .number = Whole(net.waits),
+          .whole = say.Filled("{1} s in all", {Tenths(net.waitedSeconds)})
+        };
         if (net.waitsSince > 0.0) {
           waits.number.clear();
-          waits.words = "Now" + (net.waitsFor.empty() ? std::string() : " for " + net.waitsFor) + ", " +
-            Tenths(net.waitsSince) + " s";
+          waits.words = net.waitsFor.empty() ? say.Filled("Now, {1} s", {Tenths(net.waitsSince)})
+                                             : say.Filled("Now for {1}, {2} s", {net.waitsFor, Tenths(net.waitsSince)});
           waits.state = State::VeryLow;
         }
         rows.push_back(std::move(waits));
       });
       if (server) {
-        AddServer(rows, *server);
+        AddServer(rows, *server, say);
       }
 
       // ---- the players, the worst link first ----
@@ -1169,16 +1150,17 @@ namespace moho::perfpanel
           };
           // One colour for the row: the worse of the two.
           if (player.lossPercent >= 0.0) {
-            row.whole = Tenths(player.lossPercent) + " % lost";
+            row.whole = say.Filled("{1} % lost", {Tenths(player.lossPercent)});
             row.state = std::max(row.state, LossState(player.lossPercent));
           }
           if (player.relayed) {
-            row.whole = "relay, " + row.whole;
+            row.whole = say.Filled("relay, {1}", {row.whole});
           }
           rows.push_back(std::move(row));
           if (player.behind > 0 || player.resends > 0) {
             rows.push_back(
-              {.label = "", .whole = Text("%d behind, ", player.behind) + Grouped(player.resends) + " resends"}
+              {.label = "",
+               .whole = say.Filled("{1} behind, {2} resends", {Whole(player.behind), Grouped(player.resends)})}
             );
           }
         }
@@ -1187,24 +1169,27 @@ namespace moho::perfpanel
   } // namespace
 
   std::vector<Pair> BuildCompact(
-    const Reading& reading
+    const Reading& reading,
+    const Words& say
   )
   {
     std::vector<Row> runs;
-    AddFrames(runs, reading);
-    std::erase_if(runs, [](const Row& row) {
-      return row.label == "Displayed FPS";
+    AddFrames(runs, reading, say);
+    std::erase_if(runs, [&](const Row& row) {
+      return row.label == say("Displayed FPS");
     });
     if (reading.inGame) {
-      AddSpeed(runs, reading);
+      AddSpeed(runs, reading, say);
     }
-    Row limit{.label = "Limited by", .number = kNone, .state = PictureCause(reading).good ? State::Plain : State::Low};
+    Row limit{
+      .label = say("Limited by"), .number = kNone, .state = PictureCause(reading).good ? State::Plain : State::Low
+    };
     switch (reading.limit) {
     case Limit::FrameLimit:
-      limit.number = "FPS limit";
+      limit.number = say("FPS limit");
       break;
     case Limit::Display:
-      limit.number = "V-Sync";
+      limit.number = say("V-Sync");
       break;
     case Limit::Gpu:
       limit.number = "GPU";
@@ -1218,13 +1203,13 @@ namespace moho::perfpanel
     runs.push_back(std::move(limit));
 
     std::vector<Row> uses;
-    AddProcessor(uses, reading);
+    AddProcessor(uses, reading, say);
     AddCard(uses, reading);
     if (reading.memory != 0) {
-      AddMemory(uses, "RAM", reading.memory, reading.memoryTotal);
+      AddMemory(uses, "RAM", reading.memory, reading.memoryTotal, say);
     }
     if (reading.videoMemory) {
-      AddMemory(uses, "VRAM", *reading.videoMemory, reading.videoMemoryTotal);
+      AddMemory(uses, "VRAM", *reading.videoMemory, reading.videoMemoryTotal, say);
     }
 
     std::vector<Pair> pairs(std::max(runs.size(), uses.size()));
@@ -1239,25 +1224,26 @@ namespace moho::perfpanel
 
   std::vector<Row> BuildRows(
     const Reading& reading,
-    const Page page
+    const Page page,
+    const Words& say
   )
   {
     std::vector<Row> rows;
     switch (page) {
     case Page::Overview:
-      Overview(rows, reading);
+      Overview(rows, reading, say);
       break;
     case Page::Graphics:
-      Graphics(rows, reading);
+      Graphics(rows, reading, say);
       break;
     case Page::Cpu:
-      Processor(rows, reading);
+      Processor(rows, reading, say);
       break;
     case Page::Simulation:
-      Simulation(rows, reading);
+      Simulation(rows, reading, say);
       break;
     case Page::Network:
-      Network(rows, reading);
+      Network(rows, reading, say);
       break;
     }
     return rows;

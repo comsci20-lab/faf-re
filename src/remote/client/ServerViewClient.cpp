@@ -300,9 +300,8 @@ namespace scfa::remote::client
         mPreviousIds.push_back(record.id);
       }
     }
-    wire::SViewFrame merged;
-    const bool applied = mMerger.Decode(view.own, view.team, mCodec, merged) &&
-      mRebuilder->ApplyFrame(std::move(merged), view.own.size() + view.team.size(), packet);
+    const bool applied = mMerger.Decode(view.own, view.team, mCodec, mMerged) &&
+      mRebuilder->SwapInFrame(mMerged, view.own.size() + view.team.size(), packet);
     mRebuilder->SetPoseLane(nullptr);
     if (!applied) {
       ++mStats.frameFailures;

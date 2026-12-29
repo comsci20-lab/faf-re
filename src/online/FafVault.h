@@ -142,7 +142,7 @@ namespace scfa::online
   /** What a mod search asks for. */
   struct ModQuery
   {
-    std::string name;   ///< each word must be in the mod's name
+    std::string name;   ///< each word must be in the mod's name, or in its author's or uploader's
     std::string author; ///< the author or the uploader, anywhere in the name
     std::string type;   ///< "UI", "SIM" or empty for both
     bool recommendedOnly = false;

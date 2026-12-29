@@ -82,7 +82,7 @@ $sudo rm -f "$ring"
 
 # fetch <file> <url>: a server that refuses for the moment, or a connection that breaks, is asked again.
 fetch() {
-  curl --retry 5 --retry-all-errors -fsSL -o "$1" "$2"
+  curl --retry 5 --retry-all-errors --speed-limit 1 --speed-time 300 -fsSL -o "$1" "$2"
 }
 
 $sudo apt-get update

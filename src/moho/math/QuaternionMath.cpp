@@ -387,7 +387,7 @@ namespace moho
 
     // Take the shortest arc.
     if (dot < 0.0f) {
-      dot = -dot;
+      dot = platform::Minus(dot);
       rhs.x = platform::Minus(rhs.x);
       rhs.y = platform::Minus(rhs.y);
       rhs.z = platform::Minus(rhs.z);
@@ -456,7 +456,7 @@ namespace moho
 
     // Flip sin if the w component is negative to preserve hemisphere consistency
     if (quat->w < 0.0f) {
-      sinHalf = -0.0f - sinHalf;
+      sinHalf = platform::Minus(sinHalf);
     }
 
     // Normalize the axis portion

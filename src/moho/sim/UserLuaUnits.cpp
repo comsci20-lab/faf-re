@@ -2547,12 +2547,7 @@ int moho::cfunc_CreateUnitAtMouseL(
     Sim* const sim = ResolveGlobalSim(rawState);
     STIMap* const map = sim ? sim->mMapData : nullptr;
     if (map != nullptr) {
-      const float anchorZ = spawnPos.z - (static_cast<float>(blueprint->mFootprint.mSizeZ) * 0.5f);
-      const float anchorX = spawnPos.x - (static_cast<float>(blueprint->mFootprint.mSizeX) * 0.5f);
-
-      SOCellPos anchorCell{};
-      anchorCell.x = static_cast<std::int16_t>(static_cast<int>(anchorX));
-      anchorCell.z = static_cast<std::int16_t>(static_cast<int>(anchorZ));
+      const SOCellPos anchorCell = blueprint->mFootprint.ToCellPos(moho::math::Vector3f(spawnPos.x, 0.0f, spawnPos.z));
 
       const moho::math::Vector3f alignedPos = COORDS_ToWorldPos(
         map,

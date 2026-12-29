@@ -31,6 +31,10 @@
  * A static initialiser counts like any other function: the simulation reads its constants in every beat. An address in
  * data has no function and is refused, and so is a symbol that no relocation explains.
  *
+ * On Windows the objects of the game are looked at, those of its programs without a window among them. The list is the
+ * same: a function has one name there and here, but for types of the standard library, which have a line each. On x86 a
+ * line of `sinf` allows `sin` too, which the headers make of it there.
+ *
  * Not seen: a second call of the same symbol in a function that the list names, as an entry allows the function as a
  * whole, and a call with constant arguments where the compiler puts in the result that it computed itself.
  */
@@ -45,6 +49,14 @@ namespace scfa::gates::math
   /** The function of a symbol that is named and never used. */
   inline constexpr std::string_view kUnexplained = "(no call or address found)";
 
+  /** The kind of a file of machine code, and with it how a name of C stands there. */
+  enum class Format
+  {
+    Elf,
+    MachO, ///< `_sin`
+    Coff,  ///< Windows: `sin`, on x86 `_sin`, and `_hypot` of its library
+  };
+
   /** What a check is asked. */
   struct Question
   {
@@ -53,6 +65,7 @@ namespace scfa::gates::math
     /** The tools of the compiler's own release: only they read the objects of ThinLTO. */
     std::string nm;
     std::string objdump;
+    /** clang itself: its Windows twin `clang-cl` takes no intermediate code. */
     std::string compiler;
     /** The compiler's target, "" for the host. */
     std::string target;
@@ -78,7 +91,9 @@ namespace scfa::gates::math
   [[nodiscard]] bool IsMathFunction(std::string_view symbol);
 
   /** A function's name without the differences of demanglers, of standard libraries (`std::__ndk1`), and of a part that
-   * seldom runs, `f(int) (.cold.1)`, which is of the same function. */
+   * seldom runs, `f(int) (.cold.1)`, or of a lambda in it, `f(int)::$_1::operator()() const`: both are of the same
+   * function. A name of Windows, `public: void __cdecl A::f(struct B *)`, becomes that of the other systems, `A::f(B*)`,
+   * so that one list serves them all. */
   [[nodiscard]] std::string Normalized(std::string_view function);
 
   /**
@@ -87,7 +102,9 @@ namespace scfa::gates::math
    * @param nameAt the function at an address of a Mach-O object, where Apple's assembler has a label of its own.
    */
   [[nodiscard]] Calls CallsIn(
-    std::string_view disassembly, std::string_view relocations, bool machO,
+    std::string_view disassembly,
+    std::string_view relocations,
+    Format format,
     const std::function<std::string(std::string_view address)>& nameAt
   );
 

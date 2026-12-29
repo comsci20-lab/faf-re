@@ -296,9 +296,8 @@ namespace scfa::headless
       }
     }
     client.rebuilder->SetPoseLane(view.hasPoses ? &client.poses : nullptr);
-    remote::wire::SViewFrame merged;
-    const bool applied = client.merger.Decode(view.own, view.team, client.codec, merged) &&
-      client.rebuilder->ApplyFrame(std::move(merged), view.own.size() + view.team.size(), packet);
+    const bool applied = client.merger.Decode(view.own, view.team, client.codec, client.merged) &&
+      client.rebuilder->SwapInFrame(client.merged, view.own.size() + view.team.size(), packet);
     client.rebuilder->SetPoseLane(nullptr);
     if (!applied) {
       ++client.framesBad;

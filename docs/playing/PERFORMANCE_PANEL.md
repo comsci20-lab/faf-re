@@ -6,7 +6,9 @@ It takes the place of the frame rate that stood in the score panel.
 
 **To open and close it:** `/`, on the number pad or beside the right Shift. Shift+F11 opens the large window on the tab Network, and closes it. On a touch screen: **Keys** > **Speed and load**. In the console: `ren_PerformancePanel`.
 
-It opens small, with the numbers alone. The arrow in its corner opens the large window with tabs, bars and a graph, and folds it again; the cross closes both. Only the tabs, the arrow and the cross take the mouse: a click anywhere else on the panel reaches the game under it.
+It opens small, with the numbers alone. The arrow in its corner opens the large window with tabs, bars and a graph, and folds it again; the cross closes both. Only the tabs, the dots, the arrow and the cross take the mouse: a click anywhere else on the panel reaches the game under it.
+
+**To move it:** drag it by the dots beside the arrow. It stays on the screen, and the game remembers its place, also after a restart and in another resolution. **To put it back:** double-click the dots, or `ren_PerformancePanelReset` in the console.
 
 | Tab | What it answers |
 |---|---|
@@ -16,7 +18,9 @@ It opens small, with the numbers alone. The arrow in its corner opens the large 
 | **Simulation** | does the game's world keep its speed, and which player's computer is the slowest |
 | **Network** | is the link good, and whose is the worst |
 
-In the console: `ren_PerformancePanelLarge` and `ren_PerformancePanelTab`.
+In the console: `ren_PerformancePanelLarge`, `ren_PerformancePanelTab` and `ren_PerformancePanelReset`.
+
+The panel speaks the language that the game is set to. This page and the JSON of `ren_PerformanceDump` use the English words. All words stand in `src/moho/render/PerformanceWords.cpp`, each beside its English.
 
 ## For scripts and agents
 
@@ -47,7 +51,7 @@ Each row reads the same way: what the game reaches, and behind the slash what it
 | **1% low** | the frame rate that 99 of 100 frames reach, over the last 10 seconds | far below FPS: the game stutters now and then |
 | **Displayed FPS** | frames of the last second that reached the screen | lower than FPS: some frames were made for nothing |
 | **Sim speed** | how much of the speed that the players have set the game's world reaches: 100 % is as asked. Behind it the speed itself and the one that is set; 1.0x is the normal speed. In a pause the last value stays, paler, and the row is called **Paused at**; after the game's end **Ended at** | below 100 %: a computer in the game cannot keep up, and everybody waits for it |
-| **CPU** | the game's share of all processor cores; then the same in whole cores, and how many the computer has | seldom near 100 %: one part of the game's work has to be done by one core |
+| **CPU** | how busy all programs together keep the whole processor; then how many cores' worth of it is the game's. Where the system does not tell the whole load (Android): the game's share of all cores | seldom near 100 %: one part of the game's work has to be done by one core, and that is a small share of a processor with many. The tab CPU tells the game and the other programs apart |
 | **GPU** | the share of the time from the first command of each frame to its end on the graphics card, short waits for the processor in between included; then its time for one frame, and how long a frame lasts | near 100 %: the card is at its limit |
 | **RAM** | main memory that the game uses, and what the computer has | the number that Task Manager and Activity Monitor show |
 | **VRAM** | graphics memory that the game uses, and what the driver lets it use | on Apple computers and on graphics chips inside the processor this is a part of the RAM |
@@ -187,6 +191,7 @@ Every computer in a game computes the same world, so the slowest one sets the sp
 | Arithmetic and rows | [`PerformanceReading.cpp`](../../src/moho/render/PerformanceReading.cpp), held by [`PerformanceReadingTests.cpp`](../../tests/render/PerformanceReadingTests.cpp) |
 | The Network tab's history | [`PerformanceNetwork.cpp`](../../src/moho/render/PerformanceNetwork.cpp), held by [`PerformanceNetworkTests.cpp`](../../tests/render/PerformanceNetworkTests.cpp) |
 | What a closed panel costs | [`PerformanceHooks.h`](../../src/moho/render/PerformanceHooks.h), held by [`PerformanceHooksTests.cpp`](../../tests/render/PerformanceHooksTests.cpp) |
+| Where it stands once it was moved | [`PerformancePlace.h`](../../src/moho/render/PerformancePlace.h), held by [`PerformancePlaceTests.cpp`](../../tests/render/PerformancePlaceTests.cpp) |
 | Drawing | [`PerformancePanel.cpp`](../../src/moho/render/PerformancePanel.cpp) |
 | What the renderers count | [`FrameCounters.h`](../../src/scfa/gal/FrameCounters.h) |
 | What each system tells of processor time and memory | [`ProcessUsage.h`](../../src/platform/ProcessUsage.h) |

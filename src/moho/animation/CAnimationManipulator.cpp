@@ -34,6 +34,7 @@
 #include "moho/math/QuaternionMath.h"
 #include "moho/render/camera/VTransform.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
+#include "platform/NanSign.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 #include "scfa/core/reflection/Reflection.h"
@@ -1230,7 +1231,7 @@ namespace moho
         const float forwardY = 2.0f * (q.y * q.z - q.w * q.x);
         const float forwardZ = 1.0f - 2.0f * (q.x * q.x + q.y * q.y);
         if (0.0f > (((velocity.y * forwardY) + (velocity.z * forwardZ)) + (velocity.x * forwardX))) {
-          rate = -manipulator.mRate;
+          rate = platform::Minus(manipulator.mRate);
         }
       }
 

@@ -153,11 +153,12 @@ namespace moho
   /**
    * @brief How many heads a start makes from the kept options, in the profile branch of `SetUpHeads`
    * (CScApp.cpp): a second head is made only for a full-screen size with a second adapter kept (not
-   * `disabled`); `windowed` and `borderless` make one head whatever the second adapter holds.
+   * `disabled`) and a second display there; `windowed` and `borderless` make one head whatever the second adapter
+   * holds.
    * @param kind The kept primary adapter's kind (`ClassifyPrimaryAdapter`).
    * @param secondAdapterKept Whether a second adapter is kept (its text is not `disabled`).
-   * @param secondDisplayThere Whether a second display is there: it changes nothing, heads are made from the
-   * kept texts alone, so the count a start runs on is the same with or without it.
+   * @param secondDisplayThere Whether a second display is there. Without it the kept second adapter waits in the
+   * profile for a start with the display.
    * @return 1 or 2.
    */
   [[nodiscard]] constexpr int HeadsMadeAtStartup(
@@ -166,8 +167,7 @@ namespace moho
     const bool secondDisplayThere
   ) noexcept
   {
-    (void)secondDisplayThere;
-    return kind == PrimaryAdapterKind::Other && secondAdapterKept ? 2 : 1;
+    return kind == PrimaryAdapterKind::Other && secondAdapterKept && secondDisplayThere ? 2 : 1;
   }
 
   /** @brief Whether a start makes one head (`HeadsMadeAtStartup`): the `oneHead` of `EffectivePrimaryAdapter` there. */

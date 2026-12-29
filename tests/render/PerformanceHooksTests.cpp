@@ -55,6 +55,7 @@ namespace moho::perfpanel
 
   void opened::Draw(
     CD3DPrimBatcher*,
+    float,
     float
   )
   {
@@ -77,7 +78,7 @@ namespace
     }
     Sync();
     const bool taken = OnMouse(0x0200, 1.0f, 1.0f);
-    Draw(nullptr, 1920.0f);
+    Draw(nullptr, 1920.0f, 1080.0f);
     return taken;
   }
 
@@ -144,6 +145,7 @@ namespace
          {"render/PerformancePanel.h",
           "render/PerformanceReading.h",
           "render/PerformanceNetwork.h",
+          "render/PerformancePlace.h",
           "opened::",
           "measured::"}) {
       if (text.contains(words)) {

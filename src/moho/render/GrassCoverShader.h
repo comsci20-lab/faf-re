@@ -2,6 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include "moho/render/ExactNoise.h"
+
 // Added in our engine implementation.
 //
 // HLSL for `ren_Grass` (GrassCover): tufts of grass blades near the camera, one instanced draw whose instance list a
@@ -15,8 +17,8 @@
 // few bent blades, coloured from the ground under them (darker at the root, lighter toward the tip), swaying in the
 // wind; they test and write depth and leave alpha (the glow amount and the water mask) alone.
 //
-// The scene depth is the depth target bound when the dispatch runs (t6, Vulkan binding 10); the frame so far is a
-// copy of the colour target (t4).
+// The scene depth is the depth target bound when the dispatch runs (t6, Vulkan binding 10); the frame so far is the
+// colour target itself (ren_GrassFrameDirect) or a copy of it (t4).
 //
 // Decals (resource markers, pads, scorch marks) keep the ground bare: `GrassDecalMaskCS` compares copies of the frame
 // taken just before and just after the terrain's decals draw, before any light falls on it, and marks at half
@@ -37,11 +39,13 @@ cbuffer GrassConstants : register(b0)
     float4 ViewRect;   // origin and size of the view, in target pixels
     float4 Eye;        // camera position, then pixels per world unit at distance 1
     float4 Grid;       // first cell's x and z (in cells), cells a side, a cell's size in world units
+                       // (GrassCarpetCS: x 1 when GrassCarpetGroundCS ran before the tufts; y the rows of a band
+                       // of CarpetWithout)
     float4 Field;      // the heightfield copy's samples across and down, water level (very low without water), tuft capacity
     float4 Tuft;       // tallest tuft (world units), density (0..1 of the cells), reach (camera distance), time (s)
     float4 Wind;       // wind direction x and z, sway strength, smallest tuft height in pixels before it fades out
     float4 Look;       // 1: tufts drawn magenta (ren_GrassDebug); this ring's inner and outer radius, its number
-                       // (GrassCarpetCS: y the carpet's strength)
+                       // (GrassCarpetCS: y the carpet's strength; GrassDecalMaskCS: x 1 when AfterDecals is the target)
     float4 Rings;      // the nearest ring's cell size (each further ring doubles it), the outermost ring's radius,
                        // 1 when DecalMask holds this frame's decals, world units between TerrainHeights' samples
     float4 Strata;     // 1 when StratumMaskA/B hold the map's layer masks, the map's width and depth in world units,
@@ -59,6 +63,8 @@ cbuffer GrassConstants : register(b0)
                        // layer's name and its texture's own colour; Stony[2].yzw: the sand layers' colour, brightest 1
     float4 Hour;       // level ground's light at this hour of the day against the map's own, per colour (1 by day)
     float4 SnowShade;  // as Shade, for the weather's snow, which is lit in its own way
+    float4 CarpetWithout[16]; // two bands of rows each, from the view's top: the columns from the first number up to the
+                              // second show no ground far enough for the carpet (GrassCoverBounds.h)
 };
 
 struct GrassTuft
@@ -116,11 +122,24 @@ Texture2D<float> SceneDepth : register(t6);
 #define PLANT_CARDS 6
 #define PLANT_STEPS 4
 
+)hlsl" SCFA_EXACT_NOISE_HLSL R"hlsl(
+// Whole numbers too, for places that are no lattice: takes multiples of 0.01.
+uint2 GrassBits(float2 p)
+{
+    uint2 v = asuint(int2(floor(p * 100.0 + 0.5))) * 1664525u + 1013904223u;
+    v.x += v.y * 1664525u;
+    v.y += v.x * 1664525u;
+    v ^= v >> 16u;
+    v.x += v.y * 1664525u;
+    v.y += v.x * 1664525u;
+    v ^= v >> 16u;
+    v.x += v.y * 1664525u; // the x half has a faint pattern without this
+    return uint2(v.x ^ (v.x >> 16u), v.y);
+}
+
 float GrassHash(float2 p)
 {
-    p = frac(p * float2(0.1031, 0.1030));
-    p += dot(p, p.yx + 33.33);
-    return frac((p.x + p.y) * p.x);
+    return float(GrassBits(p).y >> 8u) * (1.0 / 16777216.0);
 }
 
 // Smooth value noise over the ground (0..1), for the meadow's patches.
@@ -129,8 +148,8 @@ float GrassPatchNoise(float2 p)
     const float2 i = floor(p);
     const float2 f = p - i;
     const float2 u = f * f * (3.0 - 2.0 * f);
-    return lerp(lerp(GrassHash(i), GrassHash(i + float2(1, 0)), u.x),
-                lerp(GrassHash(i + float2(0, 1)), GrassHash(i + float2(1, 1)), u.x), u.y);
+    const float4 h = ExactCorners(i);
+    return lerp(lerp(h.x, h.y, u.x), lerp(h.z, h.w, u.x), u.y);
 }
 
 // The sim's heightfield, every Rings.w-th sample (one per world unit at 1), raw heights in 1/128 units.
@@ -236,9 +255,10 @@ float4 GrassMaskAt(Texture2D<float4> mask, float2 uv)
 // meadow takes no grass away: each layer covers the ones under it by its mask, as the terrain blends them. A layer
 // whose name doesn't tell counts by how green its texture is; one without a texture (Layers -1) counts for nothing,
 // as the map draws nothing there: a light's colour on the ground never takes the grass away.
+// `white`: how much the lit ground reads as snow where snow can lie (GrassWhite).
 // `snow`: the share of layers that are snow or ice (Layers 2). `stony`, `sand`: how thick stones lie there and how much
 // of it is sand, from the map's layers alone (Stony).
-float GrassMaterial(float2 xz, float3 colour, out float stony, out float sand, out float snow)
+float GrassMaterialUnder(float2 xz, float white, out float stony, out float sand, out float snow)
 {
     const float2 uv = saturate(xz / max(Strata.yz, 1.0));
     const float4 a = GrassMaskAt(StratumMaskA, uv);
@@ -276,16 +296,18 @@ float GrassMaterial(float2 xz, float3 colour, out float stony, out float sand, o
             left *= 1.0 - masks[i];
         }
     }
-    // Layers[2].w: whether snow can lie (a snowy map, or the weather's snow)
-    return saturate(known * (1.0 - Layers[2].w * GrassSnowLikeness(colour)));
+    return saturate(known * (1.0 - white));
 }
 
-float GrassMaterial(float2 xz, float3 colour)
+// Layers[2].w: whether snow can lie (a snowy map, or the weather's snow)
+float GrassWhite(float3 colour)
 {
-    float stony;
-    float sand;
-    float snow;
-    return GrassMaterial(xz, colour, stony, sand, snow);
+    return Layers[2].w * GrassSnowLikeness(colour);
+}
+
+float GrassMaterial(float2 xz, float3 colour, out float stony, out float sand, out float snow)
+{
+    return GrassMaterialUnder(xz, GrassWhite(colour), stony, sand, snow);
 }
 
 // One mark per 2x2 pixels of the view: how much the decals changed the ground there (the cull looks a few pixels
@@ -304,7 +326,10 @@ void GrassDecalMaskCS(uint3 id : SV_DispatchThreadID)
         [unroll] for (int x = 0; x <= 1; ++x) {
             const int3 at = int3(clamp(low + int2(id.xy) * 2 + int2(x, y), low, high), 0);
             const float3 before = SceneColour.Load(at).rgb;
-            const float3 after = AfterDecals.Load(at).rgb;
+            float3 after = AfterDecals.Load(at).rgb;
+            if (Look.x > 0.5) {
+                after = floor(saturate(after) * 255.0 + 0.5) / 255.0; // rounded as the copy before the decals is
+            }
             change = max(change, length(after - before) / max(max(before.r, max(before.g, before.b)), 0.08));
         }
     }
@@ -840,9 +865,8 @@ uint GrassPackFactor(float3 f, float amount)
 // Four numbers of a cell's own, each 0..1
 float4 GrassHash4(float2 p)
 {
-    float4 q = frac(p.xyxy * float4(0.1031, 0.1030, 0.0973, 0.1099));
-    q += dot(q, q.wzxy + 33.33);
-    return frac((q.xxyz + q.yzzw) * q.zywx);
+    const uint2 v = GrassBits(p);
+    return float4(v.x >> 16u, v.x & 65535u, v.y >> 16u, v.y & 65535u) * (1.0 / 65536.0);
 }
 
 // One blade seen from above: how light it is `from` its middle, lying along `way` and `reach` long each side, its
@@ -895,8 +919,11 @@ float3 GrassBladeField(float2 xz, float pixelSize)
             blades += (one.x > two.x ? one : two) * weight;
         }
     }
-    const float3 blade = lerp(float3(1.12, 1.34, 0.92), float3(1.5, 1.42, 0.9), blades.y);
-    const float3 lit = lerp(float3(0.84, 0.88, 0.84), blade, blades.x);
+    const float3 blade = lerp(float3(1.12, 1.26, 0.98), float3(1.36, 1.32, 0.98), blades.y);
+    // The larger the ground a pixel covers, the more real blades it holds and the fainter one drawn over it stands out:
+    // at full strength a blade metres long read as a scribble on the meadow.
+    const float strength = lerp(1.0, 0.35, saturate(0.5 * log2(max(pixelSize / 0.035, 1.0))));
+    const float3 lit = lerp(1.0, lerp(float3(0.86, 0.88, 0.86), blade, blades.x), strength);
     // from the highest views a pixel holds whole tufts: there the meadow is plain again
     return lerp(1.0, lit, saturate(2.0 - pixelSize / 0.6));
 }
@@ -908,6 +935,57 @@ uint2 GrassCarpetSize()
     return (uint2(ViewRect.zw) + 1) / 2;
 }
 
+#define GRASS_CARPET_BANDS 32
+
+float2 GrassCarpetWithout(uint band)
+{
+    const float4 two = CarpetWithout[band >> 1];
+    return (band & 1u) != 0u ? two.zw : two.xy;
+}
+
+// Whether no pixel GrassCarpetVS draws reads the block with this pixel in its middle.
+bool GrassCarpetUnread(int2 pixel)
+{
+    const float2 at = float2(pixel) - ViewRect.xy;
+    const float last = GRASS_CARPET_BANDS - 1;
+    const float2 above = GrassCarpetWithout((uint)clamp(floor((at.y - 3.0) / Grid.y), 0.0, last));
+    const float2 below = GrassCarpetWithout((uint)clamp(floor((at.y + 3.0) / Grid.y), 0.0, last));
+    // nothing is drawn past the view's sides
+    const float first = max(above.x, below.x);
+    const float end = min(above.y, below.y);
+    return at.x >= (first > 0.0 ? first + 3.0 : 0.0) && at.x < (end < ViewRect.z ? end - 3.0 : ViewRect.z);
+}
+
+// The pixel in the middle of a block.
+int2 GrassCarpetPixel(uint2 block)
+{
+    return int2(ViewRect.xy) + int2(min(block * 2 + 1, uint2(ViewRect.zw) - 1));
+}
+
+// What the carpet needs of the lit ground's colour at a pixel: how white it is over the map's layers, else how much it
+// reads as grass.
+float GrassCarpetGround(int2 pixel)
+{
+    const float3 colour =
+        SceneColour.Load(int3(pixel, 0)).rgb / ((1.0 - min(GrassSunAt(pixel).x, 0.9)) * max(Hour.rgb, 0.02));
+    return Strata.x > 0.5 ? GrassWhite(colour) : GrassLikeness(colour);
+}
+
+// Keeps that for GrassCarpetCS where the frame itself is read and not a copy: the tufts are drawn over it in between.
+[numthreads(8, 8, 1)]
+void GrassCarpetGroundCS(uint3 id : SV_DispatchThreadID)
+{
+    const uint2 size = GrassCarpetSize();
+    if (id.x >= size.x || id.y >= size.y) {
+        return;
+    }
+    const int2 pixel = GrassCarpetPixel(id.xy);
+    if (GrassCarpetUnread(pixel)) {
+        return;
+    }
+    CarpetOut[(id.y * size.x + id.x) * 2] = asuint(GrassCarpetGround(pixel));
+}
+
 [numthreads(8, 8, 1)]
 void GrassCarpetCS(uint3 id : SV_DispatchThreadID)
 {
@@ -915,9 +993,13 @@ void GrassCarpetCS(uint3 id : SV_DispatchThreadID)
     if (id.x >= size.x || id.y >= size.y) {
         return;
     }
+    const int2 pixel = GrassCarpetPixel(id.xy);
+    if (GrassCarpetUnread(pixel)) {
+        return;
+    }
     const uint index = (id.y * size.x + id.x) * 2;
+    const uint kept = CarpetOut[index];
     CarpetOut[index] = GrassPackFactor(float3(1.0, 1.0, 1.0), 0.0);
-    const int2 pixel = int2(ViewRect.xy) + int2(min(id.xy * 2 + 1, uint2(ViewRect.zw) - 1));
     const float depth = SceneDepth.Load(int3(pixel, 0));
     CarpetOut[index + 1] = asuint(depth);
     if (depth >= 1.0) {
@@ -948,9 +1030,15 @@ void GrassCarpetCS(uint3 id : SV_DispatchThreadID)
         return;
     }
     const float decal = Rings.z > 0.5 ? GrassDecalAt(pixel) : 0.0;
-    const float3 colour =
-        SceneColour.Load(int3(pixel, 0)).rgb / ((1.0 - min(GrassSunAt(pixel).x, 0.9)) * max(Hour.rgb, 0.02));
-    const float grassy = (Strata.x > 0.5 ? GrassMaterial(xz, colour) : GrassLikeness(colour)) * steep * (1.0 - decal);
+    float ground = asfloat(kept);
+    if (Grid.x < 0.5) {
+        ground = GrassCarpetGround(pixel);
+    }
+    float stony;
+    float sand;
+    float snow;
+    const float cover = Strata.x > 0.5 ? GrassMaterialUnder(xz, ground, stony, sand, snow) : ground;
+    const float grassy = cover * steep * (1.0 - decal);
     if (grassy <= 0.01) {
         return;
     }
@@ -972,10 +1060,18 @@ void GrassCarpetCS(uint3 id : SV_DispatchThreadID)
     CarpetOut[index] = GrassPackFactor(min(tint, 1.0), amount);
 }
 
+// Per band of rows a rectangle left and one right of the columns without carpet, each two triangles.
 float4 GrassCarpetVS(uint vertex : SV_VertexID) : SV_Position
 {
-    const float2 corner = float2((vertex << 1) & 2, vertex & 2);
-    return float4(corner * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+    const uint band = min(vertex / 12, GRASS_CARPET_BANDS - 1);
+    const uint corner = vertex % 6;
+    const float2 without = GrassCarpetWithout(band);
+    const bool second = vertex % 12 >= 6;
+    const bool right = corner == 1 || corner == 3 || corner == 4;
+    const bool low = corner == 2 || corner == 4 || corner == 5;
+    const float across = second ? (right ? ViewRect.z : without.y) : (right ? without.x : 0.0);
+    const float down = min((float)(band + (low ? 1 : 0)) * Grid.y, ViewRect.w);
+    return float4(across / ViewRect.z * 2.0 - 1.0, 1.0 - down / ViewRect.w * 2.0, 0.0, 1.0);
 }
 
 uint GrassCarpetBlock(int2 cell, uint2 size)

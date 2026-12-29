@@ -3,6 +3,20 @@
 -- it again with the same command line, on the files it runs on (FafOnline_RestartGame). Not in a match, whose game it
 -- would end, nor in a game FAF's client started (/gpgnet), whose link to the client a new start wouldn't have.
 
+local langMod
+local function Lang()
+    if langMod == nil then
+        local ok, m = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+        langMod = ok and type(m) == 'table' and type(m.T) == 'function' and m or false
+    end
+    return langMod or nil
+end
+local function T(text, ...)
+    local m = Lang()
+    if m then return m.T(text, unpack(arg)) end
+    return arg.n > 0 and string.format(text, unpack(arg)) or text
+end
+
 --- Whether the game can start again by itself here.
 function Offered()
     local restart = rawget(_G, 'FafOnline_RestartGame')
@@ -61,9 +75,9 @@ end
 --- dialog button, which doesn't grow with it.
 function Button(proceed)
     if Offered() then
-        return 'Restart now', function()
+        return T('Restart now'), function()
             Restart(proceed)
         end
     end
-    return 'Quit now', proceed
+    return T('Quit now'), proceed
 end

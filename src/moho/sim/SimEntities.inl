@@ -49,7 +49,7 @@ Unit* Sim::CreateInitialArmyUnit(
     return nullptr;
   }
 
-  return new (std::nothrow) Unit(params);
+  return new Unit(params);
 }
 
 /**

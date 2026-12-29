@@ -213,13 +213,13 @@ namespace
 
     const moho::math::Vector3f centerDelta = BuildBoxCenter(rhs) - BuildBoxCenter(lhs);
     if ((centerDelta.z * bestAxis.z + centerDelta.x * bestAxis.x) + centerDelta.y * bestAxis.y > 0.0f) {
-      bestAxis = bestAxis * -1.0f;
+      bestAxis = -bestAxis;
     }
 
     if (bestAxisIndex <= 2) {
       outManifold->penetrationNormal = bestAxis;
       outManifold->penetrationDepth = bestDepth;
-      const moho::math::Vector3f supportOnA = ComputeSupportPointAgainstDirection(lhs, bestAxis * -1.0f);
+      const moho::math::Vector3f supportOnA = ComputeSupportPointAgainstDirection(lhs, -bestAxis);
       outManifold->pointOnB = supportOnA;
       outManifold->pointOnA = supportOnA - bestAxis * bestDepth;
       return true;
@@ -241,7 +241,7 @@ namespace
     const int rhsEdgeIndex = edgeAxisIndex % 3;
 
     const moho::math::Vector3f supportOnA = ComputeSupportPointAgainstDirection(lhs, bestAxis);
-    const moho::math::Vector3f supportOnB = ComputeSupportPointAgainstDirection(rhs, bestAxis * -1.0f);
+    const moho::math::Vector3f supportOnB = ComputeSupportPointAgainstDirection(rhs, -bestAxis);
 
     const moho::math::Vector3f lineAxisLhs = lhsAxes[lhsEdgeIndex];
     const moho::math::Vector3f lineAxisRhs = rhsAxes[rhsEdgeIndex];

@@ -128,6 +128,45 @@ namespace scfa::gal::vulkan
     return {};
   }
 
+  /** The descriptors a device's update-after-bind pools must be able to hold in all: some 15 pools of AllocateSet's. */
+  inline constexpr std::uint32_t kLeastAfterBindDescriptors = 1U << 20U;
+
+  /**
+   * What the effects' layout holds beyond the device's limits when set 0 (`textures`) comes from an update-after-bind
+   * pool: Vulkan then counts only the other sets against `limits`, and all of them against the greater of each pair.
+   */
+  inline std::string LayoutBeyondAfterBindLimits(
+    const VkPhysicalDeviceLimits& limits,
+    const VkPhysicalDeviceVulkan12Properties& afterBind,
+    const SetBindings& textures,
+    const SetBindings& constants,
+    const SetBindings& scene
+  )
+  {
+    if (afterBind.maxUpdateAfterBindDescriptorsInAllPools < kLeastAfterBindDescriptors) {
+      return "more update-after-bind descriptors than the device's " +
+        std::to_string(afterBind.maxUpdateAfterBindDescriptorsInAllPools);
+    }
+    std::string beyond = LayoutBeyondLimits(limits, {constants, scene});
+    if (!beyond.empty()) {
+      return beyond;
+    }
+    const auto raise = [](std::uint32_t& limit, const std::uint32_t other) {
+      limit = std::max(limit, other);
+    };
+    // maxPerStageResources stays: a pipeline's layout keeps to it with every kind of pool.
+    VkPhysicalDeviceLimits raised = limits;
+    raise(raised.maxPerStageDescriptorSamplers, afterBind.maxPerStageDescriptorUpdateAfterBindSamplers);
+    raise(raised.maxPerStageDescriptorSampledImages, afterBind.maxPerStageDescriptorUpdateAfterBindSampledImages);
+    raise(raised.maxPerStageDescriptorStorageBuffers, afterBind.maxPerStageDescriptorUpdateAfterBindStorageBuffers);
+    raise(raised.maxPerStageDescriptorUniformBuffers, afterBind.maxPerStageDescriptorUpdateAfterBindUniformBuffers);
+    raise(raised.maxDescriptorSetSamplers, afterBind.maxDescriptorSetUpdateAfterBindSamplers);
+    raise(raised.maxDescriptorSetSampledImages, afterBind.maxDescriptorSetUpdateAfterBindSampledImages);
+    raise(raised.maxDescriptorSetStorageBuffers, afterBind.maxDescriptorSetUpdateAfterBindStorageBuffers);
+    raise(raised.maxDescriptorSetUniformBuffers, afterBind.maxDescriptorSetUpdateAfterBindUniformBuffers);
+    return LayoutBeyondLimits(raised, {textures, constants, scene});
+  }
+
   /** Whether a compute work group of `size` threads, as the module declares it, fits the device's `limits`. */
   inline bool WorkGroupFits(
     const VkPhysicalDeviceLimits& limits,

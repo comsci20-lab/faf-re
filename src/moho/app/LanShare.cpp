@@ -70,7 +70,7 @@ namespace
   };
 
   constexpr std::array<const char*, 2> kKinds{"map", "mods"};
-  /** Fixed ports, so that a player can open them in a firewall that asks for numbers; taken ones give way to any. */
+  /** Fixed ports, so that a player can open them in a firewall that asks for numbers. */
   constexpr std::uint16_t kFirstPort = scfa::online::kPhoneSharePort + 1;
 
   /** The map's and the mods'. The game's thread alone reads and changes them. */
@@ -208,11 +208,7 @@ namespace
     settings.admits = [](const std::string& address) {
       return scfa::online::OnLocalNetwork(address);
     };
-    auto started = offer.share.Start(settings);
-    if (!started) {
-      settings.port = 0;
-      started = offer.share.Start(std::move(settings));
-    }
+    const auto started = offer.share.Start(std::move(settings));
     if (!started) {
       offer.why = started.error();
       scfa::Warnf("LAN SHARE: the %s can't be given: %s", kKinds[kind], offer.why.c_str());

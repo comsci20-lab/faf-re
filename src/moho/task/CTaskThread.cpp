@@ -262,7 +262,7 @@ namespace
 
   scfa::RRef NewTaskStageRef()
   {
-    CTaskStage* const stage = static_cast<CTaskStage*>(::operator new(sizeof(CTaskStage), std::nothrow));
+    CTaskStage* const stage = static_cast<CTaskStage*>(::operator new(sizeof(CTaskStage)));
     InitializeTaskStage(stage);
     return MakeTaskStageRef(stage);
   }

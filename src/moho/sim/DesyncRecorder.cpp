@@ -13,15 +13,12 @@
 #include <deque>
 #include <filesystem>
 #include <functional>
-#include <initializer_list>
 #include <map>
 #include <mutex>
 #include <set>
 #include <thread>
 #include <utility>
 #include <vector>
-
-#include <zlib.h>
 
 #include "faf/EngineSwitchesGenerated.h"
 #include "scfa/core/algorithms/MD5.h"
@@ -35,6 +32,7 @@
 #include "moho/sim/CArmyImpl.h"
 #include "moho/sim/CSimArmyEconomyInfo.h"
 #include "moho/sim/CrashUpload.h"
+#include "moho/sim/DesyncDump.h"
 #include "moho/sim/DesyncTelemetry.h"
 #include "moho/sim/FafGameVersion.h"
 #include "moho/sim/Sim.h"
@@ -119,17 +117,6 @@ namespace moho
     constexpr std::size_t kDumpMarginBytes = 64u * 1024u;
     constexpr std::size_t kMaxNotesBytes = 32u * 1024u;
 
-    struct SBeatRecord
-    {
-      int mBeat = 0;
-      std::uint32_t mCrc = 0;
-      std::uint32_t mRawSize = 0;
-      std::vector<unsigned char> mDeflated;
-      SFpuControlState mFpu{};
-      unsigned int mWorkers = 0;
-      unsigned int mCommands = 0;
-    };
-
     struct SChecksumReport
     {
       int mSource = 0;
@@ -141,15 +128,6 @@ namespace moho
       scfa::MD5Digest mOurs{};
       std::vector<SChecksumReport> mReports;
       bool mMismatch = false;
-    };
-
-    struct SDesyncRecord
-    {
-      int mBeat = 0;
-      int mSource = 0;
-      int mDetectedAtBeat = 0;
-      std::string mOurs;
-      std::string mReported;
     };
 
     // The user side's facts and the published dump path; any thread.
@@ -181,372 +159,6 @@ namespace moho
     {
       return sim_DesyncDump >= 0 ? sim_DesyncDump > 0 : LiveMultiplayer();
     }
-
-    [[nodiscard]] bool DeflateRaw(
-      const void* const data,
-      const std::size_t size,
-      const int level,
-      std::vector<unsigned char>& out
-    )
-    {
-      out.clear();
-      z_stream stream;
-      std::memset(&stream, 0, sizeof(stream));
-      if (
-        deflateInit2_(&stream, level, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY, ZLIB_VERSION, sizeof(z_stream)) !=
-        Z_OK
-      ) {
-        return false;
-      }
-
-      stream.next_in = static_cast<Bytef*>(const_cast<void*>(data));
-      stream.avail_in = static_cast<uInt>(size);
-      unsigned char chunk[64 * 1024];
-      int status = Z_OK;
-      while (status == Z_OK) {
-        stream.next_out = chunk;
-        stream.avail_out = sizeof(chunk);
-        status = deflate(&stream, Z_FINISH);
-        out.insert(out.end(), chunk, chunk + (sizeof(chunk) - stream.avail_out));
-      }
-      (void)deflateEnd(&stream);
-      return status == Z_STREAM_END;
-    }
-
-    [[nodiscard]] std::uint32_t Crc32(
-      const void* const data,
-      const std::size_t size
-    )
-    {
-      return static_cast<std::uint32_t>(crc32(0uL, static_cast<const Bytef*>(data), static_cast<uInt>(size)));
-    }
-
-    /// A zip entry compressed before it is written, so a dump knows its size first; `mOk` false skips it.
-    struct SPackedEntry
-    {
-      std::string mName;
-      std::vector<unsigned char> mDeflated;
-      std::uint32_t mCrc = 0;
-      std::uint32_t mRawSize = 0;
-      bool mOk = false;
-    };
-
-    [[nodiscard]] SPackedEntry PackEntry(
-      std::string name,
-      const std::string& text
-    )
-    {
-      SPackedEntry entry;
-      entry.mName = std::move(name);
-      entry.mOk = DeflateRaw(text.data(), text.size(), Z_DEFAULT_COMPRESSION, entry.mDeflated);
-      entry.mCrc = Crc32(text.data(), text.size());
-      entry.mRawSize = static_cast<std::uint32_t>(text.size());
-      return entry;
-    }
-
-    /// Bytes one entry takes in a zip: its data, its local header and its central directory record.
-    [[nodiscard]] constexpr std::size_t ZipEntryBytes(
-      const std::size_t nameSize,
-      const std::size_t dataSize
-    ) noexcept
-    {
-      return 30u + 46u + 2u * nameSize + dataSize;
-    }
-
-    /// A ring beat's raw deflate stream back to its text.
-    [[nodiscard]] bool InflateRaw(
-      const std::vector<unsigned char>& deflated,
-      const std::uint32_t rawSize,
-      std::string& out
-    )
-    {
-      out.assign(rawSize, '\0');
-      if (rawSize == 0u) {
-        return true;
-      }
-      z_stream stream;
-      std::memset(&stream, 0, sizeof(stream));
-      if (inflateInit2_(&stream, -MAX_WBITS, ZLIB_VERSION, sizeof(z_stream)) != Z_OK) {
-        return false;
-      }
-      stream.next_in = const_cast<Bytef*>(deflated.data());
-      stream.avail_in = static_cast<uInt>(deflated.size());
-      stream.next_out = reinterpret_cast<Bytef*>(out.data());
-      stream.avail_out = static_cast<uInt>(rawSize);
-      const int status = inflate(&stream, Z_FINISH);
-      const bool whole = status == Z_STREAM_END && stream.total_out == rawSize;
-      (void)inflateEnd(&stream);
-      return whole;
-    }
-
-    /// A .tar.gz written front to back: ustar entries through one gzip stream (the dump upload).
-    class CTarGzOut
-    {
-    public:
-      explicit CTarGzOut(
-        std::FILE* const file
-      )
-        : mFile(file)
-        , mTime(static_cast<std::uint64_t>(std::time(nullptr)))
-      {
-        std::memset(&mStream, 0, sizeof(mStream));
-        mOk = deflateInit2_(
-                &mStream,
-                Z_DEFAULT_COMPRESSION,
-                Z_DEFLATED,
-                MAX_WBITS + 16,
-                8,
-                Z_DEFAULT_STRATEGY,
-                ZLIB_VERSION,
-                sizeof(z_stream)
-              ) == Z_OK;
-        mInit = mOk;
-      }
-
-      ~CTarGzOut()
-      {
-        if (mInit) {
-          (void)deflateEnd(&mStream);
-        }
-      }
-
-      CTarGzOut(const CTarGzOut&) = delete;
-      CTarGzOut& operator=(const CTarGzOut&) = delete;
-
-      void Add(
-        const std::string& name,
-        const std::string& data
-      )
-      {
-        char header[512] = {};
-        std::memcpy(header, name.data(), std::min<std::size_t>(name.size(), 99u));
-        std::memcpy(header + 100, "0000644", 7u);
-        std::memcpy(header + 108, "0000000", 7u);
-        std::memcpy(header + 116, "0000000", 7u);
-        std::snprintf(header + 124, 12u, "%011llo", static_cast<unsigned long long>(data.size()));
-        std::snprintf(header + 136, 12u, "%011llo", static_cast<unsigned long long>(mTime));
-        std::memset(header + 148, ' ', 8u); // the checksum counts its own field as spaces
-        header[156] = '0';
-        std::memcpy(header + 257, "ustar", 6u);
-        std::memcpy(header + 263, "00", 2u);
-        unsigned checksum = 0;
-        for (const char c : header) {
-          checksum += static_cast<unsigned char>(c);
-        }
-        std::snprintf(header + 148, 8u, "%06o", checksum);
-        header[155] = ' ';
-        Write(header, sizeof(header));
-        Write(data.data(), data.size());
-        static const char kZeros[512] = {};
-        Write(kZeros, (512u - data.size() % 512u) % 512u);
-      }
-
-      /// Two empty blocks end the archive; false when compression or a write failed.
-      [[nodiscard]] bool Finish()
-      {
-        static const char kZeros[1024] = {};
-        Write(kZeros, sizeof(kZeros));
-        Write(nullptr, 0u, Z_FINISH);
-        return mOk;
-      }
-
-    private:
-      void Write(
-        const void* const data,
-        const std::size_t size,
-        const int flush = Z_NO_FLUSH
-      )
-      {
-        if (!mOk) {
-          return;
-        }
-        mStream.next_in = static_cast<Bytef*>(const_cast<void*>(data));
-        mStream.avail_in = static_cast<uInt>(size);
-        unsigned char chunk[64 * 1024];
-        do {
-          mStream.next_out = chunk;
-          mStream.avail_out = sizeof(chunk);
-          const int status = deflate(&mStream, flush);
-          if (status == Z_STREAM_ERROR) {
-            mOk = false;
-            return;
-          }
-          const std::size_t produced = sizeof(chunk) - mStream.avail_out;
-          if (produced != 0u && std::fwrite(chunk, 1u, produced, mFile) != produced) {
-            mOk = false;
-            return;
-          }
-        } while (mStream.avail_out == 0u || (flush == Z_FINISH && mStream.avail_in != 0u));
-      }
-
-      std::FILE* mFile;
-      std::uint64_t mTime;
-      z_stream mStream;
-      bool mInit = false;
-      bool mOk = false;
-    };
-
-    /// A zip archive written front to back; the last entry can be rewritten in place later.
-    class CZipOut
-    {
-    public:
-      struct SEntry
-      {
-        std::string mName;
-        std::uint32_t mCrc = 0;
-        std::uint32_t mCompressedSize = 0;
-        std::uint32_t mRawSize = 0;
-        std::uint32_t mOffset = 0;
-      };
-
-      explicit CZipOut(
-        std::FILE* const file
-      )
-        : mFile(file)
-      {
-        const std::time_t now = std::time(nullptr);
-        std::tm local{};
-#if SCFA_PLATFORM_WINDOWS
-        (void)localtime_s(&local, &now);
-#else
-        (void)localtime_r(&now, &local);
-#endif
-        mDosTime = static_cast<std::uint16_t>((local.tm_hour << 11) | (local.tm_min << 5) | (local.tm_sec / 2));
-        mDosDate = static_cast<std::uint16_t>(((local.tm_year - 80) << 9) | ((local.tm_mon + 1) << 5) | local.tm_mday);
-      }
-
-      /// One entry whose data is already a raw deflate stream.
-      void AddDeflated(
-        const std::string& name,
-        const std::vector<unsigned char>& deflated,
-        const std::uint32_t crc,
-        const std::uint32_t rawSize
-      )
-      {
-        SEntry entry;
-        entry.mName = name;
-        entry.mCrc = crc;
-        entry.mCompressedSize = static_cast<std::uint32_t>(deflated.size());
-        entry.mRawSize = rawSize;
-        entry.mOffset = static_cast<std::uint32_t>(std::ftell(mFile));
-
-        Put32(0x04034B50u);
-        Put16(20u);
-        Put16(0u);
-        Put16(8u);
-        Put16(mDosTime);
-        Put16(mDosDate);
-        Put32(entry.mCrc);
-        Put32(entry.mCompressedSize);
-        Put32(entry.mRawSize);
-        Put16(static_cast<std::uint16_t>(name.size()));
-        Put16(0u);
-        (void)std::fwrite(name.data(), 1u, name.size(), mFile);
-        if (!deflated.empty()) {
-          (void)std::fwrite(deflated.data(), 1u, deflated.size(), mFile);
-        }
-        mEntries.push_back(std::move(entry));
-      }
-
-      void AddPacked(
-        const SPackedEntry& entry
-      )
-      {
-        if (entry.mOk) {
-          AddDeflated(entry.mName, entry.mDeflated, entry.mCrc, entry.mRawSize);
-        }
-      }
-
-      void AddText(
-        const std::string& name,
-        const std::string& text
-      )
-      {
-        std::vector<unsigned char> deflated;
-        if (DeflateRaw(text.data(), text.size(), Z_DEFAULT_COMPRESSION, deflated)) {
-          AddDeflated(name, deflated, Crc32(text.data(), text.size()), static_cast<std::uint32_t>(text.size()));
-        }
-      }
-
-      /// Writes the central directory; returns the archive's size.
-      std::uint32_t Finish()
-      {
-        const auto directoryOffset = static_cast<std::uint32_t>(std::ftell(mFile));
-        for (const SEntry& entry : mEntries) {
-          Put32(0x02014B50u);
-          Put16(20u);
-          Put16(20u);
-          Put16(0u);
-          Put16(8u);
-          Put16(mDosTime);
-          Put16(mDosDate);
-          Put32(entry.mCrc);
-          Put32(entry.mCompressedSize);
-          Put32(entry.mRawSize);
-          Put16(static_cast<std::uint16_t>(entry.mName.size()));
-          Put16(0u);
-          Put16(0u);
-          Put16(0u);
-          Put16(0u);
-          Put32(0u);
-          Put32(entry.mOffset);
-          (void)std::fwrite(entry.mName.data(), 1u, entry.mName.size(), mFile);
-        }
-        const auto directorySize = static_cast<std::uint32_t>(std::ftell(mFile)) - directoryOffset;
-        Put32(0x06054B50u);
-        Put16(0u);
-        Put16(0u);
-        Put16(static_cast<std::uint16_t>(mEntries.size()));
-        Put16(static_cast<std::uint16_t>(mEntries.size()));
-        Put32(directorySize);
-        Put32(directoryOffset);
-        Put16(0u);
-        return static_cast<std::uint32_t>(std::ftell(mFile));
-      }
-
-      /// Drops the last entry and moves the file position back to where it began.
-      void RewindLast()
-      {
-        if (!mEntries.empty()) {
-          (void)std::fseek(mFile, static_cast<long>(mEntries.back().mOffset), SEEK_SET);
-          mEntries.pop_back();
-        }
-      }
-
-      void SetFile(
-        std::FILE* const file
-      ) noexcept
-      {
-        mFile = file;
-      }
-
-    private:
-      void Put16(
-        const std::uint32_t value
-      )
-      {
-        const unsigned char bytes[2] = {static_cast<unsigned char>(value), static_cast<unsigned char>(value >> 8)};
-        (void)std::fwrite(bytes, 1u, sizeof(bytes), mFile);
-      }
-
-      void Put32(
-        const std::uint32_t value
-      )
-      {
-        const unsigned char bytes[4] = {
-          static_cast<unsigned char>(value),
-          static_cast<unsigned char>(value >> 8),
-          static_cast<unsigned char>(value >> 16),
-          static_cast<unsigned char>(value >> 24)
-        };
-        (void)std::fwrite(bytes, 1u, sizeof(bytes), mFile);
-      }
-
-      std::FILE* mFile;
-      std::vector<SEntry> mEntries;
-      std::uint16_t mDosTime = 0;
-      std::uint16_t mDosDate = 0;
-    };
 
     [[nodiscard]] std::string Printf(
       const char* const format,
@@ -894,7 +506,7 @@ namespace moho
     int mCheckSpacing = 50;             // beats between checksums, as reports show it
     SFpuControlState mStartFpu{};
     int mLastAgreedBeat = INT_MIN;
-    std::vector<SDesyncRecord> mDesyncs;
+    std::vector<SDesyncDumpRecord> mDesyncs;
     bool mDesyncSeen = false;
     bool mDumpTaken = false;
     int mDumpAtBeat = 0;
@@ -905,15 +517,15 @@ namespace moho
     std::size_t mPendingBytes = 0; // also read by the recorder thread under mQueueMutex
 
     // Recorder thread.
-    std::deque<SBeatRecord> mRing;
+    std::deque<SDesyncDumpBeat> mRing;
     std::size_t mRingBytes = 0;
-    SBeatRecord mBeatZero;
+    SDesyncDumpBeat mBeatZero;
     bool mHaveBeatZero = false;
     std::vector<std::string> mNotes;
     bool mNotesFull = false;
     unsigned int mDroppedBeats = 0;
     bool mDumpWritten = false;
-    std::unique_ptr<CZipOut> mZip;
+    std::unique_ptr<CDesyncDumpZip> mZip;
 
     // Queue.
     std::mutex mQueueMutex;
@@ -958,15 +570,13 @@ namespace moho
 
     /// Recorder thread: compresses one beat into the ring and trims it.
     void StoreBeat(
-      SBeatRecord record,
+      SDesyncDumpBeat record,
       const std::string& text,
       const int trimBefore,
       const std::size_t capBytes
     )
     {
-      record.mRawSize = static_cast<std::uint32_t>(text.size());
-      record.mCrc = Crc32(text.data(), text.size());
-      if (!DeflateRaw(text.data(), text.size(), 1, record.mDeflated)) {
+      if (!DESYNC_PackBeat(text, record)) {
         ++mDroppedBeats;
         return;
       }
@@ -992,7 +602,7 @@ namespace moho
     )
     {
       for (const SStateBeat& beat : states) {
-        SBeatRecord record;
+        SDesyncDumpBeat record;
         record.mBeat = beat.mBeat;
         record.mFpu = beat.mFpu;
         record.mWorkers = beat.mWorkers;
@@ -1014,31 +624,25 @@ namespace moho
       return text;
     }
 
-    /// Recorder thread: leaves ring beats out until the dump fits FAF's upload limit with `fixed`, its other files;
+    /// Recorder thread: leaves ring beats out until the dump fits FAF's upload limit with `textBytes`, its other files;
     /// those after `mismatchBeat` go first, then the oldest (DESYNC_DumpBeatsToDrop).
     void DropBeatsOverLimit(
       const int mismatchBeat,
-      std::initializer_list<const SPackedEntry*> fixed
+      const std::size_t textBytes
     )
     {
-      std::size_t fixedBytes = kDumpMarginBytes;
-      for (const SPackedEntry* const entry : fixed) {
-        fixedBytes += ZipEntryBytes(entry->mName.size(), entry->mDeflated.size());
-      }
-      const auto beatEntryBytes = [](const SBeatRecord& record) {
-        return ZipEntryBytes(Printf("beats/beat%05d.log", record.mBeat).size(), record.mDeflated.size());
-      };
+      std::size_t fixedBytes = kDumpMarginBytes + textBytes;
       if (mHaveBeatZero) {
-        fixedBytes += beatEntryBytes(mBeatZero);
+        fixedBytes += DESYNC_DumpBeatBytes(mBeatZero);
       }
       std::vector<std::size_t> beatBytes;
       beatBytes.reserve(mRing.size());
-      for (const SBeatRecord& record : mRing) {
-        beatBytes.push_back(beatEntryBytes(record));
+      for (const SDesyncDumpBeat& record : mRing) {
+        beatBytes.push_back(DESYNC_DumpBeatBytes(record));
       }
       std::size_t spreadFrom = mRing.size();
       if (mismatchBeat >= 0) {
-        const auto afterMismatch = [mismatchBeat](const SBeatRecord& record) {
+        const auto afterMismatch = [mismatchBeat](const SDesyncDumpBeat& record) {
           return record.mBeat > mismatchBeat;
         };
         spreadFrom = static_cast<std::size_t>(std::find_if(mRing.begin(), mRing.end(), afterMismatch) - mRing.begin());
@@ -1085,10 +689,7 @@ namespace moho
     /// `upload`: the same files also go into `<dump>.tar.gz`, queued for telemetry_DumpEndpoint.
     void WriteDump(
       const std::string& path,
-      std::string header,
-      const std::string& hashes,
-      const std::string& state,
-      std::string recentLog,
+      SDesyncDumpTexts texts,
       const int mismatchBeat,
       const bool upload
     )
@@ -1098,60 +699,28 @@ namespace moho
         scfa::Warnf("Desync recorder: can't create %s", path.c_str());
         return;
       }
-      std::string environment = CaptureFileText(&scfa::diag::WriteEnvironmentReport);
-      const std::string modules = CaptureFileText(&scfa::diag::WriteModuleList);
-      TELEMETRY_Scrub(header); // the replay path
-      TELEMETRY_Scrub(recentLog);
-      TELEMETRY_Scrub(environment); // the command line, with /telemetrytoken
-      const SPackedEntry packedHeader = PackEntry("header.json", header);
-      const SPackedEntry packedHashes = PackEntry("hashes.csv", hashes);
-      const SPackedEntry packedState = PackEntry("state.txt", state);
-      const SPackedEntry packedLog = PackEntry("log.txt", recentLog);
-      const SPackedEntry packedEnvironment = PackEntry("environment.txt", environment);
-      const SPackedEntry packedModules = PackEntry("modules.txt", modules);
-      DropBeatsOverLimit(
-        mismatchBeat, {&packedHeader, &packedHashes, &packedState, &packedLog, &packedEnvironment, &packedModules}
-      );
-
-      mZip = std::make_unique<CZipOut>(file);
-      mZip->AddPacked(packedHeader);
-      mZip->AddPacked(packedHashes);
-
-      std::string beats = "beat,raw_bytes,stored_bytes,x87_control,mxcsr,sim_workers,commands,fpcr\n";
-      const auto addBeat = [this, &beats](const SBeatRecord& record) {
-        mZip->AddDeflated(Printf("beats/beat%05d.log", record.mBeat), record.mDeflated, record.mCrc, record.mRawSize);
-        beats += Printf(
-          "%d,%u,%u,0x%04x,0x%08x,%u,%u,0x%08llx\n",
-          record.mBeat,
-          record.mRawSize,
-          static_cast<unsigned>(record.mDeflated.size()),
-          record.mFpu.mX87ControlWord,
-          record.mFpu.mMxcsr,
-          record.mWorkers,
-          record.mCommands,
-          static_cast<unsigned long long>(record.mFpu.mFpcr)
-        );
-      };
-      if (mHaveBeatZero) {
-        addBeat(mBeatZero);
-      }
-      for (const SBeatRecord& record : mRing) {
-        addBeat(record);
-      }
-      mZip->AddText("beats.csv", beats);
-      mZip->AddPacked(packedState);
-      mZip->AddPacked(packedLog);
-      mZip->AddPacked(packedEnvironment);
-      mZip->AddPacked(packedModules);
+      texts.mEnvironment = CaptureFileText(&scfa::diag::WriteEnvironmentReport);
+      texts.mModules = CaptureFileText(&scfa::diag::WriteModuleList);
+      TELEMETRY_Scrub(texts.mHeader); // the replay path
+      TELEMETRY_Scrub(texts.mLog);
+      TELEMETRY_Scrub(texts.mEnvironment); // the command line, with /telemetrytoken
+      mZip = std::make_unique<CDesyncDumpZip>(texts);
+      DropBeatsOverLimit(mismatchBeat, mZip->TextBytes());
       if (mDroppedBeats != 0u) {
         mNotes.push_back(
           Printf("%u beats were not recorded (compression failed or the recorder fell behind)", mDroppedBeats)
         );
       }
-      mZip->AddText("notes.txt", NotesText());
-      const std::uint32_t size = mZip->Finish();
+      std::vector<const SDesyncDumpBeat*> beats;
+      beats.reserve(mRing.size() + 1u);
+      if (mHaveBeatZero) {
+        beats.push_back(&mBeatZero);
+      }
+      for (const SDesyncDumpBeat& record : mRing) {
+        beats.push_back(&record);
+      }
+      const std::uint32_t size = mZip->Write(file, beats, NotesText());
       (void)std::fclose(file);
-      mZip->SetFile(nullptr);
       mDumpWritten = true;
       scfa::Logf("Desync recorder: wrote %s (%u bytes)", path.c_str(), size);
       if (size > kDesyncDumpMaxBytes) {
@@ -1162,7 +731,7 @@ namespace moho
         );
       }
       if (upload) {
-        WriteUpload(path, header, hashes, beats, state, recentLog, environment, modules);
+        WriteUpload(path, texts, beats);
       }
       mRing.clear();
       mRingBytes = 0;
@@ -1172,13 +741,8 @@ namespace moho
     /// handed to the telemetry sender. Notes added after this stay in the zip only.
     void WriteUpload(
       const std::string& zipPath,
-      const std::string& header,
-      const std::string& hashes,
-      const std::string& beats,
-      const std::string& state,
-      const std::string& recentLog,
-      const std::string& environment,
-      const std::string& modules
+      const SDesyncDumpTexts& texts,
+      const std::span<const SDesyncDumpBeat* const> beats
     )
     {
       const std::string path = std::filesystem::path(zipPath).replace_extension(".tar.gz").string();
@@ -1187,31 +751,7 @@ namespace moho
         scfa::Warnf("Desync recorder: can't create %s", path.c_str());
         return;
       }
-      bool written = false;
-      {
-        CTarGzOut tar(file);
-        tar.Add("header.json", header);
-        tar.Add("hashes.csv", hashes);
-        std::string text;
-        const auto addBeat = [&tar, &text](const SBeatRecord& record) {
-          if (InflateRaw(record.mDeflated, record.mRawSize, text)) {
-            tar.Add(Printf("beats/beat%05d.log", record.mBeat), text);
-          }
-        };
-        if (mHaveBeatZero) {
-          addBeat(mBeatZero);
-        }
-        for (const SBeatRecord& record : mRing) {
-          addBeat(record);
-        }
-        tar.Add("beats.csv", beats);
-        tar.Add("state.txt", state);
-        tar.Add("log.txt", recentLog);
-        tar.Add("environment.txt", environment);
-        tar.Add("modules.txt", modules);
-        tar.Add("notes.txt", NotesText());
-        written = tar.Finish();
-      }
+      const bool written = DESYNC_WriteDumpUpload(file, texts, beats, NotesText());
       const bool closed = std::fclose(file) == 0;
       std::error_code error;
       if (!written || !closed) {
@@ -1254,12 +794,8 @@ namespace moho
       if (file == nullptr) {
         return;
       }
-      mZip->SetFile(file);
-      mZip->RewindLast();
-      mZip->AddText("notes.txt", NotesText());
-      const std::uint32_t size = mZip->Finish();
+      const std::uint32_t size = mZip->RewriteNotes(file, NotesText());
       (void)std::fclose(file);
-      mZip->SetFile(nullptr);
       std::error_code error;
       std::filesystem::resize_file(path, size, error);
     }
@@ -1282,8 +818,10 @@ namespace moho
     mImpl->mBeatWorkers = SimWorkerCount();
     mImpl->mStartFpu = mImpl->mBeatFpu;
     mImpl->mCommandSourceCount = sim.mCommandSources.size();
-    mImpl->mThread = std::thread([impl = mImpl.get()] {
-      impl->Run();
+    CSimWorkerPool::StartNeededThread([this] {
+      mImpl->mThread = std::thread([impl = mImpl.get()] {
+        impl->Run();
+      });
     });
   }
 
@@ -1507,7 +1045,7 @@ namespace moho
   {
     Impl& impl = *mImpl;
     if (impl.mRecording) {
-      SBeatRecord record;
+      SDesyncDumpBeat record;
       record.mBeat = beat;
       record.mFpu = impl.mBeatFpu;
       record.mWorkers = impl.mBeatWorkers;
@@ -1616,7 +1154,7 @@ namespace moho
     }
 
     entry.mMismatch = true;
-    SDesyncRecord desync;
+    SDesyncDumpRecord desync;
     desync.mBeat = beat;
     desync.mSource = source;
     desync.mDetectedAtBeat = static_cast<int>(sim.mCurBeat);
@@ -1711,120 +1249,69 @@ namespace moho
     }
 
     const int firstBeat = impl.mDesyncs.empty() ? -1 : impl.mDesyncs.front().mBeat;
-    const int detectedAt = impl.mDesyncs.empty() ? -1 : impl.mDesyncs.front().mDetectedAtBeat;
-    const SFpuControlState fpuNow = SFpuControlState::Capture();
 
-    std::string header = "{\n";
-    header += "  \"format\": 1,\n";
-    header += "  \"build\": {\"label\": " + TELEMETRY_JsonString(scfa::diag::BuildLabel()) +
-      ", \"identity\": " + TELEMETRY_JsonString(scfa::diag::BuildIdentity()) +
-      ", \"commit\": " + TELEMETRY_JsonString(scfa::diag::BuildCommit()) +
-      ", \"arch\": " + TELEMETRY_JsonString(scfa::diag::BuildArch()) +
-      ", \"dirty\": " + (scfa::diag::BuildDirty() ? "true" : "false") + "},\n";
+    SDesyncDumpFacts facts;
+    facts.mBuildLabel = scfa::diag::BuildLabel();
+    facts.mBuildIdentity = scfa::diag::BuildIdentity();
+    facts.mBuildCommit = scfa::diag::BuildCommit();
+    facts.mBuildArch = scfa::diag::BuildArch();
+    facts.mBuildDirty = scfa::diag::BuildDirty();
+    facts.mFafGameVersion = SCFA_GetSessionGameVersion();
+    facts.mSimFixes = static_cast<unsigned>(gScfaSessionSimFixes);
+    facts.mMap = mapName;
     // The game mods are the launch info's serialized Lua table, not text: the header names its MD5.
     scfa::MD5Context modsHash{};
     modsHash.Reset();
     modsHash.Update(gameMods.data(), gameMods.size());
-    header += Printf(
-      "  \"game\": {\"faf_game_version\": %d, \"sim_fixes\": %u, \"map\": %s, \"game_mods_md5\": \"%s\", "
-      "\"replay\": %s, \"faf_game_id\": %s},\n",
-      SCFA_GetSessionGameVersion(),
-      static_cast<unsigned>(gScfaSessionSimFixes),
-      TELEMETRY_JsonString(mapName).c_str(),
-      modsHash.Digest().ToString().c_str(),
-      isReplay ? "true" : "false",
-      TELEMETRY_JsonString(FafGameIdFromCommandLine()).c_str()
-    );
-
-    header += "  \"command_sources\": [";
-    for (std::size_t i = 0; i < sim.mCommandSources.size(); ++i) {
-      header += (i == 0 ? "" : ", ") + Printf("{\"index\": %u, \"name\": ", static_cast<unsigned>(i)) +
-        TELEMETRY_JsonString(sim.mCommandSources[i].mName.c_str()) + "}";
+    facts.mGameModsMd5 = modsHash.Digest().ToString().c_str();
+    facts.mReplay = isReplay;
+    facts.mFafGameId = FafGameIdFromCommandLine();
+    for (const auto& source : sim.mCommandSources) {
+      facts.mCommandSources.emplace_back(source.mName.c_str());
     }
-    header += "],\n";
-    header += "  \"armies\": [";
-    bool firstArmy = true;
     for (const CArmyImpl* const army : sim.mArmiesList) {
-      if (army == nullptr) {
-        continue;
+      if (army != nullptr) {
+        facts.mArmies.push_back(
+          {army->mConstDat.mArmyIndex,
+           army->mConstDat.mPlayerName.raw_data_unsafe(),
+           army->mConstDat.mArmyName.raw_data_unsafe()}
+        );
       }
-      header += (firstArmy ? "" : ", ") + Printf("{\"index\": %d, \"player\": ", army->mConstDat.mArmyIndex) +
-        TELEMETRY_JsonString(army->mConstDat.mPlayerName.raw_data_unsafe()) +
-        ", \"army\": " + TELEMETRY_JsonString(army->mConstDat.mArmyName.raw_data_unsafe()) + "}";
-      firstArmy = false;
     }
-    header += "],\n";
-    header += Printf("  \"local_army\": %d,\n", impl.mLocalArmy);
-
-    header += Printf(
-      "  \"desync\": {\"first_mismatched_beat\": %d, \"last_agreed_beat\": %d, \"detected_at_beat\": %d, "
-      "\"delay_beats\": %d, \"dump_beat\": %d, \"forced_dump_beat\": %d, \"records\": [",
-      firstBeat,
-      impl.mLastAgreedBeat == INT_MIN ? -1 : impl.mLastAgreedBeat,
-      detectedAt,
-      firstBeat >= 0 ? detectedAt - firstBeat : -1,
-      static_cast<int>(sim.mCurBeat),
-      impl.mForcedDumpBeat
-    );
-    for (std::size_t i = 0; i < impl.mDesyncs.size(); ++i) {
-      const SDesyncRecord& desync = impl.mDesyncs[i];
-      header += (i == 0 ? "" : ", ") +
-        Printf("{\"beat\": %d, \"source\": %d, \"detected_at_beat\": %d, ",
-               desync.mBeat,
-               desync.mSource,
-               desync.mDetectedAtBeat) +
-        "\"ours\": " + TELEMETRY_JsonString(desync.mOurs) +
-        ", \"reported\": " + TELEMETRY_JsonString(desync.mReported) + "}";
-    }
-    header += "]},\n";
-
-    // The x87 control word reads 0 on x64 builds, which do no x87 arithmetic, and the x87 word and
-    // MXCSR read 0 on ARM64, whose control register is FPCR (SFpuControlState).
-    header += Printf(
-      "  \"settings\": {\"sim_ChecksumPeriod\": %d, \"sim_workers_in_use\": %u, "
-      "\"x87_control\": \"0x%04x\", \"mxcsr\": \"0x%08x\", \"x87_control_at_start\": \"0x%04x\", "
-      "\"mxcsr_at_start\": \"0x%08x\", \"fpcr\": \"0x%08llx\", \"fpcr_at_start\": \"0x%08llx\", \"switches\": ",
-      SIM_GetChecksumPeriod(sim),
-      SimWorkerCount(),
-      fpuNow.mX87ControlWord,
-      fpuNow.mMxcsr,
-      impl.mStartFpu.mX87ControlWord,
-      impl.mStartFpu.mMxcsr,
-      static_cast<unsigned long long>(fpuNow.mFpcr),
-      static_cast<unsigned long long>(impl.mStartFpu.mFpcr)
-    );
-    header += TELEMETRY_JsonString(ConsoleSwitches()) + "},\n";
-
+    facts.mLocalArmy = impl.mLocalArmy;
+    facts.mLastAgreedBeat = impl.mLastAgreedBeat == INT_MIN ? -1 : impl.mLastAgreedBeat;
+    facts.mDumpBeat = static_cast<int>(sim.mCurBeat);
+    facts.mForcedDumpBeat = impl.mForcedDumpBeat;
+    facts.mRecords = impl.mDesyncs;
+    facts.mChecksumPeriod = SIM_GetChecksumPeriod(sim);
+    facts.mSimWorkers = SimWorkerCount();
+    facts.mFpu = SFpuControlState::Capture();
+    facts.mFpuAtStart = impl.mStartFpu;
+    facts.mSwitches = ConsoleSwitches();
     fa::vector<fa::string> replayArgs;
-    const std::string replayPath =
-      CFG_GetArgOption("/savereplay", 1u, &replayArgs) && !replayArgs.empty() ? replayArgs[0].c_str() : "";
-    header += "  \"replay\": " + TELEMETRY_JsonString(replayPath) + "\n";
-    header += "}\n";
+    if (CFG_GetArgOption("/savereplay", 1u, &replayArgs) && !replayArgs.empty()) {
+      facts.mReplayPath = replayArgs[0].c_str();
+    }
 
-    std::string hashes = "beat,source,name,reported,ours,match\n";
+    std::vector<SDesyncDumpHash> hashes;
     for (const auto& [beat, entry] : impl.mChecks) {
-      const std::string ours = entry.mOurs.ToString().c_str();
       for (const SChecksumReport& report : entry.mReports) {
-        std::string name = report.mSource >= 0 && static_cast<std::size_t>(report.mSource) < sim.mCommandSources.size()
-          ? sim.mCommandSources[static_cast<std::size_t>(report.mSource)].mName.c_str()
-          : "?";
-        std::replace(name.begin(), name.end(), ',', ' ');
-        const bool match = std::memcmp(&report.mReported, &entry.mOurs, sizeof(scfa::MD5Digest)) == 0;
-        hashes += Printf(
-          "%d,%d,%s,%s,%s,%d\n",
-          beat,
-          report.mSource,
-          name.c_str(),
-          report.mReported.ToString().c_str(),
-          ours.c_str(),
-          match ? 1 : 0
+        const bool known = report.mSource >= 0 && static_cast<std::size_t>(report.mSource) < sim.mCommandSources.size();
+        hashes.push_back(
+          {beat,
+           report.mSource,
+           known ? sim.mCommandSources[static_cast<std::size_t>(report.mSource)].mName.c_str() : "?",
+           report.mReported.ToString().c_str(),
+           entry.mOurs.ToString().c_str()}
         );
       }
     }
 
-    std::string state;
-    SIM_DescribeStateForDesync(sim, state);
-    const std::string recentLog = scfa::GetRecentLogLines().c_str();
+    SDesyncDumpTexts texts;
+    texts.mHeader = DESYNC_DumpHeader(facts);
+    texts.mHashes = DESYNC_DumpHashes(hashes);
+    SIM_DescribeStateForDesync(sim, texts.mState);
+    texts.mLog = scfa::GetRecentLogLines().c_str();
 
     if (impl.mStateRing) {
       // The kept bytes become beat logs on the recorder's thread, ahead of the dump in its queue.
@@ -1847,13 +1334,10 @@ namespace moho
     const bool upload = TelemetryApplies() && TELEMETRY_DumpUploadOn();
     impl.Post([&impl,
                path = impl.mDumpPath,
-               header = std::move(header),
-               hashes = std::move(hashes),
-               state = std::move(state),
-               recentLog,
+               texts = std::move(texts),
                mismatchBeat = impl.mForcedDumpBeat >= 0 ? -1 : firstBeat, // a forced dump keeps its newest beats
-               upload] {
-      impl.WriteDump(path, header, hashes, state, recentLog, mismatchBeat, upload);
+               upload]() mutable {
+      impl.WriteDump(path, std::move(texts), mismatchBeat, upload);
     });
     SendDesyncTelemetry(sim);
   }
@@ -1954,7 +1438,7 @@ namespace moho
     if (impl.mDesyncs.empty() || !TelemetryApplies()) {
       return;
     }
-    const SDesyncRecord& first = impl.mDesyncs.front();
+    const SDesyncDumpRecord& first = impl.mDesyncs.front();
     const auto check = impl.mChecks.find(first.mBeat);
     if (check == impl.mChecks.end()) {
       return;

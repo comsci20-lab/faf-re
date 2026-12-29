@@ -13,18 +13,20 @@ namespace
 } // namespace
 
 /**
- * Unlinks the global mouse-over control sentinel and clears the global mouse-capture flag so the next mapper instance
- * starts with a clean tracking state.
+ * Unlinks the global mouse-over control sentinel, and lets the mouse go when this mapper captured it.
  */
 moho::CMauiEventMapper::~CMauiEventMapper()
 {
   gMouseOverControl.ResetFromObject(nullptr);
   // The in-game launcher's switch to a game's lobby (CUIManager:: SetNewLuaState destroys the frames) does that when
   // the mouse stays still after Create game.
-  if (sMouseIsCaptured != 0) {
-    (void)::ReleaseCapture();
+  if (sMouseCaptureOwner == this) {
+    if (sMouseIsCaptured != 0) {
+      (void)::ReleaseCapture();
+    }
+    sMouseIsCaptured = 0;
+    sMouseCaptureOwner = nullptr;
   }
-  sMouseIsCaptured = 0;
 }
 namespace
 {
@@ -229,6 +231,7 @@ void moho::CMauiEventMapper::OnMouseMove(
       if (sMouseIsCaptured != 0) {
         ::ReleaseCapture();
         sMouseIsCaptured = 0;
+        sMouseCaptureOwner = nullptr;
       }
       if (trackedControl != nullptr) {
         trackedControl->PostEvent(eventPayload);

@@ -261,8 +261,7 @@ CNetUDPConnection* CNetUDPConnector::Connect(
     }
   }
 
-  auto* const conn = new (std::nothrow) CNetUDPConnection(*this, address, port, kNetStateConnecting);
-  return conn;
+  return new CNetUDPConnection(*this, address, port, kNetStateConnecting);
 }
 
 /**
@@ -909,6 +908,9 @@ void CNetUDPConnector::ReceivePacket(
   }
 
   SNetPacket* const packet = NewPacket();
+  if (!packet) {
+    return;
+  }
   // Raw datagram blob copy into the packet header.
   memcpy(&packet->header, dat, size);
   packet->mSize = static_cast<int32_t>(size);

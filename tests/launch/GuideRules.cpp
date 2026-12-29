@@ -685,6 +685,214 @@ namespace
     finds("Correct the code.", "Correct the code for clang 18.", "a version: clang 18");
   }
 
+  // ---- The links of every document ----
+
+  /** All that git tracks, each with an empty text, and the texts of the documents that are ours. Empty without git. */
+  const Texts& Documents()
+  {
+    static const Texts texts = [] {
+      Texts all;
+      std::istringstream lines(
+        Output("git -c safe.directory=* -c core.quotePath=off -C \"" + kSource.generic_string() + "\" ls-files")
+      );
+      for (std::string line; std::getline(lines, line);) {
+        all[line] = "";
+      }
+      if (!all.contains(kContributing)) { // git said something else
+        return Texts{};
+      }
+      Texts documents;
+      for (const auto& [file, none] : all) {
+        if (file.ends_with(".md") && !file.starts_with("dependencies/")) {
+          Read(documents, file);
+        }
+      }
+      for (const auto& [file, text] : documents) {
+        all[file] = text;
+      }
+      return all;
+    }();
+    return texts;
+  }
+
+  /** Where the links and pictures of a document lead: `](target)`, `[name]: target` and the attributes of HTML. */
+  std::vector<Link> Targets(
+    const std::string& text
+  )
+  {
+    static const std::regex code("`+[^`]*`+");
+    static const std::regex target(
+      R"re(\]\(\s*<?([^)>\s]+)|^ {0,3}\[[^\]^]+\]:\s*<?([^>\s]+)|\b(?:href|src|srcset)="([^"\s]+))re"
+    );
+    std::vector<Link> all;
+    for (const auto& [number, line] : Lines(WithoutCode(text))) {
+      if (!line.contains("](") && !line.contains("]:") && !line.contains("=\"")) {
+        continue;
+      }
+      const std::string prose = std::regex_replace(line, code, "`");
+      for (std::sregex_iterator at(prose.begin(), prose.end(), target), end; at != end; ++at) {
+        const std::string to = (*at)[1].str() + (*at)[2].str() + (*at)[3].str();
+        all.push_back({to, to, number});
+      }
+    }
+    return all;
+  }
+
+  /** The anchors of a document: its headings, a repeated one with -1, -2 and so on, and what HTML names. */
+  std::set<std::string> Anchors(
+    const std::string& text
+  )
+  {
+    static const std::regex any("#+ +(.+)");
+    static const std::regex target(R"(\]\([^)]*\))");
+    static const std::regex named(R"re(\b(?:id|name)="([^"]+)")re");
+    std::set<std::string> all;
+    std::map<std::string, int> seen;
+    for (const Heading& heading : Headings(text, any)) {
+      const std::string anchor = Anchor(std::regex_replace(heading.text, target, ""));
+      const int before = seen[anchor]++;
+      all.insert(before == 0 ? anchor : anchor + "-" + std::to_string(before));
+    }
+    for (std::sregex_iterator at(text.begin(), text.end(), named), end; at != end; ++at) {
+      all.insert((*at)[1]);
+    }
+    return all;
+  }
+
+  Breaches LinksThatLeadNowhere(
+    const Texts& texts
+  )
+  {
+    static const std::regex address("[A-Za-z][A-Za-z0-9+.-]*:.*|//.*");
+    static const std::string here = "https://github.com/Draiget/scfa-re/";
+    std::set<std::string> folders{"."};
+    for (const auto& [file, text] : texts) {
+      for (std::size_t at = file.find('/'); at != std::string::npos; at = file.find('/', at + 1)) {
+        folders.insert(file.substr(0, at));
+      }
+    }
+    std::map<std::string, std::set<std::string>> anchors;
+    Breaches breaches;
+    for (const auto& [file, text] : texts) {
+      if (text.empty()) {
+        continue;
+      }
+      for (const Link& link : Targets(text)) {
+        std::string from = file;
+        std::string to = link.target;
+        for (const char* const kind : {"blob/master/", "tree/master/"}) {
+          if (to.starts_with(here + kind)) {
+            to = to.substr((here + kind).size());
+            from = kContributing; // a file of the root: the address counts from there
+          }
+        }
+        if (std::regex_match(to, address)) {
+          continue; // the sites of others are asked by hand: one that is down must not stop a change
+        }
+        const std::size_t mark = to.find('#');
+        std::string path = Leads(from, to.substr(0, to.find('?')));
+        if (path.ends_with('/')) {
+          path.pop_back();
+        }
+        // Letter for letter: Windows also opens a file whose name has other capitals, and GitHub does not.
+        if (!texts.contains(path) && !folders.contains(path)) {
+          breaches.push_back(
+            {file,
+             link.line,
+             "a link to nothing: " + link.target,
+             "the reader gets an error page in place of the answer",
+             "Link what took its place, or take the link away"}
+          );
+          continue;
+        }
+        if (mark == std::string::npos || !path.ends_with(".md") || !texts.contains(path) || texts.at(path).empty()) {
+          continue;
+        }
+        const std::string anchor = to.substr(mark + 1);
+        const bool plain = std::ranges::all_of(anchor, [](const char c) {
+          return static_cast<unsigned char>(c) < 0x80 && c != '%';
+        });
+        if (!anchors.contains(path)) {
+          anchors[path] = Anchors(texts.at(path));
+        }
+        if (plain && !anchors[path].contains(anchor)) { // Anchor knows no letters beside those of English
+          breaches.push_back(
+            {file,
+             link.line,
+             "a link to a heading that is not there: " + link.target,
+             "the reader lands at the top of a long page",
+             "Link the heading that took its place"}
+          );
+        }
+      }
+    }
+    return breaches;
+  }
+
+  TEST(
+    GuideRules,
+    EachLinkLeadsSomewhere
+  )
+  {
+    if (Documents().empty()) {
+      GTEST_SKIP() << "git does not know this checkout";
+    }
+    ExpectKept([](const Texts&) {
+      return LinksThatLeadNowhere(Documents());
+    });
+  }
+
+  TEST(
+    GuideRules,
+    EachLinkLeadsSomewhere_FindsEachThatDoesNot
+  )
+  {
+    if (Documents().empty()) {
+      GTEST_SKIP() << "git does not know this checkout";
+    }
+    const char* const nothing = "a link to nothing";
+    const char* const heading = "a heading that is not there";
+    const std::string file = "tools/README.md";
+    const std::string here = "https://github.com/Draiget/scfa-re/blob/master/";
+    Texts few = Documents(); // each name, and the texts of two: the others are the same with each defect
+    for (auto& [name, text] : few) {
+      if (name != file && name != kContributing) {
+        text.clear();
+      }
+    }
+    for (const auto& [link, part] : std::vector<std::pair<std::string, std::string>>{
+           {"[a](../docs/GONE.md)", nothing},
+           {"[a](../docs/readme.md)", nothing}, // Windows would open it
+           {"![](../docs/images/gone.png)", nothing},
+           {"[`a`](<gone.md>)", nothing},
+           {"[a]: gone.md", nothing},
+           {"<img src=\"gone.png\">", nothing},
+           {"[a](" + here + "docs/GONE.md)", nothing},
+           {"[a](#gone)", heading},
+           {"[a](../CONTRIBUTING.md#gone)", heading},
+           {"[a](" + here + "CONTRIBUTING.md#gone)", heading},
+         }) {
+      SCOPED_TRACE(link);
+      ExpectFound(LinksThatLeadNowhere, Planted(few, file, "", link + "\n"), file, part);
+    }
+    Texts moved = Documents();
+    moved.erase("docs/network/NET_CHANNEL.md");
+    EXPECT_FALSE(LinksThatLeadNowhere(moved).empty()) << "a document that goes away leaves its links behind";
+    for (const char* const right : {
+           "`[a](gone.md)`\n",
+           "```\n[a](gone.md)\n```\n",
+           "[a](../docs)\n",
+           "[a](../docs/ \"title\")\n",
+           "[a](https://example.org/gone.md#gone)\n",
+           "# Twice\n# Twice\n[a](#twice-1)\n",
+           "<a id=\"mark\"></a>\n[a](#mark)\n",
+         }) {
+      SCOPED_TRACE(right);
+      const Breaches breaches = LinksThatLeadNowhere(Planted(few, file, "", right));
+      EXPECT_TRUE(breaches.empty()) << Tell(breaches);
+    }
+  }
+
   // ---- The tests of the rules themselves ----
 
   /** Tests that expect a rule to be kept, and neither they nor their _Finds.. plant a fault. */

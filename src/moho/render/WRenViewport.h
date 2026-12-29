@@ -261,6 +261,12 @@ namespace moho
      */
     void RenderCopyForRefraction(bool clampToViewportRect);
 
+    /**
+     * Added in our engine implementation (`ren_RefractionCopyRect`): copies only the part of the frame the refracting
+     * particles can read. False when the whole view has to be copied.
+     */
+    [[nodiscard]] bool CopyAroundRefractingEffects();
+
     void RenderMeshes(int meshFlags, bool mirrored);
 
     void RenderEffects(bool renderWaterSurface);

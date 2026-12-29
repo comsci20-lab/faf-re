@@ -198,7 +198,7 @@ namespace scfa::remote::net
   {
     if (
       size < 2u || data[0] != kHandshakeTag || data[1] < std::to_underlying(EHandshakeType::Hello) ||
-      data[1] > std::to_underlying(EHandshakeType::Reject)
+      data[1] > std::to_underlying(EHandshakeType::Knock)
     ) {
       return std::nullopt;
     }
@@ -339,6 +339,11 @@ namespace scfa::remote::net
     }
     crypto_wipe(shared.data(), shared.size());
     return session;
+  }
+
+  std::vector<std::uint8_t> WriteKnock()
+  {
+    return {kHandshakeTag, std::to_underlying(EHandshakeType::Knock)};
   }
 
   std::vector<std::uint8_t> WriteReject(

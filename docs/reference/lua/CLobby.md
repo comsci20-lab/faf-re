@@ -10,7 +10,7 @@
 number | nil, string CLobby:FetchFromPeer( string uid, table asked )
 ```
 
-*Interface · since next release · [source](../../../src/moho/net/MatchLobbyLanFiles.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/net/MatchLobbyLanFiles.cpp)*
 
 Gets a map or sim mod that this player gives on the local network (ScfaLanShare_Give); a job for FafLibrary_Job.
 

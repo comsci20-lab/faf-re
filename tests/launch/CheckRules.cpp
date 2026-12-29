@@ -85,7 +85,7 @@ namespace
   /**
    * The three steps run for each pull request, and nothing switches them off. A list of paths would have to name every
    * file that a rule reads: a pull request that changed only a workflow, a guide or the mode of a script started none
-   * of these rules (https://github.com/Draiget/scfa-re/issues/825).
+   * of these rules (https://github.com/Draiget/scfa-re/issues/825). A run for each push to master comes on top of them.
    */
   Breaches WaysPastTheCheck(
     const Texts& texts
@@ -103,7 +103,8 @@ namespace
         );
         continue;
       }
-      const std::string text = WithoutComments(texts.at(file));
+      static const std::regex master(R"(\n  push:\n    branches: \[master\](?=\n))");
+      const std::string text = std::regex_replace(WithoutComments(texts.at(file)), master, "");
       if (!std::regex_search(text, std::regex(R"(\n  pull_request: *\n+(  )?[a-z])"))) {
         breaches.push_back({file, 1, "not each pull request starts it", why, kOnPurpose});
       }
@@ -470,7 +471,7 @@ namespace
       SCOPED_TRACE(file + (": " + to));
       ExpectFound(JobsWithAnotherCondition, Planted(Checkout(), file, from, to), file, part);
     };
-    const char* const small = ".github/workflows/netmodel.yml";
+    const char* const small = ".github/workflows/simspeed.yml";
     const char* const parts = ".github/workflows/x87-reference.yml";
     const char* const trusted = ".github/workflows/docs.yml";
     const std::string own = "\n    if: " + condition + "\n";
@@ -615,7 +616,9 @@ namespace
           "if: github.actor == 'somebody'",
           "if: github.event_name == 'workflow_dispatch'",
           "continue-on-error: true",
-          "paths-ignore:"}) {
+          "paths-ignore:",
+          "branches:",
+          "branches-ignore:"}) {
       ExpectFound(WaysPastTheCheck, Planted(Checkout(), file, "", std::string("\n    ") + word + "\n"), file, word);
     }
   }
@@ -734,7 +737,7 @@ namespace
       Output("ctest --test-dir \"" SCFA_TEST_BUILD "\" --show-only=json-v1 -R \"^launch_[0-9]+$\"");
     EXPECT_EQ(PartsLeftOut(said), "") << said;
     // The others in parts (cmake/ScfaTestParts.cmake). Not every build has their programs.
-    for (const std::string name : {"math_dump", "online"}) {
+    for (const std::string name : {"math_dump", "online", "lua_gc"}) {
       const std::string of =
         Output("ctest --test-dir \"" SCFA_TEST_BUILD "\" --show-only=json-v1 -R \"^" + name + "_[0-9]+$\"");
       if (of.contains("\"" + name + "_")) {

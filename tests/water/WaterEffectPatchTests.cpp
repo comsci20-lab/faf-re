@@ -7,7 +7,7 @@
 // refused (it must not stack).
 
 #include <cstdlib>
-#include "platform/EnvNames.h"
+#include "../StockEffects.h"
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -109,6 +109,7 @@ namespace
     CHECK(Count(text, "ScfaWaterPath(refractionPos, scfaSurfaceZ, scfaEye)") == 1);
     CHECK(Count(text, "ScfaCaustic(scfaBed.xz, scfaVerticalDepth, scfaFoot)") == 1);
     CHECK(Count(text, "sunReflection *= (1.0 - ssrHit.a) * scfaShadow;") == 1);
+    CHECK(Count(text, "refractedPixels.rgb *= ScfaWaterShade(scfaShadow, waterDepth);") == 1);
     // the shadow map is read under the name the effect layer knows as a lighting shadow lookup, so the cascade atlas
     // applies to the water
     CHECK(Count(text, "texture ShadowTexture;") == 1);
@@ -140,14 +141,9 @@ namespace
   }
 
   void TestStockEffect(
-    const std::string& directory
+    const std::string& stock
   )
   {
-    std::string stock;
-    if (!ReadFile(directory + "/water2.fx", stock)) {
-      ADD_FAILURE() << "water2.fx not found in " << directory;
-      return;
-    }
     std::string text = stock;
     const moho::water::EffectPatchResult result = moho::water::PatchWaterEffect(text);
     CHECK(result.patched);
@@ -231,8 +227,16 @@ namespace
     "float4 WaterHdPS(VS_OUTPUT inV) : COLOR\n"
     "{\n"
     "    const float strength = WaterHdCausticGain * shallow * waterTexture.r;\n"
+    "    refractedPixels.rgb = lerp(refractedPixels.rgb, waterColor, tint);\n"
     "    float4 skyReflection = texCUBE(SkySampler, R);\n"
     "    float3 reflections = lerp(skyReflection.rgb, unitReflections.rgb, saturate(unitReflections.a));\n"
+    "    const float4 slopes = WaterHdSwellSlopes;\n"
+    "    WaterHdSwell(slopeSum, lost, wavePos, seconds, perWave, 41.0, slopes.x);\n"
+    "    WaterHdSwell(slopeSum, lost, wavePos, seconds, perWave, 26.0, slopes.y);\n"
+    "    WaterHdSwell(slopeSum, lost, wavePos, seconds, perWave, 16.5, slopes.z);\n"
+    "    WaterHdSwell(slopeSum, lost, wavePos, seconds, perWave, 6.6, slopes.w);\n"
+    "    float3 water = lerp(refractedPixels.rgb, reflections,\n"
+    "        saturate(fresnel * skyAmount) * lerp(WaterHdClearReflection, 1.0, distant) * shoreReflection);\n"
     "    const float sunVisible = waterTexture.r * (1.0 - saturate(unitReflections.a * 4.0)) * step(0.0, L.y);\n"
     "    return returnPixels;\n"
     "}\n"
@@ -255,10 +259,20 @@ namespace
     ASSERT_TRUE(result.patched) << result.error;
     CHECK(Braces(text) == Braces(base));
     CHECK(Count(text, "ScfaWaterReflection(worldPos, viewVector, N, screenPos)") == 1);
-    CHECK(Count(text, "reflections = lerp(reflections, ssrHit.rgb, ssrHit.a);") == 1);
+    CHECK(
+      Count(text, "reflections = lerp(lerp(reflections, ssrHit.rgb, ssrHit.a), unitReflections.rgb, scfaShip);") == 1
+    );
     CHECK(Count(text, "WaterHdCausticGain * 4.0 * waterAbsorbParams.z * shallow") == 1);
     CHECK(Count(text, "step(0.0, L.y) * (1.0 - ssrHit.a) * scfaShadow;") == 1);
+    CHECK(Count(text, "refractedPixels.rgb *= ScfaWaterShade(scfaShadow, waterDepth);") == 1);
     CHECK(Count(text, "if (WaterHdEnabled > 0.5 && waterSsrParams2.y < 0.5) {") == 1);
+    CHECK(Count(text, "waterColor, tint), ScfaWaterByDepth(refractedPixels.rgb,") == 1);
+    CHECK(Count(text, "ScfaIsSea(waterColor));") == 1);
+    CHECK(Count(text, "ScfaStandsOnBed(worldPos, inV.mViewVec, scfaSurfaceZ,") == 1);
+    CHECK(Count(text, "ScfaMirrorShare(saturate(fresnel * skyAmount)") == 1);
+    CHECK(Count(text, " * waterLook.y, slopes.") == 4);
+    CHECK(Count(text, "float scfaTraced = 0.0;") == 1); // the ray pass looks for this very text
+    CHECK(text.find("float scfaTraced = 0.0;") < text.find("texCUBE(SkySampler, R)"));
     std::string again = text;
     CHECK(!moho::water::PatchWaterDetailReflections(again).patched);
     CHECK(again == text);
@@ -334,11 +348,11 @@ TEST(
   PatchesStockEffect
 )
 {
-  const char* const directory = std::getenv(SCFA_ENV("STOCK_FX_DIR"));
-  if (directory == nullptr || *directory == '\0') {
-    GTEST_SKIP() << "SCFA_STOCK_FX_DIR not set: the stock water2.fx checks are skipped";
+  const std::string stock = stock_effects::Read("water2.fx");
+  if (stock.empty()) {
+    GTEST_SKIP() << stock_effects::kNoFolder;
   }
-  TestStockEffect(directory);
+  TestStockEffect(stock);
 }
 
 TEST(

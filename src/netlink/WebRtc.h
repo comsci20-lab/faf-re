@@ -43,6 +43,12 @@ namespace scfa::netlink
   // True for a signal of this channel, false for a CandidatesMessage.
   bool IsWebRtcSignal(const std::string& json);
 
+  /**
+   * Ends libdatachannel's threads and waits for them, for a while; nothing when no channel was started. Called before a
+   * program ends, after its channels are closed: they would run on while exit() takes the process apart.
+   */
+  void EndWebRtcLibrary();
+
   class WebRtcChannel
   {
   public:

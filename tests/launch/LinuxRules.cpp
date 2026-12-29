@@ -5,6 +5,10 @@
 // more of a container than it has.
 #include "Rules.h"
 
+#include <regex>
+#include <set>
+#include <string>
+
 namespace
 {
   using namespace rules;
@@ -191,6 +195,61 @@ namespace
       Planted(Checkout(), "tools/linux/toolchain.sh", "$sudo rm -f \"$ring\"\n", ""),
       "tools/linux/toolchain.sh",
       "before the key ring"
+    );
+  }
+
+  // ---- What starts the workflow ----
+
+  constexpr const char* kWorkflow = ".github/workflows/linux-client.yml";
+
+  /** Folders of tools/ whose files the Linux build reads, and whose change starts no Linux workflow. */
+  Breaches ToolsThatStartNoBuild(
+    const Texts& texts
+  )
+  {
+    static const std::regex named(R"rx(\$\{PROJECT_SOURCE_DIR\}/(tools/[A-Za-z0-9_-]+)[/")])rx");
+    const auto workflow = texts.find(kWorkflow);
+    const std::string starts = workflow == texts.end() ? std::string() : workflow->second;
+    Breaches breaches;
+    std::set<std::string> told;
+    for (const auto& [file, text] : texts) {
+      if (!file.starts_with("cmake/Scfa") || !file.ends_with(".cmake")) {
+        continue;
+      }
+      for (std::sregex_iterator at(text.begin(), text.end(), named), end; at != end; ++at) {
+        const std::string folder = (*at)[1];
+        if (!starts.contains("- \"" + folder + "/") && told.insert(folder).second) {
+          breaches.push_back(
+            {kWorkflow,
+             1,
+             "a change in " + folder + " starts no build",
+             file + " builds with it, so a pull request that breaks it passes, and the nightly release finds out",
+             "Add \"" + folder + "/**\" to `paths`"}
+          );
+        }
+      }
+    }
+    return breaches;
+  }
+
+  TEST(
+    LinuxRules,
+    EachToolOfTheBuildStartsTheWorkflow
+  )
+  {
+    ExpectKept(ToolsThatStartNoBuild);
+  }
+
+  TEST(
+    LinuxRules,
+    EachToolOfTheBuildStartsTheWorkflow_FindsEach
+  )
+  {
+    ExpectFound(
+      ToolsThatStartNoBuild,
+      Planted(Checkout(), kWorkflow, "      - \"tools/server-probe/**\"\n", ""),
+      kWorkflow,
+      "tools/server-probe starts no build"
     );
   }
 } // namespace

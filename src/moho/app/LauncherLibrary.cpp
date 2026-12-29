@@ -1020,7 +1020,7 @@ namespace
   std::filesystem::path VaultFolder()
   {
     const std::filesystem::path client = ClientVaultFolder();
-    return client.empty() ? moho::NativeFolder(moho::USER_GetVaultDir().c_str()) : client;
+    return client.empty() ? moho::NativeFolder(moho::USER_GetAppDocDir().c_str()) : client;
   }
 
   std::filesystem::path ModsFolder()
@@ -2469,6 +2469,7 @@ namespace
     {
       std::ofstream out(archive, std::ios::binary | std::ios::trunc);
       out.write(body.data(), static_cast<std::streamsize>(body.size()));
+      out.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
       if (!out) {
         const std::string why = StreamFailure();
         return std::unexpected(Unwritable(archive, why));
@@ -2509,6 +2510,7 @@ namespace
       std::filesystem::create_directories(file.parent_path(), error);
       std::ofstream out(file, std::ios::binary | std::ios::trunc);
       out.write(entry.data.data(), static_cast<std::streamsize>(entry.data.size()));
+      out.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
       if (!out) {
         const std::string why = StreamFailure(); // before the cleanup below can change it
         std::filesystem::remove_all(part, error);
@@ -2626,8 +2628,10 @@ namespace
         {
           std::ofstream out(part, std::ios::binary | std::ios::trunc);
           out.write(body.data(), static_cast<std::streamsize>(body.size()));
+          out.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
           if (!out) {
-            const std::string why = StreamFailure();
+            const std::string why = StreamFailure(); // before the cleanup below can change it
+            std::filesystem::remove(part, error);
             job.Fail(Unwritable(part, why));
             return;
           }
@@ -4013,6 +4017,19 @@ void moho::LIBRARY_BringBackVault()
       "moved " + std::to_string(folders.size()) + " map(s) and mod(s) of an earlier version to " +
       moho::PathToUtf8(vault)
     );
+  }
+}
+
+void moho::LIBRARY_BringBackSaves()
+{
+  const std::filesystem::path documents = moho::NativeFolder(moho::USER_GetAppDocDir().c_str());
+  if (documents.empty()) {
+    return;
+  }
+  // The original game reads its own folder still, and it runs on Windows only.
+  const std::size_t files = fetched::BringSaves(documents, SCFA_PLATFORM_WINDOWS != 0);
+  if (files != 0) {
+    LogLine("brought " + std::to_string(files) + " replay(s) and saved game(s) to " + moho::PathToUtf8(documents));
   }
 }
 

@@ -28,6 +28,7 @@
 #include "moho/sim/RRuleGameRules.h"
 #include "moho/misc/CZipFile.h"
 #include "moho/sim/Sim.h"
+#include "moho/sim/SimWorkerPool.h"
 #include "lua/LuaCrashDump.h"
 
 namespace moho
@@ -162,14 +163,16 @@ namespace moho
       )
         : mMap(new CWldMap())
       {
-        mThread = std::thread([this, scenario, loadControl] {
-          scfa::SetThreadName(0xFFFFFFFFu, "Map load");
-          platform::SetX87PrecisionControl(_PC_24); // as the loader thread, see WorldSessionUserLoad
-          try {
-            mLoaded = mMap->MapLoad(scenario->mMapName.c_str(), scenario->mState, false, *loadControl);
-          } catch (...) {
-            mError = std::current_exception();
-          }
+        CSimWorkerPool::StartNeededThread([this, scenario, loadControl] {
+          mThread = std::thread([this, scenario, loadControl] {
+            scfa::SetThreadName(0xFFFFFFFFu, "Map load");
+            platform::SetX87PrecisionControl(_PC_24); // as the loader thread, see WorldSessionUserLoad
+            try {
+              mLoaded = mMap->MapLoad(scenario->mMapName.c_str(), scenario->mState, false, *loadControl);
+            } catch (...) {
+              mError = std::current_exception();
+            }
+          });
         });
       }
 

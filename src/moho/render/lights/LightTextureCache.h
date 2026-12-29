@@ -41,4 +41,7 @@ namespace moho::lights
   // Clears the cache when it holds 512 textures. Called once a frame, before any feed holds a pointer (clearing inside
   // LoadTexture left the albedo of a unit dangling while its specular map loaded: a crash after a long game).
   void TrimTextureCache();
+
+  // At the end of the game: the worker ends its read and takes no other. A texture asked for later stays pending.
+  void StopTextureReads();
 } // namespace moho::lights

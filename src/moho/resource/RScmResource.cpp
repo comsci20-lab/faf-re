@@ -124,8 +124,8 @@ namespace moho
   void RScmResource::DropGeometry()
   {
     const SScmFile& file = *mFile;
-    constexpr std::size_t kBoneRecordBytes = 0x6Cu; // `SScmBoneRecord` (CAniSkel.cpp)
-    const std::size_t keptBytes = file.mBoneTableOffset + std::size_t{file.mBoneTotalCount} * kBoneRecordBytes;
+    const std::size_t keptBytes =
+      file.mBoneTableOffset + std::size_t{file.mBoneTotalCount} * scm_file::kBoneRecordBytes;
     if (file.mVertexOffset < keptBytes || file.mIndexDataOffset < keptBytes) {
       return;
     }

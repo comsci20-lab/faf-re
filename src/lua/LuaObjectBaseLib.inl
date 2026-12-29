@@ -1431,6 +1431,45 @@ namespace moho
   );
 
   /**
+   * Added in our engine implementation: `lua_InlineNext`: a generic `for` over a table takes `next`'s step itself
+   * (LuaInlineNextCall). On where games have been played with it: not on ARM64.
+   */
+  bool lua_InlineNext = SCFA_ARCH_X64 != 0 || SCFA_ARCH_X86 != 0;
+
+  TConVar<bool> gTConVar_lua_InlineNext(
+    "lua_InlineNext",
+    "A generic for over a table reads the next key and value itself instead of calling the function next (the same "
+    "order and results).",
+    &lua_InlineNext
+  );
+
+  /**
+   * Added in our engine implementation: `lua_FastBuiltins`: type, next, math.floor and math.abs run in place, without a
+   * call frame (LuaInlineBuiltinCall). On where games have been played with it: not on ARM64.
+   */
+  bool lua_FastBuiltins = SCFA_ARCH_X64 != 0 || SCFA_ARCH_X86 != 0;
+
+  TConVar<bool> gTConVar_lua_FastBuiltins(
+    "lua_FastBuiltins",
+    "With lua_LeanInterpreter, run calls of the built-ins type, next, math.floor and math.abs inside the interpreter "
+    "(the same results).",
+    &lua_FastBuiltins
+  );
+
+  /**
+   * Added in our engine implementation: `lua_TailDispatch`, with `lua_LeanInterpreter`: a function for each instruction
+   * instead of one loop (LuaExecuteTail.inl). On where games have been played with it: not on ARM64.
+   */
+  bool lua_TailDispatch = SCFA_ARCH_X64 != 0;
+
+  TConVar<bool> gTConVar_lua_TailDispatch(
+    "lua_TailDispatch",
+    "With lua_LeanInterpreter, run each instruction in a function of its own that jumps to the next one's, so that the "
+    "interpreter's state stays in processor registers (the same results).",
+    &lua_TailDispatch
+  );
+
+  /**
    * Test mode for `lua_LeanInterpreter`: the lean interpreter also notes each instruction's index in
    * its frame, and every call, hook and debug read of a running Lua frame's `savedpc` checks it
    * against the note, logging `LEANPC mismatch` when they differ (set it before the first Lua call).
@@ -1576,6 +1615,24 @@ namespace moho
     "lua_GcCheck",
     "Debug: compare what each sim Lua collection keeps with a separate reference walk, logging [GCCHECK] lines.",
     &lua_GcCheck
+  );
+
+  /**
+   * Added in our engine implementation: `lua_GcUpdate`, see LuaGcSwitches.h and LuaGcUpdate.inl. Live (next
+   * collection).
+   */
+  bool lua_GcUpdate = true;
+  unsigned int gLuaGcUpdateListSegments = 1280u;
+  std::atomic<std::size_t> gLuaGcUpdateBytes{0};
+  std::atomic<int> gLuaGcUpdateHoldUs{0};
+  std::atomic<int> gLuaGcUpdateHoldGiveBackUs{0};
+  std::atomic<int> gLuaGcUpdateTidyFails{0};
+
+  TConVar<bool> gTConVar_lua_GcUpdate(
+    "lua_GcUpdate",
+    "64-bit, with sim workers: a sim Lua collection updates the last collection's marks instead of marking the heap "
+    "again (same objects kept, same frees and order).",
+    &lua_GcUpdate
   );
 
   /**

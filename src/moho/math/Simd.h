@@ -20,6 +20,7 @@
 #include <bit>
 #include <cstring>
 
+#include "platform/NanSign.h"
 #include "platform/PlatformDefines.h"
 
 #if SCFA_ARCH_X86 || SCFA_ARCH_X64
@@ -90,12 +91,14 @@ namespace moho::math::simd
   {
     return _mm_mul_ps(a, b);
   }
-  /** `-a` per lane: the sign bit flipped, as the scalar negation does. */
+  /** `-a` per lane as the original has it, a subtraction: a NaN keeps its sign (platform::Minus). */
   [[nodiscard]] inline Float4 Neg(
     const Float4 a
   ) noexcept
   {
-    return _mm_xor_ps(a, _mm_set1_ps(-0.0f));
+    Float4 zero = _mm_set1_ps(-0.0f);
+    __asm__("" : "+x"(zero));
+    return _mm_sub_ps(zero, a);
   }
   /** `fabs(a)` per lane: the sign bit cleared, as fabs does. */
   [[nodiscard]] inline Float4 Abs(
@@ -236,7 +239,9 @@ namespace moho::math::simd
     const Float4 a
   ) noexcept
   {
-    return vnegq_f32(a);
+    Float4 zero = vdupq_n_f32(-0.0f);
+    __asm__("" : "+w"(zero));
+    return vsubq_f32(zero, a);
   }
   [[nodiscard]] inline Float4 Abs(
     const Float4 a
@@ -401,7 +406,7 @@ namespace moho::math::simd
   ) noexcept
   {
     return Lanes([&](const int i) {
-      return -a.v[i];
+      return platform::Minus(a.v[i]);
     });
   }
   [[nodiscard]] inline Float4 Abs(

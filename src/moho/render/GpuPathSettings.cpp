@@ -16,6 +16,7 @@
 #include "scfa/gal/PipelineDefer.h"
 #include "scfa/gal/PipelineDiskCache.h"
 #include "scfa/gal/PipelineList.h"
+#include "scfa/gal/PipelineWaits.h"
 #include "scfa/gal/PlacedResources.h"
 #include "moho/console/CConCommand.h"
 #include "moho/render/ProjectileIconRenderer.h"
@@ -120,6 +121,22 @@ namespace moho
       &scfa::gal::gPipelineSettle
     );
 
+    /** Added in our engine implementation: `ren_PipelineHurry` (see scfa/gal/PipelineDefer.h). */
+    TConVar<bool> gTConVar_ren_PipelineHurry(
+      "ren_PipelineHurry",
+      "Vulkan on macOS: the build of a pipeline that a draw lacks is as urgent as the frame (1, the default), or below "
+      "the simulation, as a new thread is there (0). Read when a build starts.",
+      &scfa::gal::gPipelineHurry
+    );
+
+    /** Added in our engine implementation: `ren_PipelineWaitLog` (see scfa/gal/PipelineWaits.h). */
+    TConVar<bool> gTConVar_ren_PipelineWaitLog(
+      "ren_PipelineWaitLog",
+      "Direct3D 12 and Vulkan: 1 writes to the log how long each pipeline kept a draw out of the picture, from the "
+      "first frame that lacked it to the first that drew with it, with the average so far; 0 (the default) nothing.",
+      &scfa::gal::gPipelineWaitLog
+    );
+
     /** Added in our engine implementation: `ren_PipelineList` (see scfa/gal/PipelineList.h). */
     TConVar<bool> gTConVar_ren_PipelineList(
       "ren_PipelineList",
@@ -206,6 +223,15 @@ namespace moho
       "resized window keeps showing the game (1, the default), or draws straight into the window's images (0), "
       "which stop presenting after a resize. Read when the device makes its head targets.",
       &scfa::gal::gVulkanScaledPresent
+    );
+
+    /** Added in our engine implementation: `ren_VulkanFences` (see scfa/gal/backends/vulkan/SubmissionTracker.h). */
+    TConVar<int> gTConVar_ren_VulkanFences(
+      "ren_VulkanFences",
+      "Vulkan: how the game learns which of its submissions the graphics card is done with. A fence for each (1), one "
+      "timeline semaphore (0), or fences only with a driver that waits for the card whenever the semaphore is looked "
+      "at, Mesa Turnip of Adreno phones (-1, the default). Read when the device is made.",
+      &scfa::gal::gVulkanFences
     );
 
     /** Added in our engine implementation: `ren_VulkanPreciseBarriers` (see scfa/gal/PlacedResources.h). */

@@ -114,7 +114,10 @@ namespace moho
       {
         std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
         file << text;
+        file.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
         if (!file) {
+          std::error_code ignored;
+          std::filesystem::remove(temporary, ignored);
           return;
         }
       }

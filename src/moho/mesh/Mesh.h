@@ -14,6 +14,7 @@
 #include "legacy/containers/Map.h"
 #include "legacy/containers/String.h"
 #include "legacy/containers/Vector.h"
+#include "moho/mesh/FarTrees.h"
 #include "moho/mesh/MeshAutoLod.h"
 #include "moho/mesh/SpatialDb.h"
 #include "moho/mesh/MeshBatchKey.h"
@@ -294,6 +295,8 @@ namespace moho
     std::uint32_t unk3C;
     /// Added in our engine implementation (ren_WreckLod): the model is a wreck's.
     bool isWreck = false;
+    /// Added in our engine implementation (ren_FarTrees): the model is a tree's.
+    bool isTree = false;
   };
 
   class MeshKey
@@ -475,7 +478,7 @@ namespace moho
     float meshColor;
     const GeomCamera3* visibilityCamera; // null or the camera that owns this clutter
     std::uint8_t isHidden;
-    std::uint8_t isReflected;
+    std::uint8_t isReflected; // 0: not in the water; 1: always; 2: with ren_WaterMirror (what floats on it)
     std::int32_t gameTick;
     float uniformScale;
     moho::math::Vector3f scale;
@@ -535,6 +538,9 @@ namespace moho
     std::uint32_t boneBase{0};
     std::uint32_t boneRecord{0};
     std::uint32_t boneBatch{0};
+    /// Added in our engine implementation (ren_FarTrees): the trees that this one is listed with, and its row there.
+    FarTrees::Kind* farTrees{nullptr};
+    std::uint32_t farTree{0};
 
   public:
     static std::uint8_t sFrameCounter;

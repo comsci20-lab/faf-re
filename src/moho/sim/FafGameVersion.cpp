@@ -583,6 +583,23 @@ namespace moho
     }
   } // namespace
 
+  std::string SCFA_MissingSimFixes(
+    const std::string_view scenarioInfoText
+  )
+  {
+    constexpr std::uint32_t kFlowField = 1u << static_cast<std::uint32_t>(EScfaSimFix::FlowFieldPathing);
+    std::string missing;
+    std::string recorded;
+    const bool flowField = LaunchSimFixesText(scenarioInfoText, recorded)
+      ? (SCFA_ParseSimFixNames(recorded, missing) & kFlowField) != 0u
+      : SCFA_LaunchHasFlowField(scenarioInfoText);
+    if (flowField && !SCFA_FlowFieldBuilt()) {
+      missing += missing.empty() ? "" : ",";
+      missing += SCFA_SimFixNames(kFlowField);
+    }
+    return missing;
+  }
+
   std::uint32_t SCFA_NewGameSimFixes(
     const LuaPlus::LuaObject& options
   )
@@ -660,9 +677,6 @@ namespace moho
     if (recorded) {
       std::string unknown;
       fixes = SCFA_ParseSimFixNames(recordedText, unknown);
-      if (!unknown.empty()) {
-        scfa::Warnf("This game plays with sim fixes this build doesn't have (%s): it will desync.", unknown.c_str());
-      }
     } else {
       SSimFixInputs inputs{};
       inputs.gameVersion = gameVersion;
@@ -672,8 +686,8 @@ namespace moho
       inputs.buildFromReach = SCFA_LaunchOptionOn(scenarioInfoText, kScfaBuildFromReachOption);
       fixes = SimFixesFor(inputs);
     }
-    if ((fixes & (1u << static_cast<std::uint32_t>(EScfaSimFix::FlowFieldPathing))) != 0u && !SCFA_FlowFieldBuilt()) {
-      scfa::Warnf("This game plays with flow-field pathing, which this build doesn't have: it will desync.");
+    if (const std::string missing = SCFA_MissingSimFixes(scenarioInfoText); !missing.empty()) {
+      scfa::Warnf("This game plays with sim fixes this build doesn't have (%s): it will desync.", missing.c_str());
     }
     std::string forced;
     fixes = ApplySimFixSwitches(fixes, forced);

@@ -213,6 +213,44 @@ TEST(
 
 TEST(
   ScreenCoverTests,
+  ABallIsNeverSeenOutsideItsRectangle
+)
+{
+  Dice dice(17u);
+  Tally tally;
+  constexpr int kCases = 6000;
+  double covered = 0.0;
+  for (int i = 0; i < kCases; ++i) {
+    const Camera camera = dice.AnyCamera();
+    const float radius = std::pow(10.0f, dice(-1.0f, 2.0f));
+    const float middle[3] = {dice(0.0f, 1000.0f), dice(0.0f, 60.0f), dice(0.0f, 1000.0f)};
+    std::vector<Point> points;
+    for (int k = 0; k < 300; ++k) {
+      float way[3] = {dice(-1.0f, 1.0f), dice(-1.0f, 1.0f), dice(-1.0f, 1.0f)};
+      const float length = std::max(std::hypot(way[0], way[1], way[2]), 1.0e-3f);
+      const float out = radius * dice.Edge(0.0f, 1.0f) / length;
+      points.push_back({{middle[0] + way[0] * out, middle[1] + way[1] * out, middle[2] + way[2] * out}});
+    }
+    ScreenCover cover = camera.Cover();
+    cover.AddBall(middle, radius);
+    const ScreenRect rect = PixelsOf(cover);
+    tally.Count(camera, rect, points);
+    covered += rect.Empty() ? 0.0 : static_cast<double>(rect.right - rect.left) * (rect.bottom - rect.top);
+  }
+  EXPECT_EQ(tally.outside, 0);
+  EXPECT_GT(tally.seen, 100000);
+  EXPECT_GT(tally.empty, kCases / 10);
+  EXPECT_LT(tally.whole, kCases / 4);
+  EXPECT_LT(covered / kCases, 0.25 * kWidth * kHeight);
+
+  ScreenCover cover = Camera({{0.0f, 50.0f, 0.0f}}, 0.0f, 0.0f).Cover();
+  const float lost[3] = {0.0f, std::numeric_limits<float>::quiet_NaN(), 100.0f};
+  cover.AddBall(lost, 1.0f);
+  EXPECT_TRUE(cover.IsWholeView());
+}
+
+TEST(
+  ScreenCoverTests,
   TilesAreNeverSeenOutsideTheirRectangle
 )
 {

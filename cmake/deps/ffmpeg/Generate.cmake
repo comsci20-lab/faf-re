@@ -78,7 +78,7 @@ set(all "${CMAKE_CURRENT_LIST_DIR}/generated")
 file(REMOVE_RECURSE "${all}")
 
 function(write_file name text)
-  if(name MATCHES "\\.[ch]$") # .github/scripts/license_header.py: a generated file gets the line from its generator
+  if(name MATCHES "\\.[ch]$") # cmake/gates/LicenseLine.h: a generated file gets the line from its generator
     string(PREPEND text "// Written by FFmpeg's configure script for cmake/deps/ffmpeg/Generate.cmake\n"
       "// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later\n")
   endif()

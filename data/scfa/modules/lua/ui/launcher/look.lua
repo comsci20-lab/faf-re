@@ -86,7 +86,7 @@ function Choose(value)
             local ok, GameMenu = pcall(import, '/scfa/modules/lua/ui/game/gamemenu.lua')
             local options = ok and GameMenu.CurrentOptions and GameMenu.CurrentOptions()
             if options then
-                GameMenu.OpenOptions(options.view and options.view.tab == 'keys' and 'keys' or nil)
+                GameMenu.ReopenOptions(options.view and options.view.tab == 'keys' and 'keys' or nil)
             end
         end
     end)

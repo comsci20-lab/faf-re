@@ -515,7 +515,8 @@ namespace scfa::remote::wire
 
   /**
    * Reads one frame. `baseline` must be the frame the encoder used (same id), or null for a full frame. False for
-   * anything malformed or inconsistent with the baseline.
+   * anything malformed or inconsistent with the baseline. `out`, never the baseline itself, is written over in place,
+   * so a frame no longer needed lends its storage; its records mean nothing after a failure.
    */
   [[nodiscard]] bool
   DecodeFrame(BitReader& reader, const SViewFrame* baseline, const SFrameCodec& codec, SViewFrame& out);

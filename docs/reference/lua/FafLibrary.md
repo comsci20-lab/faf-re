@@ -40,7 +40,7 @@ end
 table FafLibrary_BugReportInfo()
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/LauncherLibrary.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/app/LauncherLibrary.cpp)*
 
 What a bug report attaches: {files, sends, crash, offer}.
 
@@ -493,7 +493,7 @@ Searches FAF's replay vault; FafLibrary_Job(id) has the answer.
 number, string FafLibrary_SendBugReport( table report )
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/LauncherLibrary.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/app/LauncherLibrary.cpp)*
 
 Sends a bug report with the logs and the last crashes to this engine's developers.
 
@@ -512,7 +512,7 @@ Sends a bug report with the logs and the last crashes to this engine's developer
 boolean FafLibrary_ShowBugReports()
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/LauncherLibrary.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/app/LauncherLibrary.cpp)*
 
 Opens the folder of the bug reports that weren't sent.
 

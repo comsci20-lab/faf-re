@@ -677,6 +677,14 @@ namespace
   bool gAimOnMap = false;
   /// The world place under the finger where the draft's move began.
   moho::griff::draft::Place gMoveFrom;
+  /// Which plans stand on taken ground (PlansTaken), of these plans, as it was found then.
+  struct TakenPlans
+  {
+    std::vector<moho::griff::draft::Plan> plans;
+    std::vector<bool> taken;
+    std::int64_t at = 0;
+  };
+  TakenPlans gTaken;
 
   // --- Clicks at world places: the tick's plans, the undo's orders given again ---------------------------------------
 
@@ -1029,6 +1037,21 @@ namespace
     );
   }
 
+  /// Of each plan of the draft whether its ground is taken. Four parts of a frame ask it: the touch layer, the ghosts,
+  /// their skirts and their rings. FAF's check is asked again when a plan changed, else once a beat of the sim, as what
+  /// it sees changes no oftener: a large draft would hold up the frame otherwise.
+  [[nodiscard]] const std::vector<bool>& PlansTaken()
+  {
+    constexpr std::int64_t kBeat = 100;
+    const std::int64_t now = Now();
+    if (gTaken.plans != gDraft.Plans() || now - gTaken.at >= kBeat) {
+      gTaken.taken = gDraft.Taken(GroundFree);
+      gTaken.plans = gDraft.Plans();
+      gTaken.at = now;
+    }
+    return gTaken.taken;
+  }
+
   /// The deposits a building of this kind stands on, as FAF's build check knows them, in FAF's order: their middles,
   /// not yet on the picture; none for a building that needs none.
   [[nodiscard]] std::vector<moho::griff::draft::Candidate> DepositsOf(
@@ -1128,12 +1151,13 @@ namespace
     }
     if (gDraft.Open() && MapOf(mainMap, map)) {
       const std::vector<moho::griff::draft::Plan>& plans = gDraft.Plans();
+      const std::vector<bool>& taken = PlansTaken();
       for (std::size_t at = 0; at < plans.size(); ++at) {
         const moho::griff::draft::Plan& plan = plans[at];
         const moho::griff::draft::Building& building = gDraft.BuildingOf(plan);
         float flags = at + 1 == plans.size() ? kPlanNewest : 0;
         flags += building.deposit != moho::griff::draft::Deposit::kNone ? kPlanOnDeposit : 0;
-        flags += gDraft.Taken(plan, GroundFree) ? kPlanTaken : 0;
+        flags += taken[at] ? kPlanTaken : 0;
         const std::size_t before = shown.size();
         Show(shown, map, building, moho::griff::draft::Place{plan.x, plan.z}, static_cast<float>(plan.id), flags);
         // Its middle on the free map: a finger there is on the plan, not on a panel over it.
@@ -1173,10 +1197,10 @@ namespace
   )
   {
     const std::vector<moho::griff::draft::Plan>& plans = gDraft.Plans();
+    const std::vector<bool>& taken = PlansTaken();
     for (std::size_t at = 0; at < plans.size(); ++at) {
       const moho::griff::draft::Plan& plan = plans[at];
-      const int flags =
-        (at + 1 == plans.size() ? kGhostNewest : 0) + (gDraft.Taken(plan, GroundFree) ? kGhostTaken : 0);
+      const int flags = (at + 1 == plans.size() ? kGhostNewest : 0) + (taken[at] ? kGhostTaken : 0);
       visit(gDraft.BuildingOf(plan), moho::griff::draft::Place{plan.x, plan.z}, flags);
     }
     if (const moho::griff::draft::Plan* const start = gDraft.LineStart(); start != nullptr) {
@@ -1626,6 +1650,7 @@ namespace
     gDraft.Close();
     gDraftBlueprints.clear();
     gDraftLine.clear();
+    gTaken = TakenPlans{};
     gAimShown = false;
     gAimOnMap = false;
     const std::lock_guard<std::mutex> lock(gDraftShownMutex);

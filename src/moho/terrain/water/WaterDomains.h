@@ -101,7 +101,8 @@ namespace moho::water
     GroundAt&& groundAt,
     LevelAt&& levelAt,
     float& centreX,
-    float& centreZ
+    float& centreZ,
+    float* const distance = nullptr
   )
   {
     if (!(dy < -0.01f)) {
@@ -122,6 +123,9 @@ namespace moho::water
         }
         centreX = px + dx * hi;
         centreZ = pz + dz * hi;
+        if (distance != nullptr) {
+          *distance = hi;
+        }
         return true;
       }
       if (groundAt(px + dx * t, pz + dz * t) > py + dy * t) {

@@ -148,7 +148,9 @@ namespace
     {
       std::ofstream out(part, std::ios::binary | std::ios::trunc);
       out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+      out.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
       if (!out) {
+        std::filesystem::remove(part, error);
         return std::unexpected("unwritable: " + moho::PathToUtf8(part));
       }
     }
@@ -375,7 +377,7 @@ namespace
   // ---------------------------------------------------------------------------------------------------------------
   // Updates.
 
-  /** The package this build installs from: release.json's `package` names (tools/release/release_manifest.py). */
+  /** The package this build installs from: release.json's `package` names (tools/release/check/Manifest.h). */
   const char* PackageSystem()
   {
 #if SCFA_PLATFORM_WINDOWS && SCFA_ARCH_64BIT

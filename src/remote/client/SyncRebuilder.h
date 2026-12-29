@@ -139,6 +139,8 @@ namespace scfa::remote::client
      * frame and its team's, merged by `CViewFrameMerger`). `wireBytes` is what it took on the wire, for the counts.
      */
     bool ApplyFrame(wire::SViewFrame frame, std::size_t wireBytes, moho::SSyncData& packet);
+    /** The same, and `frame` is left holding the frame shown before, whose records the next one can be written over. */
+    bool SwapInFrame(wire::SViewFrame& frame, std::size_t wireBytes, moho::SSyncData& packet);
 
     ~CSyncRebuilder();
 
@@ -172,8 +174,8 @@ namespace scfa::remote::client
     }
 
   private:
-    bool ApplyFrame(
-      wire::SViewFrame frame,
+    bool SwapInFrame(
+      wire::SViewFrame& frame,
       std::size_t wireBytes,
       moho::SSyncData& packet,
       std::chrono::steady_clock::time_point start
@@ -373,6 +375,7 @@ namespace scfa::remote::client
     wire::SViewFrame mShown;
     bool mHasShown = false;
     std::unordered_map<std::uint32_t, SHeldEntity> mHeld;
+    std::vector<std::uint32_t> mUnsettled; // held entities whose last transform isn't their current one, ascending
     SRebuildStats mStats;
   };
 } // namespace scfa::remote::client

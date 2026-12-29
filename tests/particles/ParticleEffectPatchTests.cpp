@@ -6,7 +6,7 @@
 // this repository), patch it completely and consistently.
 
 #include <cstdlib>
-#include "platform/EnvNames.h"
+#include "../StockEffects.h"
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -406,17 +406,10 @@ TEST(
   StockParticleFx
 )
 {
-  const char* const directory = std::getenv(SCFA_ENV("STOCK_FX_DIR"));
-  if (directory == nullptr) {
-    std::printf("particle.fx check skipped (SCFA_STOCK_FX_DIR is not set)\n");
-    return;
+  const std::string original = stock_effects::Read("particle.fx");
+  if (original.empty()) {
+    GTEST_SKIP() << stock_effects::kNoFolder;
   }
-  std::ifstream in(std::string(directory) + "/particle.fx", std::ios::binary);
-  if (!in) {
-    std::printf("particle.fx check skipped (no particle.fx in %s)\n", directory);
-    return;
-  }
-  const std::string original((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   std::string text = original;
   const moho::ParticleEffectPatchResult result = moho::PatchParticleEffect(text);
   EXPECT_TRUE(result.patched);

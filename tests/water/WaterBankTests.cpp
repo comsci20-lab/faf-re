@@ -8,7 +8,7 @@
 // engine objects.
 
 #include <algorithm>
-#include "platform/EnvNames.h"
+#include "../StockEffects.h"
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -422,12 +422,10 @@ TEST(
   StockEffect
 )
 {
-  const char* const directory = std::getenv(SCFA_ENV("STOCK_FX_DIR"));
-  if (directory == nullptr || *directory == '\0') {
-    GTEST_SKIP() << "SCFA_STOCK_FX_DIR not set: the stock water2.fx checks are skipped";
+  const std::string stock = stock_effects::Read("water2.fx");
+  if (stock.empty()) {
+    GTEST_SKIP() << stock_effects::kNoFolder;
   }
-  std::string stock;
-  ASSERT_TRUE(ReadFile(std::string(directory) + "/water2.fx", stock));
   TestPatch(stock, "stock");
 }
 

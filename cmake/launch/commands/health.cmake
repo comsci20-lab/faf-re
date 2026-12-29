@@ -199,6 +199,11 @@ function(scfa_report_profile)
   if(NOT share STREQUAL "")
     string(APPEND whose ", which fits ${share} % of the functions")
   endif()
+  scfa_pgo_recorded(then "${profile}")
+  if(NOT then)
+    scfa_report(warning "beside ${profile} is no .matches, or an empty one, so nothing tells whether the profile still fits"
+      "To record a new one: ${SCFA_COMMAND} profile")
+  endif()
   scfa_report(ok "the game is optimized with ${whose} (${row})")
 endfunction()
 

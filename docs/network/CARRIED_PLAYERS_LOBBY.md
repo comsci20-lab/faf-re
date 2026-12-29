@@ -40,14 +40,13 @@ When the simulation can't run in the process, the log says why and the game star
 
 ### Known limits
 
-- **Pause.** A paused game with carried players doesn't go on yet. When a player asks to go on, only that player's own window shows the game as running again. No beat follows, so the game stands for every player, the simulating PCs' own included. This is so with both ways of simulating.
 - **Put out of the game.** Not yet played: the simulation on the game's threads is put out mid-game (it is too slow, the others outvote its checksums, or its link is down) while its window plays on.
 - **Saves and seats.** Not yet played: a save vote, a rejoin or a seat takeover while the simulation runs on the game's threads.
-- **Long games.** No game longer than a few minutes has been played this way, so there is no figure for its memory yet. A window that is drawn from views gets slower in a long game, as the map's forests break up. On an earlier version, frames of more than 300 ms came from about minute 8.
+- **Long games.** The longest game played this way took 22 minutes. The figures here come from that one game, with three players on one PC, drawn at half the resolution with the lowest graphics settings. Memory (private bytes) in minute 5 and in minute 20: the game that simulated on its own threads 1453 and 1812 MB; the game that had started the second program 1008 and 1278 MB, and the program itself 364 and 503 MB; the carried player's game 979 and 1257 MB. The players had about 900 units in all by minute 21. In a second game of 22 minutes, at the full resolution, nobody built more than a few units, and the memory stayed level from the start: 1429, 1020 and 345, and 1020 MB. No longer game has been played. Late in such a game, a frame that takes in a view is shown later in its turn: at 30 frames a second, 95% of the frames after minute 8 came within 57 to 59 ms of the one before, against 37 ms in lockstep.
 - **Cheats.** With cheats on in the lobby, a game with carried players still refuses the commands that create, move and destroy units and props or step the game. It refuses them from every player, the simulating PCs' own included, with both ways of simulating.
 - **The window.** Not yet played: a window that is minimised or stops answering while the simulation runs in its process.
 - **Matchmaker games.** Not yet played: such a game with FAF's live replay stream (`/savereplay gpgnet://...`). Not yet checked: that each player's game result reaches FAF from it.
-- **Linux and macOS.** Such a game offers to simulate with its own exe only with `net_CarrySimulateOwnExe 1`, and it has not been played with a carried player. The macOS game has not been built with it.
+- **Linux and macOS.** Such a game offers to simulate with its own exe only with `net_CarrySimulateOwnExe 1`, and it has not been played with a carried player. The macOS game builds with it.
 
 ## What the lobby does
 

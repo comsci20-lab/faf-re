@@ -749,7 +749,8 @@ void moho::RegisterConCommand(
 }
 
 /**
- * Removes one command from the global map and warns when the key is unknown.
+ * Removes one command from the global map and warns when the key is unknown. A command that was refused as a duplicate
+ * leaves the entry of the first one.
  */
 void moho::UnregisterConCommand(
   CConCommand& command
@@ -769,7 +770,9 @@ void moho::UnregisterConCommand(
     return;
   }
 
-  registry.commandsByName.erase(it);
+  if (it->second == &command) {
+    registry.commandsByName.erase(it);
+  }
 }
 
 /**

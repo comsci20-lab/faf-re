@@ -17,6 +17,11 @@ checked lines run on some machines and not on others, and sim scripts that do di
 such game was played with these calls. For a map or mod meant for those games use the environment file, which no
 simulation reads, and keep the sim's calls for games where everyone runs this engine.
 
+In a multiplayer game the lobby's host can pick the weather and the time of day for everyone
+([LOBBY_WEATHER.md](../playing/LOBBY_WEATHER.md)). That choice goes before the map's file, the sim's scripts and the
+player's options; interface scripts are still laid over it, and the map's colours of dusk and night still count. Left
+at "Each player's own", the default, everything below applies as it is written.
+
 Three sources say what the environment is, each laid over the one before:
 
 1. the map's environment file,
@@ -33,6 +38,8 @@ script's fog and exposure.
 |---|---|---|
 | Options > Video > Day and night | `ren_DayNight` | `0` Off (default): the map's own sun all game. `1` From the map: the hours the map or its scripts give; a map that gives none keeps its own sun. `2` Always: every map gets a day; the map's own when it gives one. |
 | Options > Video > Weather | `ren_Weather` | `0` Off (default), `1` Rain, `2` Snow, `3` Storm, `4` From the map (none when the map gives none), `5` Changing (the map's when it gives one, otherwise clear spells, rain and storms that change by themselves, the same for every player of the map). |
+| Options > Video > Host's weather and time | `ren_LobbyEnvironment` | `1` On (default): what the lobby's host picked for everyone is shown. `0` Off: this player's own options, whatever the host picked. |
+| console only | `ren_Lightning` | `1` (default): a storm has lightning. `0`: heavy rain alone. |
 | console only | `ren_MapEnvironment` | `1` (default) takes the map's fog and exposure where the player has the fog (`ren_Atmosphere`) and HDR (`ren_Hdr`) on; `0` ignores them. |
 | console only | `ren_DayNightHour` | Holds the hour at a value from 0 to 24, for screenshots and for testing a map; `-1` (default) lets it run. |
 | console only | `ren_DayNightMinutes` | Minutes of game time a whole day takes, overriding the map's; `0` (default) keeps the map's, or 30. |
@@ -116,6 +123,18 @@ stay where they grow: what the ground is, is read from its colour in the map's o
 
 Snow covers the ground and melts again over the ramp; rain wets the ground and fills puddles, runs down units and
 buildings, and hazes the far land; a storm adds lightning.
+
+### Lightning
+
+In a storm a bolt comes down every few seconds somewhere in the view, or lights the clouds without one. It lights the
+land round the place it hits, more on slopes that face it, shows in the water under it, and lights the whole picture
+softly. Where and when it strikes comes from the map, the lobby's number for the game and game time, so a bolt that two
+players or a replay show is the same one. Each picture shows a few of the strikes near its camera, one every five
+seconds or so, and two cameras can leave out different ones. How a bolt flickers and fades runs on the clock on the
+wall: however fast a replay runs, two strikes are at least 0.7 seconds apart. The light on the land and over the whole
+picture rises and fades once per strike; only the bolt itself flickers. From far out it fades with the rain, and close to the camera a bolt fades out instead of covering
+the picture. It makes no sound, because the game's sound files hold no thunder. On Direct3D 9 the bolts are the same,
+and the land gets only the light over the whole picture.
 
 ### `fog`
 
@@ -229,3 +248,10 @@ Measured in one battle view at 1920x1080 (GPU time per frame, `tests/featab/step
 |---|---|---|---|---|
 | TITAN RTX | 7.8 to 8.1 ms | 8.1 ms | 7.6 ms | 7.7 ms |
 | GTX 1060 | 22.1 ms | 21.6 ms | 22.3 ms | 22.0 ms |
+
+A storm costs about 1.6 ms of the card's time a frame on a GTX 1060 at 1920x1080 with the Ultra preset, in a battle
+whose frames take 14 to 16 ms: 1.2 ms for the wet ground, 0.3 ms for the rain on the water and 0.1 ms for the drops.
+From far out it is 1.3 ms. A TITAN RTX takes 0.45 ms, and 0.36 ms from far out. While a bolt is alight, about one second in five, its light on the land adds 0.2 ms;
+drawing the bolt itself is too short to measure. The processor spends 0.08 ms a frame on all of it. A bolt's path is
+worked out once, when it strikes, and frames with neither a bolt nor snow run shaders without the code for them. A view
+with no water in it skips the rain on the water.

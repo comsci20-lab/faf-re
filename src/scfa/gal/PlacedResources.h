@@ -66,6 +66,14 @@ namespace scfa::gal
   extern bool gVulkanScaledPresent;
 
   /**
+   * Added in our engine implementation: how the Vulkan device learns which of its submissions the GPU is done with
+   * (backends/vulkan/SubmissionTracker.h). 1: a fence tells of each. 0: one timeline semaphore counts them. -1: fences
+   * only with a driver that waits for the GPU whenever the semaphore is looked at. Console variable
+   * `ren_VulkanFences` (moho), read when the device is made.
+   */
+  extern int gVulkanFences;
+
+  /**
    * Added in our engine implementation: a Vulkan image layout change between drawing into a target,
    * sampling it and copying it waits only for the stages that used the image before and holds only
    * the stages that use it next. Without it every change waited for all earlier work and held all

@@ -57,6 +57,9 @@ function Scale(units)
     return LayoutHelpers.ScaleNumber(units)
 end
 
+--- How far Metal's window (a screen of the launcher, a lobby) stands from the screen's edges, in units: its light only.
+WindowMargin = 4
+
 -- A window with fewer layout units in height than this is low.
 local kLowWindow = 600
 

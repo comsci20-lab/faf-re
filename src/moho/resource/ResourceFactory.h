@@ -188,8 +188,8 @@ namespace moho
     ~CScmResourceFactory() = default;
 
     /**
-     * Reads one SCM file and wraps it in an `RScmResource`; files shorter than
-     * the 0x30-byte header load as nothing.
+     * Reads one SCM file and wraps it in an `RScmResource`; a file shorter than
+     * its header says loads as nothing.
      */
     std::shared_ptr<RScmResource> LoadImpl(scfa::StrArg path) override;
   };

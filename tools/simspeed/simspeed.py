@@ -7,7 +7,7 @@ Section numbers refer to the issue. Times are in milliseconds unless a name says
 - Mean and p99 from regular beats and collections (5): mean_beat, mixture_p99, quantile.
 - One PC's curve over load (6): isotonic, Curve, fit_line.
 - A PC's prediction on a reference replay (7.2): predict_dispatch.
-- Reading the series files tools/parity-data/shard.py --load-trace writes: Series.
+- Reading the series files scfa_replays shard --load-trace writes: Series.
 """
 import bisect
 import gzip
@@ -368,7 +368,7 @@ def predict_dispatch(ref_dispatch_ms, ref_units, curve_m, curve_ref, ref_collect
 
 # --------------------------------------------------------------------------------------------------- series files
 class Series:
-    """One replay's series file (shard.py --load-trace): beat and dispatch times, load and collections."""
+    """One replay's series file (scfa_replays shard --load-trace): beat and dispatch times, load and collections."""
 
     def __init__(self, data):
         self.id = data["id"]

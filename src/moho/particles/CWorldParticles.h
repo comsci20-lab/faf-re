@@ -79,9 +79,15 @@ namespace moho
 
   using TrailBucketMap = fa::map<STrailBucketKey, STrailRenderBucket*, TrailBucketKeyLess>;
 
+  extern int ren_RefractionCopyRect; // added in our engine implementation
+
   class CWorldParticles
   {
   public:
+    // The gather buffer can cover at most one copy of the large particle pool.
+    static constexpr int kLargePooledParticleBufferCount = 4096;
+    static constexpr int kParticleBufferCapacity = 200;
+
     /**
      * Initializes global world-particle pool/map sentinel lanes and key scratch
      * storage.
@@ -187,6 +193,12 @@ namespace moho
       float frameDelta,
       const std::shared_ptr<ID3DRenderTarget>& backgroundTexture
     );
+
+    /**
+     * Added in our engine implementation (`ren_RefractionCopyRect`): adds to `cover` what `RenderRefractingEffects`
+     * will draw at this tick and `frameDelta`. Uploads the waiting particles, as that call would.
+     */
+    void CoverRefractingEffects(ScreenCover& cover, int tick, float frameDelta);
 
     /**
      * Advances beat counter and clears transient beam bucket contents.

@@ -43,6 +43,11 @@ namespace scfa::gates
     virtual std::string Run(const Words& command) = 0;
     /** A path beside <path> that no other process uses. */
     virtual std::string Beside(const std::string& path) = 0;
+    /** A file that every program finds empty. */
+    virtual std::string Empty()
+    {
+      return "/dev/null";
+    }
     /** Calls <work> once for each number below <count>, on all processors, and throws the first thing that one threw. */
     virtual void ForEach(std::size_t count, const std::function<void(std::size_t)>& work) = 0;
   };

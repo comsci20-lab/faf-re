@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
-#include <new>
 #include <sstream>
 #include <utility>
 
@@ -129,10 +128,7 @@ namespace moho
       issueData.nextCommandId = commandId;
     }
 
-    CUnitCommand* const command = new (std::nothrow) CUnitCommand(sim, issueData, commandId);
-    if (command == nullptr) {
-      return nullptr;
-    }
+    CUnitCommand* const command = new CUnitCommand(sim, issueData, commandId);
 
     commands.insert(CommandMap::value_type(command->mConstDat.cmd, command));
     return command;

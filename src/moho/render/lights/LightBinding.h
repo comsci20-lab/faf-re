@@ -36,8 +36,12 @@ namespace moho::lights
   // divided by 1 + this * brightness^2. 0 on a frame without the HDR curve.
   [[nodiscard]] float BrightFalloff(bool hdrCurve) noexcept;
 
+  // How much more light open level ground has at noon than now, per colour, by ren_DynLightsNight: 0 by day.
+  void NightGain(float* gain) noexcept;
+
   // How the lights sit on the ground of the view about to draw (ren_DynLightsGround, ren_DynLightsRoom); `hdrCurve`:
   // the HDR pass maps this view's frame with its own curve, so bright ground may go past 1 before it turns white.
+  // By night a light may take the ground up to its daylight look (Environment::NightGround, ren_DynLightsNight).
   void BindGround(bool hdrCurve);
 
   // The inverse of the sun's shadow matrix (the shadow camera's inverse view projection): the shaders rebuild the world

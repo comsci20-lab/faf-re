@@ -43,10 +43,7 @@ namespace
    */
   [[nodiscard]] moho::MeshThumbnailNode* CreateQueueHead()
   {
-    moho::MeshThumbnailNode* const head = new (std::nothrow) moho::MeshThumbnailNode{};
-    if (head == nullptr) {
-      return nullptr;
-    }
+    moho::MeshThumbnailNode* const head = new moho::MeshThumbnailNode{};
     head->next = head;
     head->prev = head;
     return head;

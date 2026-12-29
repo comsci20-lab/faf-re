@@ -139,7 +139,7 @@ list(JOIN _software "|" _kernels)
 string(REPLACE "." "\\." _kernels "${_kernels}")
 # The kernels are compiled as part of these files alone (cmake/ScfaCheckX87Layers.cmake).
 string(APPEND _kernels "|x87_soft/[^/ ]*\\.cpp|x87-oracle/[^/ ]*\\.cpp")
-file(STRINGS "${_commands}" _lines REGEX "\"command\": .*(${_kernels})")
+file(STRINGS "${_commands}" _lines ENCODING UTF-8 REGEX "\"command\": .*(${_kernels})")
 set(_compiled "")
 foreach(_line IN LISTS _lines)
   command_words("${_line}" _words)
@@ -232,7 +232,7 @@ endforeach()
 # An option set before cmake/ScfaCodegen.cmake is read is in its list too, so a file that starts the comparison must
 # name each. The -fno-builtin-* ones are formed there from the list of calls.
 if(NOT MULTI_CONFIG)
-  file(STRINGS "${BUILD}/x87-inputs.txt" _files REGEX "\\.cmake$")
+  file(STRINGS "${BUILD}/x87-inputs.txt" _files ENCODING UTF-8 REGEX "\\.cmake$")
   set(_named "")
   foreach(_file IN LISTS _files)
     file(READ "${_file}" _text)
@@ -254,7 +254,7 @@ endif()
 
 # SCFA_SOFT_X87 marks every file that sees X87MathSoft.h, whose sum of squares is compiled into its callers. The
 # header's own pragma beats -ffp-contract=on, not =fast, which acts after the pragmas.
-file(STRINGS "${_commands}" _lines REGEX "\"command\": .*-DSCFA_SOFT_X87=1")
+file(STRINGS "${_commands}" _lines ENCODING UTF-8 REGEX "\"command\": .*-DSCFA_SOFT_X87=1")
 # The contract has its own check below: `on` may come first, never last.
 string(REPLACE "|-ffp-contract=(on|fast.*)" "" _unsafe "${_forbidden}")
 set(_unsafe "[ \"=](${_unsafe})([ \"]|$)")

@@ -255,16 +255,15 @@ namespace
     static const std::regex event(R"(^  ([a-z_]+): *(\[.*\] *)?(#.*)?$)");
     static const std::regex below(R"(^(    | *#))");
     static const std::regex uses(R"(^ +(- )?uses: *["']?([^"' ]+))");
-    static const std::regex saves(R"(^ +(- )?uses: *["']?\$/\.github/actions/save-cache)");
     static const std::regex ref(R"(^ +ref:)");
     static const std::set<std::string> ours = {"push", "pull_request", "schedule", "workflow_dispatch"};
     static const std::set<std::string> modes = {"read", "write", "none"};
-    const auto restores = [&](const std::string& used) { // itself, or an action of ours that does
-      if (!used.starts_with("$/")) {
-        return used.starts_with("actions/cache/restore@");
+    const auto does = [&](const std::string& used, const std::string& what) { // itself, or an action of ours that does
+      if (used.starts_with(what)) {
+        return true;
       }
-      const auto action = checkout.find(used.substr(2) + "/action.yml");
-      return action != checkout.end() && action->second.contains("uses: actions/cache/restore@");
+      const auto action = used.starts_with("$/") ? checkout.find(used.substr(2) + "/action.yml") : checkout.end();
+      return action != checkout.end() && action->second.contains("uses: " + what);
     };
     Breaches breaches;
     for (const auto& [file, text] : checkout) {
@@ -312,8 +311,10 @@ namespace
           jobs.push_back({found[1].str(), number});
         } else if (part == "jobs" && !jobs.empty()) {
           Job& job = jobs.back();
-          job.reads = job.reads || (std::regex_search(line, found, uses) && restores(found[2].str()));
-          job.saves = job.saves || std::regex_search(line, saves);
+          if (std::regex_search(line, found, uses)) {
+            job.reads = job.reads || does(found[2].str(), "actions/cache/restore@");
+            job.saves = job.saves || does(found[2].str(), "$/.github/actions/save-cache");
+          }
           job.other = job.other || std::regex_search(line, ref);
         }
       }

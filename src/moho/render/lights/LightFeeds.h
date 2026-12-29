@@ -54,6 +54,13 @@ namespace moho::lights
   // or ren_DynLights) after the effects were built without the light pass.
   bool ApplyLiveLevel();
 
+  // Whether a compile that ApplyLiveLevel started is still at work.
+  [[nodiscard]] bool EffectsCompileInBackground();
+
+  // At the end of the game, while the device is there: waits for the background compile, which can't be cancelled, and
+  // for the read of a light texture.
+  void StopLightThreads();
+
   // Applies the console variable to the pool (a lower level drops the lights it no longer admits).
   void SyncQuality();
 

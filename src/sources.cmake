@@ -105,6 +105,7 @@ set(SCFA_ENGINE_SOURCES
   scfa/gal/backends/d3d12/PipelineCacheD3D12.cpp
   scfa/gal/effects/SpirvReflect.cpp
   scfa/gal/backends/vulkan/Vulkan11.cpp
+  scfa/gal/backends/vulkan/SubmissionTracker.cpp
   scfa/gal/backends/vulkan/VulkanLoader.cpp
   scfa/gal/backends/vulkan/VulkanSurface.cpp
   scfa/gal/backends/vulkan/VulkanCore.cpp
@@ -253,6 +254,7 @@ set(SCFA_ENGINE_SOURCES
   moho/misc/FileWaitHandleSet.cpp
   moho/net/Common.cpp
   platform/windows/NetWindows.cpp
+  platform/windows/GiveWayWindows.cpp
   platform/windows/LoaderLiftWindows.cpp
   moho/net/NetConVars.cpp
   moho/net/LagControl.cpp
@@ -329,6 +331,7 @@ set(SCFA_ENGINE_SOURCES
   lua/LuaCrashDump.cpp
   lua/LuaMemAccounting.cpp
   lua/LuaArena.cpp
+  lua/LuaGcLinkLog.cpp
   lua/LuaGcEventLog.cpp
   moho/serialization/PrefetchHandleBase.cpp
   moho/serialization/PrefetchHandleBaseTypeInfo.cpp
@@ -542,6 +545,7 @@ set(SCFA_ENGINE_SOURCES
   moho/sim/SimDriverNetworkStats.cpp
   moho/sim/SimWorkerOrder.cpp
   moho/sim/SimWorkerPool.cpp
+  moho/sim/DesyncDump.cpp
   moho/sim/DesyncRecorder.cpp
   moho/sim/DesyncTelemetry.cpp
   moho/sim/CrashUpload.cpp
@@ -802,6 +806,8 @@ set(SCFA_ENGINE_SOURCES
   moho/debug/RDebugNavWaypointsTypeInfo.cpp
   moho/debug/RDebugNavSteering.cpp
   moho/debug/RDebugNavSteeringTypeInfo.cpp
+  moho/mesh/FarTreeChoice.cpp
+  moho/mesh/FarTrees.cpp
   moho/mesh/MeshAutoLod.cpp
   moho/mesh/MeshBatch.cpp
   moho/render/GeometryDebug.cpp
@@ -810,6 +816,7 @@ set(SCFA_ENGINE_SOURCES
   moho/render/PerformancePanel.cpp
   moho/render/PerformanceNetwork.cpp
   moho/render/PerformanceReading.cpp
+  moho/render/PerformanceWords.cpp
   moho/mesh/MeshBoneEffectPatch.cpp
   moho/mesh/MeshBoneTextureSwitch.cpp
   moho/mesh/HardwareMeshBatch.cpp
@@ -1032,6 +1039,7 @@ set(SCFA_ENGINE_SOURCES
   moho/render/TemporalAA.cpp
   moho/render/FrameLimiter.cpp
   moho/render/Backdrop.cpp
+  moho/render/Benchmark.cpp
   moho/render/DynamicResolution.cpp
   moho/render/RenderFeatures.cpp
   moho/render/ImageQualityFeatures.cpp
@@ -1045,6 +1053,7 @@ set(SCFA_ENGINE_SOURCES
   moho/render/HdrRenderer.cpp
   moho/render/EffectCover.cpp
   moho/render/EffectCoverPatch.cpp
+  moho/render/GroundSlope.cpp
   moho/render/SmaaRenderer.cpp
   moho/render/SkySim.cpp
   moho/render/EnvPrefilter.cpp
@@ -1054,6 +1063,10 @@ set(SCFA_ENGINE_SOURCES
   moho/render/environment/EnvironmentModel.cpp
   moho/render/environment/EnvironmentSpec.cpp
   moho/render/environment/EnvironmentUserLua.cpp
+  moho/render/environment/LobbyEnvironment.cpp
+  moho/render/environment/LowGround.cpp
+  moho/render/lightning/Lightning.cpp
+  moho/render/lightning/LightningModel.cpp
   moho/render/WideBloomRenderer.cpp
   moho/render/UiBackdrop.cpp
   moho/render/BoxRenderer.cpp
@@ -1188,7 +1201,9 @@ set(SCFA_ENGINE_SOURCES
   moho/render/GpuPathSettings.cpp
   moho/render/RenderInfo.cpp
   moho/render/LightLayer.cpp
+  moho/render/RayKernels.cpp
   moho/render/RayPoints.cpp
+  moho/render/RayRoofs.cpp
   moho/render/RayScene.cpp
   moho/render/Shadow.cpp
   moho/render/shadow/ShadowEffectPatch.cpp
@@ -1266,6 +1281,7 @@ set(SCFA_ENGINE_SOURCES
   moho/app/LanShare.cpp
   moho/app/LauncherPhoneShare.cpp
   moho/app/LauncherProfile.cpp
+  moho/app/RendererChoice.cpp
   moho/app/LauncherUpdates.cpp
   moho/app/MapGenerator.cpp
   moho/app/ModFolder.cpp

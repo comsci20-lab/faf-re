@@ -793,7 +793,7 @@ namespace moho
     // does not stack at one altitude.
     if (mUnit->mIsAir && !mUnit->IsInCategory("POD")) {
       const float elevationOffset = ReadSimConVar(mUnit->SimulationRef, gSimConVar_RandomElevationOffset);
-      mRandomElevation = mUnit->SimulationRef->mRngState->FRand(-elevationOffset, elevationOffset);
+      mRandomElevation = mUnit->SimulationRef->mRngState->FRand(platform::Minus(elevationOffset), elevationOffset);
     }
   }
 
@@ -1342,9 +1342,9 @@ namespace moho
       const float zRange = ClampBallisticAngularRange(body->mInvInertiaTensor.z);
 
       const moho::math::Vector3f localAngularImpulse{
-        random->FRand(-xRange, xRange) / body->mInvInertiaTensor.x,
-        random->FRand(-yRange, yRange) / body->mInvInertiaTensor.y,
-        random->FRand(-zRange, zRange) / body->mInvInertiaTensor.z,
+        random->FRand(platform::Minus(xRange), xRange) / body->mInvInertiaTensor.x,
+        random->FRand(platform::Minus(yRange), yRange) / body->mInvInertiaTensor.y,
+        random->FRand(platform::Minus(zRange), zRange) / body->mInvInertiaTensor.z,
       };
 
       MultQuadVec(&mTorque, &localAngularImpulse, &body->mOrientation);
@@ -1743,8 +1743,8 @@ namespace moho
     if ((sim->mCurTick % kHoverWobbleReRollPeriodTicks) == 0u) {
       CMersenneTwister& twister = sim->mRngState->twister;
       const float wobbleAmplitude = physics.WobbleFactor;
-      mWobbleTarget.x = RandomInRange(twister, -wobbleAmplitude, wobbleAmplitude);
-      mWobbleTarget.z = RandomInRange(twister, -wobbleAmplitude, wobbleAmplitude);
+      mWobbleTarget.x = RandomInRange(twister, platform::Minus(wobbleAmplitude), wobbleAmplitude);
+      mWobbleTarget.z = RandomInRange(twister, platform::Minus(wobbleAmplitude), wobbleAmplitude);
     }
 
     // Chase the target: accelerate toward it (capped per tick), cap the
@@ -2482,7 +2482,7 @@ namespace moho
     }
 
     if (!IsOnValidLayer()) {
-      const float damage = -(static_cast<Entity*>(unit)->mVarDat.mMaxHealth * kCommonMoveTickScale);
+      const float damage = platform::Minus(static_cast<Entity*>(unit)->mVarDat.mMaxHealth * kCommonMoveTickScale);
       unit->AdjustHealth(nullptr, damage);
       if (static_cast<Entity*>(unit)->mVarDat.mHealth <= 0.0f) {
         unit->Kill(nullptr, "", 0.0f);
@@ -2552,9 +2552,9 @@ namespace moho
         currentVelocity.y * kCommonMoveVelocityDamping,
         currentVelocity.z * kCommonMoveVelocityDamping,
       };
-      currentVelocity.x = -currentVelocity.x;
-      currentVelocity.y = -currentVelocity.y;
-      currentVelocity.z = -currentVelocity.z;
+      currentVelocity.x = platform::Minus(currentVelocity.x);
+      currentVelocity.y = platform::Minus(currentVelocity.y);
+      currentVelocity.z = platform::Minus(currentVelocity.z);
       (void)VecLimitLengthTo(&currentVelocity, brake);
 
       mVelocity = moho::math::Vector3f{
@@ -3152,7 +3152,7 @@ namespace moho
       conjugateOrientation.y * desiredOrientation.x;
     // Shortest-arc hemisphere flip.
     if (relativeOrientation.w < 0.0f) {
-      relativeOrientation = relativeOrientation * -1.0f;
+      relativeOrientation = -relativeOrientation;
     }
 
     moho::math::Vector3f rotationAxis{};
@@ -3162,15 +3162,17 @@ namespace moho
       rotationAxis.x * rotationAngle, rotationAxis.y * rotationAngle, rotationAxis.z * rotationAngle
     };
 
-    const moho::math::Vector3f velocityError{-body.mVelocity.x, -body.mVelocity.y, -body.mVelocity.z};
+    const moho::math::Vector3f velocityError{
+      platform::Minus(body.mVelocity.x), platform::Minus(body.mVelocity.y), platform::Minus(body.mVelocity.z)
+    };
 
     const moho::math::Quaternionf bodyConjugateOrientation = ConjugateQuat(body.mOrientation);
     moho::math::Vector3f bodyLocalImpulse{};
     MultQuadVec(&bodyLocalImpulse, &body.mWorldImpulse, &bodyConjugateOrientation);
     const moho::math::Vector3f dampingTerm{
-      -(body.mInvInertiaTensor.x * bodyLocalImpulse.x),
-      -(body.mInvInertiaTensor.y * bodyLocalImpulse.y),
-      -(body.mInvInertiaTensor.z * bodyLocalImpulse.z)
+      platform::Minus(body.mInvInertiaTensor.x * bodyLocalImpulse.x),
+      platform::Minus(body.mInvInertiaTensor.y * bodyLocalImpulse.y),
+      platform::Minus(body.mInvInertiaTensor.z * bodyLocalImpulse.z)
     };
 
     const float movementDamping = CalcAirMovementDampingFactor(controlVector);

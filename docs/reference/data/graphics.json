@@ -106,13 +106,9 @@
      "key": "fps_limit",
      "from": "registry",
      "title": "Frame Rate Limit",
-     "tip": "Caps the frames per second the game draws. A cap saves power, heat and fan noise, and avoids the coil whine some graphics cards make when they run at several hundred frames per second. With vsync on, a limit that divides the screen's refresh rate (a half or a quarter) keeps the frames evenly spaced. While a limit is set, the Frametime slider has no effect; Off follows the slider. Render only, never affects the game. Takes effect at once.",
+     "tip": "The most frames per second the game draws. Display's rate follows the display the window is on; Half, Third and Quarter are parts of it, which keep the frames evenly spaced and save power, heat and fan noise. Unlimited draws as many as the graphics card can; with Vertical Sync on the display still sets the pace. Render only, never affects the game. Takes effect at once.",
      "console": "ren_FpsLimit",
      "states": [
-      {
-       "text": "Off",
-       "key": "off"
-      },
       {
        "text": "30 fps",
        "key": "fps30"
@@ -124,6 +120,10 @@
       {
        "text": "90 fps",
        "key": "fps90"
+      },
+      {
+       "text": "100 fps",
+       "key": "fps100"
       },
       {
        "text": "120 fps",
@@ -144,16 +144,20 @@
       {
        "text": "240 fps",
        "key": "fps240"
+      },
+      {
+       "text": "Unlimited",
+       "key": "off"
       }
      ],
-     "default": "off",
+     "default": "fps30",
      "renderers": [
       "D3D11",
       "D3D12",
       "Vulkan"
      ],
      "file": "src/moho/render/FrameLimiter.cpp",
-     "help": "Caps the frames per second the game draws. A cap saves power, heat and fan noise, and avoids the coil whine some graphics cards make when they run at several hundred frames per second. With vsync on, a limit that divides the screen's refresh rate (a half or a quarter) keeps the frames evenly spaced. While a limit is set, the Frametime slider has no effect; Off follows the slider. Render only, never affects the game. Takes effect at once.",
+     "help": "The most frames per second the game draws. Display's rate follows the display the window is on; Half, Third and Quarter are parts of it, which keep the frames evenly spaced and save power, heat and fan noise. Unlimited draws as many as the graphics card can; with Vertical Sync on the display still sets the pace. Render only, never affects the game. Takes effect at once.",
      "more": "graphics/RENDERER_BACKENDS.md#frame-rate-limit"
     },
     {
@@ -310,6 +314,32 @@
       "balanced": "0",
       "high": "1",
       "enhanced": "0"
+     }
+    },
+    {
+     "key": "far_trees",
+     "from": "registry",
+     "title": "Far trees",
+     "tip": "Forests stay in view when you zoom out, and the last trees go one after another. Off: all trees vanish at once at one step of the zoom, as in the original game. Takes effect at once.",
+     "console": "ren_FarTrees",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "1",
+     "file": "src/moho/mesh/FarTrees.cpp",
+     "help": "Forests stay in view when you zoom out, and the last trees go one after another. Off: all trees vanish at once at one step of the zoom, as in the original game. Takes effect at once.",
+     "presets": {
+      "original": "0",
+      "balanced": "1",
+      "high": "1",
+      "enhanced": "1"
      }
     },
     {
@@ -1450,6 +1480,28 @@
       "high": "1",
       "enhanced": "1"
      }
+    },
+    {
+     "key": "water_particle_wakes",
+     "from": "registry",
+     "title": "Propeller wash",
+     "tip": "Start the white wake at the stern of moving ships. Off keeps the original wakes.",
+     "console": "ren_WaterParticleWakes",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "0",
+     "renderers": [
+      "D3D9"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp"
     }
    ]
   },
@@ -1468,7 +1520,7 @@
        "key": "2"
       },
       {
-       "text": "Clear",
+       "text": "Clear sky",
        "key": "1"
       },
       {
@@ -1578,6 +1630,31 @@
       }
      ],
      "default": "0",
+     "renderers": [
+      "D3D9",
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/VisualPresetFeatures.cpp"
+    },
+    {
+     "key": "lobby_look",
+     "from": "registry",
+     "title": "Host's weather and time",
+     "tip": "In a game whose host picked the weather or the time of day for everyone: On shows the host's choice, Off your own Weather and Day and night. It is only a look and never affects the game.",
+     "console": "ren_LobbyEnvironment",
+     "states": [
+      {
+       "text": "On",
+       "key": "1"
+      },
+      {
+       "text": "Off",
+       "key": "0"
+      }
+     ],
+     "default": "1",
      "renderers": [
       "D3D9",
       "D3D11",
@@ -1702,7 +1779,7 @@
      "key": "render_scale_fast",
      "title": "Fast scaling",
      "from": "lua",
-     "tip": "With Render resolution on Automatic or below 100 %: one pass brings the world to the screen in place of the upscale, its sharpening and FXAA, much faster on a large screen such as a tablet's. The picture is a little softer and FXAA is left out; the interface stays sharp. SMAA, temporal anti-aliasing, colour grading or Sharpening above Low keep the usual passes.",
+     "tip": "With Render resolution on Automatic or below 100 %: one pass brings the world to the screen in place of the upscale, its sharpening, the colour grading's and FXAA, much faster on a large screen such as a tablet's. The picture is a little softer and FXAA is left out; the interface stays sharp. SMAA, temporal anti-aliasing or Sharpening above Low keep the usual passes.",
      "states": [
       {
        "text": "On",

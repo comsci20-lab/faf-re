@@ -224,7 +224,7 @@ namespace moho::math
           return FromLanes(simd::Neg(Lanes()));
         }
       }
-      return Quaternion(-w, -x, -y, -z);
+      return Quaternion(platform::Minus(w), platform::Minus(x), platform::Minus(y), platform::Minus(z));
     }
 
     constexpr Quaternion& operator+=(
@@ -573,7 +573,7 @@ namespace moho::math
       Real cosTheta = Dot(q1, q2);
       if (cosTheta < Real(0)) {
         q2 = Quaternion(platform::Minus(q2.w), platform::Minus(q2.x), platform::Minus(q2.y), platform::Minus(q2.z));
-        cosTheta = -cosTheta;
+        cosTheta = platform::Minus(cosTheta);
       }
       if (cosTheta > Real(1) - eps) {
         return Nlerp(q1, q2, t);

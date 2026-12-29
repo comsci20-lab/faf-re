@@ -70,7 +70,7 @@ The UI factor of the session's HUD, by which the touch scheme Griff sizes its ha
 Touch_SetMenuBoxes( left, top, right, bottom, ... )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/TouchMenus.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/ui/TouchMenus.cpp)*
 
 Screen-pixel boxes of open in-game dialogs and panels whose touch gestures use menu fingers (tap, slider drag, scroll/fling) instead of game fingers.
 

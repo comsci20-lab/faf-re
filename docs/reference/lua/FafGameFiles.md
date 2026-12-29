@@ -25,7 +25,7 @@ Puts the staged FAF game files into place and mounts them, no restart (no game r
 bool, string FafGameFiles_InstallMod( string mod )
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/LauncherUpdates.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/app/LauncherUpdates.cpp)*
 
 Downloads and installs an add-on featured mod's latest files alongside the loaded FAF game files (FafGameFiles_State).
 

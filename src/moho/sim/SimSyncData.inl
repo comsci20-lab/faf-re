@@ -724,16 +724,21 @@ void moho::SIM_PrepareLuaState(
   const std::lock_guard<std::mutex> guard(prepared.lock);
   DiscardPreparedLocked(prepared);
   prepared.rules = rules;
-  prepared.builder = std::thread([rules, &prepared] {
-    // The precision the sim thread builds it under.
-    platform::SetX87PrecisionControl(_PC_24);
-    scfa::SetThreadName(0xFFFFFFFFu, "Sim Lua prep");
-    try {
-      prepared.state = BuildSimLuaState(rules);
-    } catch (const std::exception& error) {
-      scfa::Warnf("Preparing the sim's Lua state failed, the sim builds its own: %s", error.what());
-    }
-  });
+  try {
+    prepared.builder = std::thread([rules, &prepared] {
+      // The precision the sim thread builds it under.
+      platform::SetX87PrecisionControl(_PC_24);
+      scfa::SetThreadName(0xFFFFFFFFu, "Sim Lua prep");
+      try {
+        prepared.state = BuildSimLuaState(rules);
+      } catch (const std::exception& error) {
+        scfa::Warnf("Preparing the sim's Lua state failed, the sim builds its own: %s", error.what());
+      }
+    });
+  } catch (const std::system_error& error) {
+    prepared.rules = nullptr;
+    scfa::Warnf("No thread to prepare the sim's Lua state, the sim builds its own: %s", error.what());
+  }
 }
 
 void moho::SIM_FinishPreparingLuaState()

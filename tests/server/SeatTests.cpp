@@ -3231,6 +3231,116 @@ TEST(
   EXPECT_EQ(merged.entities.size(), 2u);
 }
 
+// Beat after beat the client writes the merged frame over records it held before. What comes out has to be the merge of
+// the same two frames into a fresh one, while units come, go, move and change hands between the two frames, and while
+// the team goes away and comes back.
+TEST(
+  ViewMerge,
+  DecodesOwnAndTeamFramesOverHeldRecords
+)
+{
+  using scfa::remote::client::CViewFrameMerger;
+  using scfa::remote::wire::SEntityRecord;
+  using scfa::remote::wire::SViewFrame;
+  constexpr std::int32_t kArmy = 5;
+  constexpr std::uint32_t kBeats = 60u;
+  scfa::remote::wire::SFrameCodec codec{};
+  const auto record = [](const std::uint32_t id, const std::uint32_t beat, const float health) {
+    SEntityRecord r{};
+    r.id = id;
+    r.health = health;
+    r.position = {
+      1000u + (id & 0xFFu) * 40u + ((id & 1u) != 0u ? beat * 8u : 0u), 200u, 3000u
+    }; // every other one moves
+    if ((id + beat) % 7u == 0u) {
+      r.appearance.attachments = {id, beat}; // what the record written over must not leave behind
+    }
+    return r;
+  };
+  // Every fourth unit of the player is in the team's frame too, and stays there when the own frame loses it.
+  const auto ownAt = [&](const std::uint32_t beat) {
+    SViewFrame frame;
+    frame.frameId = beat;
+    frame.beat = beat;
+    frame.serverMs = beat * 100u;
+    for (std::uint32_t e = 0; e < 24u; ++e) {
+      if ((e * 5u + beat / 2u) % 6u != 0u) {
+        frame.entities.push_back(record(0x00500000u + e, beat, 100.0f + static_cast<float>(e)));
+      }
+    }
+    return frame;
+  };
+  const auto teamAt = [&](const std::uint32_t beat) {
+    SViewFrame frame;
+    frame.frameId = beat;
+    frame.beat = beat;
+    for (std::uint32_t e = 0; e < 24u; e += 4u) {
+      frame.entities.push_back(record(0x00500000u + e, beat, 1.0f));
+    }
+    for (const std::uint32_t first : {0x00600000u, 0x20000000u, 0x30500000u, 0x30600000u}) {
+      for (std::uint32_t e = 0; e < 16u; ++e) {
+        if ((e * 3u + beat) % 5u != 0u) {
+          frame.entities.push_back(record(first + e, beat, static_cast<float>(beat / 4u + e)));
+        }
+      }
+    }
+    return frame;
+  };
+  const auto encoded = [&codec](const SViewFrame& frame, const SViewFrame* const base) {
+    scfa::remote::wire::BitWriter writer;
+    EXPECT_TRUE(scfa::remote::wire::EncodeFrame(frame, base, codec, writer));
+    return std::vector<std::uint8_t>(writer.Bytes().begin(), writer.Bytes().end());
+  };
+  const auto hasTeam = [](const std::uint32_t beat) {
+    return beat < 20u || (beat >= 27u && beat < 45u);
+  };
+
+  for (const std::uint32_t behind : {1u, 3u}) { // each frame is encoded against the one so many beats before
+    SCOPED_TRACE(testing::Message() << "encoded against the frame " << behind << " before");
+    CViewFrameMerger merger;
+    merger.SetArmy(kArmy);
+    SViewFrame merged;
+    SViewFrame shown;
+    std::uint64_t leftOut = 0;
+    std::uint32_t both = 0;
+    std::uint32_t teamAlone = 0;
+    for (std::uint32_t beat = 1; beat <= kBeats; ++beat) {
+      const SViewFrame own = ownAt(beat);
+      const SViewFrame ownBase = ownAt(beat > behind ? beat - behind : 1u);
+      const std::vector<std::uint8_t> ownBytes = encoded(own, beat > behind ? &ownBase : nullptr);
+      const SViewFrame team = teamAt(beat);
+      std::vector<std::uint8_t> teamBytes;
+      if (hasTeam(beat)) {
+        const bool based = beat > behind && hasTeam(beat - behind); // the first ones after a gap go in full
+        const SViewFrame teamBase = teamAt(based ? beat - behind : beat);
+        teamBytes = encoded(team, based ? &teamBase : nullptr);
+      }
+      ASSERT_TRUE(merger.Decode(ownBytes, teamBytes, codec, merged)) << "beat " << beat;
+      SViewFrame fresh;
+      CViewFrameMerger::Merge(own, hasTeam(beat) ? &team : nullptr, kArmy, fresh, leftOut);
+      ASSERT_TRUE(merged == fresh) << "beat " << beat;
+      EXPECT_EQ(merged.serverMs, own.serverMs);
+      EXPECT_EQ(merger.BlipsLeftOut(), leftOut) << "beat " << beat;
+      for (const SEntityRecord& r : merged.entities) {
+        const bool ownArmy = (r.id >> 20u) == 0x005u;
+        both += ownArmy && r.health >= 100.0f && (r.id & 3u) == 0u && hasTeam(beat) ? 1u : 0u;
+        teamAlone += ownArmy && r.health < 100.0f ? 1u : 0u;
+      }
+      std::swap(merged, shown); // as the client does: the next merge writes over the frame shown before
+    }
+    EXPECT_GT(both, 0u) << "no unit was in both frames";
+    EXPECT_GT(teamAlone, 0u) << "no unit was left to the team's frame";
+    EXPECT_GT(leftOut, 0u);
+
+    // The team that went away took its frames with it: nothing decodes against them.
+    const SViewFrame late = teamAt(kBeats + 1u);
+    const SViewFrame lateBase = teamAt(44u);
+    const SViewFrame own = ownAt(kBeats + 1u);
+    const SViewFrame ownBase = ownAt(kBeats);
+    EXPECT_FALSE(merger.Decode(encoded(own, &ownBase), encoded(late, &lateBase), codec, merged));
+  }
+}
+
 // Plan WP10.7: a server-mode player's sim-speed limit: lockstep's formula over the median view cost, and its message.
 TEST(
   SpeedLimit,

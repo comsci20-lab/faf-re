@@ -84,6 +84,12 @@ namespace moho
     [[nodiscard]] static HdrRenderer& Get();
 
     /**
+     * Added in our engine implementation (`ren_HdrBeginClear`): the head's colour target was just cleared to 0. While
+     * nothing is drawn after it, `BeginView` clears the float frame instead of copying the head into it.
+     */
+    void NoteHeadCleared(int head);
+
+    /**
      * Starts the float frame for one world view on `head`, whose frame copy is `frameCopy`: the float frame starts as a
      * copy of what the head holds, and is bound with the head's depth. The float frame is `targetWidth` x
      * `targetHeight`, the size of the targets in the head's lanes (the render scale's smaller ones while the world is
@@ -210,6 +216,10 @@ namespace moho
     std::shared_ptr<ID3DRenderTarget> mScene;
     std::shared_ptr<CD3DRenderTarget> mCopy;
     std::shared_ptr<CD3DRenderTarget>* mCopySlot = nullptr;
+    // NoteHeadCleared: the cleared target, what the float frame is cleared to, and the frame's draws until then.
+    std::weak_ptr<ID3DRenderTarget> mClearedHead;
+    std::uint32_t mClearedColor = 0U;
+    std::uint32_t mClearedDraws = 0U;
     std::shared_ptr<ID3DRenderTarget> mMask; // 8-bit, head-sized: the interface mask (red)
     bool mInterfaceBegun = false;
     std::uint32_t mInterfaceDraws = 0U; // the frame's draws when the interface pass began

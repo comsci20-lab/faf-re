@@ -27,6 +27,7 @@ Thanks for helping. This engine has one job above all others: play every game ex
 - **PR labels**: sets labels on upstream pull requests.
 - **PR sim impact**: checks the PR description from the base branch.
 - **Parity prewarm**: fills the replay cache and uses protected game data.
+- **Playtest labels**: labels the FAF Develop reports of the upstream issues.
 - **Replay check**: needs the replay label or a maintainer's manual run and protected game data.
 - **Replay parity**: uses the upstream replay cache and protected game data.
 - **Scam comments**: hides comments on upstream issues and pull requests.
@@ -149,7 +150,7 @@ Keep `SCFA_UNREACHABLE`, which reports an error and carries on. For a point no i
 
 ### Platform guards
 
-Platform code tests the macros in [src/platform/PlatformDefines.h](src/platform/PlatformDefines.h), never the compilers' own (`_WIN32`, `__linux__`, `__ANDROID__`, `__APPLE__`): `#if SCFA_PLATFORM_WINDOWS` and `#if SCFA_PLATFORM_POSIX`. Code that every POSIX system shares (the SDL window layer, `src/platform/posix/`, sockets, threads) tests `SCFA_PLATFORM_POSIX`, so the macOS port gets it too. `SCFA_PLATFORM_LINUX`, `SCFA_PLATFORM_MACOS` and `SCFA_PLATFORM_ANDROID` (Android, which is Linux to the other macros: what its C library, bionic, has or lacks) are only for something one system has, named in a comment on the same line: `#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS sets SO_NOSIGPIPE`. The `platform-macros` check fails a pull request that adds a line breaking this; run it before pushing with `python .github/scripts/platform_macros.py --diff origin/master HEAD`.
+Platform code tests the macros in [src/platform/PlatformDefines.h](src/platform/PlatformDefines.h), never the compilers' own (`_WIN32`, `__linux__`, `__ANDROID__`, `__APPLE__`): `#if SCFA_PLATFORM_WINDOWS` and `#if SCFA_PLATFORM_POSIX`. Code that every POSIX system shares (the SDL window layer, `src/platform/posix/`, sockets, threads) tests `SCFA_PLATFORM_POSIX`, so the macOS port gets it too. `SCFA_PLATFORM_LINUX`, `SCFA_PLATFORM_MACOS` and `SCFA_PLATFORM_ANDROID` (Android, which is Linux to the other macros: what its C library, bionic, has or lacks) are only for something one system has, named in a comment on the same line: `#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS sets SO_NOSIGPIPE`. The `platform-macros` check fails a pull request that adds a line breaking this; run it before pushing with `cmake -P cmake/gates/Check.cmake platform-macros origin/master HEAD`.
 
 ## Writing tests
 
@@ -162,7 +163,7 @@ Use **GoogleTest (GTest)** for all unit and integration tests. Do not roll custo
   - Register the executable with `add_test(NAME <name> COMMAND <target>)`.
   - Set IDE grouping: `set_target_properties(<target> PROPERTIES FOLDER "Tests/<Subgroup>")`.
   - Label tests for CTest selection: `set_tests_properties(<name> PROPERTIES LABELS "<Label>")`.
-  - The `scfa_tests` target builds every executable of the engine build that links `gtest` or `gtest_main` ([cmake/ScfaTests.cmake](cmake/ScfaTests.cmake)), so a new test needs no list entry. Standalone test projects such as `tests/particles/upload_host` are built on their own.
+  - The `scfa_tests` target builds every executable of the engine build that links `gtest` or `gtest_main` ([cmake/ScfaTests.cmake](cmake/ScfaTests.cmake)), so a new test needs no list entry.
 - **Existing tests group**: All existing test suites converted from custom harnesses belong to the `Existing` group (suite names prefixed with `Existing_`, CTest label `Existing`, CMake folder `Tests/Existing`, and grouped under the `existing_tests` custom build target). New tests should define clear suite names for their module without the `Existing_` prefix.
 - **Running tests** ([all commands](README.md#one-command-for-each-task)):
   | Command | Builds and runs |
@@ -256,7 +257,7 @@ Commits made before this rule use an older `Area: sentence` style; they stay as 
 
 ### Player notes
 
-Each release carries short notes for players, which FAF Develop's lobby changelog shows. They come from `Player-Note:` lines in the commit messages since the previous release (`tools/release/nightly_notes.py`). A `feat`, `fix` or `perf` commit that changes `src/` or `data/` ends with one:
+Each release carries short notes for players, which FAF Develop's lobby changelog shows. They come from `Player-Note:` lines in the commit messages since the previous release (`tools/release/check/ReleaseNotes.h`). A `feat`, `fix` or `perf` commit that changes `src/` or `data/` ends with one:
 
 ```
 fix(render): shadows no longer flicker when zooming out
@@ -265,6 +266,8 @@ Player-Note: Shadows no longer flicker when you zoom out.
 ```
 
 Write one when players will notice the change in the game: what they see or hear, the UI or controls, how units and the game behave, multiplayer and connections, a crash or desync that no longer happens, or a speed-up they can feel. One plain sentence, without file, function or switch names. When players won't notice it (a refactor, logging, a change behind a switch that is off by default), write `Player-Note: none`, which the release leaves out. Other commit types need no line.
+
+A commit without a line is not forgotten: `python tools/docs/build.py next`, which writes the page of [what no release has yet](docs/changelog/next.md), names each one since the last release until somebody has read it and given it an entry (`--note <commit> "text"`) or said that players won't notice it (`--no-entry <commit>`). It asks about every type but `docs`, `test`, `ci` and `style`, and about those too when they change `src/` or `data/`. A `Player-Note: none` in the commit saves the question.
 
 The [changelog](docs/changelog/README.md) lists each note with a type: **new** for a `feat` commit, **fixed** for a `fix`, **faster** for a `perf`. When that says it wrong, open the note with the type in brackets: `Player-Note: [changed] Queue editing is off until you turn it on in Options.` or `Player-Note: [removed] ...`. A change that people who write mods or Lua will notice (a new or changed engine function, a console variable, a file format) gets an `Api-Note:` line the same way, with the names in it; the changelog lists these under "Lua API and mods".
 
@@ -277,4 +280,6 @@ The [changelog](docs/changelog/README.md) lists each note with a type: **new** f
 
 ## Reporting bugs
 
-Open an issue with what you did, what happened, what retail does instead, the build (x86/x64, renderer) and, if you can, a replay ID or a short video. For a desync, the replay ID and the beat it desyncs at are the most useful things you can give.
+For a problem in a game with the game type FAF Develop, use the [FAF Develop report](https://github.com/Draiget/scfa-re/issues/new?template=faf-develop.yml) form: it asks for the replay ID, the game log and the build, and labels the issue.
+
+For anything else, open an issue with what you did, what happened, what retail does instead, the build (x86/x64, renderer) and, if you can, a replay ID or a short video. For a desync, the replay ID and the beat it desyncs at are the most useful things you can give.

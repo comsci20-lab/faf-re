@@ -3973,7 +3973,7 @@ namespace
   // (moho/sim/CWldMap.cpp), what it allocated before the move.
   moho::IWldTerrainRes* CreateClientTerrainRes()
   {
-    return new (std::nothrow) moho::CWldTerrainRes();
+    return new moho::CWldTerrainRes();
   }
 
   [[maybe_unused]] const bool gTerrainResFactorySet = (moho::sTerrainResFactory = &CreateClientTerrainRes, true);

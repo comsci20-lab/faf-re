@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -26,6 +27,7 @@
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/math/IVector2.h"
 #include "moho/render/BoundDepthSupport.h"
+#include "moho/render/GrassCoverBounds.h"
 #include "moho/render/GrassCoverShader.h"
 #include "moho/render/GroundHeights.h"
 #include "moho/render/GroundLight.h"
@@ -59,6 +61,10 @@ namespace moho
   float ren_GrassCarpet = 0.7f;
   int ren_GrassStones = 1;
   int ren_GrassPlants = 1;
+  int ren_GrassFrameDirect = 1;
+  int ren_GrassDecalCopies = 1;
+  int ren_GrassCarpetFar = 1;
+  int ren_GrassCullView = 1;
 
   namespace
   {
@@ -123,6 +129,31 @@ namespace moho
       &ren_GrassWind
     );
 
+    TConVar<int> gTConVar_ren_GrassFrameDirect(
+      "ren_GrassFrameDirect",
+      "ren_Grass: the grass reads the lit frame itself (1, the default); 0 copies the whole frame first. The same "
+      "picture.",
+      &ren_GrassFrameDirect
+    );
+    TConVar<int> gTConVar_ren_GrassDecalCopies(
+      "ren_GrassDecalCopies",
+      "ren_Grass: the marks of where decals lie take one copy of the ground, and none when nothing is drawn on it (1, "
+      "the default); 0 makes two copies every frame. The picture is the same.",
+      &ren_GrassDecalCopies
+    );
+    TConVar<int> gTConVar_ren_GrassCarpetFar(
+      "ren_GrassCarpetFar",
+      "ren_GrassCarpet: worked out only in the part of the picture whose ground can be far enough to have it (1, the "
+      "default); 0 over the whole view. The same picture.",
+      &ren_GrassCarpetFar
+    );
+    TConVar<int> gTConVar_ren_GrassCullView(
+      "ren_GrassCullView",
+      "ren_Grass: looks for tufts only on the ground the view can show (1, the default); 0 on the whole square round "
+      "the camera. The same tufts.",
+      &ren_GrassCullView
+    );
+
     constexpr std::uint32_t kMaxRings = 8U;
     // A ring reaches this many of its cells out from the eye (its square is twice that and one across).
     constexpr std::uint32_t kRingCellsOut = 256U;
@@ -163,8 +194,9 @@ namespace moho
       float stony[12];
       float hour[4];
       float snowShade[4];
+      float carpetWithout[GrassCarpetCut::kBands][2];
     };
-    static_assert(sizeof(GrassConstants) == 448, "GrassConstants matches the shader's cbuffer");
+    static_assert(sizeof(GrassConstants) == 704, "GrassConstants matches the shader's cbuffer");
 
     // Whether the mounted folders and archives have a file at the game path.
     bool FileIsThere(
@@ -286,6 +318,9 @@ namespace moho
         compute.name = "GrassCarpet";
         compute.computeEntry = "GrassCarpetCS";
         mCarpetProgram = device->CreateGpuProgram(compute);
+        compute.name = "GrassCarpetGround";
+        compute.computeEntry = "GrassCarpetGroundCS";
+        mCarpetGround = device->CreateGpuProgram(compute);
 
         scfa::gal::GpuProgramDesc draw{};
         draw.name = "Grass";
@@ -454,6 +489,7 @@ namespace moho
     mView[2] = width;
     mView[3] = height;
     mCapturedBefore = false;
+    mBareGround = false;
     mMaskValid = false;
   }
 
@@ -508,21 +544,54 @@ namespace moho
     return true;
   }
 
-  void GrassCover::CaptureBeforeDecals()
+  bool GrassCover::ReadsFrame()
+  {
+    return ren_GrassFrameDirect > 0;
+  }
+
+  void GrassCover::CaptureBeforeDecals(
+    const bool decals
+  )
   {
     if (ren_Grass <= 0 || !mSupported || mMaskProgram == nullptr) {
       return;
     }
-    mCapturedBefore = CopyHead(mBeforeDecals);
+    mBareGround = !decals && ren_GrassDecalCopies > 0;
+    mCapturedBefore = !mBareGround && CopyHead(mBeforeDecals);
+  }
+
+  void GrassCover::CaptureBeforeMarks()
+  {
+    if (mBareGround) {
+      mBareGround = false;
+      mCapturedBefore = CopyHead(mBeforeDecals);
+    }
   }
 
   void GrassCover::CaptureAfterDecals()
   {
+    mBareGround = false;
     if (!mCapturedBefore || ren_Grass <= 0 || !mSupported || mMaskProgram == nullptr) {
       return;
     }
     mCapturedBefore = false;
-    if (!CopyHead(mAfterDecals)) {
+    // The ground with its decals is what the target holds now; read in place unless it has another size than the copy.
+    ID3DRenderTarget::SurfaceHandle after{};
+    if (ren_GrassDecalCopies > 0) {
+      std::shared_ptr<ID3DRenderTarget> headTarget{};
+      if (D3D_GetDevice()->GetWriterLock1(headTarget, mHead); headTarget) {
+        (void)headTarget->GetSurface(after);
+      }
+      if (
+        after &&
+        (after->GetContext()->width_ != static_cast<std::uint32_t>(mCopyWidth) ||
+         after->GetContext()->height_ != static_cast<std::uint32_t>(mCopyHeight))
+      ) {
+        after.reset();
+      }
+    }
+    const bool inPlace = static_cast<bool>(after);
+    if (!inPlace && !CopyHead(mAfterDecals)) {
       return;
     }
     const auto across = static_cast<std::uint32_t>(mView[2] + 1) / 2U;
@@ -541,9 +610,10 @@ namespace moho
       }
     }
     ID3DRenderTarget::SurfaceHandle before{};
-    ID3DRenderTarget::SurfaceHandle after{};
     (void)mBeforeDecals->GetSurface(before);
-    (void)mAfterDecals->GetSurface(after);
+    if (!inPlace) {
+      (void)mAfterDecals->GetSurface(after);
+    }
     if (!before || !after) {
       return;
     }
@@ -552,6 +622,7 @@ namespace moho
     constants.viewRect[1] = static_cast<float>(mView[1]);
     constants.viewRect[2] = static_cast<float>(mView[2]);
     constants.viewRect[3] = static_cast<float>(mView[3]);
+    constants.look[0] = inPlace ? 1.0f : 0.0f;
     scfa::gal::GpuDispatch mask{};
     mask.program = mMaskProgram.get();
     mask.bindings.constants = &constants;
@@ -870,6 +941,61 @@ namespace moho
       }
     }
 
+    // The meadow past the tufts. Nothing of it in a view whose ground is all near enough for the tufts to be read (with
+    // room for ground that lies lower than the eye's own): the pass is left out, as at play height looking down.
+    bool carpetHere = carpetStrength > 0.0f && mCarpetProgram != nullptr && mCarpetDraw != nullptr &&
+      !(tufts && FarthestGround(constants.inverseViewProjection, above) * 1.15f < kCarpetFrom * reach);
+    // tufts and carpet only grow above the water
+    const float lowest = std::max(heights.Lowest(), waterLevel);
+    GrassCarpetCut carpetCut = GrassCarpetWhole(width, height);
+    if (carpetHere && ren_GrassCarpetFar > 0) {
+      const double from = static_cast<double>(kCarpetFrom) * reach;
+      carpetCut = GrassCarpetFarPart(&constants.inverseViewProjection.r[0].x, eyeY, lowest, from, width, height);
+      carpetHere = carpetCut.last > 0;
+    }
+    // a tint and a depth per 2x2 pixels
+    const std::uint32_t carpetBlocks =
+      ((static_cast<std::uint32_t>(width) + 1U) / 2U) * ((static_cast<std::uint32_t>(height) + 1U) / 2U) * 2U;
+    if (carpetHere && (mCarpet == nullptr || mCarpetCapacity < carpetBlocks)) {
+      scfa::gal::GpuBufferDesc desc{};
+      desc.name = "GrassCarpet";
+      desc.stride = sizeof(std::uint32_t);
+      desc.capacity = carpetBlocks;
+      desc.shaderWrite = true;
+      mCarpet = mDevice->CreateGpuBuffer(desc);
+      mCarpetCapacity = (mCarpet != nullptr) ? carpetBlocks : 0U;
+      carpetHere = mCarpet != nullptr;
+    }
+    scfa::gal::GpuDispatch carpet{};
+    if (carpetHere) {
+      carpet.program = mCarpetProgram.get();
+      carpet.bindings.constants = &constants;
+      carpet.bindings.constantBytes = sizeof(constants);
+      carpet.bindings.writeBuffers[0] = mCarpet.get();
+      carpet.bindings.readBuffers[1] = heights.Buffer();
+      carpet.bindings.readBuffers[2] = maskHere ? mMask.get() : heights.Buffer();
+      carpet.bindings.readBuffers[3] = sunTerms;
+      carpet.bindings.targets[0] = &frame;
+      carpet.bindings.textures[1] = maskA.get();
+      carpet.bindings.extraTexture = maskB != nullptr ? maskB.get() : maskA.get();
+      carpet.bindings.readBoundDepth = true;
+      carpet.groupsX = (static_cast<std::uint32_t>(width) + 15U) / 16U; // a thread per 2x2 pixels
+      carpet.groupsY = (static_cast<std::uint32_t>(GrassCarpetBlockRows(carpetCut.last, height)) + 7U) / 8U;
+    }
+    // The tufts are drawn into the frame before the carpet is worked out, so what it needs of the ground's colour (only
+    // where that can be snow, or without the map's layers) is kept first when the frame is read and not a copy.
+    const bool groundKept = carpetHere && tufts && ReadsFrame() && mCarpetGround != nullptr &&
+      (constants.strata[0] < 0.5f || constants.layers[11] > 0.0f);
+    std::memcpy(constants.carpetWithout, carpetCut.without, sizeof(constants.carpetWithout));
+    if (groundKept) {
+      constants.grid[1] = static_cast<float>(carpetCut.rows);
+      const scfa::gal::RenderProfileScope profile("GrassCarpetGround");
+      scfa::gal::GpuDispatch ground = carpet;
+      ground.program = mCarpetGround.get();
+      ground.bindings.readBoundDepth = false;
+      mDevice->DispatchGpuProgram(ground);
+    }
+
     if (tufts) {
       scfa::gal::GpuDispatch clear{};
       clear.program = mClear.get();
@@ -883,13 +1009,21 @@ namespace moho
       // as many pixels apart near and far; each ring takes the cells between the inner ring's radius and its own.
       float inner = 0.0f;
       std::uint32_t rings = 0U;
+      const float eye[3] = {eyeX, eyeY, eyeZ};
+      const GrassGround inView =
+        GrassGroundInView(&constants.inverseViewProjection.r[0].x, eye, lowest, heights.Highest(), reach);
       for (std::uint32_t ring = 0U; ring < kMaxRings && inner < half; ++ring) {
         const float cell = baseCell * static_cast<float>(1U << ring);
         const float outer = std::min(cell * static_cast<float>(kRingCellsOut), half);
         const std::uint32_t side = static_cast<std::uint32_t>(std::ceil(2.0f * outer / cell)) + 1U;
-        constants.grid[0] = std::floor((eyeX - outer) / cell);
-        constants.grid[1] = std::floor((eyeZ - outer) / cell);
-        constants.grid[2] = static_cast<float>(side);
+        const double first[2] = {std::floor((eyeX - outer) / cell), std::floor((eyeZ - outer) / cell)};
+        GrassCells cells{{first[0], first[1]}, {side, side}};
+        if (ren_GrassCullView > 0) {
+          cells = GrassCellsIn(inView, first, side, cell);
+        }
+        constants.grid[0] = static_cast<float>(cells.first[0]);
+        constants.grid[1] = static_cast<float>(cells.first[1]);
+        constants.grid[2] = static_cast<float>(std::max(cells.count[0], cells.count[1]));
         constants.grid[3] = cell;
         constants.look[1] = inner;
         constants.look[2] = outer;
@@ -908,9 +1042,11 @@ namespace moho
         cull.bindings.textures[1] = maskA.get();
         cull.bindings.extraTexture = maskB != nullptr ? maskB.get() : maskA.get();
         cull.bindings.readBoundDepth = true;
-        cull.groupsX = (side + 7U) / 8U;
-        cull.groupsY = (side + 7U) / 8U;
-        mDevice->DispatchGpuProgram(cull);
+        cull.groupsX = (cells.count[0] + 7U) / 8U;
+        cull.groupsY = (cells.count[1] + 7U) / 8U;
+        if (cull.groupsX > 0U && cull.groupsY > 0U) {
+          mDevice->DispatchGpuProgram(cull);
+        }
         inner = outer;
         ++rings;
       }
@@ -980,45 +1116,13 @@ namespace moho
     }
 
     // The meadow past the tufts: a factor per pixel from the depth, the layers and the frame, then multiplied in.
-    if (carpetStrength <= 0.0f || mCarpetProgram == nullptr || mCarpetDraw == nullptr) {
+    if (!carpetHere) {
       return;
-    }
-    // Nothing of it in a view whose ground is all near enough for the tufts to be read (with room for ground that
-    // lies lower than the eye's own): the pass is left out, as at play height looking down.
-    if (tufts && FarthestGround(constants.inverseViewProjection, above) * 1.15f < kCarpetFrom * reach) {
-      return;
-    }
-    // a tint and a depth per 2x2 pixels
-    const std::uint32_t pixels =
-      ((static_cast<std::uint32_t>(width) + 1U) / 2U) * ((static_cast<std::uint32_t>(height) + 1U) / 2U) * 2U;
-    if (mCarpet == nullptr || mCarpetCapacity < pixels) {
-      scfa::gal::GpuBufferDesc desc{};
-      desc.name = "GrassCarpet";
-      desc.stride = sizeof(std::uint32_t);
-      desc.capacity = pixels;
-      desc.shaderWrite = true;
-      mCarpet = mDevice->CreateGpuBuffer(desc);
-      mCarpetCapacity = (mCarpet != nullptr) ? pixels : 0U;
-      if (mCarpet == nullptr) {
-        return;
-      }
     }
     constants.look[1] = carpetStrength;
+    constants.grid[0] = groundKept ? 1.0f : 0.0f;
+    constants.grid[1] = static_cast<float>(carpetCut.rows);
     const scfa::gal::RenderProfileScope profile("GrassCarpet"); // FAF instrumentation
-    scfa::gal::GpuDispatch carpet{};
-    carpet.program = mCarpetProgram.get();
-    carpet.bindings.constants = &constants;
-    carpet.bindings.constantBytes = sizeof(constants);
-    carpet.bindings.writeBuffers[0] = mCarpet.get();
-    carpet.bindings.readBuffers[1] = heights.Buffer();
-    carpet.bindings.readBuffers[2] = maskHere ? mMask.get() : heights.Buffer();
-    carpet.bindings.readBuffers[3] = sunTerms;
-    carpet.bindings.targets[0] = &frame;
-    carpet.bindings.textures[1] = maskA.get();
-    carpet.bindings.extraTexture = maskB != nullptr ? maskB.get() : maskA.get();
-    carpet.bindings.readBoundDepth = true;
-    carpet.groupsX = (static_cast<std::uint32_t>(width) + 15U) / 16U; // a thread per 2x2 pixels
-    carpet.groupsY = (static_cast<std::uint32_t>(height) + 15U) / 16U;
     mDevice->DispatchGpuProgram(carpet);
 
     scfa::gal::GpuDrawCall apply{};
@@ -1026,7 +1130,7 @@ namespace moho
     apply.bindings.constants = &constants;
     apply.bindings.constantBytes = sizeof(constants);
     apply.bindings.readBuffers[0] = mCarpet.get();
-    apply.vertexCountPerInstance = 3U;
+    apply.vertexCountPerInstance = GrassCarpetCut::kBands * 12U;
     apply.instanceCount = 1U;
     mDevice->DrawGpuProgram(apply);
   }

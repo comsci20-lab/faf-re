@@ -297,6 +297,12 @@ namespace
     EXPECT_TRUE(numericString.IsConvertibleToNumber());
     EXPECT_TRUE(numericString.IsConvertibleToInteger());
     EXPECT_TRUE(numericString.IsConvertibleToString());
+    // The number in the text, not a part of the text's address (https://github.com/Draiget/scfa-re/issues/993).
+    EXPECT_EQ(numericString.ToNumber(), 12.5);
+    EXPECT_EQ(numericString.ToInteger(), 12);
+    EXPECT_EQ(Run("return '1.5'").ToNumber(), 1.5);
+    EXPECT_EQ(Run("return '7'").ToInteger(), 7);
+    EXPECT_TRUE(numericString.IsString()); // unlike ToString, it leaves the value as it is
     LuaObject realNumber = Run("return -12.75");
     EXPECT_EQ(realNumber.ToNumber(), -12.75);
     EXPECT_EQ(realNumber.ToInteger(), -12);
@@ -305,6 +311,7 @@ namespace
     EXPECT_FALSE(word.IsConvertibleToNumber());
     EXPECT_EQ(word.ToNumber(), 0.0);
     EXPECT_EQ(word.ToInteger(), 0);
+    EXPECT_EQ(Run("return ''").ToNumber(), 0.0);
     EXPECT_STREQ(word.ToString(), "word");
     EXPECT_EQ(word.ToStrLen(), 4);
 

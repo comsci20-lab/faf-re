@@ -70,14 +70,15 @@ do
     end
 end
 
--- Remastered UI look: FAF's confirmation dialog in a game as a glass window (/scfa/modules/lua/ui/game/quickglass.lua).
--- FAF's dialog is made as before; the frame pieces it makes are noted so the glass can stand in for them.
+-- Remastered UI look: FAF's confirmation dialog, in a game, in the menus and in a lobby, as a glass window
+-- (/scfa/modules/lua/ui/game/quickglass.lua). FAF's dialog is made as before; the frame pieces it makes are noted so
+-- the glass can stand in for them.
 do
     local OldQuickDialog = QuickDialog
     function QuickDialog(parent, dialogText, button1Text, button1Callback, button2Text, button2Callback, button3Text,
                          button3Callback, destroyOnCallback, modalInfo)
         local Remaster = import('/scfa/modules/lua/ui/remaster/remaster.lua')
-        if not (Remaster.Enabled() and rawget(_G, 'ScfaUi_Svg') and SessionIsActive and SessionIsActive()) then
+        if not (Remaster.Enabled() and rawget(_G, 'ScfaUi_Svg')) then
             return OldQuickDialog(parent, dialogText, button1Text, button1Callback, button2Text, button2Callback,
                 button3Text, button3Callback, destroyOnCallback, modalInfo)
         end

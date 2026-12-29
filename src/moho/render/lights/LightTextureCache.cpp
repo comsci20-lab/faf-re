@@ -139,7 +139,7 @@ namespace moho::lights
       bool stop = false;
       std::thread thread;
 
-      ~Worker()
+      void Stop()
       {
         {
           const std::lock_guard<std::mutex> lock(mutex);
@@ -149,6 +149,11 @@ namespace moho::lights
         if (thread.joinable()) {
           thread.join();
         }
+      }
+
+      ~Worker()
+      {
+        Stop();
       }
 
       void Run()
@@ -182,8 +187,7 @@ namespace moho::lights
       }
     };
 
-    // The program can stand at its end when it waits for this thread:
-    // https://github.com/Draiget/scfa-re/issues/913
+    // Stopped before the end by `StopTextureReads`.
     Worker gWorker;
     std::unordered_set<std::string> gPending; // render thread only: asked for, not taken into the cache yet
 
@@ -303,5 +307,10 @@ namespace moho::lights
       gFrameWorkerMs = 0.0;
       gFrameWorkerLoads = 0;
     }
+  }
+
+  void StopTextureReads()
+  {
+    gWorker.Stop();
   }
 } // namespace moho::lights

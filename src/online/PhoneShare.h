@@ -27,9 +27,12 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include "online/OwnNetworks.h"
 
 namespace scfa::online
 {
@@ -79,7 +82,15 @@ namespace scfa::online
    */
   [[nodiscard]] PhoneShareModFiles PhoneShareMods(const std::vector<std::filesystem::path>& folders, std::string list);
 
-  /** This computer's IPv4 addresses on a network, the one of its default route first; no loopback or link-local one. */
+  /**
+   * Orders IPv4 addresses for Share to phone: drops empty, loopback and link-local entries, ranks physical LAN/Wi-Fi
+   * adapters ahead of virtual/VPN ones, then the default route's address `primary`, then networks with a gateway,
+   * removing duplicates.
+   */
+  [[nodiscard]] std::vector<std::string>
+  OrderPhoneShareAddresses(std::span<const OwnNetwork> networks, std::string_view primary);
+
+  /** This computer's IPv4 addresses on a network, physical LAN adapters first; no loopback or link-local one. */
   [[nodiscard]] std::vector<std::string> PhoneShareAddresses();
 
   struct PhoneShareSettings
@@ -91,7 +102,10 @@ namespace scfa::online
     std::string alias;
     /** Six digits; empty draws one. */
     std::string pin;
-    /** 0 takes any free port (the tests). */
+    /**
+     * Fixed, so that a player can open it in a firewall that asks for numbers. One that is taken gives way to any free
+     * one, which State, the QR code and the announcements name. 0 takes any free port (the tests).
+     */
     std::uint16_t port = kPhoneSharePort;
     /** Where the server listens: on every network, or on 127.0.0.1 alone (the tests, which so need no firewall rule).
      */
@@ -135,6 +149,20 @@ namespace scfa::online
     bool apkDownloaded = false;
     /** Whether the last announcement went out on some network: without one the app lists no computer. */
     bool announcing = false;
+    /** Downloads currently streaming bytes. */
+    int activeDownloads = 0;
+    /** Seconds since bytes were last sent (or a phone prepared a download); 0 when none yet. */
+    int idleSeconds = 0;
+    /** True once a phone reported transfer completion (/done), no other session is open and no phone is waited for. */
+    bool finished = false;
+    /** True once the phone reported transfer cancellation (/cancel). */
+    bool cancelled = false;
+    /** True once the phone reported how many bytes it actually plans to download (/plan). */
+    bool hasPlan = false;
+    std::uint64_t plannedTotal = 0;
+    /** Bytes sent in the sessions that plannedTotal counts: `sent` holds those of earlier tries too. */
+    std::uint64_t plannedSent = 0;
+    int plannedFiles = 0;
   };
 
   class PhoneShare

@@ -114,6 +114,9 @@ namespace moho::lights
   {
     const int q = quality < model::kOff ? model::kOff : (quality > model::kUltra ? model::kUltra : quality);
     quality_ = q;
+    if (q == model::kOff) {
+      return; // Off takes nothing in and shows nothing; what is stored comes back in a paused game, or runs out
+    }
     // A lower level no longer admits some of what is stored (the class of an entry never changes, so one check is
     // enough).
     const std::size_t before = pool_.size();

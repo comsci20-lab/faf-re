@@ -165,6 +165,8 @@ set_property(SOURCE
 
 scfa_options_for(_scfa_options compile event-tables)
 set_property(SOURCE ${SCFA_EVENT_TABLE_SOURCES} APPEND PROPERTY COMPILE_OPTIONS ${_scfa_options})
+scfa_options_for(_scfa_options compile interpreter)
+set_property(SOURCE ${SCFA_INTERPRETER_SOURCES} APPEND PROPERTY COMPILE_OPTIONS ${_scfa_options})
 
 set_property(SOURCE scfa/gal/effects/ShaderCompiler.cpp
   APPEND PROPERTY INCLUDE_DIRECTORIES "${SCFA_DEPENDENCIES_DIR}/dxc/inc")
@@ -172,6 +174,7 @@ set_property(SOURCE scfa/gal/effects/ShaderCompiler.cpp
 set_property(SOURCE
     scfa/gal/Device.cpp
     scfa/gal/backends/vulkan/Vulkan11.cpp
+    scfa/gal/backends/vulkan/SubmissionTracker.cpp
     scfa/gal/backends/vulkan/VulkanLoader.cpp
     scfa/gal/backends/vulkan/VulkanSurface.cpp
     scfa/gal/backends/vulkan/VulkanCore.cpp
@@ -238,30 +241,10 @@ target_link_options(scfa_main PRIVATE /MANIFEST:NO)
 target_link_options(scfa_main PRIVATE /DELAYLOAD:d3dx9_43.dll)
 target_link_libraries(scfa_main PRIVATE delayimp)
 
-# The static UCRT is the C runtime's math library, so its release decides
-# results the simulation depends on. UCRT 10.0.26100's x64 asin, acos, atan,
-# atan2 and pow (float and double) differ in the last bit, for 0.1-1% of
-# inputs, from every earlier release - and from ucrtbase.dll 10.0.22000, which
-# the MSVC build's replay parity was established against. Linked with 26100,
-# replay 26935800 desyncs at beat 2800. The library is therefore pinned to
-# SCFA_UCRT_LIB_VERSION (default 10.0.22000.0, whose math is bit-identical to
-# 19041's and 20348's); the headers stay those of SCFA_WINSDK_VERSION.
-set(_scfa_ucrt_default "10.0.22000.0")
-if(NOT EXISTS "${SCFA_WINSDK_DIR}/Lib/${_scfa_ucrt_default}/ucrt/${_scfa_sdk_arch}/libucrt.lib")
-  set(_scfa_ucrt_default "${SCFA_WINSDK_VERSION}")
-endif()
-set(SCFA_UCRT_LIB_VERSION "${_scfa_ucrt_default}" CACHE STRING
-    "Windows SDK version whose static UCRT (libucrt.lib) the engine links")
-set(_scfa_libucrt "${SCFA_WINSDK_DIR}/Lib/${SCFA_UCRT_LIB_VERSION}/ucrt/${_scfa_sdk_arch}/libucrt.lib")
-if(NOT EXISTS "${_scfa_libucrt}")
-  message(FATAL_ERROR "libucrt.lib not found: ${_scfa_libucrt} (SCFA_UCRT_LIB_VERSION)")
-endif()
-if(NOT SCFA_UCRT_LIB_VERSION STREQUAL "10.0.22000.0")
-  message(NOTICE "NOTE: Linking the UCRT of SDK ${SCFA_UCRT_LIB_VERSION}: install the Windows 10.0.22000 SDK "
-                  "for the C runtime math the simulation's replay parity was established with.")
-endif()
-# Debug links the debug flavour (libucrtd.lib) from the same SDK.
-set(_scfa_ucrt_dir "${SCFA_WINSDK_DIR}/Lib/${SCFA_UCRT_LIB_VERSION}/ucrt/${_scfa_sdk_arch}")
+# The C runtime of the SDK that the headers come from. Its sin, pow and the like may differ between releases, so the
+# simulation calls none of them but what tests/linux/libm_allowlist.txt lists. Debug links the debug flavour
+# (libucrtd.lib).
+set(_scfa_ucrt_dir "${SCFA_WINSDK_DIR}/Lib/${SCFA_WINSDK_VERSION}/ucrt/${_scfa_sdk_arch}")
 target_link_options(scfa_engine INTERFACE "/NODEFAULTLIB:libucrt$<$<CONFIG:Debug>:d>.lib")
 target_link_libraries(scfa_engine PUBLIC "${_scfa_ucrt_dir}/libucrt$<$<CONFIG:Debug>:d>.lib")
 
@@ -454,7 +437,7 @@ if(NOT SCFA_SERVER_MODE)
   list(REMOVE_ITEM _scfa_headless_sources ${SCFA_HEADLESS_SERVER_SOURCES})
 endif()
 
-add_executable(headless ${_scfa_headless_sources})
+add_executable(headless ${_scfa_headless_sources} ${SCFA_HEADLESS_RECORDING_SOURCES})
 
 # The game has the replay player too: `/replaykeyframes` (moho/sim/ReplayTimeline.cpp).
 set(_scfa_main_replay_player ${_scfa_headless_sources})
@@ -538,7 +521,7 @@ endif()
 # to simulate for carried players. It uses the game's links (src/netlink), so it is a program of its own and headless
 # keeps its import check. Built only when asked for by name.
 if(SCFA_SERVER_MODE)
-  add_executable(headless_live EXCLUDE_FROM_ALL ${SCFA_HEADLESS_SOURCES}
+  add_executable(headless_live EXCLUDE_FROM_ALL ${SCFA_HEADLESS_SOURCES} ${SCFA_HEADLESS_RECORDING_SOURCES}
     headless/ReplayTargetAudit.cpp
     server/SeatIntake.cpp
     server/RoomRelay.cpp
@@ -554,6 +537,27 @@ if(SCFA_SERVER_MODE)
     set_target_properties(headless_live PROPERTIES OUTPUT_NAME headless_live_x64)
   endif()
 endif()
+
+# --- The simulation's calls of the system's math ---------------------------------------------
+# As in cmake/ScfaPosix.cmake: neither the game nor another program with the simulation is built while its objects call
+# sin, cos and the like of Windows outside the list. The list is the other systems' too, where the same call would be the
+# one that leaves the others' game. clang-cl takes no intermediate code, which most objects are, and clang does.
+include("${PROJECT_SOURCE_DIR}/cmake/ScfaGates.cmake")
+include("${PROJECT_SOURCE_DIR}/cmake/ScfaMathCheck.cmake")
+get_filename_component(_scfa_llvm_bin "${CMAKE_CXX_COMPILER}" DIRECTORY)
+# MatrixPortable.cpp is an object of each program (scfa_sim, above): the check has one of its own.
+add_library(scfa_sim_matrix_checked OBJECT EXCLUDE_FROM_ALL "${CMAKE_CURRENT_SOURCE_DIR}/scfa/gal/MatrixPortable.cpp")
+target_link_libraries(scfa_sim_matrix_checked PRIVATE scfa_sim_settings)
+set(_scfa_checked_objects ${_scfa_sim_objects} "$<TARGET_OBJECTS:scfa_sim_matrix_checked>")
+scfa_math_check(scfa_sim_libm_gate "${_scfa_llvm_bin}/llvm-nm.exe" "${_scfa_llvm_bin}/llvm-objdump.exe"
+  "${_scfa_llvm_bin}/clang.exe" _scfa_checked_objects)
+set(_scfa_programs "")
+foreach(_scfa_program headless scfa_main server headless_live) # each alone: nobody builds headless for the others
+  if(TARGET ${_scfa_program})
+    list(APPEND _scfa_programs ${_scfa_program})
+  endif()
+endforeach()
+scfa_need_math_check(scfa_sim_libm_gate ${_scfa_programs})
 
 # --- scfa_server_probe (docs/servers/CLIENT_SERVER.md) -----------------------------------------
 # Real-socket player stand-in for automated server-mode and `--predict` testing on Windows (same sources as Linux

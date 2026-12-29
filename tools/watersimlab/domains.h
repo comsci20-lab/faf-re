@@ -31,6 +31,7 @@ namespace domains
   {
     float a[4], b[4], c[4], d[4], e[4], f[4], g[4];
     moho::water::WaterSourceMask mask;
+    moho::water::WaveTable waves; // of the seed in d[2]
   };
 
   struct SimLab
@@ -221,6 +222,7 @@ namespace domains
     k.d[0] = half;
     k.d[1] = o.shoreWave;
     k.d[2] = o.seed;
+    k.waves = moho::water::MakeWaveTable(k.d[2]);
     k.d[3] = moho::water::kCapillary;
     k.e[0] = static_cast<float>(w.hw);
     k.e[1] = static_cast<float>(w.hh);

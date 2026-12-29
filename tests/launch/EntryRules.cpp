@@ -236,7 +236,7 @@ namespace
   {
     static const Texts texts = [] {
       const std::regex kind(
-        R"(.*\.(bat|cmd|cmake|command|cpp|gradle|h|js|json|kts|md|ps1|py|sh|toml|txt|ya?ml)|.*(Dockerfile[^/]*|/scfa-launch)|scfa|\.gitattributes)"
+        R"(.*\.(bat|cmd|cmake|command|cpp|gradle|h|js|json|kts|md|ps1|py|sh|tmpl|toml|txt|ya?ml)|(.*/)?([^./]+|Dockerfile[^/]*)|\.gitattributes)"
       );
       Texts all;
       for (const auto& [file, none] : Tracked()) {
@@ -326,6 +326,113 @@ namespace
     Texts texts = Everything();
     texts.erase("tools/test-lua-arena.sh");
     ExpectFound(SecondWays, texts, "tools/test-lua-arena.sh", "it builds no more");
+  }
+
+  // ---- The scripts that are left ----
+
+  constexpr const char* kScripts = "docs/development/SCRIPTS.md";
+
+  /** Its ending says it, or a first line that names the program to start it with. */
+  bool IsAScript(
+    const std::string& file,
+    const std::string& text
+  )
+  {
+    static const std::regex script(R"(.*\.(bat|cmd|command|ps1|py|sh))");
+    static const std::regex other(R"(.*\.(cmake|js))"); // the command itself, and what is not listed
+    return std::regex_match(file, script) || (text.starts_with("#!") && !std::regex_match(file, other));
+  }
+
+  /** Scripts that no row of the page names, and paths of the page without a script. */
+  Breaches ScriptsWithoutARow(
+    const Texts& texts
+  )
+  {
+    static const std::regex row(R"(\| (\[`[^|]+) \|( [^|]+ \|){3,4})");
+    static const std::regex path(R"((\[)?`([^`]+)`)"); // a link, or the name of a file in the folder before it
+    Breaches breaches;
+    std::set<std::string> named;
+    const auto page = texts.find(kScripts);
+    for (const auto& [number, line] : Lines(page == texts.end() ? "" : page->second)) {
+      std::smatch cells;
+      if (!std::regex_match(line, cells, row)) {
+        continue;
+      }
+      const std::string files = cells[1];
+      std::string folder;
+      for (std::sregex_iterator it(files.begin(), files.end(), path), end; it != end; ++it) {
+        const bool isLink = (*it)[1].matched;
+        const std::string place = (isLink ? "" : folder) + (*it)[2].str();
+        bool any = false;
+        if (isLink && place.ends_with('/')) {
+          folder = place;
+          any = place != "launch/" && std::next(it) != end && !(*std::next(it))[1].matched; // its names follow
+        }
+        for (const auto& [file, text] : texts) {
+          if ((file == place || (place == "launch/" && file.starts_with(place))) && IsAScript(file, text)) {
+            named.insert(file);
+            any = true;
+          }
+        }
+        if (!any) {
+          breaches.push_back(
+            {kScripts,
+             number,
+             "no script is at " + place,
+             "the page tells what is left, and whoever looks for this one finds nothing",
+             "Take the path out of its row"}
+          );
+        }
+      }
+    }
+    for (const auto& [file, text] : texts) {
+      if (IsAScript(file, text) && !named.contains(file)) {
+        breaches.push_back(
+          {file,
+           1,
+           "a script without a row in " + std::string(kScripts),
+           "it needs its language on each computer, and nobody knows later who still uses it",
+           "Make it a command or a program in C++. One that cannot be either gets a row with the reason: " +
+             std::string(kRule)}
+        );
+      }
+    }
+    return breaches;
+  }
+
+  TEST(
+    EntryRules,
+    EachScriptHasItsRow
+  )
+  {
+    ExpectKept([](const Texts&) {
+      return ScriptsWithoutARow(Everything());
+    });
+  }
+
+  TEST(
+    EntryRules,
+    EachScriptHasItsRow_FindsEach
+  )
+  {
+    // Two lie in a folder that the page names, and the last has no ending.
+    for (const char* const file :
+         {"scripts/new.py", "tools/new/run.ps1", "tools/netbench/new.py", "tools/netbench/run.sh", "tools/new/start"}) {
+      Texts texts = Everything();
+      texts[file] = "#!/bin/sh\n";
+      ExpectFound(ScriptsWithoutARow, texts, file, "without a row");
+    }
+    for (const char* const file : {"tools/test-lua-arena.sh", "tools/netbench/report.py"}) {
+      Texts texts = Everything();
+      texts.erase(file);
+      ExpectFound(ScriptsWithoutARow, texts, kScripts, std::string("no script is at ") + file);
+    }
+    ExpectFound(
+      ScriptsWithoutARow,
+      Planted(Everything(), kScripts, "`capture.ps1` `analyze.ps1` `diffimage.ps1`", ""),
+      kScripts,
+      "no script is at tools/scenarios/ring-gpu/"
+    );
   }
 
   // ---- Places ----

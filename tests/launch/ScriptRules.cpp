@@ -206,17 +206,20 @@ namespace
      "sh",
      // A call with an option, an address, a variable or a line's end after it; else `curl` is the name of a package.
      // One of this computer's own servers has nothing to do with a network.
-     R"((^| |/)curl(\.exe)? (?!--retry [1-9][0-9]* --retry-all-errors )(?!.{0,80}//127\.0\.0\.1)(-|\\|"?(https?:|\$))\S*)",
+     R"((^| |/)curl(\.exe)? (?!--retry [1-9][0-9]* --retry-all-errors --speed-limit 1 --speed-time 300 )(?!.{0,80}//127\.0\.0\.1)(-|\\|"?(https?:|\$))\S*)",
      "",
-     "one answer of an overloaded server, as GitHub's 504, stops a build that has nothing wrong",
-     "Write `curl --retry 5 --retry-all-errors` and the other options after it. There is no limit on the time",
+     "one answer of an overloaded server, as GitHub's 504, stops a build that has nothing wrong, and a server that "
+     "goes silent holds it for hours",
+     "Write `curl --retry 5 --retry-all-errors --speed-limit 1 --speed-time 300` and the other options after it: 300 "
+     "seconds of silence end a call. There is no limit on the time",
      "curl -fsSL -o x https://a.b/c"},
     {R"(.*\.(ya?ml|psm?1))",
      "sh",
      R"((^| )([Ii]nvoke-([Ww]eb[Rr]equest|[Rr]est[Mm]ethod)|iwr|irm) \S+)",
      "",
      "it does not ask again when the connection breaks, and one break stops a build that has nothing wrong",
-     "Write `curl.exe --retry 5 --retry-all-errors -fsSL -o <file> <url>` and look at $LASTEXITCODE",
+     "Write `curl.exe --retry 5 --retry-all-errors --speed-limit 1 --speed-time 300 -fsSL -o <file> <url>` and look at "
+     "$LASTEXITCODE",
      "Invoke-WebRequest https://a.b/c -OutFile x"},
   };
 
@@ -868,8 +871,10 @@ namespace
   {
     ExpectFound(
       WarningsThatOnlyScrollBy,
-      Planted(Checkout(), "src/CMakeLists.txt", "message(NOTICE \"NOTE: Linking", "message(WARNING \"Linking"),
-      "src/CMakeLists.txt",
+      Planted(
+        Checkout(), "cmake/ScfaCache.cmake", "message(NOTICE \"Nothing is shared", "message(WARNING \"Nothing is shared"
+      ),
+      "cmake/ScfaCache.cmake",
       "stops nothing"
     );
     ExpectFound(
@@ -1016,9 +1021,10 @@ namespace
     R"(|cmake/launch/plan\.cmake _scfa_plan_ask ARGN)" // the planner and its files: a snapshot for each configuration
     R"(|cmake/launch/commands/package\.cmake scfa_release_package ARGN)" // the settings that somebody typed
     R"(|cmake/launch/commands/update\.cmake scfa_print_versions master)"
-    R"(|cmake/launch/disk\.cmake scfa_clean_listed (files|ccache))"    // a folder for each preset, and five of tmp/
-    R"(|cmake/ScfaPgoShare\.cmake scfa_pgo_matches batch)"             // each of its programs has a line of its own
-    R"(|cmake/launch/commands/profile\.cmake _scfa_profile_add files)" // one for each process of one game
+    R"(|cmake/launch/disk\.cmake scfa_clean_listed (files|ccache))"        // a folder for each preset, and five of tmp/
+    R"(|cmake/ScfaPgoShare\.cmake scfa_pgo_matches batch)"                 // each of its programs has a line of its own
+    R"(|cmake/launch/commands/profile\.cmake _scfa_profile_add files)"     // one for each process of one game
+    R"(|tools/release/Release\.cmake (look|unpack|ask_git|read_log) ARGN)" // the packages or programs of one release
     R"(|cmake/launch/steps\.cmake scfa_(try|run|run_logged|configure|build_profile|run_tests) ARGN)"
   };
 

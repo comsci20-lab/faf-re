@@ -99,13 +99,30 @@ def find_map_folder(roots, scmap_path):
 def lua_markers(save_text):
     """{marker name: (type, x, z)} from a _save.lua's markers."""
     out = {}
-    for m in re.finditer(r"\['([^']+)'\]\s*=\s*\{(.*?)\n\s*\},", save_text, re.S):
+    # A marker's table holds no other table; the first one would otherwise go by the name of the table around it.
+    for m in re.finditer(r"\['([^']+)'\]\s*=\s*\{([^{}]*)\}", save_text):
         body = m.group(2)
         kind = re.search(r"\['type'\]\s*=\s*STRING\(\s*'([^']*)'", body)
         pos = re.search(r"\['position'\]\s*=\s*VECTOR3\(\s*([-\d.eE]+)\s*,\s*([-\d.eE]+)\s*,\s*([-\d.eE]+)", body)
         if kind and pos:
             out[m.group(1)] = (kind.group(1), float(pos.group(1)), float(pos.group(3)))
     return out
+
+
+def playable_area(save_text, script_text):
+    """[x0, z0, x1, z1] around every area the map's script plays on, or None for the whole map. A map that grows
+    during the game gets its largest area, so no order a player could give lies outside."""
+    number = r"\s*([-\d.eE]+)\s*"
+    rectangle = r"\['(AREA_\w+)'\]\s*=\s*\{[^{}]*?RECTANGLE\(" + ",".join([number] * 4)
+    areas = {name: [float(v) for v in corners] for name, *corners in re.findall(rectangle, save_text)}
+    code = re.sub(r"--\[\[.*?\]\]|--[^\n]*", "", script_text, flags=re.DOTALL)
+    names = [n.strip(" '\"") for n in re.findall(r"SetPlayableArea\(([^,)]*)", code)]
+    if any(not n.startswith("AREA_") for n in names):
+        names = list(areas)  # chosen while the game runs
+    used = [areas.get(n, [0, 0, 0, 0]) for n in names]
+    if not used or any(x1 <= x0 or z1 <= z0 for x0, z0, x1, z1 in used):
+        return None
+    return [int(f(corner)) for f, corner in zip((min, min, max, max), zip(*used))]
 
 
 def map_info(folder):
@@ -121,11 +138,11 @@ def map_info(folder):
     deposits = [{"type": "mass" if kind == "Mass" else "hydrocarbon", "x": x, "z": z}
                 for kind, x, z in markers.values() if kind in ("Mass", "Hydrocarbon")]
     starts = {name_: (x, z) for name_, (kind, x, z) in markers.items() if re.fullmatch(r"ARMY_\d+", name_)}
+    script_file = next((p for n, p in files.items() if n.endswith("_script.lua")), None)
     playable = None
-    area = re.search(r"\['playable_area'\]\s*=\s*RECTANGLE\(\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)",
-                     save, re.I)
-    if area:
-        playable = [int(float(v)) for v in area.groups()]
+    if script_file:
+        with open(script_file, encoding="latin1") as f:
+            playable = playable_area(save, f.read())
     heightmap = None
     scmap_file = next((p for n, p in files.items() if n.endswith(".scmap")), None)
     if scmap_file:

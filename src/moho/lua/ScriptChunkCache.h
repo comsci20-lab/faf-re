@@ -6,6 +6,7 @@
 
 #include "legacy/containers/String.h"
 #include "legacy/containers/Vector.h"
+#include "scfa/core/streams/MemBufferStream.h"
 
 struct lua_State;
 
@@ -42,6 +43,13 @@ namespace moho
    * found to helpers that compile them into the batch's chunks ahead of their doscript.
    */
   void SCR_PrecompileScripts(const fa::vector<fa::string>& mountedPaths);
+
+  /**
+   * Added in our engine implementation (`res_PrecompileScripts`): the text of the script at `diskPath`, ended with a
+   * newline, when a helper has read it for this thread's batch and it wasn't taken before; else an empty buffer, and
+   * the caller reads the file.
+   */
+  [[nodiscard]] scfa::MemBuffer<const char> SCR_TakePrecompiledText(std::string_view diskPath);
 
   /**
    * Added in our engine implementation (res_UiScriptChunkCache): opens a batch on this thread (the main thread, which

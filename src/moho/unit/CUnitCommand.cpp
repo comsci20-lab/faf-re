@@ -9,7 +9,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <new>
 #include <string>
 #include <typeinfo>
 
@@ -1217,7 +1216,7 @@ Unit* CUnitCommand::CreateFerryBeacon(
   SUnitConstructionParams params(0, moho::math::Vector3f{x, y, z}, army, blueprint, nullptr, true);
   params.mUseLayerOverride = 1u;
 
-  Unit* const beacon = new (std::nothrow) Unit(params);
+  Unit* const beacon = new Unit(params);
 
   command.mUnit.Set(beacon);
   return command.mUnit.GetObjectPtr();

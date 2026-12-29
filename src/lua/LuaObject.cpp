@@ -10,6 +10,9 @@
 #include <vector>
 #include <thread>
 #include <mutex>
+#include <condition_variable>
+#include <deque>
+#include <system_error>
 #include <atomic>
 #include <bit>
 #include <algorithm>
@@ -39,9 +42,12 @@
 #include "LuaGcEventLog.h"
 #include "LuaGcIncremental.h"
 #include "LuaGcSwitches.h"
+#include "LuaGcLinkLog.h"
 #include "LuaMemAccounting.h"
 #include "LuaNumberText.h"
 #include "platform/NanSign.h"
+#include "platform/ProcessUsage.h"
+#include "platform/SpinPause.h"
 #include "scfa/core/diagnostics/ProbeWatch.h"
 #include "scfa/core/profiling/ProfileNames.h"
 #include "scfa/core/profiling/Profiler.h"
@@ -58,6 +64,7 @@
 #include "scfa/core/reflection/SerializationError.h"
 #include "scfa/core/streams/BinaryReader.h"
 #include "scfa/core/streams/Stream.h"
+#include "scfa/core/utils/Global.h"
 #include "scfa/core/utils/Logging.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/sim/CVFSImpl.h"
@@ -66,6 +73,7 @@
 #include "moho/sim/SimThreadRole.h"
 #include "moho/sim/SimWorkerOrder.h"
 #include "moho/sim/SimWorkerPool.h"
+#include "moho/core/ThreadPlacement.h"
 #include "moho/console/CConCommand.h"
 #if SCFA_PLATFORM_POSIX
 #include "platform/posix/NativePath.h"
@@ -77,6 +85,8 @@
 using namespace LuaPlus;
 
 extern "C" int luaG_checkcode(const Proto* f);
+
+#include "LuaGcNamedUpvalues.inl" // Added in our engine implementation
 
 // A second copy used to live here with the same two addresses and the wrong
 // allocator - `std::realloc` and the CRT's `_free_crt` rather than the engine's
@@ -115,8 +125,8 @@ namespace
 
     struct HeapBoundaries
     {
-      // Read by the link sites on any thread (the user Lua state links on the main thread);
-      // every other member is touched only by the thread running the heap this names.
+      // Read by the link sites on any thread (the user Lua state links on the main thread); every other member is
+      // touched only by the thread running the heap this names, so only that heap's sweep gives it back (`Forget`).
       std::atomic<const global_State*> g{nullptr};
       std::array<std::vector<GCObject*>, kListCount> survivors; // from the last sweep, in list order
       std::array<std::vector<GCObject*>, kListCount> linked;    // linked at the head since, oldest first
@@ -141,15 +151,6 @@ namespace
       return nullptr;
     }
 
-    inline HeapBoundaries& AllocateBoundaries(
-      const global_State* const g
-    ) noexcept
-    {
-      const int idx = moho::IsSimThread() ? 0 : 1;
-      sBoundaries[idx].g.store(g, std::memory_order_relaxed);
-      return sBoundaries[idx];
-    }
-
     void Forget(
       const global_State* const g
     ) noexcept
@@ -158,12 +159,34 @@ namespace
       if (b == nullptr) {
         return;
       }
-      b->g.store(nullptr, std::memory_order_relaxed);
       for (int list = 0; list < kListCount; ++list) {
         b->survivors[list].clear();
         b->linked[list].clear();
         b->countdown[list] = kObjectsPerBoundary;
       }
+      b->g.store(nullptr, std::memory_order_release); // last: from here on another heap may take it
+    }
+
+    /// Empty boundaries for `g` after a sweep on this thread; null when both belong to other heaps, or for a heap this
+    /// thread sweeps only once in a while (the rules' one), which would keep them from the sim's or the interface's.
+    [[nodiscard]] inline HeapBoundaries* ClaimBoundaries(
+      const global_State* const g
+    ) noexcept
+    {
+      static thread_local const global_State* tLast = nullptr;
+      const bool again = std::exchange(tLast, g) == g;
+      Forget(g);
+      if (!again && g->globalUserData == nullptr) {
+        return nullptr;
+      }
+      const std::size_t own = moho::IsSimThread() ? 0u : 1u;
+      for (const std::size_t index : {own, 1u - own}) {
+        const global_State* none = nullptr;
+        if (sBoundaries[index].g.compare_exchange_strong(none, g, std::memory_order_acquire)) {
+          return &sBoundaries[index];
+        }
+      }
+      return nullptr;
     }
 
     /// `object` was just linked at the head of `list`: remember every Nth one.
@@ -189,7 +212,8 @@ namespace
    * `rootgc` since the last sweep, oldest first, kept per thread for the one heap whose sweep armed
    * it. The sweep walks them newest first by their links (each one's address is in the one before it)
    * and reads this copy backwards to ask for objects ahead. It only feeds prefetches: a copy that is
-   * incomplete or out of step makes them miss, nothing else.
+   * incomplete or out of step makes them miss, nothing else. `lua_GcUpdate` takes the objects from it, once the
+   * boundaries' count of what every thread linked says that it is complete.
    */
   namespace link_log
   {
@@ -245,6 +269,9 @@ namespace moho
 {
   extern bool lua_LeanInterpreter; // LuaObjectBaseLib.inl
   extern bool lua_LeanHookTable;   // LuaObjectBaseLib.inl
+  extern bool lua_TailDispatch;    // LuaObjectBaseLib.inl
+  extern bool lua_InlineNext;      // LuaObjectBaseLib.inl
+  extern bool lua_FastBuiltins;    // LuaObjectBaseLib.inl
   extern bool lua_FastTableLength; // LuaObjectBaseLib.inl
 } // namespace moho
 

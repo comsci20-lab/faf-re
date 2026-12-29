@@ -101,6 +101,12 @@ namespace scfa::remote
    */
   [[nodiscard]] bool BeginServerSession(const SServerConnectRequest& request, std::string& error);
   [[nodiscard]] EServerSessionStart PollServerSession(bool (*startLobbyUi)(), std::string& error);
+  /**
+   * Added in our engine implementation (issue #802): while that start waits for a server a player hosts: the STUN
+   * servers its socket asks and where else the server may be reached; what the STUN servers saw. Each frame.
+   */
+  [[nodiscard]] std::vector<net::SEndpoint>
+  MeetServerSession(const std::vector<net::SEndpoint>& stunServers, const std::vector<net::SEndpoint>& host);
 
   /** A server session was started in this process (from the command line or a launcher's `JoinServer`). */
   [[nodiscard]] bool ServerSessionStarted();
@@ -110,6 +116,9 @@ namespace scfa::remote
    * has for the server (the driver's `Leaving`) goes out for up to `flushMs`, the channel closes.
    */
   void EndServerSession(int flushMs = 300);
+
+  /** At the end of the game: the session stays for what still points at it, but nothing keeps its link up any more. */
+  void StopServerSessionThreads();
 
   /**
    * Plan WP2.12: the server's next lobby signal (remote/net/RoomSignals.h), if it is next in line: the lobby's own

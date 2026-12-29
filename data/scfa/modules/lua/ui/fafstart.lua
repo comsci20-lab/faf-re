@@ -32,7 +32,26 @@ local PresetRows = {
     { 'scfa_shieldwaves_in_ultra', 'shield_ripples', 1 },
     -- On by default, and off in Original, which keeps the shipped picture.
     { 'scfa_hidden_units_in_original', 'hidden_units', 'off', 'original' },
+    { 'scfa_far_trees_in_original', 'far_trees', 0, 'original' },
 }
+
+--- The limits that Frame Rate Limit has as numbers.
+local FixedLimits = { 60, 90, 100, 120, 144, 165, 200, 240 }
+
+--- The state of Frame Rate Limit nearest to a shortest frame of so many milliseconds (FAF's Frametime, 2 to 16).
+local function LimitOfFrametime(milliseconds)
+    local fps = 1000 / milliseconds
+    if fps >= 300 then
+        return 'off' -- Unlimited
+    end
+    local nearest = FixedLimits[1]
+    for _, limit in FixedLimits do
+        if math.abs(limit - fps) < math.abs(nearest - fps) then
+            nearest = limit
+        end
+    end
+    return 'fps' .. nearest
+end
 
 --- FAF's GetCurrent saves every option's default into the profile, so most profiles hold the old defaults of these
 --- options (the target priority panel on, Remastered UI look 'replay'), which would keep them on in a run FAF's client
@@ -61,6 +80,19 @@ function MigrateSavedDefaults(options)
             options.scfa_ui_remaster = true
         end
         options.scfa_defaults_android_remaster = true
+        changed = true
+    end
+    -- Issue #1186: FAF's Frametime is gone. With vertical sync off it was the limit in a match while Frame Rate Limit
+    -- was Off, its default 8 too, so Off becomes that limit once. A profile without a Frame Rate Limit starts at the
+    -- display's rate, unless its Frametime was changed.
+    if not options.scfa_defaults_1186 then
+        local milliseconds = tonumber(options.frametime)
+        local limit = options.fps_limit
+        local counted = limit == 'off' or ((limit == nil or limit == 'display') and milliseconds ~= 8)
+        if options.vsync == 0 and milliseconds and milliseconds > 0 and counted then
+            options.fps_limit = LimitOfFrametime(milliseconds)
+        end
+        options.scfa_defaults_1186 = true
         changed = true
     end
     for _, row in PresetRows do

@@ -14,7 +14,7 @@ Findings and method (local only): `decomp/recovery/reports/perf/sim_multithreadi
 | `run_game.py` | Launches the game (replay or `/map` skirmish), starts the sampler, and posts numpad-`+` so the sim runs flat out. |
 | `analyze.py` | Two-axis breakdown of the sim thread. **What** is the innermost recognizable subsystem. **Who** is the beat context: stage A/B, army tick, Lua coroutines, forced GC, sync... |
 | `simsplit.py` | Splits a thread's sampled time into Lua (GC phases, interpreter, binding glue) and engine categories. |
-| `convert_replay.py` | `.fafreplay` to `.scfareplay` (zlib and zstd bodies). Optionally rewrites the engine version string (`--as-version`) or the map folder (`--map-from`/`--map-to`). |
+| `convert_replay.py` | `.fafreplay` to `.scfareplay` (zlib and zstd bodies), which the original game needs; ours plays both. Optionally rewrites the engine version string (`--as-version`) or the map folder (`--map-from`/`--map-to`). |
 | `speedkeys.py` | Posts key presses to the game window (used by `run_game.py`). |
 | `vault_scan.py` | Finds big team games recorded on a given FAF game version in the replay vault. It reads only the first 4 KB of each replay (the JSON header), about 8 requests a second. |
 
@@ -38,8 +38,7 @@ python scripts/perf/joint.py tmp/perf/x64/win_01*.json
 ```bash
 python scripts/perf/build_symbols.py                       # once; tables go to %TEMP%/scfa_perf
 curl -o 26935800.fafreplay https://replay.faforever.com/26935800
-python scripts/perf/convert_replay.py 26935800.fafreplay r.scfareplay
-MSYS_NO_PATHCONV=1 python scripts/perf/run_game.py tmp/perf/r 1500 -- /replay C:/full/path/r.scfareplay /replayid 26935800 /nomovie
+MSYS_NO_PATHCONV=1 python scripts/perf/run_game.py tmp/perf/r 1500 -- /replay C:/full/path/26935800.fafreplay /replayid 26935800 /nomovie
 python scripts/perf/analyze.py tmp/perf/r/win_010.json tmp/perf/r/win_011.json
 ```
 
@@ -53,10 +52,10 @@ MSYS_NO_PATHCONV=1 python scripts/perf/run_game.py tmp/perf/sk 2700 -- /map /map
 
 ## Playing a replay on the rebuilt engine
 
-The same conversion feeds the rebuilt engines. Launch windowed and without sound from the build's own folder (`bin_x64` for `main_x64.exe`: its FFmpeg DLL names clash with Win32's), with the replay and its id:
+The rebuilt engine takes the `.fafreplay` itself. Launch windowed and without sound from the build's own folder (`bin_x64` for `main_x64.exe`: its FFmpeg DLL names clash with Win32's), with the replay and its id:
 
 ```
-main.exe /init init.lua /nobugreport /replay C:\full\path\r.scfareplay /replayid 26935800 /nosound /windowed 1280 720 /log game.log
+main.exe /init init.lua /nobugreport /replay C:\full\path\26935800.fafreplay /replayid 26935800 /nosound /windowed 1280 720 /log game.log
 ```
 
 - **Version check:** the engine checks the replay's version string against the running game version (`VCR_SetupReplaySession`), so the replay must match `lua/version.lua` of the installed gamedata.

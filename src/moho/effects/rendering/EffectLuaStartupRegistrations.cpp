@@ -2685,14 +2685,12 @@ namespace moho
   }
 
   /**
-   * Allocates and stores the startup Lua factory index lane for
-   * `CScrLuaMetatableFactory<CDecalHandle>`.
+   * Takes one factory index, so that every later factory keeps its own. `CScrLuaMetatableFactory<CDecalHandle>` is a
+   * static object of another file and gets its index from its constructor, which may run after this.
    */
   int register_CScrLuaMetatableFactory_CDecalHandle_Index()
   {
-    const int index = CScrLuaObjectFactory::AllocateFactoryObjectIndex();
-    CScrLuaMetatableFactory<CDecalHandle>::Instance().SetFactoryObjectIndexForRecovery(index);
-    return index;
+    return CScrLuaObjectFactory::AllocateFactoryObjectIndex();
   }
 
   // ---------------------------------------------------------------------------------------------------------------------------------

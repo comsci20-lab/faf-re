@@ -296,6 +296,13 @@ namespace
       {
         std::ofstream file(mFolder / (name + ".tmp"), std::ios::binary | std::ios::trunc);
         file.write(payload + kHead, static_cast<std::streamsize>(size - kHead));
+        file.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
+        if (!file) {
+          std::error_code ignored;
+          std::filesystem::remove(mFolder / (name + ".tmp"), ignored);
+          scfa::Warnf("SIMULATE: link offer %d from player %d could not be written.", number, from);
+          return;
+        }
       }
       std::error_code ignored;
       std::filesystem::rename(mFolder / (name + ".tmp"), mFolder / (name + ".json"), ignored);

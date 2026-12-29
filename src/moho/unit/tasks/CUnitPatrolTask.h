@@ -72,13 +72,13 @@ namespace moho
      * Allocates one patrol-task object and forwards constructor arguments into
      * in-place construction.
      */
-    [[nodiscard]] static CUnitPatrolTask* Create(CCommandTask* dispatchTask, const void* goalPayload, bool inFormation);
+    static void Create(CCommandTask* dispatchTask, const void* goalPayload, bool inFormation);
 
     /**
      * Formation-instance allocation overload. Called by `IAiCommandDispatchImpl::DispatchTask` when the task dispatch
      * lane has an existing `IFormationInstance` to bind rather than a simple "in-formation" flag.
      */
-    [[nodiscard]] static CUnitPatrolTask*
+    static void
     CreateWithFormation(CCommandTask* dispatchTask, const void* goalPayload, IFormationInstance* formationInstance);
 
     /**

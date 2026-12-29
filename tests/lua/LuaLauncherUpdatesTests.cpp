@@ -103,7 +103,7 @@ namespace
     );
   }
 
-  // A changelog entry's type is a badge picture on the release page (tools/docs/changelog.py).
+  // A changelog entry's type is a badge picture on the release page (tools/release/check/ReleaseNotes.cpp).
   TEST_F(
     LuaLauncherUpdates,
     ABadgeBeforeAnEntryShowsAsItsWord
@@ -1526,8 +1526,28 @@ namespace
     // Units Behind Terrain is on by default and off in Original: a profile on Original gets it off once, a profile on
     // any other preset keeps the default, and a later choice stays.
     EXPECT_TRUE(Bool("return low.hidden_units == 'off' and later.hidden_units == nil and ultra.hidden_units == nil"));
+    EXPECT_TRUE(Bool("return low.far_trees == 0 and later.far_trees == nil and ultra.far_trees == nil"));
     Run("low.hidden_units = 'silhouette'");
     EXPECT_TRUE(Bool("return MigrateSavedDefaults(low) == false and low.hidden_units == 'silhouette'"));
+
+    // Frametime is gone (issue #1186): with vertical sync off it was the limit while Frame Rate Limit was Off.
+    const auto limit = [&](const std::string& options) {
+      Run("frames = { " + options + " } MigrateSavedDefaults(frames)");
+      return Str("return tostring(frames.fps_limit)");
+    };
+    EXPECT_EQ(limit("vsync = 0, frametime = 8, fps_limit = 'off'"), "fps120");
+    EXPECT_EQ(limit("vsync = 0, frametime = 10, fps_limit = 'off'"), "fps100");
+    EXPECT_EQ(limit("vsync = 0, frametime = 16, fps_limit = 'off'"), "fps60");
+    EXPECT_EQ(limit("vsync = 0, frametime = 4, fps_limit = 'off'"), "fps240");
+    EXPECT_EQ(limit("vsync = 0, frametime = 2, fps_limit = 'off'"), "off");
+    EXPECT_EQ(limit("vsync = 1, frametime = 10, fps_limit = 'off'"), "off") << "the display set the pace";
+    EXPECT_EQ(limit("vsync = 0, frametime = 10, fps_limit = 'fps60'"), "fps60") << "that one won already";
+    EXPECT_EQ(limit("vsync = 0, frametime = 6"), "fps165") << "a profile of FAF's own client";
+    EXPECT_EQ(limit("vsync = 0, frametime = 6, fps_limit = 'display'"), "fps165") << "its default is written first";
+    EXPECT_EQ(limit("vsync = 0, frametime = 8, fps_limit = 'display'"), "display");
+    EXPECT_EQ(limit("vsync = 0, fps_limit = 'off'"), "off");
+    Run("frames.frametime = 10 frames.fps_limit = 'off'");
+    EXPECT_TRUE(Bool("return MigrateSavedDefaults(frames) == false and frames.fps_limit == 'off'")) << "once";
 
     // The Android app turns a saved Remastered UI look Off (the old default) On, once; a later Off is the player's.
     Run(R"(

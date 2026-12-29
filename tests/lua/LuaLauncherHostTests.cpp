@@ -28,6 +28,7 @@ namespace
         exits, calls = 0, 0
         function ExitGame() exits = exits + 1 end
         function FafOnline_Status() return { serverCount = 1, login = 'Player', loadedMod = 'faf' } end
+        function FafOnline_CanHostServerGame() return noServer == nil, noServer end
         function FafOnline_HostServerGame(request)
           calls = calls + 1
           if SessionIsActive() then return false, 'a game is already running' end
@@ -41,7 +42,7 @@ namespace
         local edge = { Set = noop }
         local function Control()
           return { Left = edge, Right = edge, Top = edge, Bottom = edge, Width = edge, Height = edge,
-                   SetLabel = noop, SetMap = noop, Paint = noop, Quiet = noop, Destroy = noop }
+                   SetLabel = noop, SetEnabled = noop, SetMap = noop, Paint = noop, Quiet = noop, Destroy = noop }
         end
         local theme = { Colors = {}, Low = function() return false end, Scale = function(n) return n end,
           SetVisible = noop, SetColor = noop,
@@ -97,6 +98,9 @@ namespace
           if path == '/scfa/modules/lua/ui/launcher/joinobserve.lua' then
             return { Uid = noop, Clear = noop, Pending = function() return false end }
           end
+          if path == '/scfa/modules/lua/ui/launcher/roombox.lua' then
+            return { Now = function() return roomServer end, Follow = noop }
+          end
           if path == '/lua/maui/layouthelpers.lua' then return { AtLeftTopIn = noop, AtRightTopIn = noop,
             AtTopIn = noop, AtRightIn = noop, AtBottomIn = noop } end
           if path == '/lua/user/prefs.lua' then return { -- a test that sets `prefs` keeps what is written
@@ -120,15 +124,26 @@ namespace
         function StartLoading() loading = true end
       )");
       Run(std::string(std::istreambuf_iterator<char>(launcher), {}) + R"(
-        function CreateOnPC()
-          current = setmetatable({ page = 'online', Refresh = noop }, Launcher)
-          local dialog = OpenHostDialog(current)
+        -- What the dialog offers to host on.
+        function Places()
+          local names = ''
+          for _, choice in OpenHostDialog(NewLauncher({ page = 'online' })).whereChoices do
+            names = names .. choice.value .. ' '
+          end
+          return names
+        end
+        function CreateIn(place, launcher)
+          local dialog = OpenHostDialog(launcher)
           for _, choice in dialog.whereChoices do
-            if choice.value == 'own' then choice.onPick(choice) end
+            if choice.value == place then choice.onPick(choice) end
           end
           assert(dialog.PickMap('setons_clutch'))
           dialog.SetPlayers(3)
           dialog.createButton.onClick()
+        end
+        function CreateOnPC()
+          current = setmetatable({ page = 'online', Refresh = noop }, Launcher)
+          CreateIn('own', current)
         end
         function OpenOnline()
           local dialog = OpenHostDialog(NewLauncher({ page = 'online', Refresh = noop }))
@@ -147,6 +162,19 @@ namespace
       )");
     }
   };
+
+  // A package without the server program offered it, and the game then ended at "no server program" (issue #830).
+  TEST_F(
+    LuaLauncherHost,
+    OnMyPcIsOfferedOnlyWhereAServerCanStart
+  )
+  {
+    EXPECT_TRUE(Bool("return Places() == 'faf server own '"));
+    Run("noServer = 'no server program at /game/server'");
+    EXPECT_TRUE(Bool("return Places() == 'faf server '"));
+    Run("noServer = nil");
+    EXPECT_TRUE(Bool("return Places() == 'faf server own '"));
+  }
 
   TEST_F(
     LuaLauncherHost,
@@ -234,6 +262,53 @@ namespace
     EXPECT_TRUE(Bool("return played == nil and launcher.resume ~= false"));
     Run("launcher.resumeHeld = false launcher:ResumeWithoutLobby()");
     EXPECT_EQ(Str("return played"), "m");
+  }
+
+  // A room is asked for with a region that has a server, the player's last one when it is among them.
+  TEST_F(
+    LuaLauncherHost,
+    ARoomIsMadeInARegionThatHasAServer
+  )
+  {
+    Run(R"(
+      state = 'live'
+      function FafOnline_Status() return { serverCount = 0, rooms = state, login = 'Player', loadedMod = loaded } end
+      function FafOnline_MakeRoom(request)
+        if refusal then return false, refusal end
+        made = request
+        return true
+      end
+      function Make()
+        made, inlineError = nil, nil
+        CreateIn('room', NewLauncher({ page = 'online', Refresh = noop }))
+      end
+      loaded = 'faf'
+      roomServer = { regions = { 'eu', 'ru' } }
+    )");
+    EXPECT_EQ(Str("return Places()"), "faf room ");
+    Run("prefs = { scfa_room_region = 'ru' } Make()");
+    EXPECT_TRUE(Bool("return made.region == 'ru' and made.map == 'setons_clutch' and made.players == 3"));
+    EXPECT_TRUE(Bool("return made.code == '1234'"));
+    Run("prefs = { scfa_room_region = 'gone' } Make()");
+    EXPECT_EQ(Str("return made.region"), "eu");
+    Run("refusal = 'no way' Make()");
+    EXPECT_TRUE(Bool("return made == nil and string.find(inlineError, 'no way') ~= nil"));
+    Run("refusal = nil roomServer = { regions = {} } Make()");
+    EXPECT_TRUE(Bool("return made == nil and inlineError ~= nil"));
+    // It plays on the files of our servers: from co-op's the game goes there first.
+    Run(R"(
+      roomServer = { regions = { 'eu' } }
+      loaded = 'coop'
+      ForkThread = noop
+      function FafOnline_SwitchTo() return false, 'not now' end
+      function FafOnline_RestartOn(mod, action) asked = action return true end
+      Make())");
+    EXPECT_TRUE(
+      Bool("return made == nil and asked.kind == 'makeroom' and asked.region == 'eu' and asked.mod == 'faf'")
+    );
+    // Without a room server that answers there is no such choice.
+    Run("state = 'failed'");
+    EXPECT_EQ(Str("return Places()"), "");
   }
 
   // The files of the mod it went to are checked before the game is created, as the check before was for the others.

@@ -428,7 +428,9 @@ namespace scfa::editor
         reinterpret_cast<const char*>(pixels),
         static_cast<std::streamsize>(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4U)
       );
-      if (!out.good()) {
+      out.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
+      if (!out) {
+        std::filesystem::remove(temporary, ec);
         return false;
       }
     }

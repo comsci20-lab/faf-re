@@ -6,17 +6,25 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "headless/KeyframeFile.h"
 #include "headless/LiveLockstep.h"
+#include "legacy/containers/AutoPtr.h"
 #include "moho/sim/SimBeatTimes.h"
 
 namespace moho
 {
   class CWldSessionLoaderImpl;
+  struct SWldSessionInfo;
+} // namespace moho
+
+namespace scfa
+{
+  class Stream;
 }
 
 // Added in our engine implementation, server mode (docs/reference/SWITCHES.md, "headless"): the
@@ -28,7 +36,7 @@ namespace scfa::headless
 {
   struct SReplayOptions
   {
-    std::string replayPath; // `.scfareplay`
+    std::string replayPath; // `.scfareplay` or `.fafreplay`
     std::string label;      // prefix of every line headless prints
     int focusArmy = -1;     // the army whose view `Sim::Sync` builds; -1 = observer
     std::string
@@ -131,10 +139,11 @@ namespace scfa::headless
       nullptr; // with `keyframeEvery`: files by the beat they restore, across runs
     bool tearDown =
       false; // shut the session down at the end, as `WLD_Teardown`, instead of leaving it to the process exit
-    int checksumPeriod = 0;   // when > 0: `sim_ChecksumPeriod` for this run (0 = the default)
-    int replayLead = -1;      // when >= 0: `sim_ReplayLead` for this run
-    int paceMs = 0;           // when > 0: one beat per this many ms, as a live game plays (0 = as fast as it can)
-    int timeoutMinutes = 180; // wall-clock limit for the whole run
+    bool playMissingFixes = false; // play a recording with sim fixes this build doesn't have; else it is refused
+    int checksumPeriod = 0;        // when > 0: `sim_ChecksumPeriod` for this run (0 = the default)
+    int replayLead = -1;           // when >= 0: `sim_ReplayLead` for this run
+    int paceMs = 0;                // when > 0: one beat per this many ms, as a live game plays (0 = as fast as it can)
+    int timeoutMinutes = 180;      // wall-clock limit for the whole run
     // Added in our engine implementation (the game's sim-speed probe, issue #779, headless/SimProbe.h):
     moho::CWldSessionLoaderImpl* loader = nullptr;             // when set: loads the map with it, not the game's loader
     const std::atomic<bool>* stop = nullptr;                   // when set: the run ends at the first beat it reads true
@@ -183,6 +192,18 @@ namespace scfa::headless
     int keyframeFailures = 0;
     std::string fpuReport; // with `fpuReport`: one line per thread
   };
+
+  /**
+   * @brief The launch that the recording <path> begins with, a .scfareplay's or a .fafreplay's.
+   * @param why Gets the reason when there is none.
+   * @param commands Gets the stream behind the launch, when somebody reads it.
+   */
+  [[nodiscard]] fa::auto_ptr<moho::SWldSessionInfo> OpenReplay(
+    const std::string& path,
+    std::string& why,
+    std::unique_ptr<scfa::Stream>* commands = nullptr,
+    int skipBeats = 0
+  );
 
   /**
    * Plays the replay to its end (a game-over packet), or until the time limit. The engine's

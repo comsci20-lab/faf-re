@@ -920,7 +920,7 @@ namespace moho
       foldKneeForward ? ApproximateFootPlantAcos(desiredShinInput) : ApproximateFootPlantAcosLane(desiredShinInput);
 
     moho::math::Quaternionf shinRotation{};
-    (void)EulerRollToQuat(&rollAxis, &shinRotation, -0.0f - (desiredShinPitch - currentShinPitch));
+    (void)EulerRollToQuat(&rollAxis, &shinRotation, platform::Minus(desiredShinPitch - currentShinPitch));
     kneeBone->Rotate(shinRotation);
 
     return true;

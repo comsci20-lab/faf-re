@@ -13,6 +13,17 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+SKIPPED = (
+    "ct.sym",
+    "jexec",
+    "jspawnhelper",
+    "libfontmanager.so",
+    "libfreetype.so",
+    "libinstrument.so",
+    "libjdwp.so",
+    "libtinyiconv.so",
+)
+
 
 def source(name):
     """The address without https:// and the digest of an archive: LIBRARY map-java in cmake/settings/tools.cmake."""
@@ -56,19 +67,22 @@ def archive(name, cache):
 
 def stage(abi, out):
     binaries = {"arm64-v8a": "bin-arm64", "x86_64": "bin-x86_64"}[abi]
+    shutil.rmtree(out, ignore_errors=True)  # an older runtime may have had files that this one has not
     out.mkdir(parents=True, exist_ok=True)
     for name in ("universal", binaries):
         with tarfile.open(archive(name, out.parent), "r|xz") as package:
             for entry in package:
                 # The legal/ links repeat java.base's license. Keep the actual notices, skip links,
-                # developer tools, desktop fonts and the compiler's symbol table.
+                # developer tools, desktop fonts and the compiler's symbol table. The generator draws no text, and
+                # this libfreetype.so is aligned for pages of 4 KB. Only the debugger and Java agents need
+                # libtinyiconv.so, whose license legal/ does not have.
                 path = Path(entry.name)
                 if not entry.isfile() or path.is_absolute() or ".." in path.parts:
                     continue
                 if path == Path("bin/java"):
                     target = out / "libscfa_java.so"
                 elif path.parts[0] in ("lib", "legal", "conf", "release") and not (
-                    path.parts[:2] == ("lib", "fonts") or path.name in ("ct.sym", "jexec", "jspawnhelper")
+                    path.parts[:2] == ("lib", "fonts") or path.name in SKIPPED
                 ):
                     target = out / "runtime" / path
                 else:

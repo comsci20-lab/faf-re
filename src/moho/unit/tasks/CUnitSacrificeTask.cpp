@@ -286,8 +286,9 @@ namespace moho
       (void)COORDS_ToGridRect(&reservedRect, moveCoords, owner.GetFootprint());
       owner.ReserveOgridRect(reservedRect);
 
-      NewMoveTask(SNavGoal(owner.GetFootprint().ToCellPos(movePos)), this, 0, nullptr, 0);
-      mTaskState = TASKSTATE_Waiting;
+      if (NewMoveTask(SNavGoal(owner.GetFootprint().ToCellPos(movePos)), this, 0, nullptr, 0)) {
+        mTaskState = TASKSTATE_Waiting;
+      }
       return 0;
     }
 

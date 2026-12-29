@@ -103,11 +103,11 @@ namespace
       helper.mVariableDataDirty = 0u;
       helper.mCursorEntitySet.Clear();
 
-      // Every stored id, found or not, goes through `Add`; a miss adds a dead
+      // Every stored id, found or not, goes through `Add`; a miss, or an entity that is no unit, adds a dead
       // entry the next walk drops.
       for (const EntId entityId : helper.mVariableData.mEntIds) {
         UserEntity* const entity = FindSessionEntityById(WLD_GetActiveSession(), static_cast<std::int32_t>(entityId));
-        (void)helper.mCursorEntitySet.Add(static_cast<UserUnit*>(entity));
+        (void)helper.mCursorEntitySet.Add(entity != nullptr ? entity->IsUserUnit() : nullptr);
       }
 
       fa::deque<UserCommandIssueLocalEvent>& events = helper.mLocalQueue;

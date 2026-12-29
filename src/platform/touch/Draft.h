@@ -17,8 +17,12 @@ namespace platform::touch
   class Draft
   {
   public:
-    /// How many numbers the game gives at most.
-    static constexpr int kValues = 512;
+    /// How many places the game gives at most: 500 plans, as many of a line and the aim (GriffDraft.h kMaxPlans).
+    static constexpr int kMostPlaces = 1001;
+    /// How many numbers that is: a head, then each place's.
+    static constexpr int kHead = 6;
+    static constexpr int kItem = 8;
+    static constexpr int kValues = kHead + kItem * kMostPlaces;
     /// A place's flags, as the game gives them.
     static constexpr int kNewest = 1;
     static constexpr int kOnDeposit = 2;
@@ -104,8 +108,6 @@ namespace platform::touch
     static constexpr int kLineCountAt = 3;
     static constexpr int kAimCountAt = 4;
     static constexpr int kRestsOnMapAt = 5;
-    static constexpr int kHead = 6;
-    static constexpr int kItem = 8;
     static constexpr int kIdAt = 0;
     static constexpr int kXAt = 1;
     static constexpr int kYAt = 2;

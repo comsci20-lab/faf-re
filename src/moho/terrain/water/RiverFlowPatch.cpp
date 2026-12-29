@@ -220,7 +220,7 @@ float4 ScfaRiverLayer%N%(float4 base, float2 xz, float4 g, float4 fl, float3 ph)
     // 3. the functions, before the pixel shader; the foam pattern they call comes from the wave simulation patch, or is
     // added here when that did not run
     string functions;
-    if (text.find("float ScfaNoiseCorner(") == npos) {
+    if (text.find("float4 ScfaNoiseCorners(") == npos) {
       functions += kWaterNoiseHlsl;
     }
     if (text.find("float ScfaGradNoise(") == npos) {

@@ -45,6 +45,19 @@ local function ResetState()
     SyncMotionBoost()
 end
 
+--- Ends what still moves when no driver is left to step it: each tween at its end, as one that ran out. Dropped where
+--- it was, a list's rows would stay as transparent as they started.
+local function Land()
+    local left = tweens
+    ResetState()
+    for _, tween in left do
+        pcall(tween.apply, 1)
+        if tween.done then
+            pcall(tween.done)
+        end
+    end
+end
+
 local function DriverAlive()
     if not driver then
         return false
@@ -52,7 +65,7 @@ local function DriverAlive()
     local isDestroyed = rawget(_G, 'IsDestroyed')
     if isDestroyed and isDestroyed(driver) then
         driver = false
-        ResetState()
+        Land()
         return false
     end
     return true
@@ -157,12 +170,11 @@ function Attached()
     return DriverAlive() and driver.scfaRoot or nil
 end
 
---- Makes the driver on `root` (once; the launcher's root).
+--- Makes the driver on `root` (once; the launcher's root). What moves on the screen that had it moves on.
 function Attach(root)
     local isDestroyed = rawget(_G, 'IsDestroyed')
     local old = driver
     driver = false
-    ResetState()
     if old and (not isDestroyed or not isDestroyed(old)) then
         old:Destroy()
     end
@@ -179,8 +191,32 @@ function Attach(root)
     nextDriver.OnDestroy = function(self)
         if driver == self then
             driver = false
-            ResetState()
+            Land()
         end
+    end
+    if count > 0 or followerCount > 0 then
+        nextDriver:SetNeedsFrameUpdate(true)
+    end
+    SyncMotionBoost()
+end
+
+--- Attach for a window over another screen, which has its motion back when the window is gone.
+function AttachOver(root)
+    local under = Attached()
+    Attach(root)
+    if not under then
+        return
+    end
+    local own = driver
+    local OnDestroy = own.OnDestroy
+    own.OnDestroy = function(self)
+        OnDestroy(self)
+        ForkThread(function()
+            WaitSeconds(0)
+            if not Attached() and not IsDestroyed(under) then
+                Attach(under)
+            end
+        end)
     end
 end
 

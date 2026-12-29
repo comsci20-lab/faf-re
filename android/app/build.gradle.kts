@@ -14,9 +14,9 @@ val scfaAbi: String = providers.gradleProperty("scfaAbi").get()
 val scfaBuildDir: File = repoRoot.resolve(providers.gradleProperty("scfaBuildDir").get())
 
 // The RELEASE of a row of cmake/settings/tools.cmake, which has every version of the project.
-fun releaseOf(tool: String): String =
+fun releaseOf(tool: String, kind: String = "scfa_tool"): String =
     repoRoot.resolve("cmake/settings/tools.cmake").useLines { lines ->
-        lines.firstOrNull { it.startsWith("scfa_tool($tool RELEASE ") }?.substringAfter(" RELEASE ")?.trim()
+        lines.firstOrNull { it.startsWith("$kind($tool RELEASE ") }?.substringAfter(" RELEASE ")?.trim()
     } ?: throw GradleException("cmake/settings/tools.cmake has no row $tool")
 
 fun git(vararg args: String): String =
@@ -35,9 +35,16 @@ val engineNdkRevision: String = engineNdk.resolve("source.properties").useLines 
     lines.first { it.startsWith("Pkg.Revision") }.substringAfter("=").trim()
 }
 
+// 37.2 is the second minor release of Android 17. An app targets the whole number alone.
+val androidSdk: List<Int> = releaseOf("ANDROID sdk").split(".").map { it.toInt() }
+
 android {
     namespace = "dev.draiget.scfare"
-    compileSdk = releaseOf("ANDROID sdk").toInt()
+    compileSdk {
+        version = release(androidSdk[0]) {
+            minorApiLevel = androidSdk.getOrNull(1) ?: 0
+        }
+    }
     ndkVersion = engineNdkRevision
     ndkPath = engineNdk.path
 
@@ -45,7 +52,7 @@ android {
         applicationId = "dev.draiget.scfare"
         // The libraries are built for an older API level (ANDROID oldest-bionic), which runs there.
         minSdk = releaseOf("ANDROID oldest-android").toInt()
-        targetSdk = releaseOf("ANDROID sdk").toInt()
+        targetSdk = androidSdk[0]
         // Grows with every commit of a branch, so a newer build installs over an older one.
         versionCode = git("rev-list", "--count", "HEAD").toInt()
         // The release's tag (-PscfaVersion=<tag>), else the commit.
@@ -82,8 +89,9 @@ android {
         targetCompatibility = JavaVersion.toVersion(releaseOf("ALL java"))
     }
 
-    sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("scfaNative"))
-    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("scfaAssets"))
+    // Files, as the plugin takes no provider here. preBuild waits for the tasks below that fill them.
+    sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("scfaNative").get().asFile)
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("scfaAssets").get().asFile)
     // SDLActivity checks at its start that its Java half is the native half's release.
     sourceSets["main"].java.srcDir(repoRoot.resolve("dependencies/SDL3/android-project/app/src/main/java"))
     // The map generator starts the JVM launcher installed by Android, from nativeLibraryDir.
@@ -104,6 +112,7 @@ val prepareMapJava by tasks.registering(Exec::class) {
 }
 
 dependencies {
+    implementation("com.google.zxing:core:${releaseOf("zxing", "scfa_library")}")
     testImplementation("junit:junit:4.13.2")
 }
 
@@ -149,6 +158,13 @@ val stageScfaAssets by tasks.registering(Sync::class) {
     doFirst { requireBuilt(scfaEngineFiles) }
 }
 
+val stageScfaLicences by tasks.registering(Sync::class) {
+    description = "Copies the licences of the engine and its libraries (cmake/ScfaLicences.cmake) into the app's assets."
+    into(layout.buildDirectory.dir("scfaAssets/licenses"))
+    from(scfaBuildDir.resolve("licenses"))
+    doFirst { requireBuilt(listOf("licenses")) }
+}
+
 val stageMapJava by tasks.registering(Sync::class) {
     dependsOn(prepareMapJava)
     from(mapJava.map { it.dir("runtime") })
@@ -157,5 +173,5 @@ val stageMapJava by tasks.registering(Sync::class) {
 }
 
 tasks.named("preBuild") {
-    dependsOn(stageScfaNative, stageScfaAssets, stageMapJava)
+    dependsOn(stageScfaNative, stageScfaAssets, stageScfaLicences, stageMapJava)
 }

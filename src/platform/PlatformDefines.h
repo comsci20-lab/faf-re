@@ -94,7 +94,7 @@
 /**
  * The names before 2026-12-08 (FAFRE_<name>), for branches written before: each is its SCFA_ name, so an old
  * `#if FAFRE_PLATFORM_WINDOWS` builds the right side instead of reading an undefined name as 0. New code uses
- * the SCFA_ names; .github/scripts/platform_macros.py refuses the old ones.
+ * the SCFA_ names; cmake/gates/PlatformMacros.h refuses the old ones.
  */
 #define FAFRE_PLATFORM_WINDOWS SCFA_PLATFORM_WINDOWS
 #define FAFRE_PLATFORM_LINUX SCFA_PLATFORM_LINUX

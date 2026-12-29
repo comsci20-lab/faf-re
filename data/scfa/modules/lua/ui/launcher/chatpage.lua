@@ -9,6 +9,7 @@ local Prefs = import('/lua/user/prefs.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local Servers = import('/scfa/modules/lua/ui/launcher/servers.lua')
@@ -98,7 +99,7 @@ function Build(launcher, page)
     view.joinField.edit.OnEnterPressed = function(self, text)
         if text and text ~= '' then
             local ok, why = FafChat_Join(text)
-            view.notice = ok and T('Joining %s...', text) or tostring(why)
+            view.notice = ok and T('Joining %s...', text) or EngineSays(why)
             view.joinField.edit:SetText('')
         end
         return true
@@ -182,7 +183,7 @@ function Build(launcher, page)
             Prefs.SetToCurrentProfile(kAutoStart, true)
             self.notice = nil
         else
-            self.notice = T("The chat didn't start: %s.", tostring(why))
+            self.notice = T("The chat didn't start: %s.", EngineSays(why))
         end
         self:Refresh()
     end
@@ -196,7 +197,7 @@ function Build(launcher, page)
             self.input.edit:SetText('')
             self.atBottom = true
         else
-            self.notice = tostring(why)
+            self.notice = EngineSays(why)
         end
         self:Refresh()
     end
@@ -297,7 +298,7 @@ function Build(launcher, page)
             elseif status.state == 'connecting' then
                 text = T('Signing in to %s...', server)
             elseif status.state == 'failed' then
-                text = T('The chat failed: %s. Join the chat tries again.', tostring(status.message))
+                text = T('The chat failed: %s. Join the chat tries again.', EngineSays(status.message))
             else
                 text = T('Talk with other players in %s. Joining signs you in under your FAF name and joins ' ..
                     "#aeolus, FAF's main channel; other channels are one name away.", server)

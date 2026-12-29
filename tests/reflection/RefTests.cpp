@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstring>
 #include <functional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -21,6 +22,7 @@
 #include "scfa/core/reflection/Reflection.h"
 #include "scfa/core/reflection/SerializationError.h"
 #include "legacy/containers/String.h"
+#include "moho/ai/CAiReconDBImpl.h"
 
 namespace
 {
@@ -700,5 +702,26 @@ namespace
     EXPECT_EQ(first, scanned);
     EXPECT_EQ(second, scanned);
     EXPECT_GT(options.size(), 10u);
+  }
+
+  // A freed block is soon handed out again, so a type that only destroys its objects takes a new address for each.
+  TEST(
+    ReflectionRefs,
+    DeletingAReconDatabaseGivesItsMemoryBack
+  )
+  {
+#if __has_feature(address_sanitizer)
+    GTEST_SKIP() << "cannot work here: AddressSanitizer keeps freed blocks, so each object gets a new address";
+#endif
+    constexpr std::size_t kRounds = 500;
+    scfa::RType* const type = scfa::RTypeOf<moho::CAiReconDBImpl>();
+    std::set<const void*> addresses;
+    for (std::size_t round = 0; round != kRounds; ++round) {
+      scfa::RRef fresh = type->NewRef();
+      ASSERT_NE(fresh.mObj, nullptr);
+      addresses.insert(fresh.mObj);
+      fresh.Delete();
+    }
+    EXPECT_LT(addresses.size(), kRounds / 2);
   }
 } // namespace

@@ -452,6 +452,9 @@ void WSupComFrame::ApplyPendingResize()
   if (followed || ++sResizeFailures > kResizeRetries) {
     sResizePending = false;
     sResizeFailures = 0;
+    if (frame->IsApplicationActive()) {
+      UpdateSupComCursorClipForActivation(); // the lock is an area of the window as it was
+    }
     return;
   }
   // The space still opens or closes by the system's own way, the device didn't take the size (a lost or busy swap

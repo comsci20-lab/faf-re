@@ -379,15 +379,14 @@ namespace moho
     }
 
     /**
-     * Removes `entity` when present, compacting the tail.
+     * Removes `entity` when present, compacting the tail. Any entity may be asked for, also one that is no `T`.
      */
     bool Remove(
-      T* const entity
+      const Entity* const entity
     ) noexcept
     {
-      Entity* const value = entity;
       Entity** const it = LowerBound(entity, mVec.begin(), mVec.end());
-      if (it == mVec.end() || *it != value) {
+      if (it == mVec.end() || *it != entity) {
         return false;
       }
 
@@ -469,7 +468,7 @@ namespace moho
      * needle sorts as id 0.
      */
     template <class Slot>
-    [[nodiscard]] static Slot* LowerBound(const T* needle, Slot* first, Slot* last) noexcept;
+    [[nodiscard]] static Slot* LowerBound(const Entity* needle, Slot* first, Slot* last) noexcept;
   };
 
   /**
@@ -1117,13 +1116,12 @@ namespace moho
   template <class T>
   template <class Slot>
   Slot* EntitySetTemplate<T>::LowerBound(
-    const T* const needle,
+    const Entity* const needle,
     Slot* first,
     Slot* const last
   ) noexcept
   {
-    const Entity* const needleEntity = needle;
-    const std::uint32_t key = needleEntity ? static_cast<std::uint32_t>(needleEntity->id_) : 0u;
+    const std::uint32_t key = needle ? static_cast<std::uint32_t>(needle->id_) : 0u;
     std::ptrdiff_t count = last - first;
     while (count > 0) {
       const std::ptrdiff_t step = count / 2;

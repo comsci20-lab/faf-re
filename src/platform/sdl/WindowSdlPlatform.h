@@ -4,6 +4,8 @@
 
 #include <cstdint>
 
+#include "platform/PlatformDefines.h"
+
 // Added in our engine implementation (issue #407): what src/platform/sdl/WindowSdl.cpp asks of the
 // system it runs on. src/platform/windows/WindowSdlWindows.cpp and
 // src/platform/posix/WindowSdlPosix.cpp implement it; the shared file holds nothing that only one
@@ -54,7 +56,10 @@ namespace platform::window::sdl
   // A key going down with these SDL modifiers (SDL_Keymod) is the system's or the app's shortcut, not game input: on
   // macOS anything pressed with Command (Cmd+Q, Cmd+H, Cmd+M, Cmd+Tab, ...).
   [[nodiscard]] bool IsSystemShortcut(int virtualKey, unsigned int sdlModifiers);
-  // The cursor moved to this screen position.
+  // Whether the engine keeps the cursor's screen position itself. Windows answers GetCursorPos, so nothing is asked of
+  // it for each motion there.
+  inline constexpr bool kKeepsCursorPosition = !SCFA_PLATFORM_WINDOWS;
+  // The cursor moved to this screen position. Not called where kKeepsCursorPosition is false, but for a finger.
   void OnCursorMoved(int screenX, int screenY);
   // A child window (platform::window::CreateChild), or null where the system has none. Its
   // geometry is the system's: SetChildBounds and GetChildBounds answer false for other windows.
@@ -97,6 +102,10 @@ namespace platform::window::sdl
   void NameNextSave(const char* utf8Name);
   // For the touch host: a short buzz where the device can (a phone's vibration); nothing elsewhere.
   void Buzz();
+  // Clears and detaches the platform IME editor when ending text input (Android's ScfaTextEdit).
+  void ClearTextInput();
+  // Replaces the platform IME editor with a fresh session for the next text field (Android's ScfaTextEdit).
+  void PrepareTextInput(bool showNow, int inputType, int x, int y, int width, int height);
   // For the touch host: the screen's short side in millimetres; 0 where the system can't say.
   [[nodiscard]] float ScreenMillimetres();
   // The modifier keys the player holds now, an SDL_Keymod; asked on Windows alone (WindowSdl.cpp's gCarriedModifiers),

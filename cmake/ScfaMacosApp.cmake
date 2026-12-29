@@ -65,6 +65,7 @@ if(CMAKE_SCRIPT_MODE_FILE)
        WORLD_READ WORLD_EXECUTE)
 
   file(COPY_FILE "${ICON}" "${_resources}/AppIcon.icns")
+  file(COPY "${DATA_DIR}/licenses" DESTINATION "${_resources}") # cmake/ScfaLicences.cmake
 
   # The version the build shows players (Finder's Get Info shows it), and its numbers for CFBundleVersion.
   file(STRINGS "${BUILD_INFO}" _shown_line REGEX "^#define SCFA_BUILD_SHOWN ")

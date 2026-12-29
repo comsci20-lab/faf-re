@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <system_error>
 #include <type_traits>
 
 #include "moho/sim/SimThreadRole.h"
@@ -102,6 +103,16 @@ namespace moho
    */
   extern int sim_WorkerJobDelayUs;
 
+  /**
+   * Added in our engine implementation, debug only: every worker pool acts as if the system refused each thread past
+   * this many (-1, the default: no such limit). Results must not change with any value.
+   */
+  extern int sim_WorkerStartLimit;
+
+  /// Added in our engine implementation: throws what a refused thread throws when `sim_WorkerStartLimit` allows no
+  /// more than the `started` a pool has.
+  void CheckWorkerStartLimit(std::size_t started);
+
   class CSimWorkerPool
   {
   public:
@@ -123,12 +134,45 @@ namespace moho
     CSimWorkerPool& operator=(const CSimWorkerPool&) = delete;
     ~CSimWorkerPool();
 
-    /// Worker threads this pool will use (0 = every job runs serially on the calling thread).
+    /// Worker threads this pool will use (0 = every job runs serially on the calling thread). Once it started them,
+    /// those the system really gave it.
     [[nodiscard]] unsigned int WorkerCount() const noexcept;
 
-    /// Added in our engine implementation: the thread count its console variable asks for now, which the next
-    /// dispatch takes (`WorkerCount` changes only then).
+    /**
+     * Added in our engine implementation: ends the threads of both pools, for a caller to whom the system refused a
+     * thread the game can't do without. The pools ask for theirs again at their next dispatch. False when they had
+     * none to give, or a job is out.
+     */
+    static bool GiveUpThreads();
+
+    /// Added in our engine implementation: calls `start`, which starts a thread the game can't do without. When the
+    /// system refuses it, the pools' threads end and it is called once more; its second error is the caller's.
+    template <class TStart>
+    static void StartNeededThread(
+      TStart&& start
+    )
+    {
+      try {
+        start();
+        return;
+      } catch (const std::system_error&) {
+        if (!GiveUpThreads()) {
+          throw;
+        }
+      }
+      start();
+    }
+
+    /// Added in our engine implementation: the thread count the next dispatch takes: what its console variable asks
+    /// for now, or fewer when the system refused some of just that many.
     [[nodiscard]] unsigned int WantedWorkerCount() const;
+
+    /// Added in our engine implementation: what its console variable asks for now, whatever the system gave.
+    [[nodiscard]] unsigned int AskedWorkerCount() const;
+
+    /// Added in our engine implementation: true once the pool asked the system for that many threads, so that
+    /// `WorkerCount` is what it got; also when it asks for none.
+    [[nodiscard]] bool CountIsKnown() const;
 
     /**
      * Runs `fn(context, begin, end)` over [0, count) in chunks of `grain` items. The calling thread helps, and the call

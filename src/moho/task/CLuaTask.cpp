@@ -7,7 +7,6 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
-#include <new>
 #include <string>
 #include <typeinfo>
 
@@ -340,14 +339,12 @@ int moho::cfunc_WaitForL(
   }
 
   CLuaTask* const luaTask = state->m_luaTask;
-  CWaitForTask* const waitTask = new (std::nothrow) CWaitForTask(eventObject);
-  if (waitTask != nullptr) {
-    CTaskThread* const taskThread = luaTask->mOwnerThread;
-    waitTask->mAutoDelete = true;
-    waitTask->mOwnerThread = taskThread;
-    waitTask->mSubtask = taskThread->mTaskTop;
-    taskThread->mTaskTop = waitTask;
-  }
+  CWaitForTask* const waitTask = new CWaitForTask(eventObject);
+  CTaskThread* const taskThread = luaTask->mOwnerThread;
+  waitTask->mAutoDelete = true;
+  waitTask->mOwnerThread = taskThread;
+  waitTask->mSubtask = taskThread->mTaskTop;
+  taskThread->mTaskTop = waitTask;
 
   lua_pushnumber(state->m_state, 0.0);
   (void)lua_gettop(state->m_state);

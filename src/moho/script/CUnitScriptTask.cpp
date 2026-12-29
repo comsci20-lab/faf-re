@@ -6,7 +6,6 @@
 #include <cmath>
 #include <exception>
 #include <cstdint>
-#include <new>
 #include <typeinfo>
 
 #include "moho/math/Vector3.h"
@@ -89,10 +88,12 @@ namespace
       taskName = "ScriptTask";
     }
 
-    task->mTaskScriptPath = scfa::STR_Printf("/lua/sim/tasks/%s.lua", taskName);
+    // The path is read here once more after the import, whose script can end the order and delete the task.
+    const fa::string scriptPath = scfa::STR_Printf("/lua/sim/tasks/%s.lua", taskName);
+    task->mTaskScriptPath = scriptPath;
 
     taskClass.AssignNil(state);
-    const LuaPlus::LuaObject importedTaskModule = SCR_Import(state, task->mTaskScriptPath.c_str());
+    const LuaPlus::LuaObject importedTaskModule = SCR_Import(state, scriptPath.c_str());
     if (!importedTaskModule.IsNil()) {
       taskClass = importedTaskModule.GetByName(taskName);
     }
@@ -236,7 +237,13 @@ CUnitScriptTask::CUnitScriptTask(
     mSourceCommand->AddListener(this);
   }
 
-  mTaskClassLua = ResolveTaskClassFromSourceArgs(this, mSourceLuaObj);
+  // Added in our engine implementation: the scripts can end the order, which deletes this task while it is made.
+  const CTaskDestroyWatch watch(*this);
+  const LuaPlus::LuaObject taskClass = ResolveTaskClassFromSourceArgs(this, mSourceLuaObj);
+  if (IsTaskDestroyed(watch.Flag())) {
+    return;
+  }
+  mTaskClassLua = taskClass;
 
   LuaPlus::LuaObject nilArg1{};
   LuaPlus::LuaObject nilArg2{};
@@ -248,21 +255,25 @@ CUnitScriptTask::CUnitScriptTask(
     nilArg3.AssignNil(state);
   }
 
-  CreateLuaObject(mTaskClassLua, nilArg1, nilArg2, nilArg3);
+  CreateLuaObject(taskClass, nilArg1, nilArg2, nilArg3);
+  if (IsTaskDestroyed(watch.Flag())) {
+    return;
+  }
   LuaCall("OnCreate", &mSourceLuaObj);
 }
 
-CUnitScriptTask* CUnitScriptTask::Create(
+void CUnitScriptTask::Create(
   IAiCommandDispatchImpl* const dispatchTask,
   LuaPlus::LuaObject* const sourceArgs
 )
 {
   if (sourceArgs != nullptr) {
-    return new (std::nothrow) CUnitScriptTask(dispatchTask, *sourceArgs);
+    (void)new CUnitScriptTask(dispatchTask, *sourceArgs);
+    return;
   }
 
   const LuaPlus::LuaObject emptyArgs{};
-  return new (std::nothrow) CUnitScriptTask(dispatchTask, emptyArgs);
+  (void)new CUnitScriptTask(dispatchTask, emptyArgs);
 }
 
 CUnitScriptTask::~CUnitScriptTask()
@@ -417,7 +428,7 @@ int moho::cfunc_LUnitMoveL(
   goal.mPos2 = scfa::Rect2i{0, 0, 0, 0};
   goal.mLayer = LAYER_None;
 
-  NewMoveTask(goal, task, 0, nullptr, 0);
+  (void)NewMoveTask(goal, task, 0, nullptr, 0);
   return 0;
 }
 
@@ -502,7 +513,7 @@ namespace
     goal.mPos1.x1 = range + cellRect->x1;
     goal.mPos1.z1 = range + goal.mPos2.z1;
 
-    moho::NewMoveTask(goal, task, 0, nullptr, 0);
+    (void)moho::NewMoveTask(goal, task, 0, nullptr, 0);
   }
 } // namespace
 
@@ -630,13 +641,19 @@ void CUnitScriptTask::MemberSerialize(
 int CUnitScriptTask::Execute()
 {
   const WeakPtr<CScriptObject> weakGuard(this);
+  // Added in our engine implementation: a script that ended the order before its error has deleted this task.
+  const bool* const destroyed = mDestroyFlag;
 
   try {
     return CScriptObject::TaskTick();
   } catch (const std::exception& ex) {
-    LogScriptWarning(weakGuard.GetObjectPtr(), mTaskScriptPath.c_str(), ex.what());
+    LogScriptWarning(
+      weakGuard.GetObjectPtr(), IsTaskDestroyed(destroyed) ? "TaskTick" : mTaskScriptPath.c_str(), ex.what()
+    );
   } catch (...) {
-    LogScriptWarning(weakGuard.GetObjectPtr(), mTaskScriptPath.c_str(), "unknown exception");
+    LogScriptWarning(
+      weakGuard.GetObjectPtr(), IsTaskDestroyed(destroyed) ? "TaskTick" : mTaskScriptPath.c_str(), "unknown exception"
+    );
   }
 
   return -1;

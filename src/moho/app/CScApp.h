@@ -118,6 +118,13 @@ namespace moho
   void APP_FollowDisplays();
 
   /**
+   * @brief The pictures a second that the display the window is on shows; 0 when not known.
+   *
+   * Costs a few comparisons when nothing changed, so each frame may ask.
+   */
+  [[nodiscard]] double APP_DisplayRate();
+
+  /**
    * @brief The game starts in full screen and its space is not open yet: the start's mode waits for it.
    * @param refused The system refused the space, so there is one more try.
    */

@@ -48,7 +48,7 @@ endif()
 # ---- The look at one program ----
 
 get_filename_component(own "${PROGRAM}" NAME)
-file(STRINGS "${BUILD}/build.ninja" linked REGEX "^build .*: CXX_EXECUTABLE_LINKER__${TARGET}_")
+file(STRINGS "${BUILD}/build.ninja" linked ENCODING UTF-8 REGEX "^build .*: CXX_EXECUTABLE_LINKER__${TARGET}_")
 string(REGEX MATCH " ([^ ]*/scfa/core/utils/Global[.]cpp[.]o)( |$)" linked "${linked}")
 set(object "${CMAKE_MATCH_1}")
 set(defined "")

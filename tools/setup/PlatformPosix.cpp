@@ -581,6 +581,16 @@ namespace scfa::setup
     return entries;
   }
 
+  std::filesystem::path FafClientPrefs()
+  {
+    return {}; // there the setting holds the command that starts Wine
+  }
+
+  bool FafClientRunning()
+  {
+    return false;
+  }
+
   void AfterInstall(
     const System& s,
     const bool shortcut

@@ -113,11 +113,7 @@ CSimConVarInstanceBase* moho::TSimConVar<float>::CreateInstance()
 template <>
 CSimConVarInstanceBase* moho::TSimConVar<fa::string>::CreateInstance()
 {
-  auto* const raw = ::operator new(sizeof(TSimConVarInstance<fa::string>), std::nothrow);
-  if (!raw) {
-    return nullptr;
-  }
-
+  auto* const raw = ::operator new(sizeof(TSimConVarInstance<fa::string>));
   return ConstructTSimConVarInstanceString(static_cast<TSimConVarInstance<fa::string>*>(raw), mName, mDefaultValue);
 }
 

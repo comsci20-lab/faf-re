@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <new>
 #include <typeinfo>
 
 #include "scfa/core/containers/ArchiveSerialization.h"
@@ -253,7 +252,7 @@ namespace
       CUnitCommand::Move(unit, command);
       SOCellPos cell;
       const SNavGoal goal(*CUnitCommand::GetPosition(command, unit, &cell));
-      NewMoveTask(goal, dispatch, 0, nullptr, 0);
+      (void)NewMoveTask(goal, dispatch, 0, nullptr, 0);
       return;
     }
 
@@ -272,11 +271,11 @@ namespace
       if (CAiFormationInstance* const formation = CUnitCommand::InFormation(unit, command)) {
         SOCellPos cell;
         const SNavGoal goal(*CUnitCommand::GetPosition(command, unit, &cell));
-        (void)CUnitFormAndMoveTask::Create(formation, dispatch);
+        CUnitFormAndMoveTask::Create(formation, dispatch);
       } else {
         SOCellPos cell;
         const SNavGoal goal(*CUnitCommand::GetPosition(command, unit, &cell));
-        NewMoveTask(goal, dispatch, 0, nullptr, 0);
+        (void)NewMoveTask(goal, dispatch, 0, nullptr, 0);
       }
       return;
     }
@@ -316,14 +315,14 @@ namespace
     case EUnitCommandType::UNITCOMMAND_Attack: {
       CUnitCommand::Move(unit, command);
       CAiFormationInstance* const formation = CUnitCommand::InFormation(unit, command);
-      (void)CAttackTargetTask::CreateRespectFormation(dispatch, &command->mTarget, formation, false);
+      CAttackTargetTask::CreateRespectFormation(dispatch, &command->mTarget, formation, false);
       return;
     }
 
     case EUnitCommandType::UNITCOMMAND_FormAttack: {
       CUnitCommand::Move(unit, command);
       CAiFormationInstance* const formation = CUnitCommand::InFormation(unit, command);
-      (void)CAttackTargetTask::Create(dispatch, &command->mTarget, formation);
+      CAttackTargetTask::Create(dispatch, &command->mTarget, formation);
       return;
     }
 
@@ -356,7 +355,7 @@ namespace
         if (command->mTarget.GetEntity() == nullptr) {
           CUnitCommand::Move(unit, command);
         }
-        (void)CUnitGuardTask::Create(dispatch, &command->mTarget);
+        CUnitGuardTask::Create(dispatch, &command->mTarget);
       } else {
         dispatch->Stop();
       }
@@ -366,12 +365,12 @@ namespace
     case EUnitCommandType::UNITCOMMAND_Patrol: {
       SOCellPos cell;
       const SNavGoal goal(*CUnitCommand::GetPosition(command, unit, &cell));
-      (void)CUnitPatrolTask::Create(dispatch, &goal, false);
+      CUnitPatrolTask::Create(dispatch, &goal, false);
       return;
     }
 
     case EUnitCommandType::UNITCOMMAND_Ferry: {
-      (void)CUnitFerryTask::CreateFromDispatch(dispatch, unit->GetPosition());
+      CUnitFerryTask::CreateFromDispatch(dispatch, unit->GetPosition());
       return;
     }
 
@@ -384,7 +383,7 @@ namespace
       // into the plain overload's bool. With no bound formation the patrol task
       // ended on its own arrival test instead of waiting on the formation.
       CAiFormationInstance* const formation = CUnitCommand::InFormation(unit, command);
-      (void)CUnitPatrolTask::CreateWithFormation(dispatch, &goal, formation);
+      CUnitPatrolTask::CreateWithFormation(dispatch, &goal, formation);
       return;
     }
 
@@ -407,13 +406,13 @@ namespace
         return;
       }
       if (creator) {
-        (void)CUnitRepairTask::Allocate(dispatch, creator, false);
+        CUnitRepairTask::Allocate(dispatch, creator, false);
       }
       return;
     }
 
     case EUnitCommandType::UNITCOMMAND_Capture: {
-      (void)CUnitCaptureTask::Create(dispatch, &command->mTarget);
+      CUnitCaptureTask::Create(dispatch, &command->mTarget);
       return;
     }
 
@@ -446,7 +445,7 @@ namespace
         SOCellPos cell;
         const SNavGoal goal(*CUnitCommand::GetPosition(command, unit, &cell));
         Unit* const ferryTarget = CUnitCommand::GetTarget(command);
-        (void)CUnitWaitForFerryTask::Create(dispatch, goal, ferryTarget);
+        CUnitWaitForFerryTask::Create(dispatch, goal, ferryTarget);
         return;
       }
 
@@ -477,7 +476,7 @@ namespace
             }
           }
           if (!unit->IsInCategory("AIRSTAGINGPLATFORM")) {
-            (void)CUnitLoadUnits::Create(dispatch, &workingSet);
+            CUnitLoadUnits::Create(dispatch, &workingSet);
           }
         }
         return;
@@ -514,7 +513,7 @@ namespace
           CUnitCarrierRetrieve::Create(dispatch, loadSet);
           return;
         }
-        (void)CUnitLoadUnits::Create(dispatch, &loadSet);
+        CUnitLoadUnits::Create(dispatch, &loadSet);
         return;
       }
 
@@ -616,7 +615,7 @@ namespace
     }
 
     case EUnitCommandType::UNITCOMMAND_Script: {
-      (void)CUnitScriptTask::Create(dispatch, &command->mArgs);
+      CUnitScriptTask::Create(dispatch, &command->mArgs);
       return;
     }
 
@@ -664,7 +663,7 @@ namespace
       if (Entity* const targetEntity = command->mTarget.GetEntity()) {
         CArmyImpl* const targetArmy = targetEntity->ArmyRef;
         if (targetArmy == nullptr || unit->ArmyRef->GetAllianceWith(targetArmy) != EAlliance::ALLIANCE_Ally) {
-          (void)CAttackTargetTask::CreateRespectFormation(dispatch, &command->mTarget, nullptr, true);
+          CAttackTargetTask::CreateRespectFormation(dispatch, &command->mTarget, nullptr, true);
         }
       }
       return;
@@ -674,7 +673,7 @@ namespace
       CUnitCommand::Move(unit, command);
       SOCellPos cell;
       const SNavGoal goal(*CUnitCommand::GetPosition(command, unit, &cell));
-      (void)CUnitPatrolTask::Create(dispatch, &goal, true);
+      CUnitPatrolTask::Create(dispatch, &goal, true);
       return;
     }
 
@@ -703,7 +702,7 @@ namespace
         if (unit->IsInCategory("TRANSPORTATION")) {
           (void)CUnitAssistMoveTask::Create(dispatch, &goal);
         } else {
-          NewMoveTask(goal, dispatch, 1, nullptr, 0);
+          (void)NewMoveTask(goal, dispatch, 1, nullptr, 0);
         }
       }
       return;
@@ -732,9 +731,9 @@ IAiCommandDispatch* moho::AI_CreateCommandDispatch(
   Unit* const unit
 )
 {
-  auto* const dispatch = new (std::nothrow) IAiCommandDispatchImpl(unit);
-  (void)new (std::nothrow) CUnitGetBuiltTask(static_cast<CCommandTask*>(dispatch));
-  return dispatch ? static_cast<IAiCommandDispatch*>(dispatch) : nullptr;
+  auto* const dispatch = new IAiCommandDispatchImpl(unit);
+  (void)new CUnitGetBuiltTask(static_cast<CCommandTask*>(dispatch));
+  return static_cast<IAiCommandDispatch*>(dispatch);
 }
 
 IAiCommandDispatchImpl::IAiCommandDispatchImpl()
@@ -875,7 +874,7 @@ void IAiCommandDispatchImpl::IssueCarrierLandTask(
     scfa::Die("Tried to load on an invalid carrier %s", BlueprintIdOrUnknown(unit));
   }
 
-  (void)new (std::nothrow) CUnitCarrierLand(parentTask, unit);
+  (void)new CUnitCarrierLand(parentTask, unit);
 }
 
 /**
@@ -1006,7 +1005,7 @@ void IAiCommandDispatchImpl::IssueCallTeleportTask(
     return;
   }
 
-  (void)new (std::nothrow) CUnitCallTeleport(this, unit);
+  (void)new CUnitCallTeleport(this, unit);
 }
 
 void IAiCommandDispatchImpl::IssueCallAirStagingPlatformTask(
@@ -1022,7 +1021,7 @@ void IAiCommandDispatchImpl::IssueCallAirStagingPlatformTask(
     return;
   }
 
-  (void)new (std::nothrow) CUnitCallAirStagingPlatform(this, unit);
+  (void)new CUnitCallAirStagingPlatform(this, unit);
 }
 
 void IAiCommandDispatchImpl::IssueCallLandTransportTask(
@@ -1034,7 +1033,7 @@ void IAiCommandDispatchImpl::IssueCallLandTransportTask(
   }
 
   if (unit->AiTransport != nullptr) {
-    (void)new (std::nothrow) CUnitCallLandTransport(this, unit);
+    (void)new CUnitCallLandTransport(this, unit);
     return;
   }
 
@@ -1056,7 +1055,7 @@ void IAiCommandDispatchImpl::IssueRefuelTask(
     scfa::Die("Tried to call an invalid refuel on non-air staging platform %s", blueprintId);
   }
 
-  (void)new (std::nothrow) CUnitRefuel(unit, this);
+  (void)new CUnitRefuel(unit, this);
 }
 
 void IAiCommandDispatchImpl::MemberConstruct(

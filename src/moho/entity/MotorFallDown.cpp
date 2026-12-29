@@ -211,8 +211,8 @@ namespace moho
     }
 
     if (mFallAngleRadians < 0.0f) {
-      mFallAngleRadians *= -1.0f;
-      mFallDepth *= -1.0f;
+      mFallAngleRadians = platform::Minus(mFallAngleRadians);
+      mFallDepth = platform::Minus(mFallDepth);
       mFallDirectionRadians = NormalizeAngleSignedRadians(mFallDirectionRadians + kPi);
     }
 

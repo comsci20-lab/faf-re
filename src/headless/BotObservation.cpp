@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <limits>
 #include <unordered_set>
 #include <utility>
 
@@ -296,9 +297,11 @@ namespace scfa::headless
       if (Foreign(id)) {
         return;
       }
+      // A negative count empties the order in the sim (CUnitCommand::DecreaseCount), as the largest one does.
+      const int taken = count >= 0 ? count : std::numeric_limits<std::int32_t>::max();
       Record(
-        "{\"op\":\"count\",\"cmd\":" + std::to_string(static_cast<std::int32_t>(id)) + ",\"delta\":-" +
-        std::to_string(count) + '}'
+        "{\"op\":\"count\",\"cmd\":" + std::to_string(static_cast<std::int32_t>(id)) +
+        ",\"delta\":" + std::to_string(-taken) + '}'
       );
     }
 

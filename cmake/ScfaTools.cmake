@@ -26,7 +26,7 @@ function(scfa_read_tools text names out) # OF_ANOTHER_COMMIT behind them: a word
   string(REGEX REPLACE "\nscfa_library\\(" "\nscfa_tool(LIBRARY " text "${text}")
   string(REGEX REPLACE "\nscfa_image\\(" "\nscfa_tool(IMAGE " text "${text}")
   string(REGEX MATCHALL "(^|\n)scfa_tool\\([^\n]+(\n  [A-Z0-9]+ [^\n]+)*" rows "${text}")
-  set(several SHA256 URL MIRROR FOLDER FILE PATCH JUDGED) # words that a row can have more than once
+  set(several SHA256 URL MIRROR FOLDER FILE PATCH JUDGED TEXT) # words that a row can have more than once
   set(all "")
   foreach(row IN LISTS rows)
     if(NOT row MATCHES "scfa_tool\\(([A-Z]+) ([A-Za-z0-9-]+) (RELEASE [^\n]+.*)\\)[ \n]*$")
@@ -47,7 +47,7 @@ function(scfa_read_tools text names out) # OF_ANOTHER_COMMIT behind them: a word
       endif()
       if(key IN_LIST several)
         list(APPEND all_${key} "${value}")
-      elseif(key MATCHES "^(RELEASE|NEWEST|HELD|PACKAGE|SIGNED|UNCHECKED|UNASKED|LICENSE|FOR|SUBMODULE|COMMIT|TAG|FREE|PROOF|NOTES)$")
+      elseif(key MATCHES "^(RELEASE|NEWEST|HELD|PACKAGE|SIGNED|UNCHECKED|UNASKED|LICENSE|UNTOLD|FOR|SUBMODULE|COMMIT|TAG|FREE|PROOF|NOTES)$")
         set("${place}_${key}" "${value}" PARENT_SCOPE)
       elseif(NOT "${ARGN}" STREQUAL "OF_ANOTHER_COMMIT")
         message(FATAL_ERROR "cmake/settings/tools.cmake, ${name}: no such word as in `${word}`")
@@ -140,7 +140,7 @@ function(_scfa_load_tools)
   foreach(name IN LISTS names)
     string(REPLACE " " "_" place "${name}")
     foreach(key IN ITEMS RELEASE NEWEST HELD PACKAGE SIGNED UNCHECKED UNASKED LICENSE FOR SUBMODULE COMMIT TAG FREE PROOF NOTES SHA256
-        URL MIRROR FOLDER FILE PATCH)
+        URL MIRROR FOLDER FILE PATCH TEXT)
       set_property(GLOBAL PROPERTY "SCFA_TOOL_${place}_${key}" "${tool_${place}_${key}}")
     endforeach()
     if(name MATCHES "^LIBRARY (.*)$")

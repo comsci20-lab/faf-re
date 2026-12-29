@@ -77,6 +77,30 @@ type RegionCapacity struct {
 	Provisioning int    `json:"provisioning"`  // machines being made
 	MaxHosts     int    `json:"max_hosts"`     // the most hosts it may run there (0: no provisioning)
 	CanProvision bool   `json:"can_provision"` // it makes machines there as demand asks
+	// What of Hosts and FreeGames has which of FAF's game versions; a host that doesn't say isn't in it.
+	GameVersions []VersionCapacity `json:"game_versions,omitempty"`
+	// ProvisionVersion is the game version of the machines it makes; 0: it doesn't say.
+	ProvisionVersion int `json:"provision_version,omitempty"`
+}
+
+// VersionCapacity is the part of a region's capacity that has one game version.
+type VersionCapacity struct {
+	Version   int `json:"version"`
+	Hosts     int `json:"hosts"`
+	FreeGames int `json:"free_games"`
+}
+
+// add counts a host of a game version.
+func (rc *RegionCapacity) add(version, free int) {
+	if version == 0 {
+		return
+	}
+	at, found := slices.BinarySearchFunc(rc.GameVersions, version, func(v VersionCapacity, want int) int { return v.Version - want })
+	if !found {
+		rc.GameVersions = slices.Insert(rc.GameVersions, at, VersionCapacity{Version: version})
+	}
+	rc.GameVersions[at].Hosts++
+	rc.GameVersions[at].FreeGames += free
 }
 
 // PlaneReport is the heartbeat's body.
@@ -93,13 +117,16 @@ type Launch struct {
 	Map     string         `json:"map"`
 	Seats   []seatIn       `json:"seats"`
 	Options map[string]any `json:"options"`
+	// GameVersion is the players': only a host with that game data may take the room. 0: the master doesn't say.
+	GameVersion int `json:"game_version"`
 }
 
-// Demand is how many rooms of a region wait for a game, launched or not yet.
+// Demand is how many rooms of a region and game version wait for a game, launched or not yet.
 type Demand struct {
-	Region string `json:"region"`
-	Rooms  int    `json:"rooms"` // rooms reserved on this plane in the region, open or launching
-	Seats  int    `json:"seats"`
+	Region      string `json:"region"`
+	GameVersion int    `json:"game_version"` // 0: the master doesn't say
+	Rooms       int    `json:"rooms"`        // rooms reserved on this plane in the region, open or launching
+	Seats       int    `json:"seats"`
 }
 
 // Work is the master's answer to the long poll.
@@ -201,8 +228,10 @@ func (m *masterLink) capacity() []RegionCapacity {
 		}
 		rc.Hosts++
 		if h.PlayerHosting {
+			free := max(h.PoolMaxGames-h.PoolGames-h.PoolQueued, 0)
 			rc.Games += h.PoolGames
-			rc.FreeGames += max(h.PoolMaxGames-h.PoolGames-h.PoolQueued, 0)
+			rc.FreeGames += free
+			rc.add(h.GameVersion, free)
 		}
 	}
 	if pv := m.s.prov; pv != nil {
@@ -214,7 +243,7 @@ func (m *masterLink) capacity() []RegionCapacity {
 		for _, r := range pv.cfg.Regions {
 			if rc := by[r.Region]; rc != nil || len(m.cfg.Regions) == 0 || slices.Contains(m.cfg.Regions, r.Region) {
 				rc = get(r.Region)
-				rc.MaxHosts, rc.CanProvision = r.MaxHosts, true
+				rc.MaxHosts, rc.CanProvision, rc.ProvisionVersion = r.MaxHosts, true, r.GameVersion
 			}
 		}
 	}
@@ -446,11 +475,20 @@ func (m *masterLink) launchRecordOf(ctx context.Context, l Launch) (*launchRecor
 		h HostState
 	}
 	opts := []option{}
+	others := []string{}
 	for _, p := range m.s.reg.all() {
 		h, _ := p.state()
-		if h.Region == l.Region && h.Reachable && h.PlayerHosting && !m.s.draining(h.Name) {
-			opts = append(opts, option{p, h})
+		if h.Region != l.Region || !h.Reachable || !h.PlayerHosting || m.s.draining(h.Name) {
+			continue
 		}
+		if l.GameVersion != 0 && h.GameVersion != l.GameVersion {
+			others = append(others, fmt.Sprintf("%s has %s", h.Name, versionText(h.GameVersion)))
+			continue
+		}
+		opts = append(opts, option{p, h})
+	}
+	if len(opts) == 0 && len(others) > 0 {
+		return nil, fmt.Errorf("no host of region %s has game version %d: %s", l.Region, l.GameVersion, strings.Join(others, ", "))
 	}
 	if len(opts) == 0 {
 		return nil, fmt.Errorf("no host of region %s takes games now", l.Region)
@@ -483,6 +521,9 @@ func (m *masterLink) launchRecordOf(ctx context.Context, l Launch) (*launchRecor
 		forward := map[string]any{"player": seats[0].Name, "map": l.Map, "seats": seats, "options": l.Options}
 		if pool.Pool.Access == "code" {
 			forward["code"] = pool.Pool.Code
+		}
+		if l.GameVersion != 0 { // the host refuses once more: its data may have changed since it was polled
+			forward["game_version"] = l.GameVersion
 		}
 		body, _ := json.Marshal(forward)
 		code, resp, err := o.p.h.call(ctx, http.MethodPost, "/api/v1/public/requests", body)
@@ -588,6 +629,13 @@ func (m *masterLink) follow(ctx context.Context, rec *launchRecord, l Launch) (m
 		case <-time.After(2 * time.Second):
 		}
 	}
+}
+
+func versionText(version int) string {
+	if version == 0 {
+		return "one it doesn't say"
+	}
+	return strconv.Itoa(version)
 }
 
 func cmpOr(a, b string) string {

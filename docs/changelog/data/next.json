@@ -1,90 +1,234 @@
 {
   "version": "next",
-  "date": "2026-12-28",
-  "previous": "2026.12.005",
-  "commit": "fa7be92be4caedfabbb775e81c2e3b35ffba3fa3",
+  "date": "2026-12-29",
+  "previous": "2026.12.006",
+  "commit": "cf46c0d610c376fccf4824ebf7797c16b369385e",
   "areas": [
     {
       "name": "Speed",
       "entries": [
         {
           "type": "faster",
-          "text": "With the network graph open, the windows around it cost the graphics card less to draw.",
+          "text": "Snow on units and buildings costs less graphics card time at high resolutions and looks the same.",
           "commits": [
-            "11ca65f4d"
+            "537dd1452"
           ]
         },
         {
           "type": "faster",
-          "text": "With hundreds of maps or mods the menu no longer stops for seconds the first time it lists them after a start of the PC.",
+          "text": "Snow on the ground costs less graphics card time and looks the same.",
           "commits": [
-            "e57af1140"
+            "cd70aeec9"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Grass costs less graphics card time at high resolutions and looks the same.",
+          "commits": [
+            "b654cb4fa"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Ray-traced ambient light and bounce light cost the graphics card less, with the same picture.",
+          "commits": [
+            "c79d43f58"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Heat haze and HDR cost the graphics card less at high resolutions, with the same picture.",
+          "commits": [
+            "6c570792a"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Dynamic Lights cost next to nothing while no light is in view, and less in battle on slower cards.",
+          "commits": [
+            "7b2869075"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "On a PC with a full processor, the picture stutters less while craters are sorted.",
+          "commits": [
+            "7107cdabd"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "The 32-bit Windows game needs about a tenth less processor time to calculate a battle.",
+          "commits": [
+            "b692e3ab9"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Fog and haze cost a little less on graphics cards with ray tracing and look the same.",
+          "commits": [
+            "aa70a6572"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Clouds and their shadows cost less graphics card time.",
+          "commits": [
+            "d3f802fdc"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Views with clouds in the sky cost a little less graphics card time.",
+          "commits": [
+            "d176fef75"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Deep water costs less on slower graphics cards while no ship or unit is in it.",
+          "commits": [
+            "aac50136c"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Smoothing edges with FXAA costs a little less on slower graphics cards and looks the same.",
+          "commits": [
+            "6ff31b139"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Fog of war costs less when many units stand on one spot.",
+          "commits": [
+            "a39c6884b"
           ],
           "pulls": [
-            1152
+            1342
           ]
         },
         {
           "type": "faster",
-          "text": "On Windows the interface now rarely freezes for a few milliseconds while it checks which keys are held down.",
+          "text": "Snow costs the graphics card less when Modern lighting is off.",
           "commits": [
-            "8767d31c3"
+            "02342017a"
+          ],
+          "pulls": [
+            1352
           ]
         },
         {
           "type": "faster",
-          "text": "The simulation of very large battles runs about 2 percent faster.",
+          "text": "Long games run a little smoother: old marks on the ground no longer cost time every tick.",
           "commits": [
-            "cea0f302c"
+            "136141b81"
+          ],
+          "pulls": [
+            1348
           ]
         },
         {
           "type": "faster",
-          "text": "Large games run a little faster.",
+          "text": "Standard ambient occlusion costs less on slower graphics cards and looks the same.",
           "commits": [
-            "466084791"
+            "793d9cbae"
           ]
         },
         {
           "type": "faster",
-          "text": "Large games with many patrolling engineers run a little faster.",
+          "text": "Moving water costs the graphics card less on maps with much land.",
           "commits": [
-            "1e9fe8bbe"
+            "8db456bca"
           ]
         },
         {
           "type": "faster",
-          "text": "Large games no longer stutter for a moment when units get an order for a large area.",
+          "text": "Views without water in them cost less graphics card and processor time.",
           "commits": [
-            "5acf6a733"
+            "f3fd6291b"
           ]
         },
         {
           "type": "faster",
-          "text": "HDR lighting takes less of the graphics card's time while few range rings and selected units are in view.",
+          "text": "The computed sky costs less on fast graphics cards.",
           "commits": [
-            "692677af9"
+            "219fedead"
           ]
         },
         {
           "type": "faster",
-          "text": "Ray-traced ambient light, bounce light and the lamps take less of the graphics card's time.",
+          "text": "Large armies no longer make a frame longer each time the fog of war is updated.",
           "commits": [
-            "2def1cb93"
+            "493b741f7"
           ]
         },
         {
           "type": "faster",
-          "text": "Sun shafts and height fog take less of the graphics card's time.",
+          "text": "The game takes less memory once a large game has loaded.",
           "commits": [
-            "001fd63b0"
+            "5360fed36"
           ]
         },
         {
           "type": "faster",
-          "text": "Shadows take less of the processor's time where many units are in view.",
+          "text": "Large battles simulate a little faster when many shots land at once.",
           "commits": [
-            "571413723"
+            "46d9f1fe3"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Large battles with many explosions and trails simulate a little faster.",
+          "commits": [
+            "b40da59b2"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Very large battles simulate a little faster.",
+          "commits": [
+            "30fbd1249"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Much higher frame rates on Android phones and tablets with an Adreno graphics chip and the Turnip driver.",
+          "commits": [
+            "7340c7f4e"
+          ],
+          "pulls": [
+            1356
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Fast scaling on Android works together with colour grading, for a much higher frame rate on large screens.",
+          "commits": [
+            "b60fc6659"
+          ],
+          "pulls": [
+            1357
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Long games on a dedicated server or as a carried player stutter far less as the forests break up: showing each server update costs a third of the time, and the game needs about 400 MB less memory.",
+          "commits": [
+            "5807a6d0b"
+          ],
+          "pulls": [
+            721
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Games with mods load faster, most of all the first time after a mod was installed or updated.",
+          "commits": [
+            "966e9f3ef"
+          ],
+          "pulls": [
+            1350
           ]
         }
       ]
@@ -93,34 +237,23 @@
       "name": "Gameplay",
       "entries": [
         {
-          "type": "new",
-          "text": "New lobby option Build From Range: engineers build from as far away as they can reach, and stop where they reach the most of what they have queued, so they drive less. Every player needs this engine.",
+          "type": "fixed",
+          "text": "Saving twice in quick succession no longer loses the first save or writes an incomplete one.",
           "commits": [
-            "2bb3896e5"
+            "666dfd056"
           ],
           "pulls": [
-            1158
+            1336
           ]
         },
         {
           "type": "fixed",
-          "text": "Factories that assist each other in a circle no longer freeze the game, engineers never help build an enemy's structure, and canceling a queued upgrade keeps the one before it.",
+          "text": "The game now also starts and plays when the system refuses some of its worker threads.",
           "commits": [
-            "f7dbdac48"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "Messages that take another player's units without asking are ignored in new games, once every player's game has this check.",
-          "commits": [
-            "b36e07ccd"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "Tanks ordered together with large aircraft keep close formation, and nobody can teleport outside the playable area.",
-          "commits": [
-            "cbe1e30f3"
+            "c196dcdff"
+          ],
+          "pulls": [
+            1358
           ]
         }
       ]
@@ -130,264 +263,80 @@
       "entries": [
         {
           "type": "fixed",
-          "text": "The lobby's sim speed estimate is closer to how recorded games really ran, and more of its slowdown warnings are right.",
+          "text": "Bold text in the launcher is spaced correctly on Linux and macOS.",
           "commits": [
-            "ab4a08cf8"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "Measuring your PC's sim speed in the lobby takes about a minute at most, and it is repeated when another program was busy meanwhile.",
-          "commits": [
-            "964b4ab55"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "Fixed the loading screen and fitted glass dialog borders overlapping the map preview on Android and small screens.",
-          "commits": [
-            "ec9f1f85f"
+            "4bf5480e1"
           ],
           "pulls": [
-            1163
+            893
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A drag is no longer cut off when another part of the interface closes.",
+          "commits": [
+            "06ede008e"
+          ],
+          "pulls": [
+            1269
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Keys and mouse buttons no longer stick when you press several quickly or change the keyboard layout.",
+          "commits": [
+            "5a2e9bf60"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Slow touchpad scrolling works, and text fields no longer lose their first letter after a hotkey.",
+          "commits": [
+            "e037e5f0b"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "On Linux and Mac, the mouse no longer stays caught when the system is slow to let it go after a camera drag.",
+          "commits": [
+            "49db72e9a"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "On Android, the touch controls start fresh after you come back from another app: a lit Box or Plus button is off again.",
+          "commits": [
+            "c4c180728"
+          ],
+          "pulls": [
+            1339
           ]
         },
         {
           "type": "new",
-          "text": "Touch scrolling in menus, lists, the lobby chat and in-game windows follows your finger smoothly and glides on, and the launcher's scroll bars no longer cover the rows.",
+          "text": "Touch controls: a building draft holds 500 plans instead of 30.",
           "commits": [
-            "ac01048d8"
+            "63a8bfccf"
           ],
           "pulls": [
-            1162
+            1353
           ]
         },
         {
           "type": "fixed",
-          "text": "In the new lobby, double-click an empty row or click a free start position on the map to take that seat; if you can't have it, the lobby says why.",
+          "text": "The Connectivity window no longer claims that a LAN game runs through the launcher's ICE adapter.",
           "commits": [
-            "c309695fd"
+            "f564d8acf"
           ],
           "pulls": [
-            1176
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "Long update messages wrap above the buttons in What's New.",
-          "commits": [
-            "77c1ce9fe"
-          ],
-          "pulls": [
-            1191
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "A key binding can be changed during a game: the window that asks for the key opens over the options, not under them.",
-          "commits": [
-            "7791d9f7c"
-          ],
-          "pulls": [
-            1196
+            1341
           ]
         },
         {
           "type": "new",
-          "text": "On a phone, Options > Key bindings > Change key shows the keys to tap, with Ctrl, Alt and Shift for combinations.",
+          "text": "The loading screen's map now shows each player's start number and faction, and the player list shows the same marks.",
           "commits": [
-            "4c294d966"
-          ],
-          "pulls": [
-            1197
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "The Frametime slider in compact Video options keeps the value you drag it to.",
-          "commits": [
-            "389022af4"
-          ],
-          "pulls": [
-            1195
-          ]
-        },
-        {
-          "type": "new",
-          "text": "Choose Exit to Menu to return to the launcher without closing the game.",
-          "commits": [
-            "4716afb47"
-          ],
-          "pulls": [
-            1135
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "Hotkey labels show on the order and build buttons from the first game on, and a button without a hotkey no longer has an empty dark box.",
-          "commits": [
-            "cf19431d1"
-          ],
-          "pulls": [
-            1198
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "Fixed the green preview model that stayed over a finished building while Shift was held.",
-          "commits": [
-            "71b92276b"
-          ],
-          "pulls": [
-            1211
-          ]
-        },
-        {
-          "type": "new",
-          "text": "One panel shows frame rate, processor, graphics card, memory, simulation speed and network, and says what holds the game back. Open it with / on the number pad or beside the right Shift.",
-          "commits": [
-            "575eed9a4"
-          ],
-          "pulls": [
-            1209
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "On a touch screen the list of games follows your finger exactly.",
-          "commits": [
-            "141f4900b"
-          ],
-          "pulls": [
-            1221
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "On a touch screen a window of a match follows your finger up and down at once again when you drag its title or border.",
-          "commits": [
-            "d75a23d04"
-          ],
-          "pulls": [
-            1222
-          ]
-        },
-        {
-          "type": "new",
-          "text": "Every default key works on laptops and small keyboards, too: Alt+1 to Alt+0 stand for F1 to F10, - and = for the game speed. The old keys stay, and so do keys of your own.",
-          "commits": [
-            "85d2a2166"
-          ],
-          "pulls": [
-            1202
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "The options of a running match no longer list what needs a restart of the game, such as the Graphics API. These are in the launcher's options.",
-          "commits": [
-            "fd2dc1974"
-          ],
-          "pulls": [
-            1226
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "The room of a skirmish has \"Load save\", so a saved skirmish can go on without starting another game first.",
-          "commits": [
-            "9685142f6"
-          ],
-          "pulls": [
-            1227
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "The camera no longer spins once round itself in the middle of a mission's cutscene.",
-          "commits": [
-            "11a442272"
-          ],
-          "pulls": [
-            1234
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "The text of the save vote stays inside its panel, however long it is.",
-          "commits": [
-            "86ca733de"
-          ],
-          "pulls": [
-            1243
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "The camera turns back at the same speed at every frame rate after you rotate it.",
-          "commits": [
-            "bef22bd2c"
-          ],
-          "pulls": [
-            1248
-          ]
-        },
-        {
-          "type": "new",
-          "text": "Turn on Show map icons in Custom Games to see a small map at the start of each list row.",
-          "commits": [
-            "0948a9a9a"
-          ],
-          "pulls": [
-            1277
-          ]
-        },
-        {
-          "type": "new",
-          "text": "Turn on Highlight friends in Custom Games for a green background on rows with a friend playing or watching.",
-          "commits": [
-            "4a68ba2e0"
-          ],
-          "pulls": [
-            1278
-          ]
-        },
-        {
-          "type": "new",
-          "text": "New option Faster Unit Response: your units start acting before the game server answers, or only after it",
-          "commits": [
-            "9b4684f1d"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "Russian, Polish and other letters can always be typed, and an order you are placing stays when a selected unit dies.",
-          "commits": [
-            "49d0f9228"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "A second press on pause while the game is already pausing is ignored, and a hosted map is found when its folder name ends with a version.",
-          "commits": [
-            "5742c320e"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "A factory's queue shows the right units at once after you drag an entry to another place.",
-          "commits": [
-            "e43ff2f70"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "In games with AIs, the Connectivity window and the dialog for quiet players show each player's own faction, colour and defeat, no longer an AI's.",
-          "commits": [
-            "606f6f30d"
-          ],
-          "pulls": [
-            1301
+            "23d5467d2"
           ]
         }
       ]
@@ -396,162 +345,70 @@
       "name": "Launcher",
       "entries": [
         {
-          "type": "new",
-          "text": "The launcher has a \"Report a bug\" button that sends your description with the logs and the last crash, no account needed; after a crash it offers to send the report.",
-          "commits": [
-            "fc0f51dcf"
-          ]
-        },
-        {
           "type": "fixed",
-          "text": "Playing a co-op campaign mission alone no longer spawns three extra allied commanders.",
+          "text": "The launcher now notices when a phone finishes downloading the app after the download was interrupted and resumed.",
           "commits": [
-            "be2e4bb6d"
+            "5bd8dc89f"
           ],
           "pulls": [
-            1157
+            1065
           ]
         },
         {
           "type": "new",
-          "text": "Co-op, tutorials and Nomads download their missing game files by themselves when you are signed in to FAF (on Android: co-op), and long messages on the co-op page are no longer cut off.",
+          "text": "When a match is found, the launcher chimes three times, comes forward if it can and flashes in the taskbar.",
           "commits": [
-            "5ea917a57"
+            "e48a35b3a"
           ],
           "pulls": [
-            1164
+            784
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A game hosted On my PC no longer claims that players can join while another router is in the way.",
+          "commits": [
+            "302bfa45c"
+          ],
+          "pulls": [
+            802
           ]
         },
         {
           "type": "new",
-          "text": "The list of open games shows which games your friends are in, and marks them by name in a game's details.",
+          "text": "Joining a game with a join code from the list of server games works now.",
           "commits": [
-            "0f8d53bb1"
+            "805ee23b2"
           ],
           "pulls": [
-            1177
+            853
           ]
         },
         {
           "type": "fixed",
-          "text": "Joining or creating a game on a server after Nomads, FAF Beta or FAF Develop now switches back to FAF's usual game files first.",
+          "text": "On Linux you can host a game on your own PC with the downloaded package, and \"On my PC\" no longer shows up where it cannot work.",
           "commits": [
-            "fe254ebb5"
+            "c06a071b6"
           ],
           "pulls": [
-            1180
-          ]
-        },
-        {
-          "type": "new",
-          "text": "Observers can turn on Auto beside Take a slot to request a free seat.",
-          "commits": [
-            "289ff2415"
-          ],
-          "pulls": [
-            1136
-          ]
-        },
-        {
-          "type": "new",
-          "text": "In a LAN game you get a map or sim mods that you lack from the host's computer, also without internet and when FAF's vault doesn't have them. The lobby asks before it takes a mod. Every player who shares needs this engine.",
-          "commits": [
-            "1da92c1c8"
-          ],
-          "pulls": [
-            1182
+            830
           ]
         },
         {
           "type": "fixed",
-          "text": "Getting a map or mod from the host of a LAN game no longer crashes the game now and then.",
+          "text": "Sharing the game's files to a phone also starts on computers where Windows or another program holds its usual port.",
           "commits": [
-            "ab83342bf"
+            "94698195d"
           ],
           "pulls": [
-            1217
+            1345
           ]
         },
         {
           "type": "fixed",
-          "text": "In a LAN game you get missing maps and sim mods from the host also when your home network, or Radmin VPN, has unusual addresses.",
+          "text": "The CPU score in FAF's own lobby is on FAF's scale again after playing with this engine, so it can be roughly compared with other players' scores.",
           "commits": [
-            "83e536f99"
-          ],
-          "pulls": [
-            1218
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "In Russian, the launcher now calls the engine \"Воссозданный движок\".",
-          "commits": [
-            "39740379d"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "Creating a game on FAF from the launcher works again, also with the launcher in Russian, and when FAF refuses to create or join a game the launcher now says why.",
-          "commits": [
-            "b77d1c380"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "In games found by FAF's matchmaker you play the faction you were matched with again.",
-          "commits": [
-            "4545a4d07"
-          ]
-        },
-        {
-          "type": "new",
-          "text": "Create game remembers whether your last game was for everyone or for friends only.",
-          "commits": [
-            "7165b7918"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "In games on a game server, the game clock no longer runs on while the game is paused",
-          "commits": [
-            "f247d0018"
-          ],
-          "pulls": [
-            1284
-          ]
-        },
-        {
-          "type": "new",
-          "text": "The launcher can reach FAF through its relay in Russia, for networks where FAF hangs. It is the same server, account and games.",
-          "commits": [
-            "ad873cf8f"
-          ]
-        },
-        {
-          "type": "new",
-          "text": "The lobby list reaches our servers by the same route as FAF, and the account menu shows which route is in use.",
-          "commits": [
-            "4b4a51c3b"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "With FAF's next release, a custom game with Random Map starts again: the lobby kept choosing another map every two seconds.",
-          "commits": [
-            "a406b0f06"
-          ],
-          "pulls": [
-            1300
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "On Android, and wherever the game runs without the FAF client: downloaded mods no longer disappear after a restart when the game isn't in English. Those that were lost come back.",
-          "commits": [
-            "ba8c6735d"
-          ],
-          "pulls": [
-            1302
+            "cf46c0d61"
           ]
         }
       ]
@@ -560,20 +417,13 @@
       "name": "Replays",
       "entries": [
         {
-          "type": "fixed",
-          "text": "Opening a live game shown with a delay no longer freezes; a screen says it waits and starts by itself.",
+          "type": "new",
+          "text": "At the end of a replay a panel says that it has ended and lets you watch it again or leave.",
           "commits": [
-            "43c05a3cf"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "Leaving a replay on Windows no longer freezes the game for a moment.",
-          "commits": [
-            "150a3e495"
+            "0522eb3f8"
           ],
           "pulls": [
-            1171
+            897
           ]
         }
       ]
@@ -583,123 +433,64 @@
       "entries": [
         {
           "type": "fixed",
-          "text": "Far hills no longer show dark triangles when Ground depth is on.",
+          "text": "Dynamic Lights: Aeon disruptor and quantum shots and more Seraphim cannons now light the ground around them.",
           "commits": [
-            "99b189b62"
+            "cad40bc3e"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Ground depth: hillsides and rock faces show their cracks and ripples instead of looking smeared.",
+          "commits": [
+            "7008bc2f5"
           ]
         },
         {
           "type": "new",
-          "text": "Above Full HD, a profile without a saved Render resolution, as each new one, draws the 3D view at 75% of each side, but not under Full HD; Options > Video has it as Default.",
+          "text": "Modern lighting now lights trees and rocks too, and the ground shows its cracks and hollows.",
           "commits": [
-            "b9b015a81"
-          ],
-          "pulls": [
-            949
+            "dc1d2d617"
           ]
         },
         {
           "type": "fixed",
-          "text": "Range rings no longer become overly thick when Render Scale is below 100%.",
+          "text": "Snow: trees, rocks and grass turn white with the ground, and units keep their shape and team colours.",
           "commits": [
-            "5ce54fe80"
-          ],
-          "pulls": [
-            1160
+            "e07feef1f"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "With modern lighting, water darkens with depth, shows units below as shapes, mirrors ships, and has smaller waves.",
+          "commits": [
+            "91705adc8"
           ]
         },
         {
           "type": "fixed",
-          "text": "Mantises, Seraphim units and some others keep their team colour when you zoom out, instead of turning black or grey.",
+          "text": "The 3D view on a second display is drawn at the size that Render resolution asks for.",
           "commits": [
-            "088351dd1"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "On Expansion maps the ground is no longer black when the game starts with Shadow Fidelity Off.",
-          "commits": [
-            "127dcf82c"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "Detailed mod units no longer disappear when their models have more than 65,536 triangles.",
-          "commits": [
-            "48cfcb9d6"
+            "f5d02ea91"
           ],
           "pulls": [
-            1215
+            1193
           ]
         },
         {
-          "type": "fixed",
-          "text": "Small letters and numbers of the interface are sharper: their top row of pixels is as clear as the rest.",
+          "type": "new",
+          "text": "Forests no longer vanish all at once when you zoom out; the last trees go one after another.",
           "commits": [
-            "25e529bdf"
-          ],
-          "pulls": [
-            1235
+            "08024499a"
           ]
         },
         {
-          "type": "fixed",
-          "text": "Wrecks show more of the burnt metal, their scraps are smaller and fit the size of the unit, and the first wreck of a match no longer causes a pause on Direct3D 12.",
+          "type": "new",
+          "text": "Options > Video has a benchmark: it measures the frame rate in the same two battles each time, says whether the graphics card or the processor holds it back, and compares with your last result.",
           "commits": [
-            "b263c0394"
+            "b35bbe2f4"
           ],
           "pulls": [
-            1229
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "Overlapping explosions no longer turn grass blue, and more of the ground shows through the ash around craters and wrecks.",
-          "commits": [
-            "58a8ab127"
-          ],
-          "pulls": [
-            1267
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "Small wrecks leave visible pieces of torn metal that thin out as you zoom away.",
-          "commits": [
-            "c2339ed15"
-          ],
-          "pulls": [
-            1280
-          ]
-        },
-        {
-          "type": "faster",
-          "text": "The first group of units destroyed on Direct3D 12 causes a shorter pause.",
-          "commits": [
-            "c2339ed15"
-          ],
-          "pulls": [
-            1280
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "HDR lighting now also works with a Render resolution below 100 percent.",
-          "commits": [
-            "ea99962ab"
-          ],
-          "pulls": [
-            1288
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "Grass no longer covers ground decals with a Render resolution below 100 percent.",
-          "commits": [
-            "ea99962ab"
-          ],
-          "pulls": [
-            1288
+            1355
           ]
         }
       ]
@@ -708,99 +499,30 @@
       "name": "Network",
       "entries": [
         {
+          "type": "fixed",
+          "text": "On a game server, groups of gunships are drawn closer to where they really are.",
+          "commits": [
+            "973294729"
+          ]
+        },
+        {
           "type": "new",
-          "text": "Server lobbies have a new option, Spectator Delay: spectators watch 10 minutes behind unless changed.",
+          "text": "Games you host on your own PC can now be joined on most home networks without router settings.",
           "commits": [
-            "650bb4938"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "In games on a server, engineers that are reclaiming no longer slide away and back when you give them an attack-move.",
-          "commits": [
-            "caf7e25fb"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "The lobby no longer freezes for a few seconds each time a player you haven't met yet joins.",
-          "commits": [
-            "6cc24ee4a"
+            "ed07e0816"
           ],
           "pulls": [
-            1178
+            802
           ]
         },
         {
           "type": "fixed",
-          "text": "In games on a server, the number on a build order no longer runs ahead and jumps back after a click.",
+          "text": "In a game with carried players, a pause can be ended again: when any player asks to go on, the game goes on for everyone.",
           "commits": [
-            "345626297"
-          ],
-          "pulls": [
-            1212
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "In games on our servers tracks, footprints and scorch marks fade again, and the game no longer takes more and more memory the longer it runs.",
-          "commits": [
-            "e3c598c86"
-          ],
-          "pulls": [
-            1233
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "Cheats work in a game on our servers when the lobby has them enabled.",
-          "commits": [
-            "df5f992c9"
-          ],
-          "pulls": [
-            1249
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "The game clock on the server dashboard no longer runs on while a game is paused.",
-          "commits": [
-            "4d90b2454"
-          ],
-          "pulls": [
-            1299
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "After a game with carried players, you can play the next one without restarting the game.",
-          "commits": [
-            "5fcb211b2"
+            "924973ebe"
           ],
           "pulls": [
             717
-          ]
-        }
-      ]
-    },
-    {
-      "name": "Crash and desync reports",
-      "entries": [
-        {
-          "type": "fixed",
-          "text": "The game no longer crashes when it sends a report while its log folder holds a file with an unusual name.",
-          "commits": [
-            "2f7470d39"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "On Windows the game no longer hangs without a message when it crashes: the crash report gets written and shown.",
-          "commits": [
-            "0b8244ad9"
-          ],
-          "pulls": [
-            1169
           ]
         }
       ]
@@ -810,12 +532,29 @@
       "entries": [
         {
           "type": "fixed",
-          "text": "On Windows, the picture no longer stands still for seconds when it needs a file that is still loading in the background on a busy computer.",
+          "text": "Generated maps now show up on Android phones with 16 KB memory pages.",
           "commits": [
-            "325c0ba2a"
+            "71fbd832e"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "On Linux, the download now has the pictures of the Remastered UI look, so the option changes the interface.",
+          "commits": [
+            "139e31e23"
           ],
           "pulls": [
-            1156
+            898
+          ]
+        },
+        {
+          "type": "new",
+          "text": "The launcher, the lobby, the options, the in-game windows and the Android app are now available in nine more languages, and the Android app has a language picker.",
+          "commits": [
+            "b020c60ae"
+          ],
+          "pulls": [
+            1334
           ]
         }
       ]
@@ -825,55 +564,17 @@
       "entries": [
         {
           "type": "new",
-          "text": "**22 new Lua functions** for mods and interface scripts: `CameraImpl:MoveToPosition`, `CLobby:FetchFromPeer`, `CMauiControl:SetDrawApart`, `CMauiControl:SetKeepHidden`, `CUIWorldView:SetIgnoreUnits`, `FafGameFiles_InstallMod`, `FafLibrary_BugReportInfo`, `FafLibrary_SendBugReport` and 14 more. [What each one does](https://github.com/Draiget/scfa-re/blob/master/docs/reference/lua-added.md).",
+          "text": "**10 new Lua functions** for mods and interface scripts: `FafOnline_BringToFront`, `FafOnline_CanHostServerGame`, `FafOnline_MakeRoom`, `FafOnline_Room`, `FafOnline_RoomDo`, `ScfaAndroid_SetAppLanguage`, `ScfaAndroid_StartupLanguage`, `ScfaBenchmark_Measure` and 2 more. [What each one does](https://github.com/Draiget/scfa-re/blob/master/docs/reference/lua-added.md).",
           "made": "lua"
         },
         {
-          "type": "new",
-          "text": "New console variable `wnd_SwitchDisplayMode` (default 0) lets full screen switch the display to the chosen resolution, as before.",
+          "type": "fixed",
+          "text": "ScfaNet_Links().links is 'none' when neither the game nor a launcher's adapter runs ICE links, as in a LAN game; it was 'adapter' then.",
           "commits": [
-            "dbc10cc9a"
+            "f564d8acf"
           ],
           "pulls": [
-            1154
-          ]
-        },
-        {
-          "type": "new",
-          "text": "FafOnline_Games gives each player whom FAF's lobby told us about an id, and says whether they are a friend or a foe.",
-          "commits": [
-            "0f8d53bb1"
-          ],
-          "pulls": [
-            1177
-          ]
-        },
-        {
-          "type": "faster",
-          "text": "New console variable `ren_HdrUiRect` limits the marking of the interface in an HDR frame to the pixels it can cover.",
-          "commits": [
-            "692677af9"
-          ]
-        },
-        {
-          "type": "faster",
-          "text": "New console variable `ren_LightLayerQuads` lets four neighbouring pixels share the reads of the light layer.",
-          "commits": [
-            "2def1cb93"
-          ]
-        },
-        {
-          "type": "faster",
-          "text": "New console variable `ren_AtmosphereQuads` lets four neighbouring pixels share the reads of the height fog.",
-          "commits": [
-            "001fd63b0"
-          ]
-        },
-        {
-          "type": "faster",
-          "text": "New console variable `ren_ShadowTileOnce` leaves a unit out of the coarser shadow tiles when a finer one holds its whole shadow.",
-          "commits": [
-            "571413723"
+            1341
           ]
         }
       ]
@@ -883,136 +584,54 @@
       "entries": [
         {
           "type": "new",
-          "text": "Full screen at a lower resolution no longer switches the monitor on Direct3D 11, 12 and Vulkan: the game enlarges its picture itself, with a filter that keeps text sharper than plain smoothing, and Alt+Tab no longer changes the monitor's mode.",
+          "text": "The Frametime slider is gone; the frame rate limit alone sets the frame rate, following your display by default.",
           "commits": [
-            "dbc10cc9a"
-          ],
-          "pulls": [
-            1154
+            "1839c7c1a"
           ]
         },
         {
           "type": "fixed",
-          "text": "On Linux, a crash that damaged the game's memory now leaves a crash report.",
+          "text": "On a Mac, the window can no longer be dragged too small, and the mouse lock works on Retina displays.",
           "commits": [
-            "f9b5109c1"
-          ]
-        },
-        {
-          "type": "changed",
-          "text": "The game is built with the newest versions of its compiler and libraries on every system.",
-          "commits": [
-            "c253a7dcf"
-          ],
-          "pulls": [
-            1147
+            "f5f9a1fa0"
           ]
         },
         {
           "type": "fixed",
-          "text": "Share to phone no longer refuses a phone's next connection right after an answer.",
+          "text": "The game's process no longer stays behind now and then after you quit.",
           "commits": [
-            "c284e6f88"
-          ],
-          "pulls": [
-            1168
+            "896a15aab"
           ]
         },
         {
           "type": "fixed",
-          "text": "Fixed a crash at the start of a game after changing the language in the menus.",
+          "text": "The installer no longer stops with \"HTTP 403\" when GitHub limits your network: it gets the release another way, and if that fails too it says what to do.",
           "commits": [
-            "2edd81755"
-          ],
-          "pulls": [
-            1174
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "Graphics preset Medium has clear blue water, full ground colours and full-size textures again.",
-          "commits": [
-            "6928e0dcc"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "On macOS, the game knows the real refresh rate of a display with a custom one, such as 120 Hz.",
-          "commits": [
-            "f57587027"
-          ],
-          "pulls": [
-            1199
-          ]
-        },
-        {
-          "type": "new",
-          "text": "On Linux the game has its icon in the menu and the task bar, and setup puts it on the desktop too; if you only update, run setup once for that.",
-          "commits": [
-            "c47c99162"
-          ],
-          "pulls": [
-            1230
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "In games on our servers a projectile leaves the barrel it is fired from, instead of appearing a little way ahead of it.",
-          "commits": [
-            "ffa102ae0"
-          ],
-          "pulls": [
-            1242
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "On Linux, setup warns when there is no Vulkan driver, or only one that draws with the processor.",
-          "commits": [
-            "5b3fa4ba6"
-          ],
-          "pulls": [
-            1258
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "On a computer without a driver for its graphics card the game starts on settings that the processor can draw, and the launcher says why the game is slow.",
-          "commits": [
-            "3d6ded82d"
-          ],
-          "pulls": [
-            1255
-          ]
-        },
-        {
-          "type": "new",
-          "text": "On a game server, your units are drawn backing up when they reverse, and a bump in a crowd no longer carries them on",
-          "commits": [
-            "c60dd97e8"
-          ],
-          "pulls": [
-            1175
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "In games on a game server, your units no longer jump after an order and rarely step back",
-          "commits": [
-            "b0a61475f"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "On a computer without a graphics driver, the game no longer crashes at the start with Direct3D 12 on some newer versions of Windows.",
-          "commits": [
-            "ca6d2a711"
-          ],
-          "pulls": [
-            1265
+            "282a5695e"
           ]
         }
       ]
     }
+  ],
+  "no_entry": [
+    "15333d81b",
+    "dc886206f",
+    "18227833a",
+    "e931b5642",
+    "c04fe97c5",
+    "c2e8168b2",
+    "f76b06cae",
+    "9ac0ae340",
+    "338a36cd1",
+    "aa5d71e23",
+    "3ace31541",
+    "fc916f9eb",
+    "1b7a6338c",
+    "9fbfac7be",
+    "2d90a84b2",
+    "0cd8005b5",
+    "3b1666688",
+    "ed4384619",
+    "6ee9c793c"
   ]
 }

@@ -9,6 +9,7 @@ local Prefs = import('/lua/user/prefs.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local N = Lang.N
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
@@ -88,7 +89,7 @@ local function Result(job)
         why = T('no answer')
     end
     LOG('LAUNCHER: bug report: not sent: ' .. why)
-    return 'failed', why, state and state.path ~= '' and state.path ~= nil or false
+    return 'failed', EngineSays(why), state and state.path ~= '' and state.path ~= nil or false
 end
 
 -- A dialog closed before its report was through: a notice says how it went, unless the dialog is open again by then.
@@ -239,7 +240,7 @@ function Open(launcher)
         local id, why = FafLibrary_SendBugReport({ what = Trim(draft.what), contact = Trim(draft.contact),
             player = status.signIn == 'signedin' and status.login or '', attach = self.attach.on })
         if not id then
-            self:Say(T('Not sent: %s', tostring(why)), C.bad)
+            self:Say(T('Not sent: %s', EngineSays(why)), C.bad)
             return
         end
         LOG('LAUNCHER: bug report: sending')

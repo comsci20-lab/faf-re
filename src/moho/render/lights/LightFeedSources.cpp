@@ -326,7 +326,9 @@ namespace moho::lights
       const bool isLight = particle.mTypeTag.view() == std::string_view("TLight");
       const int blend = static_cast<int>(particle.mBlendMode);
       const bool census = CensusEnabled();
-      const bool additive = blend == 3 || blend == 4;
+      // 2 adds the sprite to what is darker than it and takes from what is brighter: disruptor and quantum shots glow
+      // by it over the dark
+      const bool additive = blend >= 2 && blend <= 4;
       const bool alphaBlend =
         blend == 0; // a flame drawn with alpha blending lights when its ramp is hot, see FillColour
       if (!isLight && !additive && !alphaBlend && !census) {
@@ -648,13 +650,14 @@ namespace moho::lights
       }
       const std::string texturePath = PathOf(beam.mTexture1);
       const int beamBlend = static_cast<int>(beam.mBlendMode);
-      if (beamBlend != 3 && beamBlend != 4) {
+      // 2 adds the beam to what is darker than it and takes from what is brighter: the Colossus' beam glows by it
+      if (beamBlend < 2 || beamBlend > 4) {
         if (CensusEnabled()) {
           const TexEntry* t = LoadTexture(texturePath);
           CensusNote(
             "beam",
             "blend=" + std::to_string(beamBlend) + " tex=" + texturePath,
-            "no:blend mode is not additive",
+            "no:blend mode adds no light",
             beam.mWidth,
             t != nullptr ? &t->colour : nullptr
           );

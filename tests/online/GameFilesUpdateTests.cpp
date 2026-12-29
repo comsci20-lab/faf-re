@@ -15,6 +15,7 @@
 #include <system_error>
 #include <thread>
 
+#include "../FailedWrite.h"
 #include "moho/misc/GameFilesUpdate.h"
 #include "platform/PlatformDefines.h"
 
@@ -429,4 +430,64 @@ TEST(
   EXPECT_FALSE(std::filesystem::exists(faf / "bin" / "init_coop.lua"));
   EXPECT_TRUE(std::filesystem::exists(modStage / "bin" / "init_coop.lua"));
   std::filesystem::remove_all(faf);
+}
+
+TEST(
+  GameFilesUpdate,
+  AListThatCouldNotBeWrittenIsNotPutInPlace
+)
+{
+  const std::filesystem::path faf = Staged("full-disk");
+  const std::filesystem::path staging = moho::GAMEFILES_StagingFolder(faf);
+  {
+    const scfa::test::CRefusedWrites refused(staging / "ready.txt.part");
+    EXPECT_FALSE(moho::GAMEFILES_WriteStage(faf, {"faf", 3842, {"gamedata/lua.nx2"}}));
+  }
+  EXPECT_FALSE(std::filesystem::exists(staging / "ready.txt"));
+  EXPECT_FALSE(std::filesystem::exists(staging / "ready.txt.part"));
+  std::filesystem::remove_all(faf);
+}
+
+// FAF's init file can't run on a fa_path.lua that a full disk cut short.
+TEST(
+  GameFilesUpdate,
+  AFaPathThatCouldNotBeWrittenKeepsItsOldText
+)
+{
+  const std::filesystem::path faf = Staged("full-disk-path");
+  ASSERT_TRUE(moho::GAMEFILES_WriteStage(faf, {"faf", 3842, {"gamedata/lua.nx2"}}));
+  const std::string before = Read(faf / "fa_path.lua");
+  std::string log;
+  {
+    const scfa::test::CRefusedWrites refused(faf / "fa_path.lua.part");
+    log = moho::GAMEFILES_ApplyStaged(faf / "bin" / "init_faf.lua");
+  }
+  EXPECT_EQ(Read(faf / "fa_path.lua"), before);
+  EXPECT_FALSE(std::filesystem::exists(faf / "fa_path.lua.part"));
+  EXPECT_NE(log.find("fa_path.lua could not be written"), std::string::npos) << log;
+  EXPECT_EQ(Read(faf / "gamedata" / "lua.nx2"), "lua 3842");
+  std::filesystem::remove_all(faf);
+}
+
+TEST(
+  GameFilesUpdate,
+  AnInitFileThatCouldNotBeCopiedToTheStartKeepsItsOldText
+)
+{
+  const std::filesystem::path faf = Staged("full-disk-copy");
+  const std::filesystem::path start = FreshFolder("full-disk-start") / "bin";
+  Write(start / "init_faf.lua", "-- the old one");
+  Write(faf / "bin" / "init_faf.lua", "-- the new one");
+  std::string error;
+  {
+    const scfa::test::CRefusedWrites refused(start / "init_faf.lua.part");
+    error = moho::GAMEFILES_CopyBinFileToStart(start / "init_faf.lua", faf / "bin" / "init_faf.lua");
+  }
+  EXPECT_FALSE(error.empty());
+  EXPECT_EQ(Read(start / "init_faf.lua"), "-- the old one");
+  EXPECT_EQ(moho::GAMEFILES_CopyBinFileToStart(start / "init_faf.lua", faf / "bin" / "init_faf.lua"), "");
+  EXPECT_EQ(Read(start / "init_faf.lua"), "-- the new one");
+  EXPECT_FALSE(std::filesystem::exists(start / "init_faf.lua.part"));
+  std::filesystem::remove_all(faf);
+  std::filesystem::remove_all(start.parent_path());
 }

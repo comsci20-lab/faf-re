@@ -60,6 +60,30 @@ namespace platform::process
   /** The app's side of ShareLogs, set by the window system as gOpenInBrowserHook is. */
   extern bool (*gShareLogsHook)();
 
+  /** Asks the Android app to reopen its Game files setup screen cleanly once the game exits. */
+  [[nodiscard]] std::expected<void, std::string> OpenGameFiles();
+
+  /** The app's side of OpenGameFiles, set by the window system as gShareLogsHook is. */
+  extern bool (*gOpenGameFilesHook)();
+
+  struct AndroidStartupLanguage
+  {
+    std::string code;
+    bool forced = false;
+  };
+
+  /** Queries the Android app's UI language for startup (`forced` when changed explicitly on the setup screen). */
+  [[nodiscard]] std::expected<AndroidStartupLanguage, std::string> StartupLanguage();
+
+  /** The app's side of StartupLanguage, set by the window system as gShareLogsHook is. */
+  extern bool (*gStartupLanguageHook)(std::string& code, bool& forced);
+
+  /** Updates the Android app's per-app locale to match the game's language choice. */
+  [[nodiscard]] std::expected<void, std::string> SetAppLanguage(const std::string& code);
+
+  /** The app's side of SetAppLanguage, set by the window system as gShareLogsHook is. */
+  extern bool (*gSetAppLanguageHook)(const char* code);
+
   /** Only the APK's map generator. Android's generic Start, Run and Child::Spawn stay disabled. */
   using GenerateMap = std::expected<int, std::string>(
     const std::string& jar,
@@ -92,6 +116,8 @@ namespace platform::process
 
   /** Added in our engine implementation: whether Start can start programs on this system (an app can't). */
   [[nodiscard]] bool CanStartPrograms() noexcept;
+  /** Added in our engine implementation: whether `program` is a file that Start and Child::Spawn can start here. */
+  [[nodiscard]] bool CanStart(const std::string& program);
 
   /**
    * Added in our engine implementation (docs/servers/CLIENT_SERVER.md "The master server"): a program this one runs
@@ -121,7 +147,10 @@ namespace platform::process
     {
       return mExitCode;
     }
-    /** Asks it to end (Windows: ends it; POSIX: SIGTERM) and waits up to `wait` for it, then ends it outright. */
+    /** The system's number for it. */
+    [[nodiscard]] long long Id() const;
+    /** Asks it to end (Windows: ends it; POSIX: SIGTERM) and waits up to `wait` for it, then ends it outright. It has
+     * ended when this returns: its files are free. */
     void Stop(std::chrono::milliseconds wait);
 
   private:

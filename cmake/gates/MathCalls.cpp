@@ -91,19 +91,32 @@ namespace scfa::gates::math
       return !text.empty() && text.find_first_not_of("0123456789abcdef") == std::string_view::npos;
     }
 
-    /** Mach-O puts a '_' before each name of C. */
-    std::string_view NameInC(std::string_view symbol, bool machO)
+    /** Mach-O puts a '_' before each name of C, and so does Windows on x86. */
+    std::string_view NameInC(
+      std::string_view symbol,
+      Format format
+    )
     {
-      return machO && symbol.starts_with('_') ? symbol.substr(1) : symbol;
+      if (format == Format::Coff) {
+        constexpr std::string_view import = "__imp_"; // the address of a function in another module
+        symbol.remove_prefix(symbol.starts_with(import) ? import.size() : 0);
+        // Some have one of their own there (_hypot), so every '_' goes.
+        return symbol.substr(std::min(symbol.find_first_not_of('_'), symbol.size()));
+      }
+      return format == Format::MachO && symbol.starts_with('_') ? symbol.substr(1) : symbol;
     }
 
     /** The symbol that a relocation in a line of objdump names, of whatever kind it is, "" without one. */
-    std::string_view Referred(std::string_view line, bool machO)
+    std::string_view Referred(
+      std::string_view line,
+      Format format
+    )
     {
       std::string_view symbol = TakeLastWord(line);
       const std::string_view kind = TakeLastWord(line);
-      constexpr auto kinds =
-        std::to_array<std::string_view>({"ARM64_RELOC_", "X86_64_RELOC_", "R_X86_64_", "R_AARCH64_"});
+      constexpr auto kinds = std::to_array<std::string_view>(
+        {"ARM64_RELOC_", "X86_64_RELOC_", "R_X86_64_", "R_AARCH64_", "IMAGE_REL_AMD64_", "IMAGE_REL_I386_"}
+      );
       if (std::ranges::none_of(kinds, [kind](std::string_view start) { return kind.starts_with(start); })) {
         return {};
       }
@@ -111,12 +124,25 @@ namespace scfa::gates::math
           (symbol[at - 1] == '-' || symbol[at - 1] == '+') && IsHex(symbol.substr(at + 2))) {
         symbol = symbol.substr(0, at - 1);
       }
-      return NameInC(symbol, machO);
+      return NameInC(symbol, format);
     }
 
-    bool IsMachO(std::string_view bytes)
+    Format FormatOf(
+      std::string_view bytes
+    )
     {
-      return bytes.starts_with("\xcf\xfa\xed\xfe") || bytes.starts_with("\xce\xfa\xed\xfe");
+      using namespace std::string_view_literals;
+      constexpr auto starts = std::to_array<std::pair<std::string_view, Format>>({
+        {"\xcf\xfa\xed\xfe"sv, Format::MachO},
+        {"\xce\xfa\xed\xfe"sv, Format::MachO},
+        {"\x64\x86"sv, Format::Coff},         // x64
+        {"\x4c\x01"sv, Format::Coff},         // x86
+        {"\x00\x00\xff\xff"sv, Format::Coff}, // of either, with many sections (/bigobj)
+      });
+      const auto found = std::ranges::find_if(starts, [bytes](const auto& one) {
+        return bytes.starts_with(one.first);
+      });
+      return found == starts.end() ? Format::Elf : found->second;
     }
 
     /** An object of ThinLTO: LLVM's intermediate code, plain or in Apple's wrapper. */
@@ -150,6 +176,102 @@ namespace scfa::gates::math
       return text;
     }
 
+    void ReplaceEach(
+      std::string& text,
+      std::string_view old,
+      std::string_view by
+    )
+    {
+      for (std::size_t at = text.find(old); at != std::string::npos; at = text.find(old, at + by.size())) {
+        text.replace(at, old.size(), by);
+      }
+    }
+
+    /** Where the name of a function begins that Windows' demangler wrote: after its result and the way it is called. */
+    std::size_t NameAfterTheCall(
+      std::string_view function
+    )
+    {
+      constexpr auto ways =
+        std::to_array<std::string_view>({" __cdecl ", " __thiscall ", " __fastcall ", " __stdcall ", " __vectorcall "});
+      int depth = 0;
+      for (std::size_t at = 0; at < function.size(); ++at) {
+        depth += function[at] == '<' ? 1 : function[at] == '>' ? -1 : 0;
+        for (const std::string_view way : ways) {
+          if (depth == 0 && function.substr(at).starts_with(way)) {
+            return at + way.size();
+          }
+        }
+      }
+      return 0;
+    }
+
+    /** `public: void __cdecl A::f(struct B *)const ` as the other systems write it, `A::f(B*) const`. */
+    std::string FromWindows(
+      std::string_view function
+    )
+    {
+      const std::size_t start = NameAfterTheCall(function);
+      if (start == 0) {
+        return std::string(function);
+      }
+      const std::string_view rest = Trimmed(function.substr(start));
+      // Of a lambda in a function: "`void __cdecl f(int)'::`1'::<lambda_10>::operator()(void)const".
+      if (const std::size_t lambda = rest.rfind("::<lambda_"); rest.starts_with('`') && lambda != std::string_view::npos) {
+        const std::size_t end = rest.rfind("'::`", lambda);
+        if (end != std::string_view::npos && rest.find(">::operator()(", lambda) != std::string_view::npos) {
+          return FromWindows(rest.substr(1, end - 1));
+        }
+      }
+      std::string name(rest);
+      // A namespace without a name, which a type has with a number of its file: "struct 0x5A7AE12D::SkewClock".
+      ReplaceEach(name, "`anonymous namespace'", "(anonymous namespace)");
+      for (std::size_t at = name.find("0x"); at != std::string::npos; at = name.find("0x", at + 1)) {
+        const std::size_t end = name.find_first_not_of("0123456789ABCDEFabcdef", at + 2);
+        // the number has no leading zeros, so it can be shorter than eight digits
+        if (end > at + 2 && end <= at + 10 && name.compare(end, 2, "::") == 0) {
+          name.replace(at, end - at, "(anonymous namespace)");
+        }
+      }
+      for (const std::string_view kind : {"struct ", "class ", "enum ", "union "}) {
+        for (std::size_t at = name.find(kind); at != std::string::npos; at = name.find(kind, at)) {
+          if (at == 0 || std::string_view("(<, ").contains(name[at - 1])) {
+            name.erase(at, kind.size());
+          } else {
+            ++at; // the end of a longer word
+          }
+        }
+      }
+      ReplaceEach(name, "unsigned __int64", "unsigned long");
+      ReplaceEach(name, "__int64", "long");
+      ReplaceEach(name, " *", "*");
+      ReplaceEach(name, " &", "&");
+      ReplaceEach(name, "(void)", "()");
+      ReplaceEach(name, ")const", ") const");
+      return name;
+    }
+
+    /** `f(int)::$_10::operator()() const` as `f(int)`: the number counts the lambdas of the whole file. */
+    void WithoutLambda(
+      std::string& name
+    )
+    {
+      constexpr std::string_view mark = "::$_";
+      const std::size_t at = name.find(mark);
+      if (at == std::string::npos) {
+        return;
+      }
+      const std::string_view before = std::string_view(name).substr(0, at);
+      const std::size_t rest = name.find_first_not_of("0123456789", at + mark.size());
+      if (
+        rest != std::string::npos && name.compare(rest, 13, "::operator()(") == 0 &&
+        (before.ends_with(')') || before.ends_with(" const")) && !before.ends_with("(anonymous namespace)") &&
+        std::ranges::count(before, '(') == std::ranges::count(before, ')')
+      ) {
+        name.resize(at);
+      }
+    }
+
     std::string Loaded(System& system, const std::string& path)
     {
       std::optional<std::string> bytes = system.Load(path);
@@ -174,6 +296,23 @@ namespace scfa::gates::math
         allowed.emplace(line.substr(0, blank), Normalized(Trimmed(line.substr(blank))));
       });
       return allowed;
+    }
+
+    /**
+     * Windows on x86 has no `sinf` and the like in its library: its headers make `(float)sin((double)x)` of a call. So a
+     * function that may call the one may call the other there.
+     */
+    void AddThoseForDoubles(
+      Calls& allowed
+    )
+    {
+      Calls doubles;
+      for (const auto& [symbol, function] : allowed) {
+        if (symbol.ends_with('f') && IsMathFunction(symbol.substr(0, symbol.size() - 1))) {
+          doubles.emplace(symbol.substr(0, symbol.size() - 1), function);
+        }
+      }
+      allowed.merge(doubles);
     }
 
     // ---- What is kept ----
@@ -229,7 +368,7 @@ namespace scfa::gates::math
       const std::string* path = nullptr;
       std::string digest;
       bool bitcode = false;
-      bool machO = false;
+      Format format = Format::Elf;
       bool suspect = false; ///< it names a math function, so the callers are wanted
       Calls calls;
     };
@@ -284,8 +423,11 @@ namespace scfa::gates::math
             if (found == byPath.end()) {
               throw Failure(std::format("{} names an object that nobody asked for: {}", question_.nm, line));
             }
-            // In intermediate code nothing says which system it is for, so a '_' may be Mach-O's or the name's own.
-            if (IsMathFunction(symbol) || IsMathFunction(NameInC(symbol, true))) {
+            // In intermediate code nothing says which system it is for, so a '_' may be the system's or the name's own.
+            if (
+              IsMathFunction(symbol) || IsMathFunction(NameInC(symbol, Format::MachO)) ||
+              IsMathFunction(NameInC(symbol, Format::Coff))
+            ) {
               found->second->suspect = true; // each object is in one command, so no other thread writes here
             }
           });
@@ -295,7 +437,7 @@ namespace scfa::gates::math
       void FindCalls(Unknown& one) const
       {
         if (!one.bitcode) {
-          one.calls = InMachineCode(*one.path, one.machO);
+          one.calls = InMachineCode(*one.path, one.format);
           return;
         }
         // objdump finds no call in intermediate code.
@@ -310,15 +452,13 @@ namespace scfa::gates::math
         command.push_back(*one.path);
         // An empty index: compiled alone, as the link would without other files. It also takes out the marks of virtual
         // calls (-fwhole-program-vtables), which newer LLVMs refuse to make machine code of.
-        for (
-          const std::string& word :
-          {std::string("-o"), code, std::string("-Wno-override-module"), std::string("-fthinlto-index=/dev/null")}
-        ) {
+        for (const std::string& word :
+             {std::string("-o"), code, std::string("-Wno-override-module"), "-fthinlto-index=" + system_.Empty()}) {
           command.push_back(word);
         }
         try {
           system_.Run(command);
-          one.calls = InMachineCode(code, IsMachO(Loaded(system_, code)));
+          one.calls = InMachineCode(code, FormatOf(Loaded(system_, code)));
         } catch (...) {
           system_.Remove(code);
           throw;
@@ -326,7 +466,10 @@ namespace scfa::gates::math
         system_.Remove(code);
       }
 
-      Calls InMachineCode(const std::string& object, bool machO) const
+      Calls InMachineCode(
+        const std::string& object,
+        Format format
+      ) const
       {
         std::optional<std::map<std::string, std::string, std::less<>>> names;
         const auto nameAt = [&](std::string_view address) {
@@ -339,11 +482,11 @@ namespace scfa::gates::math
         const std::string disassembly =
           system_.Run({question_.objdump, "-dr", "--no-show-raw-insn", "-C", object});
         const std::string relocations = system_.Run({question_.objdump, "-r", object});
-        Calls calls = CallsIn(disassembly, relocations, machO, nameAt);
+        Calls calls = CallsIn(disassembly, relocations, format, nameAt);
 
         const std::string listing = system_.Run({question_.nm, "--quiet", "-u", object});
         EachLine(listing, [&](std::string_view line) {
-          const std::string symbol(NameInC(TakeLastWord(line), machO));
+          const std::string symbol(NameInC(TakeLastWord(line), format));
           if (IsMathFunction(symbol) &&
               std::ranges::none_of(calls, [&](const Call& call) { return call.first == symbol; })) {
             calls.emplace(symbol, kUnexplained);
@@ -404,7 +547,7 @@ namespace scfa::gates::math
       }
     }
     std::string name;
-    for (const char letter : function) {
+    for (const char letter : FromWindows(function)) {
       if (letter == '>') {
         name.erase(name.find_last_not_of(" \t") + 1); // "> >" and ">>"
       }
@@ -414,11 +557,14 @@ namespace scfa::gates::math
     for (std::size_t at = name.find(ndk); at != std::string::npos; at = name.find(ndk, at)) {
       name.replace(at, ndk.size(), "std::__1::");
     }
+    WithoutLambda(name);
     return name;
   }
 
   Calls CallsIn(
-    std::string_view disassembly, std::string_view relocations, bool machO,
+    std::string_view disassembly,
+    std::string_view relocations,
+    Format format,
     const std::function<std::string(std::string_view address)>& nameAt
   )
   {
@@ -438,7 +584,7 @@ namespace scfa::gates::math
       if (const std::size_t open = line.find(" <");
           open != std::string_view::npos && line.ends_with(">:") && IsHex(line.substr(0, open))) {
         function = line.substr(open + 2, line.size() - open - 4);
-        if (machO) {
+        if (format == Format::MachO) {
           // Apple's assembler labels the start of each section ltmp<number>. The function there is the symbol at that
           // address, and the static initialisers in __StaticInit have none.
           if (function.starts_with("ltmp")) {
@@ -449,13 +595,13 @@ namespace scfa::gates::math
           if (function.starts_with("ltmp") && section.ends_with("__StaticInit")) {
             function = kInitializer;
           }
-          if (function.starts_with("__GLOBAL__")) {
-            function.erase(0, 1);
-          }
+        }
+        if (function.starts_with("__GLOBAL__")) { // the '_' of a name of C, NameInC
+          function.erase(0, 1);
         }
         return;
       }
-      if (const std::string_view symbol = Referred(line, machO); IsMathFunction(symbol)) {
+      if (const std::string_view symbol = Referred(line, format); IsMathFunction(symbol)) {
         calls.emplace(symbol, Normalized(function));
       }
     });
@@ -466,9 +612,11 @@ namespace scfa::gates::math
       if (line.starts_with(heading)) {
         section = line.substr(heading.size());
         section = section.substr(0, section.rfind(']'));
-      } else if (const std::string_view symbol = Referred(line, machO);
-                 // What a profile counted names each function that was called: .llvm.call-graph-profile.
-                 IsMathFunction(symbol) && !code.contains(section) && !section.starts_with(".llvm.")) {
+      } else if (
+        const std::string_view symbol = Referred(line, format);
+        // What a profile counted names each function that was called: .llvm.call-graph-profile.
+        IsMathFunction(symbol) && !code.contains(section) && !section.starts_with(".llvm.")
+      ) {
         calls.emplace(symbol, kInData);
       }
     });
@@ -477,7 +625,10 @@ namespace scfa::gates::math
 
   Answer Check(System& system, const Question& question)
   {
-    const Calls allowed = Reviewed(Loaded(system, question.allowed));
+    Calls allowed = Reviewed(Loaded(system, question.allowed));
+    if (question.target.starts_with("i686-") && question.target.contains("-windows-")) {
+      AddThoseForDoubles(allowed);
+    }
     const std::string key = std::format(
       "{} | {} | {} | {} | {}", DigestOf(Loaded(system, question.program)), system.StateOf(question.nm),
       system.StateOf(question.objdump), system.StateOf(question.compiler), question.target
@@ -496,7 +647,7 @@ namespace scfa::gates::math
       one.digest = DigestOf(bytes);
       if (!known.contains(one.digest)) {
         one.bitcode = IsBitcode(bytes);
-        one.machO = IsMachO(bytes);
+        one.format = FormatOf(bytes);
         one.suspect = one.bitcode && NamesOperation(bytes);
       }
     });

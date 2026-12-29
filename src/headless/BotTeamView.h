@@ -116,12 +116,12 @@ namespace scfa::headless
     std::vector<remote::wire::SGridSlot> mSight;  // of the beat being written
     std::unique_ptr<LuaPlus::LuaState> mLuaState; // the table's own, apart from the decoder's
 
-    std::map<std::uint32_t, SProp> mProps;         // all there are
-    std::map<std::uint32_t, SProp> mKnown;         // as the team last saw them, which the file says
+    std::map<std::uint32_t, SProp> mProps;                // all there are
+    std::map<std::uint32_t, SProp> mKnown;                // as the team last saw them, which the file says
     std::unordered_map<std::uint32_t, SBotPlace> mPlaces; // of every prop, trees too, by the engine
-    std::unordered_set<std::uint32_t> mUnderwater; // props the engine holds on the sea bed
-    std::vector<bool> mTeam;                       // by army: itself and its allies
-    std::map<int, std::string> mAllies;            // by army: its last economy, as JSON
+    std::unordered_set<std::uint32_t> mUnderwater;        // props the engine holds on the sea bed
+    std::vector<bool> mTeam;                              // by army: itself and its allies
+    std::map<int, std::string> mAllies;                   // by army: its last economy, as JSON
     std::string mOut;
     bool mStartWritten = false; // the props of the start are in the file
     std::string mTeamWritten;

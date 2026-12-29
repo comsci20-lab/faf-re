@@ -220,7 +220,8 @@ namespace scfa::gal
     const RenderScaleRect& source,
     const RenderScaleRect& dest,
     const float sharpness,
-    const bool fast
+    const bool fast,
+    const ColourGradeValues& grade
   )
   {
     if (head >= std::size(mHeads)) {
@@ -271,6 +272,9 @@ namespace scfa::gal
     if (useFast) {
       constants.params[1] = 1.0f / static_cast<float>(targets.width);
       constants.params[2] = 1.0f / static_cast<float>(targets.height);
+      constants.grade[0] = grade.vibrance;
+      constants.grade[1] = grade.contrast;
+      constants.grade[2] = grade.film;
     }
     const bool twoPasses = sharpen && targets.middle != nullptr;
 

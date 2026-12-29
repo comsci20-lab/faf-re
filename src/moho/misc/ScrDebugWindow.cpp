@@ -14,6 +14,7 @@
 #include "imgui.h"
 
 #include "scfa/core/containers/String.h"
+#include "moho/app/WindowPlace.h"
 #include "moho/misc/CVirtualFileSystem.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/ScrActivation.h"
@@ -106,6 +107,12 @@ moho::ScrDebugWindow::ScrDebugWindow()
   mSavedY = prefs->GetInteger("Windows.Debug.y", -1);
   mSavedWidth = prefs->GetInteger("Windows.Debug.width", -1);
   mSavedHeight = prefs->GetInteger("Windows.Debug.height", -1);
+  if (mSavedX != -1 || mSavedY != -1) {
+    // The display it was on may be gone. The profile keeps the place there until the window is moved.
+    const WindowArea place = PlaceOnDisplays({mSavedX, mSavedY, mSavedWidth, mSavedHeight});
+    mSavedX = place.x;
+    mSavedY = place.y;
+  }
   SetBounds(mSavedX, mSavedY, mSavedWidth, mSavedHeight);
   int x = 0;
   int y = 0;

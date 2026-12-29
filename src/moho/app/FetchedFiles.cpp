@@ -53,6 +53,70 @@ namespace
     return false;
   }
 
+  /** `<Documents>/<another name>/<Company>/<Product>`: the folders beside `product`'s that are the game's too. */
+  std::vector<std::filesystem::path> OtherNames(
+    const std::filesystem::path& product
+  )
+  {
+    namespace fs = std::filesystem;
+    const fs::path below = product.parent_path().filename() / product.filename();
+    std::vector<fs::path> found;
+    std::error_code error;
+    for (fs::directory_iterator it(product.parent_path().parent_path().parent_path(), error), end; !error && it != end;
+         it.increment(error)) {
+      const fs::path other = it->path() / below;
+      // A link the player made between two of the names is one folder, not another.
+      if (std::error_code none; fs::is_directory(other, none) && !fs::equivalent(other, product, none)) {
+        found.push_back(other);
+      }
+    }
+    return found;
+  }
+
+  /** The files in `folder` and below. */
+  std::vector<std::filesystem::path> FilesBelow(
+    const std::filesystem::path& folder
+  )
+  {
+    std::vector<std::filesystem::path> files;
+    std::error_code error;
+    for (std::filesystem::recursive_directory_iterator it(folder, error), end; !error && it != end;
+         it.increment(error)) {
+      if (std::error_code ignored; it->is_regular_file(ignored)) {
+        files.push_back(it->path());
+      }
+    }
+    return files;
+  }
+
+  /** Takes `folder` away if nothing but empty folders is in it. */
+  void RemoveEmpty(
+    const std::filesystem::path& folder
+  )
+  {
+    std::vector<std::filesystem::path> inside;
+    std::error_code error;
+    for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
+      if (std::error_code ignored; it->is_directory(ignored) && !it->is_symlink(ignored)) {
+        inside.push_back(it->path());
+      }
+    }
+    std::ranges::for_each(inside, RemoveEmpty);
+    std::filesystem::remove(folder, error); // refuses one that isn't empty
+  }
+
+  /** Whether `a` and `b` are one file's copies: as long, and written at the same time. */
+  bool SameFile(
+    const std::filesystem::path& a,
+    const std::filesystem::path& b
+  )
+  {
+    std::error_code sizeA, sizeB, timeA, timeB;
+    return std::filesystem::file_size(a, sizeA) == std::filesystem::file_size(b, sizeB) &&
+      std::filesystem::last_write_time(a, timeA) == std::filesystem::last_write_time(b, timeB) && !sizeA && !sizeB &&
+      !timeA && !timeB;
+  }
+
   bool HasFolder(
     const std::filesystem::path& folder,
     const std::string& name
@@ -86,18 +150,11 @@ std::vector<std::filesystem::path> moho::fetched::BringBack(
 )
 {
   namespace fs = std::filesystem;
-  const fs::path product = vault.parent_path().filename() / vault.filename();
-  const fs::path games = vault.parent_path().parent_path();
   std::vector<fs::path> found;
-  std::error_code error;
-  for (fs::directory_iterator it(games.parent_path(), error), end; !error && it != end; it.increment(error)) {
-    if (it->path().filename() == games.filename()) {
-      continue;
-    }
+  for (const fs::path& other : OtherNames(vault)) {
     for (const char* const kind : {"maps", "mods"}) {
-      std::error_code none; // most folders beside it have nothing of the game's
-      for (fs::directory_iterator own(it->path() / product / kind, none), last; !none && own != last;
-           own.increment(none)) {
+      std::error_code none; // most have neither
+      for (fs::directory_iterator own(other / kind, none), last; !none && own != last; own.increment(none)) {
         if (std::error_code ignored; own->is_directory(ignored)) {
           found.push_back(own->path());
         }
@@ -118,6 +175,73 @@ std::vector<std::filesystem::path> moho::fetched::BringBack(
     }
   }
   return moved;
+}
+
+std::size_t moho::fetched::BringSaves(
+  const std::filesystem::path& documents,
+  const bool keep
+)
+{
+  namespace fs = std::filesystem;
+  std::size_t brought = 0;
+  for (const fs::path& other : OtherNames(documents)) {
+    const fs::path games = other.parent_path().parent_path();
+    RemoveEmpty(other);
+    const fs::path note = other / "scfa-re.txt";
+    std::error_code error;
+    if (keep && fs::exists(note, error)) {
+      continue;
+    }
+    bool whole = true;
+    for (const fs::path& file : FilesBelow(other)) {
+      const fs::path name = file.lexically_relative(other);
+      const fs::path kind = *name.begin();
+      if (keep ? kind != "replays" && kind != "savegames" : kind == "maps" || kind == "mods") {
+        continue; // the maps and mods are BringBack's
+      }
+      fs::path target = documents / name;
+      if (fs::exists(target, error)) {
+        if (keep && SameFile(file, target)) {
+          continue; // copied by a start that ended before the note
+        }
+        target.replace_filename(PathFromUtf8(
+          PathToUtf8(file.stem()) + " (" + PathToUtf8(games.filename()) + ")" + PathToUtf8(file.extension())
+        ));
+      }
+      if (fs::exists(target, error)) {
+        continue;
+      }
+      fs::create_directories(target.parent_path(), error);
+      std::error_code failed;
+      if (keep) {
+        // Under its name only once it is whole: the game may be ended, or the disk full, in the middle of it.
+        const fs::path part = target.parent_path() / PathFromUtf8(PathToUtf8(target.filename()) + ".part");
+        if (fs::copy_file(file, part, fs::copy_options::overwrite_existing, failed); !failed) {
+          fs::last_write_time(part, fs::last_write_time(file, error), error); // the lists show a replay's time
+          fs::rename(part, target, failed);
+        }
+        if (failed) {
+          fs::remove(part, error);
+        }
+      } else {
+        fs::rename(file, target, failed);
+      }
+      whole = whole && !failed;
+      brought += failed ? 0 : 1;
+    }
+    if (!keep) {
+      RemoveEmpty(other);
+    } else if (whole && fs::is_directory(other, error)) {
+      std::ofstream(note, std::ios::binary)
+        << "scfa-re copied the replays and saved games here to this folder, which it uses in every language now:\r\n"
+        << PathToUtf8(documents) << "\r\n\r\nThe original game still uses the folder this note is in.\r\n";
+    }
+    if (!fs::exists(other, error)) {
+      fs::remove(games / documents.parent_path().filename(), error); // these two only when they are empty
+      fs::remove(games, error);
+    }
+  }
+  return brought;
 }
 
 bool moho::fetched::Cached(
@@ -154,6 +278,7 @@ std::expected<std::filesystem::path, std::string> moho::fetched::Install(
     std::filesystem::create_directories(file.parent_path(), error);
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
     out.write(entries[i].data.data(), static_cast<std::streamsize>(entries[i].data.size()));
+    out.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
     if (!out) {
       const std::string why = StreamFailure(); // before the cleanup below can change it
       std::filesystem::remove_all(part, error);

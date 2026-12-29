@@ -102,11 +102,11 @@ table ScfaPhoneShare_State()
 
 *Interface · since 2026.12.004 · [source](../../../src/moho/app/LauncherPhoneShare.cpp)*
 
-{running, apkOnly, stopped, port, pin, phone, sent, filesSent, total, files, hasApk, apkSize, apkSent, apkDownloaded, announcing, addresses}.
+{running, apkOnly, stopped, port, pin, phone, sent, filesSent, total, files, hasApk, apkSize, apkSent, apkDownloaded, activeDownloads, idleSeconds, finished, cancelled, hasPlan, plannedTotal, plannedSent, plannedFiles, announcing, addresses}.
 
 **Returns**
 
-1. `table`: `running`, `stopped`, `port`, `pin`, `phone`, `sent`, `filesSent`, `total`, `files`, `announcing` and `addresses`
+1. `table`: `running`, `apkOnly`, `stopped`, `port`, `pin`, `phone`, `sent`, `filesSent`, `total`, `files`, `hasApk`, `apkSize`, `apkSent`, `apkDownloaded`, `activeDownloads`, `idleSeconds`, `finished`, `cancelled`, `hasPlan`, `plannedTotal`, `plannedSent`, `plannedFiles`, `announcing` and `addresses`
 
 ## ScfaPhoneShare_Stop
 

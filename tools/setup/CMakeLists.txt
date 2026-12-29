@@ -5,6 +5,8 @@
 
 add_library(scfa_setup_core STATIC
   Checks.cpp
+  FafClient.cpp
+  FafWrap.cpp
   GameFiles.cpp
   Install.cpp
   PlatformPosix.cpp
@@ -44,4 +46,13 @@ endif()
 if(SCFA_PLATFORM_WINDOWS)
   # The game's icon.
   target_sources(scfa_re_setup PRIVATE "${PROJECT_SOURCE_DIR}/src/moho/app/MohoResources.rc")
+endif()
+
+if(SCFA_PLATFORM_WINDOWS)
+  # What FAF's Java client starts in place of its game (FafWrap.h, docs/network/LEGACY_GPGNET.md): the engine beside it
+  # or FAF's exe. In the x64 package.
+  add_executable(scfa_faf_wrap WIN32 FafWrapMain.cpp)
+  scfa_ours(scfa_faf_wrap)
+  target_link_libraries(scfa_faf_wrap PRIVATE scfa_setup_core scfa_codegen version user32)
+  set_target_properties(scfa_faf_wrap PROPERTIES OUTPUT_NAME "scfa-faf-wrap" FOLDER "tools")
 endif()

@@ -14,33 +14,51 @@ local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
 local Glass = import('/scfa/modules/lua/ui/remaster/glass.lua')
 local OptionsPage = import('/scfa/modules/lua/ui/launcher/optionspage.lua')
 
+local langMod
+local function Lang()
+    if langMod == nil then
+        local ok, m = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+        langMod = ok and type(m) == 'table' and type(m.T) == 'function' and m or false
+    end
+    return langMod or nil
+end
+local LangUI = {
+    T = function(text, ...)
+        local m = Lang()
+        if m then return m.T(text, unpack(arg)) end
+        return arg.n > 0 and string.format(text, unpack(arg)) or text
+    end,
+    Mark = function(text) return text end,
+    WidthChars = Glass.WidthChars,
+}
+
 local P = Vector.Parts
 local N = P.N
 local Argb = Glass.Argb
 
-local kPages = { 'Analysis', 'Standard', 'Chart', 'Graph', 'Dual' }
+local kPages = { LangUI.Mark('Analysis'), LangUI.Mark('Standard'), LangUI.Mark('Chart'), LangUI.Mark('Graph'), LangUI.Mark('Dual') }
 local kPageIcon = { Analysis = 5, Standard = 1, Chart = 2, Graph = 3, Dual = 4 }
 -- The graph's statistics: FAF's list and order (hotstats.lua info_dialog), its paths into the score data and the
 -- rates' factor.
 local kStats = {
-    { 'Total Units Built', 'general', 'built', 'count' }, { 'Units Still Alive', 'general', 'currentunits' },
-    { 'Total Energy Produced', 'resources', 'energyin', 'total' }, { 'Total Mass Produced', 'resources', 'massin', 'total' },
-    { 'Score', 'general', 'score' }, { 'Total Kills', 'general', 'kills', 'count' },
-    { 'Total Losses', 'general', 'lost', 'count' }, { 'Energy Rate', 'resources', 'energyin', 'rate', mul = 10 },
-    { 'Total Energy Spent', 'resources', 'energyout', 'total' },
-    { 'Total Energy Wasted', 'resources', 'energyout', 'excess' }, { 'Mass Rate', 'resources', 'massin', 'rate', mul = 10 },
-    { 'Total Mass Spent', 'resources', 'massout', 'total' }, { 'Total Mass Wasted', 'resources', 'massout', 'excess' },
-    { 'Air Units Built', 'units', 'air', 'built' }, { 'Air Units Killed', 'units', 'air', 'kills' },
-    { 'Air Units Lost', 'units', 'air', 'lost' }, { 'Land Units Built', 'units', 'land', 'built' },
-    { 'Land Units Killed', 'units', 'land', 'kills' }, { 'Land Units Lost', 'units', 'land', 'lost' },
-    { 'Naval Units Built', 'units', 'naval', 'built' }, { 'Naval Units Killed', 'units', 'naval', 'kills' },
-    { 'Naval Units Lost', 'units', 'naval', 'lost' }, { 'Experimentals Built', 'units', 'experimental', 'built' },
-    { 'Experimentals Killed', 'units', 'experimental', 'kills' },
-    { 'Experimentals Lost', 'units', 'experimental', 'lost' }, { 'Structures Built', 'units', 'structures', 'built' },
-    { 'Structures Killed', 'units', 'structures', 'kills' }, { 'Structures Lost', 'units', 'structures', 'lost' },
-    { 'ACUs Killed', 'units', 'cdr', 'kills' }, { 'ACUs Lost', 'units', 'cdr', 'lost' },
+    { LangUI.Mark('Total Units Built'), 'general', 'built', 'count' }, { LangUI.Mark('Units Still Alive'), 'general', 'currentunits' },
+    { LangUI.Mark('Total Energy Produced'), 'resources', 'energyin', 'total' }, { LangUI.Mark('Total Mass Produced'), 'resources', 'massin', 'total' },
+    { LangUI.Mark('Score'), 'general', 'score' }, { LangUI.Mark('Total Kills'), 'general', 'kills', 'count' },
+    { LangUI.Mark('Total Losses'), 'general', 'lost', 'count' }, { LangUI.Mark('Energy Rate'), 'resources', 'energyin', 'rate', mul = 10 },
+    { LangUI.Mark('Total Energy Spent'), 'resources', 'energyout', 'total' },
+    { LangUI.Mark('Total Energy Wasted'), 'resources', 'energyout', 'excess' }, { LangUI.Mark('Mass Rate'), 'resources', 'massin', 'rate', mul = 10 },
+    { LangUI.Mark('Total Mass Spent'), 'resources', 'massout', 'total' }, { LangUI.Mark('Total Mass Wasted'), 'resources', 'massout', 'excess' },
+    { LangUI.Mark('Air Units Built'), 'units', 'air', 'built' }, { LangUI.Mark('Air Units Killed'), 'units', 'air', 'kills' },
+    { LangUI.Mark('Air Units Lost'), 'units', 'air', 'lost' }, { LangUI.Mark('Land Units Built'), 'units', 'land', 'built' },
+    { LangUI.Mark('Land Units Killed'), 'units', 'land', 'kills' }, { LangUI.Mark('Land Units Lost'), 'units', 'land', 'lost' },
+    { LangUI.Mark('Naval Units Built'), 'units', 'naval', 'built' }, { LangUI.Mark('Naval Units Killed'), 'units', 'naval', 'kills' },
+    { LangUI.Mark('Naval Units Lost'), 'units', 'naval', 'lost' }, { LangUI.Mark('Experimentals Built'), 'units', 'experimental', 'built' },
+    { LangUI.Mark('Experimentals Killed'), 'units', 'experimental', 'kills' },
+    { LangUI.Mark('Experimentals Lost'), 'units', 'experimental', 'lost' }, { LangUI.Mark('Structures Built'), 'units', 'structures', 'built' },
+    { LangUI.Mark('Structures Killed'), 'units', 'structures', 'kills' }, { LangUI.Mark('Structures Lost'), 'units', 'structures', 'lost' },
+    { LangUI.Mark('ACUs Killed'), 'units', 'cdr', 'kills' }, { LangUI.Mark('ACUs Lost'), 'units', 'cdr', 'lost' },
 }
-local kQuick = { { 'Score', 5 }, { 'Mass in', 4 }, { 'Energy in', 3 }, { 'Total built', 1 }, { 'Total kills', 6 } }
+local kQuick = { { LangUI.Mark('Score'), 5 }, { LangUI.Mark('Mass in'), 4 }, { LangUI.Mark('Energy in'), 3 }, { LangUI.Mark('Total built'), 1 }, { LangUI.Mark('Total kills'), 6 } }
 local kAcu = 'M18 4H30L35 8L37 17L43 23V33H36.5L35 26L32.5 21.5L31.5 27L35.5 37L36.5 44H27.5L26.5 33L24 26.5L21.5 33L20.5 ' ..
     '44H11.5L12.5 37L16.5 27L15.5 21.5L13 26L11.5 33H5V23L11 17L13 8Z'
 local kPageIcons = {
@@ -52,16 +70,16 @@ local kPageIcons = {
 }
 -- FAF's table: its three sets of columns and their value kinds (score.lua tabs), in the design's words.
 local kTables = {
-    { title = 'General', key = 'general', columns = { { 'Score', 'score' }, { 'Kills', 'kills' }, { 'Built', 'built' },
-        { 'Losses', 'lost' }, { 'Mass', 'mass' }, { 'Energy', 'energy' } },
-        types = { { 'Count', 'count' }, { 'Mass Value', 'mass' }, { 'Energy Value', 'energy' } } },
-    { title = 'Units', key = 'units', columns = { { 'ACU', 'cdr' }, { 'Land', 'land' }, { 'Naval', 'naval' },
-        { 'Air', 'air' }, { 'Structures', 'structures' }, { 'Experimental', 'experimental' } },
-        types = { { 'Kills', 'kills' }, { 'Built', 'built' }, { 'Losses', 'lost' } } },
-    { title = 'Resources', key = 'resources', columns = { { 'Mass Collected', 'massin' }, { 'Mass Spent', 'massout' },
-        { 'Mass Wasted', 'massover' }, { 'Energy Collected', 'energyin' }, { 'Energy Spent', 'energyout' },
-        { 'Energy Wasted', 'energyover' } },
-        types = { { 'Total', 'total' }, { 'Rate', 'rate' } } },
+    { title = LangUI.Mark('General'), key = 'general', columns = { { LangUI.Mark('Score'), 'score' }, { LangUI.Mark('Kills'), 'kills' }, { LangUI.Mark('Built'), 'built' },
+        { LangUI.Mark('Losses'), 'lost' }, { LangUI.Mark('Mass'), 'mass' }, { LangUI.Mark('Energy'), 'energy' } },
+        types = { { LangUI.Mark('Count'), 'count' }, { LangUI.Mark('Mass Value'), 'mass' }, { LangUI.Mark('Energy Value'), 'energy' } } },
+    { title = LangUI.Mark('Units'), key = 'units', columns = { { LangUI.Mark('ACU'), 'cdr' }, { LangUI.Mark('Land'), 'land' }, { LangUI.Mark('Naval'), 'naval' },
+        { LangUI.Mark('Air'), 'air' }, { LangUI.Mark('Structures'), 'structures' }, { LangUI.Mark('Experimental'), 'experimental' } },
+        types = { { LangUI.Mark('Kills'), 'kills' }, { LangUI.Mark('Built'), 'built' }, { LangUI.Mark('Losses'), 'lost' } } },
+    { title = LangUI.Mark('Resources'), key = 'resources', columns = { { LangUI.Mark('Mass Collected'), 'massin' }, { LangUI.Mark('Mass Spent'), 'massout' },
+        { LangUI.Mark('Mass Wasted'), 'massover' }, { LangUI.Mark('Energy Collected'), 'energyin' }, { LangUI.Mark('Energy Spent'), 'energyout' },
+        { LangUI.Mark('Energy Wasted'), 'energyover' } },
+        types = { { LangUI.Mark('Total'), 'total' }, { LangUI.Mark('Rate'), 'rate' } } },
 }
 local kTeams = { 'ff8ed3de', 'ffff7a6c', 'ff7fe08a', 'ffeebf3a', 'ffc84aff', 'ffff9d2e', 'ff4a6cff', 'ffe8e8e8' }
 
@@ -115,15 +133,15 @@ local function MatchLine()
     end
     local share = scenario.Options and scenario.Options.Share
     if share == 'ShareUntilDeath' then
-        table.insert(parts, 'Share Until Death')
+        table.insert(parts, LangUI.T('Share Until Death'))
     elseif share == 'FullShare' then
-        table.insert(parts, 'Full Share')
+        table.insert(parts, LangUI.T('Full Share'))
     end
     local clock = tostring(GetGameTime())
     if string.sub(clock, 1, 3) == '00:' then
         clock = string.sub(clock, 4) -- 40:56 rather than 00:40:56
     end
-    table.insert(parts, 'Game time ' .. clock)
+    table.insert(parts, LangUI.T('Game time %s', clock))
     return table.concat(parts, '  \194\183  ')
 end
 
@@ -157,12 +175,14 @@ function Open(victory, scoreData, onExit, onClassic, replay)
     LayoutHelpers.FillParent(root, frame)
     root.Depth:Set(frame:GetTopmostDepth() + 1) -- once: a function would count this layer itself
     root:DisableHitTest()
-    local cover = Widgets.Modal(root, math.min(1832 * 0.8, units[1] - 16), math.min(1020 * 0.8, units[2] - 16),
+    local width = math.min(1832 * 0.8, units[1] - 16)
+    local cover = Widgets.Modal(root, width, math.min(1020 * 0.8, units[2] - 16),
         { bare = true, dim = 'b8000000' })
     cover.Close = replay and Close or function() end
     local panel = cover.panel
     local skin = Frame.Faction(UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName() or 'uef')
-    Frame.Attach(panel, 'holo', skin, 0)
+    -- the brackets at its sides need some 22 units: a window nearly as wide as the screen goes without
+    Frame.Attach(panel, units[1] - width >= 44 and 'holo' or 'holo_full', skin, 0)
     local canvas = Glass.Canvas(panel, skin)
     local T = canvas.T
     local px = Glass.Px()
@@ -173,20 +193,21 @@ function Open(victory, scoreData, onExit, onClassic, replay)
     current = screen
 
     -- Title, the match's line, the tabs.
-    local title = replay and 'Replay analysis' or victory == true and 'Victory' or victory == false and 'Defeat' or 'Score'
+    local title = replay and LangUI.T('Replay analysis') or victory == true and LangUI.T('Victory') or victory == false and LangUI.T('Defeat') or LangUI.T('Score')
     canvas.Text(screen.fixed, W / 2, 52, title, 34, 'fff4fbfc', 'title', 'middle')
     canvas.Picture(screen.fixed, W / 2 - 554, 52 - 11.56 - 9, 1108, 18, 7, 'etitle', function()
-        return P.HoloTitle(T, W / 2, 52 - 34 * 0.34, 1100, string.len(title) * 34 * 0.3 + 30)
+        return P.HoloTitle(T, W / 2, 52 - 34 * 0.34, 1100, LangUI.WidthChars(title) * 34 * 0.3 + 30)
     end)
     canvas.Text(screen.fixed, W / 2, 84, replay and replay.caption or MatchLine(), 15, Argb(T.soft), false, 'middle')
 
     local Paint
     local function Tabs()
-        local icons = {}
+        local icons, labels = {}, {}
         for i, page in kPages do
             icons[i] = kPageIcons[kPageIcon[page]]
+            labels[i] = LangUI.T(page)
         end
-        canvas.Tabs(screen.body, 22, W - 44, 98, math.min(250, (W - 44) / table.getn(kPages)), kPages, icons, screen.page,
+        canvas.Tabs(screen.body, 22, W - 44, 98, math.min(250, (W - 44) / table.getn(kPages)), labels, icons, screen.page,
             function(i)
                 screen.page = i
                 ForkThread(Paint)
@@ -199,7 +220,7 @@ function Open(victory, scoreData, onExit, onClassic, replay)
         local list = screen.body
         for i, t in kTables do
             local index = i
-            canvas.Chip(list, X + (i - 1) * 150, Y, 140, t.title, screen.table == i, function()
+            canvas.Chip(list, X + (i - 1) * 150, Y, 140, LangUI.T(t.title), screen.table == i, function()
                 screen.table, screen.type, screen.sort, screen.down = index, 1, 1, true
                 ForkThread(Paint)
             end)
@@ -207,7 +228,7 @@ function Open(victory, scoreData, onExit, onClassic, replay)
         local types = set.types
         for i, t in types do
             local index = i
-            canvas.Chip(list, X + Wd - (table.getn(types) - i + 1) * 150, Y, 140, t[1], screen.type == i, function()
+            canvas.Chip(list, X + Wd - (table.getn(types) - i + 1) * 150, Y, 140, LangUI.T(t[1]), screen.type == i, function()
                 screen.type = index
                 ForkThread(Paint)
             end)
@@ -244,7 +265,7 @@ function Open(victory, scoreData, onExit, onClassic, replay)
         canvas.Picture(list, X - 1, ty - 1, Wd + 2, 62 + bodyH, 2, 'etable', function()
             return '<path d="' .. P.Box(X, ty, Wd, 60 + bodyH, 8) .. '" fill="#04080a" fill-opacity=".5"/>'
         end)
-        canvas.Text(list, X + 24, ty + 37, 'Player', 15, Argb(T.soft), true)
+        canvas.Text(list, X + 24, ty + 37, LangUI.T('Player'), 15, Argb(T.soft), true)
         for c, column in set.columns do
             local index = c
             local cx = X + 420 + cw * (c - 0.5)
@@ -253,7 +274,8 @@ function Open(victory, scoreData, onExit, onClassic, replay)
                 return '<path d="' .. P.Box(cx - cw / 2 + 4, ty + 8, cw - 8, 44, 5) .. '" fill="#' .. T.glow .. '" opacity=".2"/>'
             end)
             local Light = Glass.Lights(nil, lit)
-            canvas.Text(list, cx, ty + 36, column[1], 15, on and 'ffffffff' or Argb(T.soft), true, 'middle')
+            canvas.Fit(canvas.Text(list, cx, ty + 36, LangUI.T(column[1]), 15, on and 'ffffffff' or Argb(T.soft), true, 'middle'),
+                cw - 16)
             if on then
                 canvas.Picture(list, cx - 7, ty + 42, 14, 10, 6, 'esort' .. (screen.down and 'd' or 'u'), function()
                     return '<path d="M' .. N(cx - 5) .. ' ' .. N(ty + (screen.down and 44 or 49)) .. 'l5 ' ..
@@ -294,7 +316,7 @@ function Open(victory, scoreData, onExit, onClassic, replay)
             local mine = player.index == me
             rc.Text(list, X + 60, y + 31, tostring(player.name), 17, mine and 'ffff9d2e' or player.out and 'ff8d9a9d' or
                 'ffeef4f5', mine)
-            rc.Text(list, X + 400, y + 31, player.out and 'Defeated' or (victory ~= nil and 'Victory' or ''), 12.5,
+            rc.Text(list, X + 400, y + 31, player.out and LangUI.T('Defeated') or (victory ~= nil and LangUI.T('Victory') or ''), 12.5,
                 player.out and 'ffff7a6c' or 'ff7fe08a', true, 'end')
             for c = 1, 6 do
                 rc.Text(list, X + 420 + cw * (c - 0.5), y + 31, Short(Value(player, c)), 17,
@@ -403,7 +425,7 @@ function Open(victory, scoreData, onExit, onClassic, replay)
         local function PX(t) return gx + gw * t / endTime end
         local function PY(v) return gy + gh - gh * math.sqrt(math.max(0, v) / mx) end
         if not small then
-            canvas.Text(list, X + 8, Y + 26, kStats[s][1], 26, 'ffffffff', 'title')
+            canvas.Text(list, X + 8, Y + 26, LangUI.T(kStats[s][1]), 26, 'ffffffff', 'title')
         end
         -- Which statistic: a dropdown on the right.
         local ddx = X + Wd - 330
@@ -413,7 +435,7 @@ function Open(victory, scoreData, onExit, onClassic, replay)
                 (screen.dd and T.core or T.dim) .. '"/><g transform="translate(' .. N(ddx + 300) .. ' ' .. N(Y + 11) ..
                 ') scale(.9)"><path d="' .. chev .. '" fill="none" stroke="#' .. T.arrow .. '" stroke-width="2.2"/></g>'
         end)
-        canvas.Text(list, ddx + 14, Y + 25.5, kStats[s][1], 15, 'ffffffff', true)
+        canvas.Text(list, ddx + 14, Y + 25.5, LangUI.T(kStats[s][1]), 15, 'ffffffff', true)
         canvas.Area(list, ddx, Y + 4, 330, 32, 20, function(event)
             if event.Type == 'ButtonPress' and event.Modifiers.Left then
                 screen.dd = not screen.dd
@@ -517,7 +539,7 @@ function Open(victory, scoreData, onExit, onClassic, replay)
         if not small then
             for i, quick in kQuick do
                 local stat = quick[2]
-                canvas.Chip(list, X + 8 + (i - 1) * 150, Y + Hd - 34, 140, quick[1], s == stat, function()
+                canvas.Chip(list, X + 8 + (i - 1) * 150, Y + Hd - 34, 140, LangUI.T(quick[1]), s == stat, function()
                     screen.stat, screen.dd = stat, false
                     ForkThread(screen.Repaint)
                 end)
@@ -535,7 +557,7 @@ function Open(victory, scoreData, onExit, onClassic, replay)
         end)
         table.insert(readout, box)
         local timeText = canvas.Text(list, 0, 0, '', 15, Argb(T.core), true, nil, 13)
-        local statText = canvas.Text(list, 0, 0, kStats[s][1], 11.5, Argb(T.soft), false, nil, 13)
+        local statText = canvas.Text(list, 0, 0, LangUI.T(kStats[s][1]), 11.5, Argb(T.soft), false, nil, 13)
         table.insert(readout, timeText)
         table.insert(readout, statText)
         local marks = {}
@@ -628,7 +650,7 @@ function Open(victory, scoreData, onExit, onClassic, replay)
                 if i == s then
                     dc.Solid(list, lx + 4, ry, 3, 26, 32, Argb(T.core))
                 end
-                dc.Text(list, lx + 16, ry + 18, stat[1], 14, i == s and 'ffffffff' or Argb(T.text), i == s, nil, 33)
+                dc.Text(list, lx + 16, ry + 18, LangUI.T(stat[1]), 14, i == s and 'ffffffff' or Argb(T.text), i == s, nil, 33)
                 dc.Area(list, lx + 4, ry, rowW, 26, 34, function(event)
                     if event.Type == 'MouseEnter' then
                         hov:Show()
@@ -649,13 +671,13 @@ function Open(victory, scoreData, onExit, onClassic, replay)
     -- The Chart page's groups (esChart): FAF's bar charts. Overview draws four groups in a panel a player; the other
     -- chips one group for everyone. Each part: label, colour, statistic.
     local kCharts = {
-        { 'Overview' },
-        { 'Mass', { { 'Mass collected', '7fd23a', 4 }, { 'Mass wasted', '3e6a17', 13 } } },
-        { 'Energy', { { 'Energy collected', 'ffb02e', 3 }, { 'Energy wasted', '9a6418', 10 } } },
-        { 'Built Stats', { { 'Air', '39b0be', 14 }, { 'Land', 'a9783a', 17 }, { 'Naval', '4a5ee0', 20 },
-            { 'Experimental', 'b04aa8', 23 }, { 'Structures', '7d8a8e', 26 } } },
-        { 'Kill Stats', { { 'Air', '39b0be', 15 }, { 'Land', 'a9783a', 18 }, { 'Naval', '4a5ee0', 21 },
-            { 'Experimental', 'b04aa8', 24 }, { 'Structures', '7d8a8e', 27 } } },
+        { LangUI.Mark('Overview') },
+        { LangUI.Mark('Mass'), { { LangUI.Mark('Mass collected'), '7fd23a', 4 }, { LangUI.Mark('Mass wasted'), '3e6a17', 13 } } },
+        { LangUI.Mark('Energy'), { { LangUI.Mark('Energy collected'), 'ffb02e', 3 }, { LangUI.Mark('Energy wasted'), '9a6418', 10 } } },
+        { LangUI.Mark('Built Stats'), { { LangUI.Mark('Air'), '39b0be', 14 }, { LangUI.Mark('Land'), 'a9783a', 17 }, { LangUI.Mark('Naval'), '4a5ee0', 20 },
+            { LangUI.Mark('Experimental'), 'b04aa8', 23 }, { LangUI.Mark('Structures'), '7d8a8e', 26 } } },
+        { LangUI.Mark('Kill Stats'), { { LangUI.Mark('Air'), '39b0be', 15 }, { LangUI.Mark('Land'), 'a9783a', 18 }, { LangUI.Mark('Naval'), '4a5ee0', 21 },
+            { LangUI.Mark('Experimental'), 'b04aa8', 24 }, { LangUI.Mark('Structures'), '7d8a8e', 27 } } },
     }
     local function Final(s, index)
         local values = Series(s)[index]
@@ -733,7 +755,7 @@ function Open(victory, scoreData, onExit, onClassic, replay)
         end)
         Sign(list, player, X + 12, Y + 13, 17, 8)
         canvas.Text(list, X + 36, Y + 27, tostring(player.name), 14.5, player.out and 'ff8d9a9d' or 'ffeef4f5', true)
-        local status = player.out and 'Defeated' or (victory ~= nil and 'Victory' or '')
+        local status = player.out and LangUI.T('Defeated') or (victory ~= nil and LangUI.T('Victory') or '')
         canvas.Text(list, X + Wd - 12, Y + 27, status, 12, player.out and Argb(T.soft) or 'ff7fe08a', true, 'end')
         for g = 2, 5 do
             local i = g - 1
@@ -780,9 +802,9 @@ function Open(victory, scoreData, onExit, onClassic, replay)
             end
             return o
         end)
-        canvas.Text(list, X + 16, Y + 28, kCharts[group][1], 18, 'ffffffff', 'title')
+        canvas.Text(list, X + 16, Y + 28, LangUI.T(kCharts[group][1]), 18, 'ffffffff', 'title')
         for i, part in parts do
-            canvas.Text(list, X + Wd - 16 - (table.getn(parts) - i + 1) * 128 + 16, Y + 26, part[1], 12, Argb(T.text))
+            canvas.Text(list, X + Wd - 16 - (table.getn(parts) - i + 1) * 128 + 16, Y + 26, LangUI.T(part[1]), 12, Argb(T.text))
         end
         for p, player in players do
             local cx = X + 20 + step * (p - 0.5)
@@ -809,7 +831,7 @@ function Open(victory, scoreData, onExit, onClassic, replay)
         if not small then
             for i, chart in kCharts do
                 local index = i
-                canvas.Chip(screen.body, X + (i - 1) * 150, Y + Hd - 34, 140, chart[1], screen.chart == i, function()
+                canvas.Chip(screen.body, X + (i - 1) * 150, Y + Hd - 34, 140, LangUI.T(chart[1]), screen.chart == i, function()
                     screen.chart = index
                     ForkThread(screen.Repaint)
                 end)
@@ -865,20 +887,22 @@ function Open(victory, scoreData, onExit, onClassic, replay)
             N(iy + 8.5) .. '" width="8" height="10" rx="1"/><path d="M' .. N(ix + 168.5) .. ' ' .. N(iy + 8.5) .. 'V' ..
             N(iy + 6.5) .. 'H' .. N(ix + 176.5) .. 'V' .. N(iy + 16.5) .. 'H' .. N(ix + 173.5) .. '"/></g>'
     end)
-    canvas.Text(screen.fixed, ix + 12, iy + 20, 'Replay ID', 13, Argb(T.soft))
-    canvas.Text(screen.fixed, ix + 80, iy + 20, id and tostring(id) or 'not saved', 14, 'ffeef4f5', true)
-    local copyText = canvas.Text(screen.fixed, ix + 184, iy + 20, 'Copy', 12.5, Argb(T.core), true)
+    canvas.Fit(canvas.Text(screen.fixed, ix + 12, iy + 20, LangUI.T('Replay ID'), 13, Argb(T.soft)), 64)
+    canvas.Fit(canvas.Text(screen.fixed, ix + 80, iy + 20, id and tostring(id) or LangUI.T('not saved'), 14, 'ffeef4f5',
+        true), 80)
+    local copyText = canvas.Fit(canvas.Text(screen.fixed, ix + 184, iy + 20, LangUI.T('Copy'), 12.5, Argb(T.core), true), 60)
     canvas.Area(screen.fixed, ix, iy, 250, 30, 20, function(event)
         if event.Type == 'ButtonPress' and event.Modifiers.Left and id then
             if rawget(_G, 'CopyToClipboard') then
                 CopyToClipboard(tostring(id))
             end
-            copyText:SetText('Copied')
+            copyText:SetText(LangUI.T('Copied'))
+            canvas.Fit(copyText, 60)
             return true
         end
     end)
     if onClassic then
-        canvas.Chip(screen.fixed, W - 510, H - 72, 190, 'Classic scoreboard', false, function()
+        canvas.Chip(screen.fixed, W - 510, H - 72, 190, LangUI.T('Classic scoreboard'), false, function()
             ForkThread(function()
                 if current == screen then
                     Close()
@@ -887,7 +911,7 @@ function Open(victory, scoreData, onExit, onClassic, replay)
             end)
         end)
     end
-    canvas.Button(screen.fixed, W - 300, H - 84, 250, 52, replay and 'Back to replays' or 'Exit', 20, function()
+    canvas.Button(screen.fixed, W - 300, H - 84, 250, 52, replay and LangUI.T('Back to replays') or LangUI.T('Exit'), 20, function()
         if onExit then
             onExit()
         end

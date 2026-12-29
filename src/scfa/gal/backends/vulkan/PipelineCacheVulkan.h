@@ -55,6 +55,7 @@ namespace scfa::gal::vulkan
     std::string mPath; // empty: the cache isn't kept on disk
     std::chrono::steady_clock::time_point mLastCheck{};
     PipelineCacheSchedule mSchedule{kLongestUnsaved}; // the thread's while it runs
+    bool mFailureLogged = false;                      // as mSchedule
     backend::BackgroundWorker mWorker;
   };
 } // namespace scfa::gal::vulkan

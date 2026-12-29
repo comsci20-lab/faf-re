@@ -39,6 +39,8 @@ namespace moho
   // A frame without a shadow map builds the scene from the view's own mesh batch instead of gathering the view a
   // second time for it.
   int ren_RayViewBatch = 1;
+  // Ambient and bounce light leave out the rays that stay above everything in the scene (RayRoofs.h).
+  int ren_RayRoofs = 1;
 
   namespace
   {
@@ -72,6 +74,13 @@ namespace moho
       "Ray-traced scene in a frame without a shadow map (shadows off, or zoomed out past them): 1 (default) builds it "
       "from the meshes the view gathers for its own drawing, 0 gathers the view a second time for it.",
       &ren_RayViewBatch
+    );
+    TConVar<int> gTConVar_ren_RayRoofs(
+      "ren_RayRoofs",
+      "ren_RayAo and ren_RayBounce: 1 (default) rays that stay above everything the ray-traced scene holds along their "
+      "way, by a map of its heights, aren't traced, as they would meet nothing; 0 every ray is traced, as before. The "
+      "picture is the same.",
+      &ren_RayRoofs
     );
     TConVar<int> gTConVar_ren_RayTerrainStep(
       "ren_RayTerrainStep",
@@ -204,6 +213,7 @@ namespace moho
     const std::uint32_t triangleCount = file.mIndexCount / 3U;
     const std::uint32_t boneCount = skinned ? std::max<std::uint32_t>(file.mSkinBoneCount, 1U) : 1U;
     mesh.pieces.assign(boneCount, 0U);
+    mesh.bounds.assign(boneCount, RayPieceBounds{});
 
     std::vector<std::vector<std::uint32_t>> triangles(boneCount);
     for (std::uint32_t triangle = 0U; triangle < triangleCount; ++triangle) {
@@ -241,6 +251,14 @@ namespace moho
             uvs.push_back(vertices[vertex].mTexCoord0[1]);
           }
           pieceIndices.push_back(remap[vertex]);
+        }
+      }
+      RayPieceBounds& bounds = mesh.bounds[bone];
+      for (std::size_t axis = 0U; axis < 3U; ++axis) {
+        bounds.low[axis] = bounds.high[axis] = positions[axis];
+        for (std::size_t at = axis; at < positions.size(); at += 3U) {
+          bounds.low[axis] = std::min(bounds.low[axis], positions[at]);
+          bounds.high[axis] = std::max(bounds.high[axis], positions[at]);
         }
       }
       scfa::gal::RayGeometryDesc desc;
@@ -338,6 +356,9 @@ namespace moho
           ray.mask = scfa::gal::kRayMaskMesh;
           ray.texture = texture;
           mInstances.push_back(ray);
+          if (mRoofsWanted) {
+            mRoofs.AddMesh(ray.transform, pieces->bounds[bone]);
+          }
         }
       }
     }
@@ -368,7 +389,9 @@ namespace moho
       mTerrainTilesX = tilesX;
       mTerrainTilesZ = tilesZ;
       mTerrainRevision = ~0ULL;
+      mRoofs.StartGround((cellsX + step - 1) / step, (cellsZ + step - 1) / step, static_cast<float>(step));
     }
+    mRoofs.TraceGround(true);
     const std::uint64_t revision = HeightFieldRevision(&field);
     if (revision != mTerrainRevision) {
       // Rehash every tile, starting where the last pass stopped, a few a frame.
@@ -378,6 +401,7 @@ namespace moho
     if (mTerrainScanLeft != 0U) {
       std::vector<float> positions;
       std::vector<std::uint32_t> indices;
+      std::vector<std::uint16_t> corners;
       int rebuilt = 0;
       for (std::size_t scanned = 0U; scanned < kTerrainTilesPerFrame && mTerrainScanLeft != 0U; ++scanned) {
         --mTerrainScanLeft;
@@ -415,11 +439,13 @@ namespace moho
           zs.push_back(z1);
           positions.clear();
           indices.clear();
+          corners.clear();
           for (const int z : zs) {
             for (const int x : xs) {
               const std::uint16_t raw =
                 field.data
                   [static_cast<std::size_t>(z) * static_cast<std::size_t>(field.width) + static_cast<std::size_t>(x)];
+              corners.push_back(raw);
               positions.push_back(static_cast<float>(x));
               positions.push_back(static_cast<float>(raw) * (1.0f / 128.0f));
               positions.push_back(static_cast<float>(z));
@@ -435,6 +461,9 @@ namespace moho
               indices.insert(indices.end(), {a, c, b, b, c, d});
             }
           }
+          mRoofs.SetGround(
+            x0 / step, z0 / step, static_cast<int>(xs.size()) - 1, static_cast<int>(zs.size()) - 1, corners.data()
+          );
           if (tile.geometry != 0U) {
             mDevice->DestroyRayGeometry(tile.geometry);
           }
@@ -476,6 +505,36 @@ namespace moho
     }
   }
 
+  bool RayScene::UploadRoofs()
+  {
+    mRoofs.FinishMeshes();
+    const std::uint32_t elements = mRoofs.Capacity();
+    const bool fresh = mRoofBuffer == nullptr || elements != mRoofElements;
+    if (fresh) {
+      scfa::gal::GpuBufferDesc desc{};
+      desc.name = "RayRoofs";
+      desc.stride = sizeof(std::uint32_t);
+      desc.capacity = elements;
+      mRoofBuffer = mDevice->CreateGpuBuffer(desc);
+      mRoofElements = elements;
+      mUploadedMeshes.clear();
+      if (mRoofBuffer == nullptr) {
+        return false; // every ray is traced
+      }
+    }
+    for (const RayRoofs::Run& run : mRoofs.TakeGround(fresh)) {
+      if (run.count != 0U) {
+        mDevice->UpdateGpuBuffer(*mRoofBuffer, run.first, run.count, run.data);
+      }
+    }
+    const std::vector<std::uint16_t>& meshes = mRoofs.Meshes();
+    if (meshes != mUploadedMeshes) {
+      mDevice->UpdateGpuBuffer(*mRoofBuffer, 0U, static_cast<std::uint32_t>(meshes.size() / 2U), meshes.data());
+      mUploadedMeshes = meshes;
+    }
+    return true;
+  }
+
   void RayScene::WaitForViewBatch()
   {
     mWaitsForViewBatch = true;
@@ -512,6 +571,8 @@ namespace moho
       mTerrainRevision = ~0ULL;
       mTerrainScan = 0U;
       mTerrainScanLeft = 0U;
+      mRoofBuffer.reset();
+      mRoofElements = 0U;
       mDevice = device;
       mEpoch = epoch;
     }
@@ -526,6 +587,10 @@ namespace moho
     mInstances.clear();
     mAlphaTextures.clear();
     mTerrainComplete = false;
+    mRoofsReady = false;
+    mRoofsWanted = ren_RayRoofs > 0 && (ren_RayAo > 0 || ren_RayBounce > 0);
+    mRoofs.TraceGround(false);
+    mRoofs.ClearMeshes();
     if (heightField != nullptr) {
       AddTerrain(*heightField);
     }
@@ -539,6 +604,7 @@ namespace moho
       PublishOff();
       return false;
     }
+    mRoofsReady = mRoofsWanted && UploadRoofs();
     if (mBuildMilliseconds > 2.0 && mBuildLogs < 24U) {
       ++mBuildLogs;
       scfa::Logf(

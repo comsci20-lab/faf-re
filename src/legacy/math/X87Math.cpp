@@ -1231,14 +1231,6 @@ namespace fa
     return static_cast<float>(libm::log(static_cast<double>(x)));
   }
 
-  float powf(
-    const float x,
-    const float y
-  ) noexcept
-  {
-    return static_cast<float>(std::pow(static_cast<double>(x), static_cast<double>(y)));
-  }
-
 #if !SCFA_SOFT_X87 // X87MathSoft.h has the software ones, visible to their callers
   float VectorLengthZYXX87(
     const float* const lanes

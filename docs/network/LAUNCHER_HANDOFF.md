@@ -60,7 +60,7 @@ The check runs before the game opens a window (`src/moho/app/OutsideLaunch.h`). 
 
 Test builds for the multiplayer test rigs (`build.ps1 -Name`, CMake `SCFA_EXTERNAL_LAUNCH_LINK`) take a handoff without being a signed release. They never refuse less than that: a handoff with `/gpgnet` is refused there too. Builds players get come only from the release workflow, which signs them.
 
-A build with this check says so in its version resource: `ScfaOutsideLaunch` is `handoff-signed`. A client starts no exe of ours without that value. To know beforehand whether a copy will accept the handoff, it checks the same files: `release.json.sig` is the 64-byte Ed25519 signature of `release.json`'s bytes, and `release.json` is `{"schema": 1, "tag": ..., "files": {"main_x64.exe": {"sha256": ...}, ...}}` (`tools/release/release_manifest.py`). How to tell our exe from the original is in [LAUNCHER_NATIVE_NETWORK.md](LAUNCHER_NATIVE_NETWORK.md#telling-our-exe-from-the-original).
+A build with this check says so in its version resource: `ScfaOutsideLaunch` is `handoff-signed`. A client starts no exe of ours without that value. To know beforehand whether a copy will accept the handoff, it checks the same files: `release.json.sig` is the 64-byte Ed25519 signature of `release.json`'s bytes, and `release.json` is `{"schema": 1, "tag": ..., "files": {"main_x64.exe": {"sha256": ...}, ...}}` (`tools/release/check/Manifest.h`). How to tell our exe from the original is in [LAUNCHER_NATIVE_NETWORK.md](LAUNCHER_NATIVE_NETWORK.md#telling-our-exe-from-the-original).
 
 ## Inside the game
 

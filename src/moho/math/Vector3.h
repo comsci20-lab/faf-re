@@ -181,7 +181,7 @@ namespace moho::math
           return FromLanes(simd::Neg(Lanes()));
         }
       }
-      return Vector3(-x, -y, -z);
+      return Vector3(platform::Minus(x), platform::Minus(y), platform::Minus(z));
     }
 
     constexpr Vector3& operator+=(

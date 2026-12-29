@@ -68,7 +68,7 @@ namespace moho
      * Allocates one guard-task object and forwards the dispatch/target arguments
      * into in-place construction.
      */
-    [[nodiscard]] static CUnitGuardTask* Create(IAiCommandDispatchImpl* dispatch, CAiTarget* target);
+    static void Create(IAiCommandDispatchImpl* dispatch, CAiTarget* target);
 
     /**
      * Clears owner unit guard/guard-busy state bits, drops the guarded-unit association, zeros the unit's

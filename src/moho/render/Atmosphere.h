@@ -31,6 +31,8 @@ namespace moho
   extern int ren_Atmosphere;
   extern int ren_AtmosphereVolume;
   extern int ren_AtmosphereQuads;
+  extern int ren_AtmosphereSunTiles;
+  extern int ren_AtmosphereSkipEmpty;
 
   class Atmosphere
   {
@@ -59,6 +61,10 @@ namespace moho
     std::shared_ptr<scfa::gal::GpuProgram> mPackedCompute; // ren_AtmospherePack: the two for packed terms
     std::shared_ptr<scfa::gal::GpuProgram> mPackedComposite;
     std::shared_ptr<scfa::gal::GpuProgram> mCompositeInQuads; // ren_AtmosphereQuads
+    std::shared_ptr<scfa::gal::GpuProgram> mPackedCompositeInQuads;
+    std::shared_ptr<scfa::gal::GpuProgram> mTilesCompute; // ren_AtmosphereSunTiles
+    std::shared_ptr<scfa::gal::GpuProgram> mPackedTilesCompute;
+    std::shared_ptr<scfa::gal::GpuProgram> mBounds;
     // ren_AtmosphereVolume: the volume's programs and its two buffers (cells, then the summed cells).
     std::shared_ptr<scfa::gal::GpuProgram> mFroxels;
     std::shared_ptr<scfa::gal::GpuProgram> mFroxelSum;
@@ -79,6 +85,7 @@ namespace moho
     bool mBakedHills = true; // whether hills shade the fog in it (ren_ShadowHills)
     std::shared_ptr<scfa::gal::GpuBuffer> mHeights;
     std::shared_ptr<scfa::gal::GpuBuffer> mSunHeights;
+    std::shared_ptr<scfa::gal::GpuBuffer> mSunBounds; // the highest and lowest of them per tile of 8x8
     std::uint32_t mCellSize = 1U;
     std::uint32_t mCellsAcross = 0U;
     std::uint32_t mCellsDown = 0U;

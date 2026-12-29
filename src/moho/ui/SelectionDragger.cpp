@@ -153,8 +153,8 @@ namespace
     for (auto it = selection.begin(); it != selection.end();) {
       // Added in our engine implementation (`ui_FactoryPreOrders`): a box never takes a planned
       // factory; a click does.
-      auto* const unit = static_cast<moho::UserUnit*>(*it);
-      if (session.CanSelectUnit(unit) && !moho::PlannedFactoryManager::IsPlannedProxyUnit(unit)) {
+      moho::UserEntity* const entity = *it;
+      if (session.CanSelectUnit(entity) && !moho::PlannedFactoryManager::IsPlannedProxyUnit(entity->IsUserUnit())) {
         ++it;
       } else {
         it = selection.Erase(it);

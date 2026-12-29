@@ -750,6 +750,45 @@ namespace
 
   TEST(
     PerformanceReading,
+    TheProcessorsLoadIsThatOfAllProgramsWithTheGamesPartBehindIt
+  )
+  {
+    Reading reading = Full();
+    reading.cores = 32;
+    reading.cpuCores = 2.4;
+    reading.cpuShare = 2.4 / 32.0;
+    reading.allShare = 0.27;
+    const std::vector<Row> rows = BuildRows(reading);
+    const Row* cpu = Find(rows, "CPU");
+    ASSERT_NE(cpu, nullptr);
+    EXPECT_EQ(cpu->number, "27");
+    EXPECT_NEAR(*cpu->share, 0.27, 1e-9);
+    EXPECT_EQ(cpu->whole, "game 2.4 cores");
+    const std::vector<Pair> small = BuildCompact(reading);
+    const auto pair = std::ranges::find_if(small, [](const Pair& one) {
+      return one.right.label == "CPU";
+    });
+    ASSERT_NE(pair, small.end());
+    EXPECT_EQ(pair->right.number, "27") << "the small window shows the same number";
+
+    reading.cpuShare.reset();
+    reading.cpuCores.reset();
+    const std::vector<Row> untold = BuildRows(reading);
+    cpu = Find(untold, "CPU");
+    ASSERT_NE(cpu, nullptr);
+    EXPECT_EQ(cpu->number, "27");
+    EXPECT_EQ(cpu->whole, "") << "no part is called the game's when the system does not tell it";
+
+    reading = Full(); // Android tells only the game's own time
+    const std::vector<Row> own = BuildRows(reading);
+    cpu = Find(own, "CPU");
+    ASSERT_NE(cpu, nullptr);
+    EXPECT_EQ(cpu->number, "32");
+    EXPECT_EQ(cpu->whole, "3.2 / 10 cores");
+  }
+
+  TEST(
+    PerformanceReading,
     ThePictureHasACauseAReasonAndANextLimit
   )
   {

@@ -6,6 +6,7 @@ Each switch with the first sentence of its row. The whole row, with its measurem
 
 | Switch | What it does |
 |---|---|
+| `/benchmark` | Runs the benchmark of Options > Video ([Benchmark](../playing/BENCHMARK.md)) as soon as the menus show, writes one `BENCHMARK: scene` line for each of its two battles to the log and closes the game<br><sub>Default: off · At start: command line · Applies: the menus, once</sub> |
 | `/borderless` | Full screen at the display's own resolution, without a mode change (Primary Adapter: Borderless window)<br><sub>Default: off · At start: command line · Applies: startup</sub> |
 | `/monitor <n>`<br>`/display <n>` | Display `n`, counted from 1 as Options > Video > Display lists them: full screen goes there, and a window without `/position` opens centred on it<br><sub>At start: command line · Applies: startup</sub> |
 | `/movies` | Plays the logo and intro movies at startup<br><sub>Default: off · At start: command line · Applies: startup</sub> |

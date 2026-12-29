@@ -27,7 +27,9 @@ on:
       - 'tools/difffuzz/**'
       - 'tools/setup/**'
       - 'tools/release-sign/**'
-      - 'tools/release/linux/elf_glibc_versions.py'
+      - 'tools/release/check/**' # scfa_launch_tests compiles it
+      - 'tools/replays/**' # and this one
+      - 'tools/netmodel/**' # scfa_netmodel_tests
       - 'tools/fa-lua/**'
       - 'tools/sync-routing/**'
       - 'tools/ui-textures/**'
@@ -38,6 +40,7 @@ on:
       - 'data/scfa/lua/**'
       - 'data/scfa/modules/lua/**'
       - 'data/scfa/effects/water_hd.fx'
+      - 'data/scfa/simspeed/**'
       - 'data/fa-lua/**'
   schedule:
     - cron: '30 1 * * *'

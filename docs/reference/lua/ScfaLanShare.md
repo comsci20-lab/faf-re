@@ -10,7 +10,7 @@
 ScfaLanShare_Give( string kind, table files )
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/LanShare.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/app/LanShare.cpp)*
 
 Gives players on this network the map ('map') or sim mods ('mods') whose folders hold these files, {id = file}, instead of what was given of that kind (ScfaLanShare_State).
 
@@ -25,7 +25,7 @@ Gives players on this network the map ('map') or sim mods ('mods') whose folders
 table | nil ScfaLanShare_State( string kind )
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/LanShare.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/app/LanShare.cpp)*
 
 {state = 'packing', 'ready' or 'stopped', why, port, key, kib = {id = its files' KiB}, names = {id = a mod's name}, refused = {id = why}}; nil while nothing of that kind is given.
 
@@ -43,6 +43,6 @@ table | nil ScfaLanShare_State( string kind )
 ScfaLanShare_Stop()
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/LanShare.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/app/LanShare.cpp)*
 
 Gives nothing any more; a transfer under way ends.

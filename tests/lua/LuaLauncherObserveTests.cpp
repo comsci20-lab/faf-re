@@ -68,6 +68,7 @@ namespace
 
     void SetUp() override
     {
+      LoadLauncherLang();
       Run(R"(
         now = 1000
         function GetSystemTimeSeconds() return now end
@@ -76,11 +77,7 @@ namespace
         function import(path)
           return modules[path] or {}
         end
-        modules['/scfa/modules/lua/ui/launcher/lang.lua'] = {
-          T = function(text, a, b) return string.format(text, a, b) end,
-          N = function(n, one, many) return string.format(n == 1 and one or many, n) end,
-          Mark = function(text) return text end,
-        }
+        modules['/scfa/modules/lua/ui/launcher/lang.lua'] = launcherLang
       )");
       LoadModule("JoinObserve", std::string(SCFA_LAUNCHER_LUA_DIR) + "/joinobserve.lua");
       Run("modules['/scfa/modules/lua/ui/launcher/joinobserve.lua'] = JoinObserve");

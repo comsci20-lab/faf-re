@@ -21,6 +21,8 @@
 //   client -> server  Connect    tag, type, version, cookie, uid, client public key, proof
 //   server -> client  Accept     tag, type, server public key, proof
 //   server -> client  Reject     tag, type, reason
+//   server -> client  Knock      tag, type: opens the server's own router for a player on their way (issue #802); it
+//                                asks nothing and is answered by a Hello at most
 //
 // The challenge keeps a forged source address from costing anything: answering a Hello stores nothing
 // and sends less than it got, and only a sender who really receives at that address can return the
@@ -54,6 +56,7 @@ namespace scfa::remote::net
     Connect = 3,
     Accept = 4,
     Reject = 5,
+    Knock = 6,
   };
 
   enum class EHandshakeRefusal : std::uint8_t
@@ -128,6 +131,9 @@ namespace scfa::remote::net
   [[nodiscard]] std::optional<SServerSession> AnswerConnect(const SConnectRequest& request, const Token& token);
 
   [[nodiscard]] std::vector<std::uint8_t> WriteReject(EHandshakeRefusal why);
+
+  /** Issue #802: the server's datagram to a player its router doesn't let in yet. */
+  [[nodiscard]] std::vector<std::uint8_t> WriteKnock();
 
   /** A client's side of it. */
   class CClientHandshake

@@ -11,6 +11,8 @@ android/gradlew text eol=lf
 cmake/launch/posix-path.cmake text eol=lf
 launch/macos/*.command text eol=lf
 /scfa text eol=lf
+# shellcheck reads its settings as a script.
+.shellcheckrc text eol=lf
 tools/release/linux/scfa-launch text eol=lf
 
 # Its content is in the names of entries of GitHub's cache. The job that deletes replaced ones runs on Linux, and makes
@@ -19,6 +21,14 @@ cmake/settings/tools.cmake text eol=lf
 
 # The Linux build's stored profile.
 cmake/pgo/*.profdata binary
+
+# What the engine and the Go programs are both tested with.
+tests/samples/*.txt text eol=lf
+tests/samples/*.zip binary
+tests/samples/*.gz binary
+
+# The compact form of the lobby's reference games (tools/simspeed/README.md).
+data/scfa/simspeed/*.bin binary
 
 # Stored call hashes (tests/replay_sets): binary, and the list keeps its LF.
 tests/replay_sets/*.sets binary

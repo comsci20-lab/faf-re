@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include <cstddef>
 #include <expected>
 #include <filesystem>
 #include <string>
@@ -40,10 +41,18 @@ namespace moho::fetched
 
   /**
    * The player's maps and mods that an earlier version put into a folder named in the game's language ("Eigene
-   * Spiele"), where nothing looks for them at the next start: each into `vault` (USER_GetVaultDir), which is
+   * Spiele"), where nothing looks for them at the next start: each into `vault` (USER_GetAppDocDir), which is
    * `<Documents>/My Games/<Company>/<Product>`, unless one of its name is there. Those it moved, where they are now.
    */
   [[nodiscard]] std::vector<std::filesystem::path> BringBack(const std::filesystem::path& vault);
+
+  /**
+   * What else the player has in such folders, into `documents` (USER_GetAppDocDir): all of it, and the folders go once
+   * they are empty. With `keep`, where the original game may still use them: a copy of the replays and saved games,
+   * once (a note in the folder says so). Another file of the same name stays: the one brought has its folder's name
+   * added. How many files it brought.
+   */
+  [[nodiscard]] std::size_t BringSaves(const std::filesystem::path& documents, bool keep);
 
   /** Whether `folder`, a map's or mod's, is one in the cache. */
   [[nodiscard]] bool Cached(const Folders& folders, const std::filesystem::path& folder);

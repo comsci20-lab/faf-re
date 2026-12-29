@@ -55,7 +55,8 @@ do
         GetCursor():Show()
         local text3, fn3
         if SessionIsActive() and SessionCanRestart() then
-            text3 = "Restart Session"
+            local langOk, Lang = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+            text3 = (langOk and type(Lang) == 'table' and type(Lang.T) == 'function') and Lang.T('Restart Session') or "Restart Session"
             fn3 = function() RestartSession() end
         end
         quickDialog = UIUtil.QuickDialog(GetFrame(0), "<LOC EXITDLG_0000>Are you sure you'd like to quit?",

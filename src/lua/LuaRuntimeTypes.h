@@ -585,6 +585,8 @@ struct stringtable
   int size;
 };
 
+struct NamedUpvalues; // LuaGcNamedUpvalues.inl
+
 struct GCState
 {
   GCObject* tmark;
@@ -593,6 +595,7 @@ struct GCState
   GCObject* wkv;
   global_State* g;
   lua_State* L;
+  NamedUpvalues* named; // Added in our engine implementation: this mark's
 };
 
 // The struct previously modelled the head region four bytes short (no

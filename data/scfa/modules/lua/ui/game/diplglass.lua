@@ -322,7 +322,7 @@ Build = function(panel)
 
     Backdrop(canvas, list, W, H, 0.92, 0.42, 0.8)
     local title = canvas.Text(list, W / 2, 34, LOC('<LOC scfa_dipl_0000>Diplomacy'), 21, 'fff4fbfc', 'title', 'middle')
-    local tw = string.len(LOC('<LOC scfa_dipl_0000>Diplomacy')) * 21 * 0.3 + 30
+    local tw = Glass.WidthChars(LOC('<LOC scfa_dipl_0000>Diplomacy')) * 21 * 0.3 + 30
     canvas.Picture(list, 18, 20, W - 36, 16, 5, 'dtitle', function()
         return P.HoloTitle(T, W / 2, 34 - 21 * 0.34, W - 60, tw)
     end)

@@ -30,28 +30,27 @@ namespace platform::touch::host_queue
   /// The tasks that wait, one wake each in SDL's queue: a wake takes the oldest, so the tasks keep the order they were
   /// given in among themselves and with what SDL queued between them. Any thread may give; the game's thread takes. A
   /// `wake` puts a wake in SDL's queue, under the queue's lock, so that tasks two threads give at once have their wakes
-  /// in their own order; it says whether it could (SDL's events may not be there yet), and a task without its wake is
-  /// not kept: nothing would run it.
+  /// in their own order; it says whether it could. SDL's queue may be full (issue #1337) or not there yet: then the
+  /// task waits all the same, and its wake follows with one of the next events (GiveOwedWakes).
   class Queue
   {
   public:
     /// Puts `task` after everything given before it.
     template <class Wake>
-    bool Push(
+    void Push(
       const Task task,
       const std::uint64_t argument,
       Wake&& wake
     )
     {
       const std::lock_guard<std::mutex> lock(mMutex);
-      mEntries.push_back(Entry{task, argument, false, false});
-      return Woken(wake);
+      Put(Entry{task, argument, false, false}, wake);
     }
 
     /// The same, in place of the last thing given where that is this task's from PushNewest and still waits, as Windows
     /// coalesces mouse moves: then it takes that place and needs no wake of its own.
     template <class Wake>
-    bool PushNewest(
+    void PushNewest(
       const Task task,
       const std::uint64_t argument,
       Wake&& wake
@@ -60,16 +59,15 @@ namespace platform::touch::host_queue
       const std::lock_guard<std::mutex> lock(mMutex);
       if (!mEntries.empty() && mEntries.back().newest && mEntries.back().task == task) {
         mEntries.back().argument = argument;
-        return true;
+        return;
       }
-      mEntries.push_back(Entry{task, argument, true, false});
-      return Woken(wake);
+      Put(Entry{task, argument, true, false}, wake);
     }
 
     /// `task` runs once nothing else waits: what was given before it and what came after it, and where it is given
     /// outside the game's events (a frame's Lua, before the frame's paint) that frame's paint too.
     template <class Wake>
-    bool PushIdle(
+    void PushIdle(
       const Task task,
       const std::uint64_t argument,
       Wake&& wake
@@ -78,12 +76,10 @@ namespace platform::touch::host_queue
       const std::lock_guard<std::mutex> lock(mMutex);
       mIdleTask = task;
       mIdleArgument = argument;
-      if (mIdleWaits) {
-        return true;
+      if (!mIdleWaits) {
+        mIdleWaits = true;
+        Put(Entry{nullptr, 0, false, true}, wake);
       }
-      mEntries.push_back(Entry{nullptr, 0, false, true});
-      mIdleWaits = Woken(wake);
-      return mIdleWaits;
     }
 
     /// For one wake: the task to run, if any. Where the idle task's turn comes while others wait behind it, it goes
@@ -105,13 +101,24 @@ namespace platform::touch::host_queue
         return true;
       }
       if (!mEntries.empty()) {
-        mEntries.push_back(entry);
-        mIdleWaits = Woken(wake);
+        Put(entry, wake);
         return false;
       }
       mIdleWaits = false;
       taken = Entry{mIdleTask, mIdleArgument, false, false};
       return mIdleTask != nullptr;
+    }
+
+    /// The wakes SDL's queue had no room for: at each of its events, which leaves a place behind.
+    template <class Wake>
+    void GiveOwedWakes(
+      Wake&& wake
+    )
+    {
+      const std::lock_guard<std::mutex> lock(mMutex);
+      while (mOwedWakes > 0 && wake()) {
+        --mOwedWakes;
+      }
     }
 
     /// How many tasks wait, the idle task's place among them.
@@ -122,21 +129,23 @@ namespace platform::touch::host_queue
     }
 
   private:
-    /// The wake of the entry just put last, under the lock; without it the entry goes again.
+    /// The entry behind the others, with its wake or a wake owed, under the lock. Any wake takes the oldest entry, so
+    /// it doesn't matter which entry's is owed.
     template <class Wake>
-    bool Woken(
+    void Put(
+      const Entry& entry,
       Wake& wake
     )
     {
-      if (wake()) {
-        return true;
+      mEntries.push_back(entry);
+      if (!wake()) {
+        ++mOwedWakes;
       }
-      mEntries.pop_back();
-      return false;
     }
 
     mutable std::mutex mMutex;
     std::deque<Entry> mEntries;
+    std::size_t mOwedWakes = 0; // how many of the entries have no wake in SDL's queue
     Task mIdleTask = nullptr;
     std::uint64_t mIdleArgument = 0;
     bool mIdleWaits = false;

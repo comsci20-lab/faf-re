@@ -218,6 +218,11 @@ TEST(
     moho::SimFixesPeerLacks(moho::PeerBuildMask() & ~moho::PeerFeatureBit(EPeerFeature::OrderChecks)),
     std::uint32_t{1} << std::to_underlying(moho::EScfaSimFix::OrderChecks)
   );
+  // The host's weather and time of day, which older builds don't draw: no sim fix, so nothing is left out for it.
+  EXPECT_EQ(moho::PeerFeatureBit(EPeerFeature::LobbyWeather), std::uint64_t{1} << 22);
+  EXPECT_NE(moho::PeerBuildMask() & moho::PeerFeatureBit(EPeerFeature::LobbyWeather), 0u);
+  EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::LobbyWeather), "LobbyWeather");
+  EXPECT_EQ(moho::SimFixesPeerLacks(moho::PeerBuildMask() & ~moho::PeerFeatureBit(EPeerFeature::LobbyWeather)), 0u);
   // The same for the balance fixes a host may switch on.
   EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::BalanceFixes), "BalanceFixes");
   EXPECT_EQ(

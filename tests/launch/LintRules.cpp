@@ -169,12 +169,14 @@ namespace
     const Texts& texts
   )
   {
-    static const std::regex off(R"(# *(shellcheck disable=|noqa|zizmor: *ignore)[^#]*(#.*)?$)");
+    static const std::regex off(
+      R"((?:# *(?:shellcheck disable=|noqa|zizmor: *ignore)[^#]*|@ts-(?:nocheck|ignore|expect-error)\b[^#]*)(#.*)?$)"
+    );
     Breaches breaches;
     for (const auto& [file, text] : texts) {
       for (const auto& [number, line] : Lines(text)) {
         std::smatch found;
-        if (std::regex_search(line, found, off) && found[2].length() < 10) {
+        if (std::regex_search(line, found, off) && found[1].length() < 10) {
           breaches.push_back(
             {file,
              number,
@@ -213,6 +215,12 @@ namespace
       kWorkflow,
       "without the reason"
     );
+    ExpectFound(
+      ChecksThatAreOffWithoutAReason,
+      Planted(Checkout(), ".github/scripts/pr-labels.js", "", "// @ts-nocheck\n"),
+      ".github/scripts/pr-labels.js",
+      "without the reason"
+    );
   }
 
   /** Programs that are fetched without a digest, so that somebody else decides what runs here. */
@@ -243,20 +251,33 @@ namespace
         if (command.name != "scfa_lint_archive") {
           continue;
         }
+        const std::size_t begin = tools.find("scfa_tool(ALL " + command.At(0) + " ");
+        const std::string own =
+          begin == std::string::npos ? "" : tools.substr(begin, tools.find("\n\n", begin) - begin);
+        const std::string row = own.substr(0, own.find("\nscfa_tool(", 1));
+        std::map<std::string, std::string> archives;                // by their systems
         for (std::size_t i = 3; i < command.words.size(); i += 2) { // <name> URL <url>, then <system> <file>
-          const std::string row = "scfa_tool(ALL " + command.At(0) + " ";
-          const std::size_t begin = tools.find(row);
-          const std::string own =
-            begin == std::string::npos ? "" : tools.substr(begin, tools.find("\n\n", begin) - begin);
-          const std::string end = own.substr(0, own.find("\nscfa_tool(", 1));
-          if (!std::regex_search(end, std::regex("SHA256 " + command.At(i) + " [0-9a-f]{64}"))) {
+          archives[command.At(i)] = command.At(i + 1);
+        }
+        if (archives.empty()) { // <name> alone: the row has the address for each system
+          static const std::regex address(R"(\n +URL (\S+) (\S+))");
+          for (std::sregex_iterator it(row.begin(), row.end(), address), none; it != none; ++it) {
+            archives[(*it)[1]] = (*it)[2];
+          }
+        }
+        if (archives.empty()) {
+          breaches.push_back(
+            {file, command.line, command.At(0) + " has no address", why, "Write it into the row, or into this command"}
+          );
+        }
+        for (const auto& [system, archive] : archives) {
+          if (!std::regex_search(row, std::regex("SHA256 " + system + " [0-9a-f]{64}"))) {
             breaches.push_back(
               {file,
                command.line,
-               command.At(i + 1) + " has no SHA-256",
+               archive + " has no SHA-256",
                why,
-               "Write it as SHA256 " + command.At(i) + " into the row ALL " + command.At(0) +
-                 " of cmake/settings/tools.cmake"}
+               "Write it as SHA256 " + system + " into the row ALL " + command.At(0) + " of cmake/settings/tools.cmake"}
             );
           }
         }
@@ -287,6 +308,19 @@ namespace
       Planted(Checkout(), "cmake/settings/tools.cmake", "SHA256 linux-arm64 3", "SHA256 linux-arm64 latest"),
       file,
       "has no SHA-256"
+    );
+    const std::string scripts = "cmake/launch/linters/javascript.cmake";
+    ExpectFound(
+      ProgramsWithoutADigest,
+      Planted(Checkout(), "cmake/settings/tools.cmake", "SHA256 linux-arm64 4a04", "SHA256 linux-arm64 latest"),
+      scripts,
+      "has no SHA-256"
+    );
+    ExpectFound(
+      ProgramsWithoutADigest,
+      Planted(Checkout(), scripts, "scfa_lint_archive(typescript)", "scfa_lint_archive(tsgo)"),
+      scripts,
+      "has no address"
     );
   }
 

@@ -14,6 +14,8 @@
 #include "scfa/gal/GpuDriven.h"
 #include "scfa/gal/PipelineDefer.h"
 #include "scfa/gal/RenderProfiler.h"
+#include "scfa/gal/RenderTarget.hpp"
+#include "scfa/gal/RenderTargetContext.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/render/HdrShader.h"
 #include "moho/render/WideBloomRenderer.h"
@@ -80,6 +82,16 @@ namespace moho
     "pixel "
     "of it.",
     &ren_HdrUiCut
+  );
+
+  int ren_HdrBeginClear = 1;
+
+  TConVar<int> gTConVar_ren_HdrBeginClear(
+    "ren_HdrBeginClear",
+    "ren_Hdr: 1 (the default) the float frame starts cleared where the head it is made from is only cleared; 0 the "
+    "head "
+    "is copied into it every frame, as before. The picture is the same.",
+    &ren_HdrBeginClear
   );
 
   int ren_HdrUiRect = 1;
@@ -364,6 +376,48 @@ namespace moho
     return true;
   }
 
+  void HdrRenderer::NoteHeadCleared(
+    const int head
+  )
+  {
+    mClearedHead.reset();
+    CD3DDevice* const device = D3D_GetDevice();
+    if (ren_HdrBeginClear == 0 || ren_Hdr == 0 || head < 0 || head > 1 || !device->mRenderTargetLocks[head]) {
+      return;
+    }
+    ID3DRenderTarget::SurfaceHandle surface{};
+    (void)device->mRenderTargetLocks[head]->GetSurface(surface);
+    if (!surface) {
+      return;
+    }
+    // A clear covers the viewport alone.
+    const scfa::gal::RenderTargetContext& target = *surface->GetContext();
+    moho::math::Vector2i position{};
+    moho::math::Vector2i size{};
+    float nearest = 0.0f;
+    float farthest = 1.0f;
+    device->GetView(&position, &size, &nearest, &farthest);
+    if (
+      position.x != 0 || position.y != 0 || size.x != static_cast<int>(target.width_) ||
+      size.y != static_cast<int>(target.height_)
+    ) {
+      return;
+    }
+    switch (target.format_) {
+    case 1U: // A2R10G10B10
+    case 2U: // A8R8G8B8
+      mClearedColor = 0U;
+      break;
+    case 3U: // X8R8G8B8: read as opaque
+      mClearedColor = 0xFF000000U;
+      break;
+    default:
+      return;
+    }
+    mClearedHead = device->mRenderTargetLocks[head];
+    mClearedDraws = scfa::gal::PendingDrawStatistics().drawCalls;
+  }
+
   bool HdrRenderer::BeginView(
     const int head,
     std::shared_ptr<CD3DRenderTarget>& frameCopy,
@@ -398,7 +452,12 @@ namespace moho
     const scfa::gal::RenderProfileScope profile("HdrBegin"); // FAF instrumentation (scfa/gal/RenderProfiler.h)
     // The float frame starts as what the head holds (its clear, the interface frames under the view), converted
     // by the backend's blit, so a pass that leaves pixels untouched shows what it would have shown.
-    device->SetViewRect(headLock.get(), mScene.get(), nullptr, nullptr);
+    const bool onlyCleared = ren_HdrBeginClear != 0 && headLock == mClearedHead.lock() &&
+      scfa::gal::PendingDrawStatistics().drawCalls == mClearedDraws;
+    mClearedHead.reset();
+    if (!onlyCleared) {
+      device->SetViewRect(headLock.get(), mScene.get(), nullptr, nullptr);
+    }
     std::swap(headLock, mScene);
     std::swap(frameCopy, mCopy);
     mCopySlot = &frameCopy;
@@ -406,6 +465,14 @@ namespace moho
     mInView = true;
 
     device->SetRenderTarget2(head, false, 0, 1.0f, 0);
+    if (onlyCleared) {
+      moho::math::Vector2i corner{};
+      moho::math::Vector2i whole{};
+      whole.x = width;
+      whole.y = height;
+      device->SetViewport(&corner, &whole, 0.0f, 1.0f);
+      scfa::gal::Device::GetInstance()->Clear(true, false, false, mClearedColor, 1.0f, 0);
+    }
     device->SetViewport(&viewPos, &viewSize, viewMinZ, viewMaxZ);
     return true;
   }

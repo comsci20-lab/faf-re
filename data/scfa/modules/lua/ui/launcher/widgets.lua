@@ -2808,7 +2808,9 @@ function OpenDropdowns()
 end
 
 --- A list that opens under `anchor` and closes on a pick or a click anywhere else. items: { {text, key, color,
---- icon (texture path), swatch (colour), ticked (true or false: a box before it)}, ... }; onPick(item). opts.width
+--- icon (texture path), glyph (an icon of the launcher's set), swatch (colour), ticked (true or false: a box before
+--- it), chosen (the one in use: in the accent colour with a tick after it), line (a line over it: a group starts)},
+--- ... }; onPick(item). opts.width
 --- (units), opts.maxRows, opts.onDoubleClick(): the click that opened it was a left double click's first.
 function Dropdown(anchor, items, onPick, opts)
     opts = opts or {}
@@ -2825,9 +2827,11 @@ function Dropdown(anchor, items, onPick, opts)
     panel.Depth:Set(function() return catcher.Depth() + 1 end)
     LayoutHelpers.SetDimensions(panel, math.min(frameWidth, opts.width or
         math.max(120, LayoutHelpers.InvScaleNumber(anchor.Width()))), shown * rowHeight + 8)
-    -- Under the anchor's left edge; moved left when it would run past the screen's right (a status bar's corner).
+    -- Under the anchor's left edge; moved left when it would run past the screen's right (a status bar's corner), to
+    -- inside the light of a window that fills the screen (Theme.WindowMargin).
+    local kEdge = 12
     panel.Left:Set(function()
-        return math.max(frame.Left(), math.min(opts.mouseX or anchor.Left(), frame.Right() - panel.Width()))
+        return math.max(frame.Left(), math.min(opts.mouseX or anchor.Left(), frame.Right() - Scale(kEdge) - panel.Width()))
     end)
     panel.Top:Set(function()
         local below = (opts.mouseY or anchor.Bottom()) + Scale(2)
@@ -2867,7 +2871,17 @@ function Dropdown(anchor, items, onPick, opts)
             row.item = item
             Theme.SetVisible(row, item ~= nil)
             Theme.SetText(row.label, item and item[1] or '')
-            Theme.SetColor(row.label, item and (item.color or item[3]) or C.text)
+            local chosen = item ~= nil and item.chosen == true
+            local color = item and (item.color or item[3] or (chosen and C.accent)) or C.text
+            Theme.SetColor(row.label, color)
+            if row.glyph then
+                Theme.SetVisible(row.glyph, item ~= nil and item.glyph ~= nil)
+                if item and item.glyph then
+                    row.glyph:SetIcon(item.glyph, color == C.text and C.muted or color)
+                end
+                Theme.SetVisible(row.mark, chosen)
+                Theme.SetVisible(row.line, item ~= nil and item.line == true and self.top + i > 2)
+            end
             if row.icon then
                 Theme.SetVisible(row.icon, item ~= nil and item.icon ~= nil)
                 if item and item.icon then
@@ -2922,6 +2936,24 @@ function Dropdown(anchor, items, onPick, opts)
         LayoutHelpers.AtVerticalCenterIn(row.swatch, row)
         LayoutHelpers.SetDimensions(row.swatch, 16, 16)
         row.swatch.Depth:Set(function() return row.Depth() + 1 end)
+        if items[1] and items[1].glyph then
+            row.glyph = Theme.Icon(row, items[1].glyph, 16, C.muted)
+            LayoutHelpers.AtLeftIn(row.glyph, row, 10)
+            row.mark = Theme.Icon(row, 'check', 14, C.accent, 2.4)
+            LayoutHelpers.AtRightIn(row.mark, row, 10)
+            for _, icon in { row.glyph, row.mark } do
+                LayoutHelpers.AtVerticalCenterIn(icon, row)
+                icon.Depth:Set(function() return row.Depth() + 1 end)
+            end
+            row.line = Theme.Rect(row, C.line)
+            row.line:DisableHitTest()
+            row.line.Left:Set(function() return row.Left() + Scale(8) end)
+            row.line.Right:Set(function() return row.Right() - Scale(8) end)
+            row.line.Top:Set(row.Top)
+            row.line.Height:Set(1)
+            row.line.Width:Set(function() return row.line.Right() - row.line.Left() end)
+            row.line.Depth:Set(function() return row.Depth() + 1 end)
+        end
         if items[1] and items[1].ticked ~= nil then
             row.box = Theme.Panel(row, C.field, C.lineStrong)
             LayoutHelpers.SetDimensions(row.box, 16, 16)
@@ -2932,7 +2964,7 @@ function Dropdown(anchor, items, onPick, opts)
         end
         row.label = Theme.Cell(row, 13, C.text)
         row.label.Left:Set(function() return row.Left() + Scale(34) end)
-        row.label.Right:Set(function() return row.Right() - Scale(8) end)
+        row.label.Right:Set(function() return row.Right() - Scale(row.mark and 30 or 8) end)
         LayoutHelpers.AtVerticalCenterIn(row.label, row)
         row.label.Depth:Set(function() return row.Depth() + 1 end)
         row.HandleEvent = function(self, event)

@@ -23,6 +23,8 @@ type RequestBody struct {
 	Seats   []Seat         `json:"seats"`
 	Options map[string]any `json:"options"`
 	Code    string         `json:"code"` // the access code, when the pool asks for one
+	// FAF's game version that the players have; a host with other game data refuses. 0: they don't say.
+	GameVersion int `json:"game_version"`
 }
 
 // PlayerRequest is one request as the host keeps it.
@@ -161,6 +163,9 @@ func (m *manager) requestEnded(l *Lobby) {
 	reason := ""
 	if l.State == "failed" {
 		reason = "the game's server ended: " + l.Exit
+		if l.GameVersion != 0 && m.settings != nil {
+			go m.settings.refresh() // its server may have refused game data that changed since the last look
+		}
 	}
 	r.setEnded("ended", reason)
 }
@@ -218,6 +223,12 @@ func (m *manager) submitRequest(body RequestBody, ip string) (*RequestView, int,
 	if err := validateOptions(body.Options); err != nil {
 		return nil, http.StatusBadRequest, err
 	}
+	if body.GameVersion < 0 {
+		return nil, http.StatusBadRequest, errors.New("game_version is FAF's game version, such as 3841")
+	}
+	if have := m.settings.gameVersion(); body.GameVersion != 0 && have != 0 && have != body.GameVersion {
+		return nil, http.StatusConflict, fmt.Errorf("this host has game version %d, and the players have %d", have, body.GameVersion)
+	}
 	seats := append([]Seat(nil), body.Seats...)
 	if len(seats) == 0 {
 		seats = []Seat{{Kind: "human"}, {Kind: "human"}} // the player and one open seat
@@ -242,7 +253,7 @@ func (m *manager) submitRequest(body RequestBody, ip string) (*RequestView, int,
 		options[k] = v
 	}
 	req := CreateRequest{Name: player + "'s game", Map: body.Map, Options: options, Seats: seats, Control: "player", Kind: "custom",
-		LobbyMinutes: pool.LobbyMinutes}
+		LobbyMinutes: pool.LobbyMinutes, GameVersion: body.GameVersion}
 	check := req.clone()
 	mp, err := m.validate(&check)
 	// A map this host doesn't have may come from FAF's vault: the request waits for its download, then is placed.

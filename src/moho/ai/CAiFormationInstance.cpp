@@ -2106,10 +2106,6 @@ namespace moho
     UpdateFormation();
   }
 
-  /**
-   * Returns `nullptr` when the allocation itself fails; the caller (`CFormation::Finalize`) never observes a null
-   * return in practice, since it only calls this once `mBestFormation >= 0`.
-   */
   CFormationInstance* CFormationInstance::Create(
     RRuleGameRules* const rules,
     LuaPlus::LuaState* const state,
@@ -2119,11 +2115,7 @@ namespace moho
     const moho::math::Quaternionf& orientation
   )
   {
-    void* const storage = ::operator new(sizeof(CFormationInstance), std::nothrow);
-    if (storage == nullptr) {
-      return nullptr;
-    }
-
+    void* const storage = ::operator new(sizeof(CFormationInstance));
     return new (storage)
       CFormationInstance(rules, EUnitCommandType::UNITCOMMAND_None, state, units, name, coords, orientation);
   }

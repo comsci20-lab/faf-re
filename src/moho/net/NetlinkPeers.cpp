@@ -626,6 +626,11 @@ namespace moho
     Links().Shutdown();
   }
 
+  void NETLINK_EndLibrary()
+  {
+    scfa::netlink::EndWebRtcLibrary();
+  }
+
   bool NETLINK_ReconnectPeer(
     const std::int64_t id,
     const scfa::netlink::PathChoice* const choice
@@ -637,6 +642,7 @@ namespace moho
   SNetlinkSnapshot NETLINK_GetSnapshot()
   {
     SNetlinkSnapshot out = Links().Snapshot();
+    out.adapterLinks = out.mode.empty() && LAUNCHLINK_Active();
     std::lock_guard lock(gLogLinesMutex);
     if (gLogLines != nullptr) {
       out.log = gLogLines->Lines();

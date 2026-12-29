@@ -160,6 +160,9 @@ namespace scfa::netlink
   };
   WireTotals GetWireTotals();
 
+  // At the end of the program, once its links are closed: ends the thread that sends delayed copies.
+  void StopDelayedSends();
+
   struct LinkStats
   {
     std::uint64_t dataSent = 0;

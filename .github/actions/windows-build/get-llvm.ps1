@@ -12,7 +12,7 @@ if (-not (Test-Path $file) -or (Get-FileHash -Algorithm SHA256 $file).Hash -ne $
     New-Item -ItemType Directory -Force llvm-installer | Out-Null
     $release = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION"
     # A server that refuses for the moment, or a connection that breaks, is asked again.
-    curl.exe --retry 5 --retry-all-errors -fsSL -o "$file.part" "$release/$name"
+    curl.exe --retry 5 --retry-all-errors --speed-limit 1 --speed-time 300 -fsSL -o "$file.part" "$release/$name"
     if ($LASTEXITCODE -ne 0) { throw "$release/$name cannot be downloaded: curl ended with $LASTEXITCODE" }
     $digest = (Get-FileHash -Algorithm SHA256 "$file.part").Hash
     if ($digest -ne $env:LLVM_SHA256) {

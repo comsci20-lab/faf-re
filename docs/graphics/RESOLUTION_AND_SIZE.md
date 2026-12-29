@@ -231,7 +231,7 @@ It works with every kind of anti-aliasing. With an unlimited frame rate it never
 | 3D resolution | Render resolution: 50 to 100 %, or Automatic; Hold frame rate follows a target on Direct3D 12 and Vulkan: [`DynamicResolution`](../../src/scfa/gal/backends/common/DynamicResolution.h) | [#949](https://github.com/Draiget/scfa-re/pull/949): starts at 75 % above Full HD |
 | Interface size | in Lua, 80 to 200 %, on touch screens to 400 %; sizes set through FAF's layout helpers follow, sizes that a mod writes into a control itself do not: [`uiscale.lua`](../../data/scfa/modules/lua/ui/uiscale.lua) | - |
 | Interface size at Auto | the system's scale of the display the window is on, also when it changes, less what the picture is enlarged by: [`UI_NoteDisplayScale`](../../src/moho/ui/UiDisplayScale.cpp) | - |
-| Frame rate limit | fixed numbers and Off | - |
+| Frame rate limit | the display's rate and its parts, fixed numbers, Unlimited; any other number with `/maxfps`. A profile without one starts at the display's rate: [`FrameLimitRule.h`](../../src/moho/render/FrameLimitRule.h) | - |
 | Phones and tablets | the whole screen; [`SC_PrimaryAdapter`](../../src/moho/app/ResolutionCommands.cpp) ignores the size; the match at two thirds of the system's scale; no safe area; the activity is [not resizable](../../android/app/src/main/AndroidManifest.xml) | - |
 | Kind of display, `ResolveScreen`, the spaces 3D, interface units and interface pixels, Interface resolution, 3D above 100 % | nothing | - |
 

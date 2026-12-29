@@ -48,9 +48,7 @@
 
 namespace
 {
-  /** The one share; Lua calls it on the game's thread only, and its own threads end in Stop (or at exit). */
-  // The program can stand at its end when it waits for this thread:
-  // https://github.com/Draiget/scfa-re/issues/913
+  // The one share; Lua calls it on the game's thread only. Stopped before the end by `PHONESHARE_Shutdown`.
   scfa::online::PhoneShare gShare;
   bool gApkOnly = false;
 
@@ -122,7 +120,7 @@ namespace
     std::string error;
     std::uint64_t verifiedSize = 0;
 
-    ~ApkTask()
+    void Stop()
     {
       {
         std::lock_guard<std::mutex> guard(lock);
@@ -133,6 +131,11 @@ namespace
       if (worker.joinable()) {
         worker.join();
       }
+    }
+
+    ~ApkTask()
+    {
+      Stop();
     }
 
     void Set(
@@ -157,8 +160,7 @@ namespace
     }
   };
 
-  // The program can stand at its end when it waits for this thread:
-  // https://github.com/Draiget/scfa-re/issues/913
+  // Stopped before the end by `PHONESHARE_Shutdown`.
   ApkTask gApk;
 
   std::uint64_t FileSizeOrZero(
@@ -541,6 +543,14 @@ namespace
     SetField(L, "apkSent", static_cast<double>(state.apkSent));
     SetBool(L, "apkDownloaded", state.apkDownloaded);
     SetBool(L, "announcing", state.announcing);
+    SetField(L, "activeDownloads", static_cast<double>(state.activeDownloads));
+    SetField(L, "idleSeconds", static_cast<double>(state.idleSeconds));
+    SetBool(L, "finished", state.finished);
+    SetBool(L, "cancelled", state.cancelled);
+    SetBool(L, "hasPlan", state.hasPlan);
+    SetField(L, "plannedTotal", static_cast<double>(state.plannedTotal));
+    SetField(L, "plannedSent", static_cast<double>(state.plannedSent));
+    SetField(L, "plannedFiles", static_cast<double>(state.plannedFiles));
     SetStrings(L, "addresses", state.running ? scfa::online::PhoneShareAddresses() : std::vector<std::string>());
     return 1;
   }
@@ -691,7 +701,8 @@ namespace
       nullptr,
       "<global>",
       "table ScfaPhoneShare_State() - {running, apkOnly, stopped, port, pin, phone, sent, filesSent, total, files, "
-      "hasApk, apkSize, apkSent, apkDownloaded, announcing, addresses}."
+      "hasApk, apkSize, apkSent, apkDownloaded, activeDownloads, idleSeconds, finished, cancelled, hasPlan, "
+      "plannedTotal, plannedSent, plannedFiles, announcing, addresses}."
     );
     static moho::CScrLuaBinder qr(
       moho::SCR_UserLuaInitSet(),
@@ -738,5 +749,11 @@ namespace
 
   PhoneShareLuaFuncDefBootstrap gPhoneShareLuaFuncDefBootstrap;
 } // namespace
+
+void moho::PHONESHARE_Shutdown()
+{
+  gShare.Stop();
+  gApk.Stop();
+}
 
 #endif // !SCFA_PLATFORM_ANDROID

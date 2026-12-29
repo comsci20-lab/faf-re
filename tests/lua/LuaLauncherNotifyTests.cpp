@@ -151,6 +151,27 @@ namespace
 
   TEST_F(
     LuaLauncherNotify,
+    AMatchFoundRingsAFewTimesAndBringsTheGameUpOnce
+  )
+  {
+    Run(R"(
+      now, raised = 0, 0
+      function GetSystemTimeSeconds() return now end
+      function FafOnline_BringToFront() raised = raised + 1 end
+      notifier:PollMatch()
+      assert(raised == 0)
+      queues = { state = 'found', matched = 'ladder1v1', foundCount = 1 }
+      for tick = 0, 40 do
+        now = tick / 2
+        notifier:PollMatch()
+      end
+    )");
+    EXPECT_EQ(Num("return raised"), 1.0);
+    EXPECT_EQ(Num("return table.getn(sounds)"), 3.0);
+  }
+
+  TEST_F(
+    LuaLauncherNotify,
     AMatchFoundPlaysTheAlertAndShowsTheNoticeOnce
   )
   {

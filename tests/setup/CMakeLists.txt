@@ -2,10 +2,12 @@
 # uninstall with their undo, the signed release.json, the FAF sign-in it hands to the game and FAF's game files, against
 # a stand-in server on 127.0.0.1, and the release key. Ported from the Go installer's tests. Also the Android app's
 # import of Forged Alliance's files from an archive (src/update/FaArchive.cpp, compiled in here: only the Android build
-# has it in a library). Added from tests/CMakeLists.txt (Windows) and cmake/ScfaPosix.cmake (Linux and macOS).
+# has it in a library), and FAF's client starting the engine (FafClient.cpp, FafWrap.cpp). Added from tests/CMakeLists.txt (Windows) and cmake/ScfaPosix.cmake (Linux and macOS).
 
 add_executable(scfa_setup_tests EXCLUDE_FROM_ALL
   "${CMAKE_CURRENT_LIST_DIR}/FaArchiveTests.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/FafClientTests.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/FafWrapTests.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/HttpRedirectTests.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/SetupDesktopEntryTests.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/SetupGameFilesTests.cpp"
@@ -20,6 +22,9 @@ set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/UpdateLibraryTests.cpp"
 if(SCFA_PLATFORM_WINDOWS)
   target_compile_options(scfa_setup_tests PRIVATE /EHsc)
   target_compile_definitions(scfa_setup_tests PRIVATE _CRT_SECURE_NO_WARNINGS)
+  add_dependencies(scfa_setup_tests scfa_faf_wrap)
+  set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/FafWrapTests.cpp" APPEND PROPERTY COMPILE_DEFINITIONS
+    "SCFA_FAF_WRAP=\"$<TARGET_FILE:scfa_faf_wrap>\"")
 endif()
 set_target_properties(scfa_setup_tests PROPERTIES FOLDER "Tests/Setup")
 add_test(NAME setup COMMAND scfa_setup_tests)

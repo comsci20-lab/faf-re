@@ -102,6 +102,17 @@ namespace scfa::online
     /** Listing only: the free seats' join lines and the join code (never in what the service lists). */
     std::vector<std::string> seats;
     std::string code;
+    /** Listing only (issue #802): the server's outside addresses, and its address in the host's own network. */
+    std::vector<std::string> punch;
+    std::vector<std::string> lan;
+  };
+
+  /** Added in our engine implementation: a seat of a player's game, as the service gives it to who claims it. */
+  struct ClaimedSeat
+  {
+    std::string join; ///< the server's join line: `/connectserver ...`
+    /** Issue #802: where else the host's server may be reached ("ip:port"); empty from a service that doesn't say. */
+    std::vector<std::string> punch;
   };
 
   class ControlServiceClient
@@ -192,9 +203,11 @@ namespace scfa::online
     [[nodiscard]] std::expected<JsonNode, std::string> UnlistPlayerGame(const std::string& id);
     /**
      * Added in our engine implementation: one free seat of a listed game for this player: the answer's
-     * `join` line, or why not.
+     * `join` line, or why not. Asked again it is the same seat. `punch`: this game's own outside addresses, for the
+     * host's server (issue #802).
      */
-    [[nodiscard]] std::expected<std::string, std::string> ClaimSeat(const std::string& id, const std::string& code);
+    [[nodiscard]] std::expected<ClaimedSeat, std::string>
+    ClaimSeat(const std::string& id, const std::string& code, const std::vector<std::string>& punch = {});
     /**
      * Added in our engine implementation (#352): one open seat of a player's own lobby on our servers (`key`
      * <host>/<id>) for this player (POST /api/v1/lobbies/<key>/claim): the answer's `join` line, or why not.

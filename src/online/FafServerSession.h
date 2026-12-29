@@ -31,7 +31,8 @@ namespace scfa::online
     std::string userServiceUrl = "https://user.faforever.com";
     /** A WebSocket address used as it is, instead of asking the user service (a local FAF stack). */
     std::string webSocketUrl;
-    /** Where to reach an address the user service gave, when not at that address itself (another set of FAF's names). */
+    /** Where to reach an address the user service gave, when not at that address itself (another set of FAF's names).
+     */
     std::function<std::string(const std::string& url)> reachAt;
     /** What the lobby stores and shows for this program (ask_session's user_agent). */
     std::string userAgent = "scfa-re-client";

@@ -11,22 +11,29 @@ import android.view.Display;
 import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
 import android.view.KeyEvent;
+import android.view.View;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.RelativeLayout;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.libsdl.app.SDLActivity;
 import org.libsdl.app.SDLSurface;
+import org.libsdl.app.ScfaTextEdit;
 
 /**
  * The game: SDL's activity running the engine's client (libscfa_client.so, src/platform/posix/ClientMainPosix.cpp) on
  * the game files GameFiles put in place, as tools/release/linux/scfa-launch starts it on Linux. The client sets HOME to
- * the folder GameFiles.home names (SDL_GetAndroidExternalStoragePath, else the private one) itself.
+ * SCFA_ANDROID_HOME (GameFiles.home), falling back to SDL_GetAndroidExternalStoragePath or the private folder.
  */
 public class GameActivity extends SDLActivity {
     // The launcher status query runs on a Binder thread. Publish SDL's state after creation.
     private static volatile boolean running;
+    private volatile boolean reopenSetup;
+    private final AtomicBoolean restartLaunched = new AtomicBoolean();
     private volatile String saveName;
 
     /** Whether the game runs: it ends with the process it was started in (onDestroy). */
@@ -60,6 +67,9 @@ public class GameActivity extends SDLActivity {
         if (id != null) {
             nativeSetenv("SCFA_ANDROID_ID", id);
         }
+        // The folder holding fa/, faf/, Documents/ and logs/ (default app external files, or a player-chosen
+        // shared folder that survives reinstalls).
+        nativeSetenv("SCFA_ANDROID_HOME", GameFiles.home(this).getPath());
         // The program path first, which ClientMainPosix.cpp takes as the executable's, then the command line.
         List<String> arguments = new ArrayList<>(List.of(GameFiles.program(this).getPath(), "/init",
             GameFiles.initFile(this).getPath(), "/log", Logs.current(this).getPath()));
@@ -78,6 +88,37 @@ public class GameActivity extends SDLActivity {
     public boolean shareLogs() {
         Logs.share(this, null);
         return true;
+    }
+
+    /** Called from Options > Game files so the setup screen opens cleanly once this game process ends. */
+    public boolean openGameFiles() {
+        reopenSetup = true;
+        runOnUiThread(this::launchRestartToSetup);
+        return true;
+    }
+
+    /** Returns the Android UI language code for engine startup (prefixed with '!' when explicitly changed in setup). */
+    public String startupLanguage() {
+        return AppLanguage.takeStartupLanguage(this);
+    }
+
+    /** Updates Android's per-app locale to match the game's language choice, where the app has it. */
+    public boolean setAppLanguage(String code) {
+        runOnUiThread(() -> AppLanguage.syncFromGame(this, code));
+        return true;
+    }
+
+    private void launchRestartToSetup() {
+        if (!restartLaunched.compareAndSet(false, true)) {
+            return;
+        }
+        reopenSetup = false;
+        running = false;
+        KeepRunning.need(this, KeepRunning.Need.NOTHING);
+        startActivity(new Intent(this, RestartToSetupActivity.class)
+            .putExtra(RestartToSetupActivity.EXTRA_OLD_PID, android.os.Process.myPid())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        overridePendingTransition(0, 0);
     }
 
     /** Called on the launcher's map worker. It owns the process and stops it on timeout or shutdown. */
@@ -116,6 +157,54 @@ public class GameActivity extends SDLActivity {
         runOnUiThread(() -> {
             if (mSurface != null) {
                 mSurface.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            }
+        });
+    }
+
+    private void detachTextEdit() {
+        if (mTextEdit != null) {
+            if (mTextEdit instanceof ScfaTextEdit) {
+                ((ScfaTextEdit) mTextEdit).closeInput();
+            }
+            mTextEdit.clearFocus();
+            if (mLayout != null) {
+                mLayout.removeView(mTextEdit);
+            }
+            mTextEdit = null;
+        }
+    }
+
+    /** Detaches and clears SDL's hidden editor so the next text session starts with a clean IME buffer. */
+    public void clearTextInput() {
+        runOnUiThread(this::detachTextEdit);
+    }
+
+    /** Replaces SDL's hidden editor with a fresh {@link ScfaTextEdit} (new view/field id and empty InputConnection). */
+    public void prepareTextInput(boolean showNow, int inputType, int x, int y, int w, int h) {
+        runOnUiThread(() -> {
+            if (mLayout == null) {
+                return;
+            }
+            detachTextEdit();
+            ScfaTextEdit fresh = new ScfaTextEdit(this);
+            int width = Math.max(1, w);
+            int height = Math.max(1, h + 15);
+            RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(width, height);
+            params.leftMargin = x;
+            params.topMargin = y;
+            mLayout.addView(fresh, params);
+            mTextEdit = fresh;
+            if (showNow) {
+                fresh.applyInputType(inputType);
+                fresh.setVisibility(View.VISIBLE);
+                fresh.requestFocus();
+                InputMethodManager imm = getSystemService(InputMethodManager.class);
+                if (imm != null) {
+                    imm.showSoftInput(fresh, 0);
+                    if (imm.isAcceptingText()) {
+                        onNativeScreenKeyboardShown();
+                    }
+                }
             }
         });
     }
@@ -179,6 +268,18 @@ public class GameActivity extends SDLActivity {
     protected void onPause() {
         super.onPause();
         KeepRunning.left(this);
+    }
+
+    @Override
+    public void finish() {
+        if (reopenSetup) {
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                launchRestartToSetup();
+            } else {
+                runOnUiThread(this::launchRestartToSetup);
+            }
+        }
+        super.finish();
     }
 
     @Override

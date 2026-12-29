@@ -285,6 +285,7 @@ namespace moho
 
   MeshInstance::~MeshInstance()
   {
+    FarTrees::Get().Remove(*this);
     // The rest is member destruction, `db` (its inlined `if (mDb)` unregister),
     // then the TDatListItem base's unlink.
   }
@@ -312,6 +313,7 @@ namespace moho
   )
   {
     scale = scaleArg;
+    FarTrees::Changed(*this);
   }
 
   /**
@@ -322,6 +324,7 @@ namespace moho
   )
   {
     color = static_cast<std::int32_t>(colorArg);
+    FarTrees::Changed(*this);
   }
 
   /**
@@ -385,6 +388,7 @@ namespace moho
     hasStanceUpdatePending = 1;
     endTransform = endTransformArg;
     startTransform = startTransformArg;
+    FarTrees::Changed(*this);
     frameCounter = sFrameCounter;
     currInterpolant = -1.0f;
     boundsValid = 1;

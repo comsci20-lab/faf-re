@@ -3,6 +3,7 @@
 #include "moho/entity/EntityPrivate.h"
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/sim/FafGameVersion.h"
+#include "platform/NanSign.h"
 
 namespace
 {
@@ -227,7 +228,7 @@ namespace
   ) noexcept
   {
     const auto sampleAxis = [&random](const float base, const float range) noexcept -> float {
-      return random.FRand(-range, range) + base;
+      return random.FRand(platform::Minus(range), range) + base;
     };
 
     moho::math::Vector3f out{};

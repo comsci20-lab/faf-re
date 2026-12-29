@@ -51,13 +51,14 @@ std::uint64_t moho::PeerBuildMask() noexcept
     PeerFeatureBit(EPeerFeature::SimFixRecord) | PeerFeatureBit(EPeerFeature::QueueOverReclaim) |
     PeerFeatureBit(EPeerFeature::QueueOverDying) | PeerFeatureBit(EPeerFeature::ResourceBonus) |
     PeerFeatureBit(EPeerFeature::BuildFromReach) | PeerFeatureBit(EPeerFeature::UnitRuleFixes) |
-    PeerFeatureBit(EPeerFeature::OrderChecks) | PeerFeatureBit(EPeerFeature::BalanceFixes);
+    PeerFeatureBit(EPeerFeature::OrderChecks) | PeerFeatureBit(EPeerFeature::BalanceFixes) |
+    PeerFeatureBit(EPeerFeature::LobbyWeather);
 #else
   return PeerFeatureBit(EPeerFeature::InstantAssist) | PeerFeatureBit(EPeerFeature::SimFixRecord) |
     PeerFeatureBit(EPeerFeature::QueueOverReclaim) | PeerFeatureBit(EPeerFeature::QueueOverDying) |
     PeerFeatureBit(EPeerFeature::ResourceBonus) | PeerFeatureBit(EPeerFeature::BuildFromReach) |
     PeerFeatureBit(EPeerFeature::UnitRuleFixes) | PeerFeatureBit(EPeerFeature::OrderChecks) |
-    PeerFeatureBit(EPeerFeature::BalanceFixes);
+    PeerFeatureBit(EPeerFeature::BalanceFixes) | PeerFeatureBit(EPeerFeature::LobbyWeather);
 #endif
 }
 
@@ -127,6 +128,8 @@ const char* moho::PeerFeatureName(
     return "OrderChecks";
   case EPeerFeature::BalanceFixes:
     return "BalanceFixes";
+  case EPeerFeature::LobbyWeather:
+    return "LobbyWeather";
   }
   return nullptr;
 }

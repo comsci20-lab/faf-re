@@ -12,7 +12,6 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
-#include <new>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -1135,10 +1134,7 @@ ReconBlip* CAiReconDBImpl::FindOrCreateBlip(
     }
   }
 
-  ReconBlip* const created = new (std::nothrow) ReconBlip(sourceUnit, mSim, wantFake);
-  if (!created) {
-    return nullptr;
-  }
+  ReconBlip* const created = new ReconBlip(sourceUnit, mSim, wantFake);
 
   sourceUnit->mReconBlips.push_back(created);
   if (SPerArmyReconInfo* const perArmy = created->GetPerArmyReconInfo(armyIndex)) {

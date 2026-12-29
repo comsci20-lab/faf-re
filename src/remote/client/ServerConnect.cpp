@@ -619,10 +619,16 @@ namespace scfa::remote
 
       ~SServerSession()
       {
+        StopThreads();
+      }
+
+      void StopThreads()
+      {
         stopCover.store(true);
         if (stallCover.joinable()) {
           stallCover.join();
         }
+        link.StopPumpThread();
       }
 
       /** Once connected: from here on the link is only touched through `channel`. */
@@ -644,8 +650,7 @@ namespace scfa::remote
       std::thread stallCover;
     };
 
-    // The program can stand at its end when it waits for this thread:
-    // https://github.com/Draiget/scfa-re/issues/913
+    // Stopped before the end by `StopServerSessionThreads`.
     std::unique_ptr<SServerSession> sSession;
     std::string sSessionPlayerName; // the session's request's `playerName` (empty from the command line)
 
@@ -668,6 +673,7 @@ namespace scfa::remote
     SServerConnectRequest sConnectRequest;
     std::chrono::steady_clock::time_point sConnectStart;
     bool sConnecting = false;
+    bool sMeeting = false; // issue #802: the server is one a player hosts, met through both routers
     std::shared_ptr<SNameLookup> sLookup;
 
     /** The endpoint `request` names, or why not; logs the address a host name stands for. */
@@ -960,6 +966,13 @@ namespace scfa::remote
     return sSession != nullptr;
   }
 
+  void StopServerSessionThreads()
+  {
+    if (sSession != nullptr) {
+      sSession->StopThreads();
+    }
+  }
+
   void EndServerSession(
     const int flushMs
   )
@@ -1044,6 +1057,7 @@ namespace scfa::remote
     sConnectRequest = request;
     sConnectStart = std::chrono::steady_clock::now();
     sConnecting = true;
+    sMeeting = false;
     // The name is looked up on a thread of its own, so the game's frames go on meanwhile; PollServerSession opens the
     // channel once it is done. An address (no name) is read at once.
     auto lookup = std::make_shared<SNameLookup>();
@@ -1055,6 +1069,26 @@ namespace scfa::remote
       lookup->done = true;
     }).detach();
     return true;
+  }
+
+  std::vector<net::SEndpoint> MeetServerSession(
+    const std::vector<net::SEndpoint>& stunServers,
+    const std::vector<net::SEndpoint>& host
+  )
+  {
+    std::vector<net::SEndpoint> outside;
+    if (!sConnecting || sSession == nullptr) {
+      return outside;
+    }
+    sMeeting = true;
+    sSession->link.SetStunServers(stunServers);
+    sSession->link.AddServerAddresses(host);
+    for (const net::CStunProbe::SAnswer& answer : sSession->link.OutsideAddresses()) {
+      if (std::ranges::find(outside, answer.outside) == outside.end()) {
+        outside.push_back(answer.outside);
+      }
+    }
+    return outside;
   }
 
   EServerSessionStart PollServerSession(
@@ -1104,6 +1138,16 @@ namespace scfa::remote
     }
     if (sSession->link.State() == net::CClientLink::EState::Connecting) {
       if (late) {
+        if (sSession->link.Refusal()) {
+          // Issue #802: one of the server's addresses refused, and none of the others answered.
+          return fail(FinishSessionStart(sConnectRequest.endpoint, startLobbyUi));
+        }
+        if (sMeeting) {
+          return fail(
+            "The host's PC can't be reached: its network or yours lets no direct connection through. The host can "
+            "forward the game's UDP port on the router, or make the game on our servers."
+          );
+        }
         return fail("The game server at " + sConnectRequest.endpoint + " doesn't answer.");
       }
       sSession->link.Pump(NowUs());
@@ -1112,6 +1156,9 @@ namespace scfa::remote
       }
     }
     sConnecting = false;
+    if (const std::string at = sSession->link.Server().Text(); sMeeting && at != sConnectRequest.endpoint) {
+      scfa::Logf("Server session: the server is reached at %s", at.c_str());
+    }
     if (std::string why = FinishSessionStart(sConnectRequest.endpoint, startLobbyUi); !why.empty()) {
       return fail(std::move(why));
     }

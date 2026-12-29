@@ -53,6 +53,8 @@ namespace
         function WARN(text)
           if string.find(tostring(text), 'carried players', 1, true) then table.insert(warnings, tostring(text)) end
         end
+        chat = {}
+        function AddChatText(text, playerID) table.insert(chat, text) end
         bars = 0
         made = 0
         told = {}
@@ -79,6 +81,8 @@ namespace
             GetCarryPlan = NativeGetCarryPlan,
             SetCarriedPlayers = NativeSetCarriedPlayers,
             IsHost = NativeIsHost,
+            SystemMessage = function(self, text) AddChatText(text) end,
+            Ejected = function(self, reason) out = reason end,
           }
         end
         function Rows(count)
@@ -116,6 +120,27 @@ namespace
     Run("gameInfo.GameOptions.ScfaCarriedPlayers = 'On' UpdateGame() InitLobbyComm() UpdateGame()");
     EXPECT_EQ(Num("return table.getn(told)"), 4.0);
     EXPECT_TRUE(Bool("return told[4] == true"));
+  }
+
+  TEST_F(
+    LuaLobbyCarriedPlayers,
+    WhatTheEngineSaysShowsInThePlayersLanguage
+  )
+  {
+    Run(R"(
+      lobbyImports['/scfa/modules/lua/ui/launcher/enginetext.lua'] = {
+        Say = function(text) return text == 'KickedByHost' and text or 'de:' .. text end,
+      }
+      InitLobbyComm()
+      lobbyComm:SystemMessage('Simulating: Ann. Carried: Bob by Ann.')
+      AddChatText('Every PC simulates this game: ha.', '20')
+      AddChatText('<<From Ann>> Bob said no.')
+      lobbyComm:Ejected('KickedByHost')
+    )");
+    EXPECT_EQ(Str("return chat[1]"), "de:Simulating: Ann. Carried: Bob by Ann.");
+    EXPECT_EQ(Str("return chat[2]"), "Every PC simulates this game: ha."); // a player wrote it
+    EXPECT_EQ(Str("return chat[3]"), "<<From Ann>> Bob said no."); // a whisper, which FAF's lobby adds with no player
+    EXPECT_EQ(Str("return out"), "KickedByHost"); // one of FAF's own keys, which FAF's lobby translates
   }
 
   TEST_F(

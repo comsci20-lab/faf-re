@@ -19,14 +19,19 @@ on:
       - "tools/release/windows/scfa-launch.cmake"
       - "scripts/perf/**"
       - "tests/launch/**"
-      - "tools/parity-data/shard.py"
-      - "tools/parity-data/stretch.py"
+      - "tools/replays/**" # the launch tests compile it, and these files of the engine with it
+      - "src/online/FafReplay.*"
+      - "src/online/Json.*"
+      - "src/platform/Process.h"
+      - "src/platform/windows/ProcessWindows.cpp"
+      - "src/scfa/core/algorithms/SHA256.*"
       - "src/headless/KeyframeFile.*"
       - "src/moho/sim/SimKeyframe.h"
       - "src/moho/sim/SimKeyframeHeader.cpp"
       - "tests/sim/KeyframeFileTests.cpp"
       - "tools/testwatch/**"
       - "tests/platform/TestWatchTests.cpp"
+      - "tests/platform/TestEndTests.cpp"
       - "scripts/stackdump.cpp"
       - "src/platform/windows/KeyboardRead.h"
       - "tests/platform/KeyboardReadTests.cpp"
@@ -35,10 +40,16 @@ on:
       - "tools/x87-registers/**"
       - "CMakePresets.json"
       - "tests/CMakeLists.txt"
-      - "tools/difffuzz/dump.cmake"
+      - "tools/difffuzz/**"
+      # What scfa_difffuzz compiles besides src/legacy/math (tools/difffuzz/difffuzz.cmake).
+      - "src/moho/math/**"
+      - "src/moho/collision/CColPrimitiveBase.*"
+      - "src/scfa/core/containers/BitArray2D.*"
       - "docs/rules/**" # the launch tests read these, too
       - "CONTRIBUTING.md"
       - ".github/scripts/**"
+      - "tools/release/Release.cmake" # people draft the notes of a release here, too
+      - "tools/release/check/**"
       - "tools/release/linux/scfa-launch"
       - ".github/workflows/windows-commands.yml"
   workflow_dispatch:
@@ -67,12 +78,14 @@ jobs:
           ccache: "true"
       - run: cmake -P tests/launch/on-windows.cmake
       - run: cmake --preset windows-x64-test
-      - run: cmake --build --preset windows-x64-test --target scfa_launch_tests scfa_keyframe_file_tests scfa_test_watch_tests scfa_keyboard_read_tests
+      - run: cmake --build --preset windows-x64-test --target scfa_launch_tests scfa_keyframe_file_tests scfa_test_watch_tests scfa_test_end_tests scfa_keyboard_read_tests
       - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -j 4 -R "^launch_"
       - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^engine_objects$"
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^release_notes$"
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^replays_tool$"
       - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^keyframe_file$"
       # The command `test` starts ctest through this program, which has code of its own for each system.
-      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^test_watch$"
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^test_[ew]"
       # With real key presses, which go to whatever window is in front.
       - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^keyboard_read$"
         env:
@@ -85,5 +98,7 @@ jobs:
       # When `scfa` leaves CMake out, with git, paths and file times as Windows has them.
       - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^configured$"
       - run: cmake --preset clang-x86-release
-      - run: cmake --build --preset clang-x86-release --target scfa_x87_block_tests
+      # scfa_difffuzz compares our mathematics with the original game's. Nobody has the original here, so it is only built:
+      # a source it takes that was renamed or lost a function fails.
+      - run: cmake --build --preset clang-x86-release --target scfa_x87_block_tests scfa_difffuzz
       - run: ctest --test-dir build/clang-x86-release --output-on-failure --no-tests=error -R "^x87_block$"

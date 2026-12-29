@@ -8,7 +8,6 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
-#include <new>
 #include <ostream>
 
 #include "String.h"
@@ -960,7 +959,7 @@ WriteArchive* scfa::CreateBinaryWriteArchive(
   const std::shared_ptr<std::FILE>& file
 )
 {
-  return new (std::nothrow) BinaryWriteArchive(file);
+  return new BinaryWriteArchive(file);
 }
 
 WriteArchive* scfa::CreateFastBinaryWriteArchive(
@@ -984,5 +983,5 @@ WriteArchive* scfa::CreateTextWriteArchive(
   const std::shared_ptr<std::ostream>& stream
 )
 {
-  return new (std::nothrow) TextWriteArchive(stream);
+  return new TextWriteArchive(stream);
 }

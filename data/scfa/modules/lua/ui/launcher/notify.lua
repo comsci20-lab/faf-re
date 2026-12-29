@@ -10,6 +10,7 @@ local Group = import('/lua/maui/group.lua').Group
 local Prefs = import('/lua/user/prefs.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local T = import('/scfa/modules/lua/ui/launcher/lang.lua').T
+local Bytes = import('/scfa/modules/lua/ui/launcher/downloads.lua').Bytes
 local Servers = import('/scfa/modules/lua/ui/launcher/servers.lua')
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
@@ -18,9 +19,14 @@ local Scale = Theme.Scale
 local kToastSeconds = 6
 local kMaxToasts = 3
 local kKeep = 30
+-- A match found: how often its chime plays, and the seconds from one to the next. The match starts by itself, and a
+-- player who waited a while for it looks elsewhere.
+local kMatchChimes = 3
+local kChimeSeconds = 1.5
 -- The notices worth a Windows notification while another app is in front: the ones the player answers. Update and
 -- game-file notices stay in the launcher; their text can hold file names and error details.
-local kDesktopKinds = { match = true, party = true, message = true, mention = true, friend = true, room = true }
+local kDesktopKinds = { match = true, party = true, message = true, mention = true, friend = true, room = true,
+    phone = true }
 
 local Notifier = {}
 Notifier.__index = Notifier
@@ -307,12 +313,20 @@ function Notifier:PollMatch()
     else
         found = info.state == 'found' and self.matchState ~= 'found' and self.matchState ~= nil
     end
+    local now = GetSystemTimeSeconds()
     if found then
-        if Enabled('scfa_menu_match_sound') then
-            MatchFoundSound()
+        self.chimes = Enabled('scfa_menu_match_sound') and kMatchChimes or 0
+        self.chimeAt = now
+        if rawget(_G, 'FafOnline_BringToFront') then
+            FafOnline_BringToFront()
         end
         self:Add('match', T('Match found'), T('In %s: the game is starting.', tostring(info.matched or T('the matchmaker'))),
             function() self.launcher:ShowPage('matchmaking') end)
+    end
+    if (self.chimes or 0) > 0 and now >= self.chimeAt then
+        self.chimes = self.chimes - 1
+        self.chimeAt = now + kChimeSeconds
+        MatchFoundSound()
     end
     self.matchState = info.state or 'idle'
 end
@@ -363,7 +377,47 @@ function Notifier:ClearHistory()
     self:PaintBell()
 end
 
+function Notifier:PollPhoneShare()
+    if not rawget(_G, 'ScfaPhoneShare_State') then
+        return
+    end
+    local now = GetSystemTimeSeconds()
+    if self.phonePollAt and (now - self.phonePollAt) < 0.5 then
+        return
+    end
+    self.phonePollAt = now
+    local state = ScfaPhoneShare_State()
+    if not state then
+        self.phoneFinished = false
+        self.phoneApkDone = false
+        return
+    end
+    if state.finished then
+        if not self.phoneFinished then
+            self.phoneFinished = true
+            local phone = (state.phone and state.phone ~= '') and state.phone or T('the phone')
+            self:Add('phone', T('Transfer to phone complete'), T('%s sent to %s.', Bytes(state.sent), phone))
+        end
+    else
+        self.phoneFinished = false
+    end
+    if state.apkDownloaded then
+        if not self.phoneApkDone then
+            self.phoneApkDone = true
+            self:Add('phone', T('APK downloaded to phone'),
+                T('Install the app on your phone, then press Transfer game files.'))
+        end
+    else
+        self.phoneApkDone = false
+    end
+end
+
 function Notifier:Poll()
+    local okPhone, whyPhone = pcall(self.PollPhoneShare, self)
+    if not okPhone and not self.failed then
+        self.failed = true
+        WARN('LAUNCHER: notices: PollPhoneShare: ' .. tostring(whyPhone))
+    end
     local status = self.launcher.lastStatus
     -- Keyed on the account, not the lobby connection: a lobby that reconnects keeps what was seen.
     -- A sign-in from the FAF client's token has no login until the lobby's welcome; that is no account yet. Each FAF

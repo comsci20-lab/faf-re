@@ -118,6 +118,12 @@ namespace platform::window
   // -1 keeps a coordinate or a dimension. x, y: the screen position, or for a child window its
   // position in the parent's client area.
   void SetBounds(Handle window, int x, int y, int width, int height);
+  /**
+   * @brief The smallest client area that the player can drag a window to. A size that the game sets is never enlarged
+   * to it: while a window is smaller, its own size is the smallest.
+   * @param width,height In window units, so that it holds on each display the window is dragged to.
+   */
+  void SetMinimumSize(Handle window, int width, int height);
   void Maximize(Handle window);
   void Minimize(Handle window);
   void Restore(Handle window);
@@ -172,6 +178,9 @@ namespace platform::window
   // Changes nothing and returns false where ChangesDisplayMode is false.
   bool SetFullscreenMode(Handle window, int width, int height, int refreshHz);
   void Raise(Handle window);
+  // Brings the window up for something that can't wait: shown again when minimized, in front where the system lets it,
+  // and its taskbar entry flashes until the player looks.
+  void AskForAttention(Handle window);
   // Screen position (of the client area) and client size in pixels.
   void GetBounds(Handle window, int* x, int* y, int* width, int* height);
   // The keyboard goes to this window (the window library's SetFocus); nothing where the window system decides.
@@ -197,7 +206,8 @@ namespace platform::window
   // Uses window-local input, including on Wayland where desktop cursor positions are unavailable.
   [[nodiscard]] bool GetMousePosition(Handle window, int& x, int& y);
 
-  // Continuous camera-drag input on the focused window; no desktop cursor warping.
+  // Continuous camera-drag input on the focused window; no desktop cursor warping. When the window system refuses to
+  // let the mouse go, PollEvent asks it again: the drag is over all the same.
   [[nodiscard]] bool SetRelativeMouseMode(bool enabled);
   // Consume motion in client pixels, retaining fractional pixels for the next sample.
   [[nodiscard]] bool GetRelativeMouseDelta(int& x, int& y);
@@ -358,4 +368,6 @@ namespace platform::window
   // Whether one of the window's edit boxes has the keyboard, and whether the player just picked it (a click on it).
   // Where the player types on a keyboard on the screen (a phone's), typed text is reported only while one has.
   void SetTyping(Handle window, bool typing, bool picked);
+  // Replaces the on-screen keyboard's hidden input session when the focused edit box's text is reset programmatically.
+  void ResetTyping(Handle window);
 } // namespace platform::window

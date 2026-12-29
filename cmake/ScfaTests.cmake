@@ -93,13 +93,47 @@ function(_scfa_add_test_watch)
   set_target_properties(${programs} PROPERTIES FOLDER "Tests" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/testwatch")
   # It names a test that stands, and leaves one that works alone.
   add_executable(scfa_test_watch_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/platform/TestWatchTests.cpp")
-  target_compile_definitions(scfa_test_watch_tests PRIVATE "SCFA_TEST_WATCH=\"$<TARGET_FILE:scfa_test_watch>\"")
+  target_compile_definitions(scfa_test_watch_tests PRIVATE "SCFA_TEST_WATCH=\"$<TARGET_FILE:scfa_test_watch>\""
+    "SCFA_TEST_END=\"$<TARGET_FILE:scfa_test_end>\"")
   target_include_directories(scfa_test_watch_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
   target_link_libraries(scfa_test_watch_tests PRIVATE gtest_main)
   set_target_properties(scfa_test_watch_tests PROPERTIES FOLDER "Tests/Platform")
-  add_dependencies(scfa_test_watch_tests ${programs})
+  add_dependencies(scfa_test_watch_tests ${programs} scfa_test_end)
   add_test(NAME test_watch COMMAND scfa_test_watch_tests)
   set_tests_properties(test_watch PROPERTIES LABELS "Platform")
+endfunction()
+
+# ctest judges a program by its exit status alone: one that ends with 0 in the middle passes, and the tests behind that
+# point never ran. So it starts each GoogleTest program through one that sees whether the regular end was reached
+# (tools/testwatch/TestEnd.cpp), and names the program in gtest-programs.txt, by which the test `test_ends` finds one
+# that is registered without it. https://github.com/Draiget/scfa-re/issues/1289
+function(_scfa_tests_reach_their_end)
+  list(JOIN ARGN "\n" names)
+  file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/gtest-programs.txt" CONTENT "${names}\n" @ONLY)
+  if(CMAKE_CROSSCOMPILING_EMULATOR) # it starts programs of the other system, and this one would be such a program too
+    return()
+  endif()
+  set_property(TARGET ${ARGN} PROPERTY TEST_LAUNCHER "$<TARGET_FILE:scfa_test_end>")
+  foreach(target IN LISTS ARGN)
+    add_dependencies(${target} scfa_test_end)
+  endforeach()
+endfunction()
+
+function(_scfa_add_test_end)
+  add_executable(scfa_test_end EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tools/testwatch/TestEnd.cpp")
+  target_include_directories(scfa_test_end PRIVATE "${PROJECT_SOURCE_DIR}/src") # platform/PlatformDefines.h
+  target_link_libraries(scfa_test_end PRIVATE scfa_codegen)
+  scfa_ours(scfa_test_end)
+  set_target_properties(scfa_test_end PROPERTIES FOLDER "Tests" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/testwatch")
+  add_executable(scfa_test_end_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/platform/TestEndTests.cpp")
+  target_compile_definitions(scfa_test_end_tests PRIVATE "SCFA_TEST_END=\"$<TARGET_FILE:scfa_test_end>\"")
+  target_include_directories(scfa_test_end_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
+  target_link_libraries(scfa_test_end_tests PRIVATE gtest_main)
+  set_target_properties(scfa_test_end_tests PROPERTIES FOLDER "Tests/Platform")
+  add_test(NAME test_end COMMAND scfa_test_end_tests)
+  add_test(NAME test_ends COMMAND "${CMAKE_COMMAND}" "-DBUILD=${CMAKE_BINARY_DIR}"
+    "-DWORK=${CMAKE_BINARY_DIR}/test-ends-test" -P "${PROJECT_SOURCE_DIR}/tests/launch/test-ends.cmake")
+  set_tests_properties(test_end test_ends PROPERTIES LABELS "Platform")
 endfunction()
 
 # Makes scfa_tests_<part> of <targets> for each part of cmake/settings/parts.cmake that has some, and writes the file
@@ -159,10 +193,56 @@ function(_scfa_tests_fail_when_empty)
   set_property(DIRECTORY "${CMAKE_SOURCE_DIR}" APPEND PROPERTY TEST_INCLUDE_FILES "${file}")
 endfunction()
 
+# Sets <out> to the programs of our own below <directory> that a normal build leaves out and that are not in <tests>: the
+# tools somebody builds by name, such as the server's test player. The client has builds of its own.
+function(_scfa_collect_left_out directory tests out)
+  set(found "")
+  get_property(targets DIRECTORY "${directory}" PROPERTY BUILDSYSTEM_TARGETS)
+  foreach(target IN LISTS targets)
+    get_target_property(type ${target} TYPE)
+    get_target_property(left_out ${target} EXCLUDE_FROM_ALL)
+    if(type STREQUAL "EXECUTABLE" AND left_out AND NOT target IN_LIST tests AND NOT target STREQUAL "scfa_client")
+      list(APPEND found ${target})
+    endif()
+  endforeach()
+  get_property(children DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)
+  foreach(child IN LISTS children)
+    file(RELATIVE_PATH place "${PROJECT_SOURCE_DIR}" "${child}")
+    if(place MATCHES "^(src|tests|tools)/") # dependencies/ and cmake/deps/ have programs of others
+      _scfa_collect_left_out("${child}" "${tests}" child_found)
+      list(APPEND found ${child_found})
+    endif()
+  endforeach()
+  set(${out} "${found}" PARENT_SCOPE)
+endfunction()
+
+# Gives every test below <directory> a folder of this build for temporary files. Many tests write files of a fixed name
+# there, and in the one of the computer two checkouts that test at once would read each other's.
+# https://github.com/Draiget/scfa-re/issues/996
+function(_scfa_tests_keep_their_files directory)
+  set(temporary "${CMAKE_BINARY_DIR}/test-temp")
+  file(MAKE_DIRECTORY "${temporary}")
+  file(TO_NATIVE_PATH "${temporary}" temporary)
+  get_property(tests DIRECTORY "${directory}" PROPERTY TESTS)
+  foreach(test IN LISTS tests)
+    get_property(environment TEST "${test}" DIRECTORY "${directory}" PROPERTY ENVIRONMENT)
+    if(NOT environment MATCHES "TMPDIR=") # a part of a test has its own (cmake/ScfaTestParts.cmake)
+      set_property(TEST "${test}" DIRECTORY "${directory}" APPEND PROPERTY ENVIRONMENT
+        "TMPDIR=${temporary}" "TMP=${temporary}" "TEMP=${temporary}")
+    endif()
+  endforeach()
+  get_property(children DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)
+  foreach(child IN LISTS children)
+    _scfa_tests_keep_their_files("${child}")
+  endforeach()
+endfunction()
+
 function(scfa_add_tests_target directory)
+  _scfa_add_test_end()
   _scfa_add_test_watch()
   _scfa_tests_fail_when_empty()
   _scfa_collect_gtest_targets("${directory}" targets)
+  _scfa_tests_reach_their_end(${targets})
   # Tests ctest runs that aren't GoogleTest programs: the difffuzz golden check (tools/difffuzz/dump.cmake), and the
   # programs that count their checks themselves.
   foreach(extra scfa_math_dump scfa_light_tests scfa_shadow_tests scfa_ao_tests)
@@ -180,6 +260,17 @@ function(scfa_add_tests_target directory)
   add_dependencies(scfa_tests ${targets})
   set_target_properties(scfa_tests PROPERTIES FOLDER "Tests")
   _scfa_add_tests_by_part(${targets})
+  # The Linux workflow builds the tests of every pull request, so these stop one that breaks them too.
+  if(SCFA_PLATFORM_LINUX AND NOT SCFA_PLATFORM_ANDROID)
+    _scfa_collect_left_out("${directory}" "${targets}" left_out)
+    if(left_out)
+      add_dependencies(scfa_tests ${left_out})
+      list(JOIN left_out ", " names)
+      message(STATUS "scfa_tests: also builds ${names}")
+    endif()
+  endif()
+  # At the end of the configure, when each test is registered.
+  cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL _scfa_tests_keep_their_files "${PROJECT_SOURCE_DIR}")
   list(LENGTH targets count)
   message(STATUS "scfa_tests: ${count} test executables")
 endfunction()

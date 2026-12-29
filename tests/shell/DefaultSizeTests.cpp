@@ -415,8 +415,7 @@ namespace
   // The one "one head" count: how many heads a start makes from the kept texts (`HeadsMadeAtStartup`), which
   // startup acts on in `EffectivePrimaryAdapter` and the live count repeats afterwards (`OneHeadMade` in
   // `SC_PrimaryAdapter` and the options list). A second adapter kept makes a second head only for a
-  // full-screen size; `windowed` and `borderless` make one head either way, and a second display there or not
-  // changes no row.
+  // full-screen size and with a second display there; `windowed` and `borderless` make one head either way.
   TEST(
     LegacyPictureDefault,
     OneHeadIsTheHeadsThisStartMakes
@@ -447,7 +446,7 @@ namespace
       // kind, second adapter kept, second display there, heads made
       {PrimaryAdapterKind::Other, false, false, 1},
       {PrimaryAdapterKind::Other, false, true, 1},
-      {PrimaryAdapterKind::Other, true, false, 2},
+      {PrimaryAdapterKind::Other, true, false, 1},
       {PrimaryAdapterKind::Other, true, true, 2},
       {PrimaryAdapterKind::Windowed, false, false, 1},
       {PrimaryAdapterKind::Windowed, false, true, 1},
@@ -467,11 +466,10 @@ namespace
       );
       EXPECT_EQ(moho::OneHeadMade(testCase.heads), testCase.heads == 1);
     }
-    // The old default key through the startup reading, per row: a size with two heads, borderless with one,
-    // whatever the second display does.
+    // The old default key through the startup reading, per row: a size with two heads, borderless with one.
     EXPECT_EQ(
       moho::EffectivePrimaryAdapter("1024,768,60", OneHeadAtStartup(PrimaryAdapterKind::Other, true, false), true),
-      "1024,768,60"
+      "borderless"
     );
     EXPECT_EQ(
       moho::EffectivePrimaryAdapter("1024,768,60", OneHeadAtStartup(PrimaryAdapterKind::Other, true, true), true),

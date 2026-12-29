@@ -75,12 +75,12 @@ namespace
     return goal;
   }
 
-  void QueueMoveGoal(
+  [[nodiscard]] bool QueueMoveGoal(
     moho::CCommandTask* const ownerTask,
     const moho::SNavGoal& goal
   )
   {
-    moho::NewMoveTask(goal, ownerTask, 0, nullptr, 0);
+    return moho::NewMoveTask(goal, ownerTask, 0, nullptr, 0);
   }
 
   [[nodiscard]] bool CommandHeadsMatch(
@@ -183,7 +183,7 @@ namespace moho
       SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates | kUnitStateMaskForceSpeedThrough);
       const SOCellPos goalCell = ToCellPos(platformUnit->GetPosition(), unit->GetFootprint());
       const SNavGoal goal = BuildSingleCellGoal(goalCell, LAYER_Air);
-      QueueMoveGoal(this, goal);
+      (void)QueueMoveGoal(this, goal);
       return 10;
     }
 
@@ -201,7 +201,9 @@ namespace moho
 
       const SOCellPos goalCell = ToCellPos(attachPosition, unit->GetFootprint());
       const SNavGoal goal = BuildSingleCellGoal(goalCell, LAYER_Land);
-      QueueMoveGoal(this, goal);
+      if (!QueueMoveGoal(this, goal)) {
+        return 1;
+      }
       mTaskState = NextTaskState(mTaskState);
 
       if (unit->UnitMotion) {
@@ -217,10 +219,13 @@ namespace moho
         return -1;
       }
 
-      if (transport->TransportAttachUnit(unit)) {
-        mDone = true;
+      const bool* const destroyed = mDestroyFlag;
+      const bool attached = transport->TransportAttachUnit(unit);
+      // Added in our engine implementation: a script of the attaching can end the order and delete this task.
+      if (!IsTaskDestroyed(destroyed)) {
+        mDone = mDone || attached;
+        mTaskState = NextTaskState(mTaskState);
       }
-      mTaskState = NextTaskState(mTaskState);
       SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates & ~kUnitStateMaskAirStagingPending);
       return 1;
     }

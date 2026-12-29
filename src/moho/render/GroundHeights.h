@@ -48,6 +48,15 @@ namespace moho
     {
       return mStride;
     }
+    /** The heights the copy lies between, world units. */
+    [[nodiscard]] float Lowest() const noexcept
+    {
+      return mLowest;
+    }
+    [[nodiscard]] float Highest() const noexcept
+    {
+      return mHighest;
+    }
     /** Changes with every other map. */
     [[nodiscard]] std::uint32_t Shape() const noexcept
     {
@@ -64,5 +73,7 @@ namespace moho
     std::int32_t mDown = 0;
     std::int32_t mStride = 1;
     std::uint32_t mShape = 0U;
+    float mLowest = 0.0f;
+    float mHighest = 0.0f;
   };
 } // namespace moho

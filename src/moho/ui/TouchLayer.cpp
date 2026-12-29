@@ -414,6 +414,9 @@ namespace
     ~Layer()
     {
       Release();
+      if (mGriff) {
+        PollGriff(false);
+      }
       // The gesture's end asked for the pointer to leave, by the leave timer, which goes with the layer: it leaves now.
       const bool leaving = mTimers.Running(kLeaveTimer);
       mTimers.Stop(kTouchTimer);
@@ -595,7 +598,8 @@ namespace
       }
     }
 
-    /// In the back: the fingers' gesture ends, and so do the rail and the frames' reading.
+    /// In the back: the fingers' gesture ends, and the rail is put away. The frames are read on, as the game may go on
+    /// there, so a quick look at another app doesn't cost the undo.
     void Release()
     {
       if (LayersDown() > 0) {
@@ -607,7 +611,6 @@ namespace
       mPalms.clear();
       if (mGriff) {
         ReleaseRail();
-        PollGriff(false);
       }
     }
 
@@ -631,14 +634,6 @@ namespace
       }
       mPalms.erase(palm);
       return true;
-    }
-
-    /// In front again: a game's frames are read again.
-    void Resume()
-    {
-      if (mGriff && mInGame) {
-        PollGriff(true);
-      }
     }
 
     void Timer(
@@ -2414,14 +2409,10 @@ namespace
       return event.button.which == SDL_TOUCH_MOUSEID && LayerWanted();
     case SDL_EVENT_MOUSE_WHEEL:
       return event.wheel.which == SDL_TOUCH_MOUSEID && LayerWanted();
-    case SDL_EVENT_WILL_ENTER_BACKGROUND:
+    // Android's, which the app's watcher puts into the queue (src/platform/posix/WindowSdlPosix.cpp, OnLeaving).
+    case SDL_EVENT_DID_ENTER_BACKGROUND:
       if (gLayer != nullptr) {
         gLayer->Release();
-      }
-      return false;
-    case SDL_EVENT_DID_ENTER_FOREGROUND:
-      if (gLayer != nullptr) {
-        gLayer->Resume();
       }
       return false;
     default:

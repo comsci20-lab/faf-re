@@ -11,6 +11,7 @@
 
 #include "online/ControlService.h"
 #include "online/Json.h"
+#include "online/SeatMeeting.h"
 #include "update/Utf8Path.h"
 
 // Added in our engine implementation: see HostedGame.h.
@@ -65,7 +66,7 @@ namespace scfa::online
     const HostedGameSpec& spec
   )
   {
-    return spec.publicHost + ":" + std::to_string(spec.port);
+    return JoinHostPort(spec.publicHost, spec.port);
   }
 
   std::vector<HostedSeat> MakeHostedSeats(
@@ -158,6 +159,10 @@ namespace scfa::online
       "--lobby-seconds",
       std::to_string(std::max(1, spec.lobbyMinutes) * 60),
     };
+    if (spec.meeting && !spec.stunServers.empty()) {
+      args.push_back("--meeting-folder");
+      args.push_back(spec.folder);
+    }
     if (!spec.saveFolder.empty()) {
       args.push_back("--restore-folder");
       args.push_back(spec.saveFolder);
@@ -170,16 +175,30 @@ namespace scfa::online
     return args;
   }
 
+  std::string WhyNoServer(
+    const std::string& program
+  )
+  {
+    std::error_code error;
+    if (program.empty() || !std::filesystem::is_regular_file(moho::PathFromUtf8(program), error)) {
+      return "no server program at " + program;
+    }
+    if (!platform::process::CanStart(program)) {
+      return "this system doesn't let the game start " + program;
+    }
+    return {};
+  }
+
   std::expected<std::unique_ptr<HostedGame>, std::string> HostedGame::Start(
     const HostedGameSpec& spec,
     ControlServiceClient* const control
   )
   {
+    if (std::string why = WhyNoServer(spec.serverProgram); !why.empty()) {
+      return std::unexpected(std::move(why));
+    }
     const std::filesystem::path program = moho::PathFromUtf8(spec.serverProgram);
     std::error_code error;
-    if (spec.serverProgram.empty() || !std::filesystem::exists(program, error)) {
-      return std::unexpected("no server program at " + spec.serverProgram);
-    }
     if (spec.scenarioFile.empty() || spec.hostUid <= 0 || spec.port == 0u) {
       return std::unexpected(std::string("a hosted game needs a map, the player's FAF id and a port"));
     }
@@ -188,9 +207,13 @@ namespace scfa::online
     if (error) {
       return std::unexpected("can't make " + spec.folder + ": " + error.message());
     }
+    // The addresses of an earlier game's server say nothing about this one's.
+    std::filesystem::remove(folder / remote::net::kMeetingAskFile, error);
+    std::filesystem::remove(folder / remote::net::kMeetingOutsideFile, error);
     std::unique_ptr<HostedGame> game(new HostedGame());
     game->mSpec = spec;
     game->mControl = control;
+    game->mMeets = spec.meeting && !spec.stunServers.empty();
     game->mSeats = MakeHostedSeats(spec);
     const std::filesystem::path matchFile = folder / "match.lua";
     const std::string matchPath = moho::PathToUtf8(matchFile);
@@ -294,8 +317,11 @@ namespace scfa::online
       );
     }
     SHostReach reach = DecideHostReach(mSpec.port, mSpec.publicHost, mSpec.portMapping, mapping, mStun);
+    if (mMeets) {
+      reach = WithMeeting(std::move(reach), mStun);
+    }
     std::lock_guard<std::mutex> lock(mLock);
-    mListedAddress = reach.host + ":" + std::to_string(reach.port);
+    mListedAddress = JoinHostPort(reach.host, reach.port);
     mOpenLines.clear();
     for (std::size_t i = 1; i < mSeats.size(); ++i) {
       mOpenLines.push_back(HostedJoinLine(mListedAddress, mSeats[i]));
@@ -303,6 +329,81 @@ namespace scfa::online
     Log("listed at " + mListedAddress + ": " + reach.text);
     mReach = std::move(reach);
     mReachDecidedAt = Clock::now();
+  }
+
+  void HostedGame::PrepareMeeting()
+  {
+    if (!mMeets) {
+      return;
+    }
+    // Looked up here, not by the server: its network thread has players to serve.
+    for (const auto& found : LookUpAll(mSpec.stunServers, std::chrono::milliseconds(2500), &mStop)) {
+      if (found && *found) {
+        mMeetingAsk.stunServers.insert(mMeetingAsk.stunServers.end(), (*found)->begin(), (*found)->end());
+      }
+    }
+    WriteMeeting();
+  }
+
+  void HostedGame::WriteMeeting() const
+  {
+    std::ofstream file(
+      moho::PathFromUtf8(mSpec.folder) / remote::net::kMeetingAskFile, std::ios::binary | std::ios::trunc
+    );
+    file << remote::net::WriteMeetingAsk(mMeetingAsk);
+  }
+
+  void HostedGame::AddMeeting(
+    PlayerGame& listing
+  ) const
+  {
+    std::ifstream file(moho::PathFromUtf8(mSpec.folder) / remote::net::kMeetingOutsideFile, std::ios::binary);
+    const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    const auto answers = remote::net::ReadMeetingOutside(text);
+    if (!answers) {
+      return;
+    }
+    for (const remote::net::CStunProbe::SAnswer& answer : *answers) {
+      if (std::string at = answer.outside.Text(); std::ranges::find(listing.punch, at) == listing.punch.end()) {
+        listing.punch.push_back(std::move(at));
+      }
+      // This computer's address on the way out is the one a player in the same network reaches it at.
+      if (const auto own = remote::net::LocalAddressTowards(answer.server); listing.lan.empty() && own) {
+        if (ClassifyAddress(remote::net::AddressText(*own)) == EAddressKind::Private) {
+          listing.lan.push_back(remote::net::SEndpoint(*own, mSpec.port).Text());
+        }
+      }
+    }
+  }
+
+  void HostedGame::TakePlayers(
+    const JsonNode& answer
+  )
+  {
+    if (!mSpec.meeting || mSpec.stunServers.empty()) {
+      return;
+    }
+    const JsonNode* const peers = answer.Get("peers");
+    mMeets = peers != nullptr;
+    remote::net::SMeetingAsk ask;
+    ask.stunServers = mMeetingAsk.stunServers;
+    if (peers != nullptr) {
+      for (const auto& [uid, at] : peers->members) {
+        std::vector<std::string> texts;
+        for (const JsonNode& text : at.items) {
+          texts.push_back(text.text);
+        }
+        const auto players = MeetingEndpoints(texts, false);
+        ask.players.insert(ask.players.end(), players.begin(), players.end());
+      }
+    }
+    if (ask != mMeetingAsk) {
+      if (ask.players.size() > mMeetingAsk.players.size()) {
+        Log("a player on the way: the server opens the way for " + std::to_string(ask.players.size()) + " address(es)");
+      }
+      mMeetingAsk = std::move(ask);
+      WriteMeeting();
+    }
   }
 
   std::string HostedGame::ListingId() const
@@ -361,6 +462,7 @@ namespace scfa::online
 
   void HostedGame::Heartbeats()
   {
+    PrepareMeeting();
     DecideAddress();
     int beatSeconds = 15;
     while (!mStop.load()) {
@@ -387,10 +489,21 @@ namespace scfa::online
         std::lock_guard<std::mutex> lock(mLock);
         listedPort = mReach.port;
       }
-      if (mapping.state == EPortMapping::Mapped && mapping.externalPort != 0u && mapping.externalPort != listedPort) {
-        mapping = SPortMappingResult{EPortMapping::Failed, {}, {}, 0}; // another port than the listing's: none for it
+      if (
+        mapping.state == EPortMapping::Mapped && mapping.externalPort != 0u && mapping.externalPort != listedPort &&
+        ClassifyAddress(mapping.externalHost) != EAddressKind::CarrierGrade
+      ) {
+        // Another port than the listing's: none for it. Behind a shared address the listing never has the router's.
+        mapping = SPortMappingResult{EPortMapping::Failed, {}, {}, 0};
       }
       SHostReach reach = DecideHostReach(listedPort, mSpec.publicHost, mSpec.portMapping, mapping, mStun);
+      if (mMeets) {
+        reach = WithMeeting(std::move(reach), mStun);
+      }
+      const bool open = reach.reach == EHostReach::Open;
+      if (mMeets) {
+        AddMeeting(listing);
+      }
       listing.region = mSpec.region;
       listing.version = mSpec.version;
       listing.maxPlayers = static_cast<int>(mSeats.size());
@@ -422,6 +535,7 @@ namespace scfa::online
         if (const JsonNode* const game = answer->Get("game"); game != nullptr) {
           id = game->String("id");
         }
+        TakePlayers(*answer);
         beatSeconds = std::clamp(static_cast<int>(answer->Number("heartbeat_seconds", 15.0)), 2, 60);
         {
           std::lock_guard<std::mutex> lock(mLock);
@@ -433,8 +547,9 @@ namespace scfa::online
             std::to_string(mOpenLines.size()) + " open seats taken";
         }
       }
-      // A lobby fills faster than a heartbeat: renew more often while it waits for players.
-      const int wait = mPlaying.load() ? beatSeconds : std::min(beatSeconds, 5);
+      // A lobby fills faster than a heartbeat: renew more often while it waits for players, and more often still when
+      // each of them needs the server to send first (issue #802): a joining game waits 15 s at most.
+      const int wait = mPlaying.load() ? beatSeconds : std::min(beatSeconds, open || !mMeets ? 5 : 2);
       for (int i = 0; i < wait * 10 && !mStop.load(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
       }

@@ -144,8 +144,8 @@ namespace
         const DWORD errorCode = ::GetLastError();
         scfa::Warnf(
           "could not replace file %s with %s [error %x]",
-          reinterpret_cast<const char*>(destinationPath),
-          reinterpret_cast<const char*>(sourcePath),
+          scfa::STR_WideToUtf8(destinationPath).c_str(),
+          scfa::STR_WideToUtf8(sourcePath).c_str(),
           errorCode
         );
       }
@@ -156,8 +156,8 @@ namespace
       const DWORD errorCode = ::GetLastError();
       scfa::Warnf(
         "could not move file to %s from %s [error %x]",
-        reinterpret_cast<const char*>(destinationPath),
-        reinterpret_cast<const char*>(sourcePath),
+        scfa::STR_WideToUtf8(destinationPath).c_str(),
+        scfa::STR_WideToUtf8(sourcePath).c_str(),
         errorCode
       );
     }
@@ -4013,6 +4013,23 @@ namespace
 #endif
 } // namespace
 
+void moho::USER_CreateFolder(
+  const std::wstring& path
+)
+{
+  if (::CreateDirectoryW(path.c_str(), nullptr) != FALSE) {
+    return;
+  }
+  const DWORD errorCode = ::GetLastError(); // before the conversion below can change it
+  if (errorCode != ERROR_ALREADY_EXISTS) {
+    scfa::Warnf(
+      "Could not create folder: %s [error %lu]",
+      scfa::STR_WideToUtf8(path.c_str()).c_str(),
+      static_cast<unsigned long>(errorCode)
+    );
+  }
+}
+
 /**
  * Creates one fresh user-preferences runtime, resolves and ensures the `%LOCALAPPDATA%\\<Company>\\<App>` preference
  * directory, attempts to load the requested preference file with version validation.
@@ -4037,16 +4054,12 @@ void moho::USER_LoadPreferences(
     preferenceDirectory.push_back(kPreferencePathSeparator);
     preferenceDirectory.append(scfa::STR_Utf8ToWide(APP_GetCompanyName().c_str()));
 
-    if (::CreateDirectoryW(preferenceDirectory.c_str(), nullptr) == FALSE && ::GetLastError() != ERROR_ALREADY_EXISTS) {
-      scfa::Warnf("Could not create preferences path: %s", preferenceFileName.c_str());
-    }
+    USER_CreateFolder(preferenceDirectory);
 
     preferenceDirectory.push_back(kPreferencePathSeparator);
     preferenceDirectory.append(scfa::STR_Utf8ToWide(APP_GetProductName().c_str()));
 
-    if (::CreateDirectoryW(preferenceDirectory.c_str(), nullptr) == FALSE && ::GetLastError() != ERROR_ALREADY_EXISTS) {
-      scfa::Warnf("Could not create preferences path: %s", preferenceFileName.c_str());
-    }
+    USER_CreateFolder(preferenceDirectory);
 
     PLAT_InitErrorReportOutputDir(preferenceDirectory.c_str());
 
@@ -4076,8 +4089,8 @@ void moho::USER_LoadPreferences(
 
         const std::wstring badPreferencePath = preferencePathWide + L".bad";
         scfa::Warnf(
-          "Cannot load your preferences (corrupted or outdated file.)  The current file will be renamed: [%S]",
-          badPreferencePath.c_str()
+          "Cannot load your preferences (corrupted or outdated file.)  The current file will be renamed: [%s]",
+          scfa::STR_WideToUtf8(badPreferencePath.c_str()).c_str()
         );
         CopyOrReplacePreferenceFile(preferencePathWide.c_str(), badPreferencePath.c_str());
       }
@@ -4146,10 +4159,11 @@ void moho::USER_SavePreferences()
     SerializePreferenceRootTable(outputStream, preferences->GetPreferenceTable());
   }
 
-  if (std::filebuf* const fileBuffer = outputStream.rdbuf(); fileBuffer != nullptr) {
-    if (fileBuffer->close() == nullptr) {
-      outputStream.setstate(std::ios::failbit);
-    }
+  outputStream.close(); // the last bytes leave the buffer only here, and a full disk may refuse just them
+  if (!outputStream) {
+    ::DeleteFileW(temporaryPathWide.c_str());
+    scfa::Warnf("Could not write preference file: %s", scfa::STR_WideToUtf8(temporaryPathWide.c_str()).c_str());
+    return;
   }
 
   CopyOrReplacePreferenceFile(temporaryPathWide.c_str(), preferencesPathWide.c_str());

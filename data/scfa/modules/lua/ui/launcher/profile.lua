@@ -10,6 +10,7 @@ local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local N = Lang.N
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
@@ -267,7 +268,7 @@ function Profile:Poll()
                         self.errors[key] = T('Reading FAF\'s answer failed.')
                     end
                 else
-                    self.errors[key] = (state and state.message ~= '' and state.message) or
+                    self.errors[key] = (state and state.message ~= '' and EngineSays(state.message)) or
                         T("FAF's API didn't answer.")
                     LOG('LAUNCHER: profile: ' .. key .. ': ' .. tostring(self.errors[key]))
                 end

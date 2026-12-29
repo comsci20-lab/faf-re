@@ -16,6 +16,7 @@
 #include "online/HostReach.h"
 #include "online/PortMapping.h"
 #include "platform/Process.h"
+#include "remote/net/MeetingFiles.h"
 
 // Added in our engine implementation (docs/servers/CLIENT_SERVER.md "The master server"): a server game the player's
 // own game hosts. The game starts the `server` program beside itself with a match of its own making (the host in seat 1
@@ -26,6 +27,8 @@
 namespace scfa::online
 {
   class ControlServiceClient;
+  struct JsonNode;
+  struct PlayerGame;
 
   struct HostedGameSpec
   {
@@ -57,6 +60,8 @@ namespace scfa::online
     bool portMapping = false;
     /// Issue #802: STUN servers ("name:port") asked which outside address this computer has; none: not checked.
     std::vector<std::string> stunServers;
+    /// Issue #802: meet players the router lets nobody in for (SeatMeeting.h); needs `stunServers`.
+    bool meeting = false;
     /// Where the game's findings about the network go (the launcher's log); none: nowhere.
     void (*log)(const char* line) = nullptr;
   };
@@ -79,6 +84,9 @@ namespace scfa::online
   [[nodiscard]] std::string HostedJoinLine(const std::string& address, const HostedSeat& seat);
   /** The server's arguments for `spec`: its match, output folder, address and lobby time, then the engine switches. */
   [[nodiscard]] std::vector<std::string> HostedServerArgs(const HostedGameSpec& spec, const std::string& matchPath);
+
+  /** Why this computer can host no game with the server program `program` (UTF-8 path); empty: it can. */
+  [[nodiscard]] std::string WhyNoServer(const std::string& program);
 
   class HostedGame
   {
@@ -133,6 +141,13 @@ namespace scfa::online
     void Log(const std::string& line) const;
     /** Before the first listing: the outside address and port, from the router's forward and the STUN servers. */
     void DecideAddress();
+    /** Issue #802: the STUN servers looked up, for the server to ask from its own socket. */
+    void PrepareMeeting();
+    void WriteMeeting() const;
+    /** Issue #802: `listing` with where the server is seen from outside, as it left it in its folder. */
+    void AddMeeting(PlayerGame& listing) const;
+    /** Issue #802: the players on their way, from the master's answer, left for the server. */
+    void TakePlayers(const JsonNode& answer);
 
     HostedGameSpec mSpec;
     ControlServiceClient* mControl = nullptr;
@@ -142,6 +157,8 @@ namespace scfa::online
     std::string mHostJoin;
     std::unique_ptr<PortMapping> mMapping; // the router's forward of the server's port; none: not asked or can't
     std::vector<SStunAnswer> mStun;
+    remote::net::SMeetingAsk mMeetingAsk; // on the heartbeat thread, as last written
+    bool mMeets = false;                  // asked for, and the master server passes the addresses on
     mutable std::mutex mLock;
     std::vector<std::string> mOpenLines; // the open seats' join lines at the public address
     std::string mListedAddress;          // host:port, or :port for the master to fill in

@@ -8,7 +8,7 @@
 // pixels of a 2x2 block: the block lies between the same grid places. The card shades such a block together, so each
 // of its pixels can read a quarter of the samples, weigh them for all four, and take the sums the other three made for
 // it from their screen derivatives. The result is that of reading every sample at every pixel, up to the rounding of
-// sums. Used by ren_LightLayerQuads and ren_AtmosphereQuads.
+// sums. Used by ren_LightLayerQuads, ren_AtmosphereQuads and ren_CloudsQuads.
 //
 // Derivatives need the values at every pixel of the block, so nothing before the last trade may leave the pixel early.
 // A trade loses what is far smaller than the other pixel's number, so numbers as large as the sky's distance are read,

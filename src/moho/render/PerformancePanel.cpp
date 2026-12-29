@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <exception>
+#include <expected>
 #include <filesystem>
 #include <future>
 #include <initializer_list>
@@ -19,14 +20,17 @@
 #include <utility>
 #include <vector>
 
+#include "lua/LuaObject.h"
 #include "moho/app/FetchedFiles.h"
 #include "moho/console/CConCommand.h"
 #include "moho/console/CConFunc.h"
 #include "moho/core/PaceLog.h"
 #include "moho/core/Thread.h"
+#include "moho/misc/StartupHelpers.h"
 #include "moho/render/DynamicResolution.h"
 #include "moho/render/FrameLimiter.h"
 #include "moho/render/PerformanceJson.h"
+#include "moho/render/PerformancePlace.h"
 #include "moho/render/PerformanceReading.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/render/d3d/CD3DFont.h"
@@ -41,6 +45,7 @@
 #include "moho/ui/UiShape.h"
 #include "remote/client/ServerConnect.h"
 #include "remote/client/ServerLaneMeter.h"
+#include "platform/GiveWay.h"
 #include "platform/Platform.h"
 #include "platform/ProcessUsage.h"
 #include "platform/Processors.h"
@@ -60,7 +65,8 @@ namespace moho::perfpanel
   static TConVar<bool> gTConVar_ren_PerformancePanel(
     "ren_PerformancePanel",
     "The performance panel (also the key for the frames per second): FPS and its 1% low, the simulation's speed, the "
-    "game's own use of CPU, GPU and memory, and what limits the frame rate. Default 0.",
+    "processor's load and the game's part of it, the game's use of GPU and memory, and what limits the frame rate. "
+    "Default 0.",
     &ren_PerformancePanel
   );
 
@@ -181,6 +187,7 @@ namespace moho::perfpanel
       &SetStyle
     );
 
+    Words sSay; ///< the interface's language
     History sHistory;
     std::vector<Row> sRows;
     std::vector<Pair> sPairs;
@@ -237,22 +244,18 @@ namespace moho::perfpanel
       return session != nullptr && WLD_GetFrameAction() == EWldFrameAction::Playing ? session : nullptr;
     }
 
-    void WriteDump(
+    /// Below the frame, which does not wait for it. It may wait for the lock of the log: the caller writes there.
+    [[nodiscard]] std::expected<void, std::string> WriteDump(
       const std::filesystem::path& path,
       const Reading& reading
     )
     {
-      const std::string name = PathToUtf8(path);
+      const auto giveWay = platform::GiveWay();
       try {
-        if (const auto written = fetched::WriteWhole(path, ToJson(reading)); !written) {
-          ReportDump("cannot write ", name + " (" + written.error() + ")");
-          return;
-        }
+        return fetched::WriteWhole(path, ToJson(reading));
       } catch (const std::exception& error) {
-        ReportDump("cannot write ", name + " (" + error.what() + ")");
-        return;
+        return std::unexpected(std::string(error.what()));
       }
-      ReportDump("wrote ", name);
     }
 
     [[nodiscard]] bool WriterAvailable()
@@ -260,7 +263,7 @@ namespace moho::perfpanel
       return !sWriting.valid() || sWriting.wait_for(std::chrono::seconds::zero()) == std::future_status::ready;
     }
 
-    /// What a press can hit: a tab, or the cross. The window's thread asks, so both sides lock.
+    /// What a press can hit: a tab, or a key. The window's thread asks, so both sides lock.
     struct Hit
     {
       float left = 0.0f;
@@ -271,6 +274,7 @@ namespace moho::perfpanel
       static constexpr int kCross = -1;
       static constexpr int kNext = -2; ///< on a small screen one name stands for all tabs, and goes on to the next
       static constexpr int kSize = -3; ///< the arrow: large or small
+      static constexpr int kGrip = -4; ///< the dots: the panel moves with the mouse
 
       [[nodiscard]] bool Has(
         const float x,
@@ -307,6 +311,94 @@ namespace moho::perfpanel
     };
     Pointer sPointer;
 
+    /// The panel as it was last drawn. Behind sHitsMutex, as are the drag and the place.
+    struct Drawn
+    {
+      Corner corner;
+      Size panel;
+      Size screen;
+    };
+    Drawn sDrawn;
+    std::optional<Drag> sDrag;
+    std::optional<Place> sPlace; ///< where the player has put it; nothing: the panel finds its place itself
+    bool sPlaceRead = false;     ///< sPlace is what the preferences say, or newer
+
+    constexpr const char* kPlacePreference = "Windows.PerformancePanel";
+    constexpr const char* kPlaceRightPreference = "Windows.PerformancePanel.right";
+    constexpr const char* kPlaceTopPreference = "Windows.PerformancePanel.top";
+
+    /** The place that the preferences hold, once. */
+    void ReadPlace()
+    {
+      if (sPlaceRead) {
+        return;
+      }
+      sPlaceRead = true;
+      if (IUserPrefs* const prefs = USER_GetPreferences(); prefs != nullptr) {
+        sPlace =
+          PlaceFrom(prefs->GetNumber(kPlaceRightPreference, -1.0f), prefs->GetNumber(kPlaceTopPreference, -1.0f));
+      }
+    }
+
+    /** Writes the place at once, as the interface does with its options: a game that crashes keeps it too. */
+    void SavePlace(
+      const std::optional<Place> place
+    )
+    {
+      IUserPrefs* const prefs = USER_GetPreferences();
+      if (prefs == nullptr) {
+        return;
+      }
+      if (place) {
+        prefs->SetNumber(kPlaceRightPreference, place->right);
+        prefs->SetNumber(kPlaceTopPreference, place->top);
+      } else {
+        const std::lock_guard<std::recursive_mutex> lock(USER_PreferencesLock()); // the nil is of its Lua state
+        LuaPlus::LuaObject nothing;
+        nothing.AssignNil(static_cast<LuaPlus::LuaState*>(prefs->GetState()));
+        prefs->SetObject(kPlacePreference, &nothing);
+      }
+      USER_SavePreferences();
+    }
+
+    /** The mouse holds nothing of the panel any more; a place that it has dragged the panel to is kept. */
+    void LetGo()
+    {
+      std::optional<Place> moved;
+      {
+        const std::lock_guard lock(sHitsMutex);
+        if (sDrag && sDrag->Moved()) {
+          moved = sPlace;
+        }
+        sDrag.reset();
+        sPressed.reset();
+      }
+      if (moved) {
+        SavePlace(moved);
+      }
+    }
+
+    /** Back to the place that the panel finds itself, also after a restart. */
+    void ResetPlace()
+    {
+      {
+        const std::lock_guard lock(sHitsMutex);
+        sDrag.reset();
+        sPlace.reset();
+        sPlaceRead = true;
+      }
+      SavePlace(std::nullopt);
+    }
+
+    CConFunc gCConFunc_ren_PerformancePanelReset(
+      "ren_PerformancePanelReset",
+      "Puts the performance panel back to its own place, after it was moved by the dots beside its arrow. So does a "
+      "double click on the dots.",
+      [](const fa::vector<fa::string>&) {
+        ResetPlace();
+      }
+    );
+
     Page sShownPage = Page::Overview;
 
     [[nodiscard]] Page OpenPage() noexcept
@@ -320,20 +412,6 @@ namespace moho::perfpanel
     [[nodiscard]] double Now() noexcept
     {
       return std::chrono::duration<double>(Clock::now().time_since_epoch()).count();
-    }
-
-    /** Its steps stand: a pause, or the game's end, after which none comes any more. */
-    [[nodiscard]] bool Paused(
-      const CWldSession& session
-    ) noexcept
-    {
-      if (session.IsGameOver != 0) {
-        return true;
-      }
-      if (session.IsReplay) {
-        return session.mReplayIsPaused != 0;
-      }
-      return (session.mRequestingPauseState != 0 ? session.mRequestingPause : session.mSessionPauseStateA) != 0;
     }
 
     [[nodiscard]] Usage ReadNow(
@@ -368,7 +446,7 @@ namespace moho::perfpanel
           usage.gameTick = static_cast<double>(session->mGameTick) +
             static_cast<double>(std::clamp(session->mTimeSinceLastTick, 0.0f, 1.0f));
         }
-        usage.paused = Paused(*session);
+        usage.paused = session->IsStanding();
         usage.over = session->IsGameOver != 0;
         if (ISTIDriver* const driver = WLD_GetDriver(); driver != nullptr) {
           if (CClientManagerImpl* const clients = driver->GetClientManager(); clients != nullptr) {
@@ -441,7 +519,7 @@ namespace moho::perfpanel
       if (lanes.active) {
         net.server = true;
         const CWldSession* const played = WLD_GetActiveSession();
-        net.paused = played != nullptr && Paused(*played);
+        net.paused = played != nullptr && played->IsStanding();
         net.depth = lanes.interp.depth;
         net.target = lanes.interp.target;
         net.starved = lanes.interp.underruns + lanes.interp.stalls;
@@ -465,7 +543,7 @@ namespace moho::perfpanel
       net.coming = sample.mPending;
       net.queued = sample.mQueued;
       const CWldSession* const session = WLD_GetActiveSession();
-      net.paused = session != nullptr && Paused(*session);
+      net.paused = session != nullptr && session->IsStanding();
       net.wait = static_cast<Wait>(std::clamp(sample.mWaitKind, 0, static_cast<int>(Wait::Answer)));
       for (const CSimDriver::SNetGraphPeer& peer : sample.mPeers) {
         if (peer.mClient == sample.mLocalClient || !IsPlayer(session, peer, sample)) {
@@ -654,10 +732,12 @@ namespace moho::perfpanel
     public:
       Canvas(
         CD3DPrimBatcher& batcher,
-        const float screenWidth
+        const Size screen,
+        const std::optional<Place> place
       )
         : mBatcher(batcher)
-        , mScreenWidth(screenWidth)
+        , mScreen(screen)
+        , mPlace(place)
         , mScale(
             std::clamp(UiShapeGlobalScale(), 0.5f, 8.0f)
           ) // the interface's own, so a change of it is followed at once
@@ -695,21 +775,27 @@ namespace moho::perfpanel
 
       [[nodiscard]] float ScreenWidth() const noexcept
       {
-        return mScreenWidth;
+        return mScreen.width;
       }
 
       /**
-       * Finds the place for a window of this width and returns its left edge: left of the score, never past the
-       * screen's edge. On a narrow screen it would lie on the game's own buttons in the middle of the upper edge, so it
-       * goes under them there.
+       * Finds the place for a window of this size and returns its left edge: where the player has put it, else left of
+       * the score, never past the screen's edge. On a narrow screen it would lie on the game's own buttons in the
+       * middle of the upper edge, so it goes under them there.
        */
-      [[nodiscard]] float Place(
-        const float width
+      [[nodiscard]] float Stand(
+        const Size panel
       ) noexcept
       {
-        const float left = std::round(std::max(Pixels(8.0f), mScreenWidth - 430.0f * mScale - width));
-        const bool onButtons = left < mScreenWidth * 0.5f + 85.0f * mScale;
+        float left = std::round(std::max(Pixels(8.0f), mScreen.width - 430.0f * mScale - panel.width));
+        const bool onButtons = left < mScreen.width * 0.5f + 85.0f * mScale;
         top = Pixels(onButtons ? 72.0f : 8.0f);
+        if (mPlace) {
+          const Corner corner = CornerAt(*mPlace, panel, mScreen);
+          left = std::round(corner.right - panel.width);
+          top = std::round(corner.top);
+        }
+        drawn = {{left + panel.width, top}, panel, mScreen};
         return left;
       }
 
@@ -770,16 +856,16 @@ namespace moho::perfpanel
         }
       }
 
-      /** The room that the two buttons take at the right end of a row. */
+      /** The room that the three buttons take at the right end of a row. */
       [[nodiscard]] float ButtonsWidth() const noexcept
       {
-        return 2.0f * ButtonSide() + Pixels(4.0f);
+        return 3.0f * ButtonSide() + 2.0f * Pixels(4.0f);
       }
 
       /**
-       * The arrow, down to open the large window and up to fold it, and the cross. Each is a key of its own: a plate
-       * with an edge, bright under the mouse, filled while it is pressed. The cross turns red, as it takes the panel
-       * away.
+       * The dots, by which the mouse moves the panel, the arrow, down to open the large window and up to fold it, and
+       * the cross. Each is a key of its own: a plate with an edge, bright under the mouse, filled while it is pressed.
+       * The cross turns red, as it takes the panel away.
        */
       void Buttons(
         const float right,
@@ -811,6 +897,21 @@ namespace moho::perfpanel
         const float to = large ? upper : upper + high;
         Stroke(a0, from, a0 + signSide * 0.5f, to, arrowSign);
         Stroke(a0 + signSide, from, a0 + signSide * 0.5f, to, arrowSign);
+
+        const float grip = arrow - Pixels(4.0f) - side;
+        const std::uint32_t gripSign =
+          Key({grip, y0, grip + side, y0 + side, Hit::kGrip}, sStyle.glow, false, pointer, hits);
+        const float dot = Pixels(2.0f);
+        const float step = 2.0f * dot;
+        const float d0 = grip + std::round((side - step - dot) * 0.5f);
+        const float e0 = y0 + std::round((side - 2.0f * step - dot) * 0.5f);
+        for (const float column : {0.0f, 1.0f}) {
+          for (const float row : {0.0f, 1.0f, 2.0f}) {
+            const float dx = d0 + column * step;
+            const float dy = e0 + row * step;
+            Fill(dx, dy, dx + dot, dy + dot, gripSign);
+          }
+        }
       }
 
       /** One key: its plate and edge by its state. The colour that its sign is to have. */
@@ -854,6 +955,7 @@ namespace moho::perfpanel
       float thick = 0.0f;
       float rowStep = 0.0f;
       float top = 0.0f;
+      Drawn drawn; ///< where Stand has put it
 
     private:
       [[nodiscard]] float ButtonSide() const noexcept
@@ -882,20 +984,32 @@ namespace moho::perfpanel
       }
 
       CD3DPrimBatcher& mBatcher;
-      float mScreenWidth = 0.0f;
+      Size mScreen;
+      std::optional<Place> mPlace;
       float mScale = 1.0f;
       moho::CountedPtr<CD3DFont> mFont;
       std::optional<Writer> mWriter;
     };
 
+    /** The interface's language, as the profile has it: "us", "de"; empty before it is known. */
+    [[nodiscard]] std::string InterfaceLanguage()
+    {
+      LuaPlus::LuaState* const state = USER_GetLuaState();
+      if (state == nullptr) {
+        return {};
+      }
+      const LuaPlus::LuaObject language = state->GetGlobal("__language");
+      return language.IsString() ? language.GetString() : "";
+    }
+
     /** The widest of these texts: a column of this width does not move when a number in it changes. */
     [[nodiscard]] float Widest(
       const Canvas& canvas,
-      const std::initializer_list<const char*> texts
+      const std::initializer_list<std::string> texts
     )
     {
       float most = 0.0f;
-      for (const char* const text : texts) {
+      for (const std::string& text : texts) {
         most = std::max(most, canvas.Text().Width(text));
       }
       return std::ceil(most);
@@ -909,8 +1023,13 @@ namespace moho::perfpanel
     )
     {
       const Writer& writer = canvas.Text();
-      const float labels[2] = {Widest(canvas, {"Limited by", "Sim speed"}), Widest(canvas, {"VRAM", "GPU"})};
-      const float numbers[2] = {Widest(canvas, {"FPS limit", "0 000"}), Widest(canvas, {"00 000"})};
+      const float labels[2] = {
+        Widest(canvas, {sSay("1% low"), sSay("Limited by"), sSay("Sim speed"), sSay("Paused at"), sSay("Ended at")}),
+        Widest(canvas, {"VRAM", "GPU"})
+      };
+      const float numbers[2] = {
+        Widest(canvas, {sSay("FPS limit"), sSay("V-Sync"), "0 000"}), Widest(canvas, {"00 000"})
+      };
       const float units[2] = {Widest(canvas, {"%"}), Widest(canvas, {"MB", "%"})};
       const float half[2] = {
         labels[0] + canvas.gap + numbers[0] + canvas.gap + units[0],
@@ -918,9 +1037,10 @@ namespace moho::perfpanel
       };
       const float width =
         canvas.pad + half[0] + canvas.wide + half[1] + canvas.wide + canvas.ButtonsWidth() + canvas.pad;
-      const float left = canvas.Place(width);
+      const float height = 2.0f * canvas.pad + canvas.rowStep * static_cast<float>(sPairs.size());
+      const float left = canvas.Stand({width, height});
       const float right = left + width;
-      const float bottom = canvas.top + 2.0f * canvas.pad + canvas.rowStep * static_cast<float>(sPairs.size());
+      const float bottom = canvas.top + height;
       canvas.Plate(left, right, bottom);
       canvas.Buttons(right, false, pointer, hits);
 
@@ -992,29 +1112,32 @@ namespace moho::perfpanel
       const float between = canvas.Pixels(9.0f); // from one group to the next, with a line in the middle
 
       // ---- columns ----
-      const float labels = Widest(canvas, {"Displayed FPS", "Wait for display", "3D resolution"});
+      // Of all pages: the columns stay where they are when another one opens.
+      float labels = 0.0f;
+      for (const Word& label : Labels()) {
+        labels = std::max(labels, Widest(canvas, {sSay(label.english)}));
+      }
       const float numbers = Widest(canvas, {"000 000"});
       const float units = Widest(canvas, {"MB", "ms", "%"});
-      const float wholes = Widest(canvas, {"/ 000 000", "00.0 / 00 cores", "00.0 / 00.0 ms"});
+      const float wholes = Widest(
+        canvas,
+        {"/ 000 000",
+         sSay.Filled("{1} / {2} cores", {"00.0", "00"}),
+         sSay.Filled("game {1} cores", {"00.0"}),
+         "00.0 / 00.0 ms"}
+      );
       const float bar = canvas.Pixels(54.0f);
       const float base = canvas.pad + labels + canvas.wide + numbers + canvas.gap + units + canvas.pad;
       const Shape shape = ChooseShape(canvas.ScreenWidth(), base, bar + canvas.wide, canvas.wide + wholes);
       float all = 0.0f; // the tabs, each with the room behind it
       for (std::size_t index = 0; index < kPages; ++index) {
-        all += writer.Width(NameOf(static_cast<Page>(index))) + canvas.wide;
+        all += writer.Width(sSay(NameOf(static_cast<Page>(index)))) + canvas.wide;
       }
       const float columns =
         base + (shape.bars ? bar + canvas.wide : 0.0f) + (shape.wholes ? canvas.wide + wholes : 0.0f);
       const float tabbed = std::ceil(2.0f * canvas.pad + all + canvas.ButtonsWidth());
       // On a small screen the window stays as narrow as its columns, and one name stands for all tabs.
       const float width = tabbed <= canvas.ScreenWidth() * 0.5f ? std::max(columns, tabbed) : columns;
-      const float left = canvas.Place(width);
-      const float right = left + width;
-      const float inner = left + canvas.pad;
-      const float outer = right - canvas.pad;
-      const float barLeft = inner + labels + canvas.wide;
-      const float numberEnd = barLeft + (shape.bars ? bar + canvas.wide : 0.0f) + numbers;
-      const float valueLeft = shape.bars ? barLeft : numberEnd - numbers;
 
       // ---- rows ----
       const float graphHeight = std::round(canvas.rowStep * 2.5f);
@@ -1026,7 +1149,16 @@ namespace moho::perfpanel
       for (const Row& row : sRows) {
         content += heightOf(row) + (row.group ? between : 0.0f);
       }
-      canvas.Plate(left, right, canvas.top + 2.0f * canvas.pad + tabs + content);
+      const float height = 2.0f * canvas.pad + tabs + content;
+
+      const float left = canvas.Stand({width, height});
+      const float right = left + width;
+      const float inner = left + canvas.pad;
+      const float outer = right - canvas.pad;
+      const float barLeft = inner + labels + canvas.wide;
+      const float numberEnd = barLeft + (shape.bars ? bar + canvas.wide : 0.0f) + numbers;
+      const float valueLeft = shape.bars ? barLeft : numberEnd - numbers;
+      canvas.Plate(left, right, canvas.top + height);
 
       // ---- tabs ----
       const float line = canvas.top + canvas.pad + canvas.rowStep + canvas.Pixels(1.0f);
@@ -1046,7 +1178,7 @@ namespace moho::perfpanel
         if (!fits && !open) {
           continue;
         }
-        const std::string name = fits ? NameOf(page) : std::string(NameOf(page)) + " \u00bb";
+        const std::string name = fits ? sSay(NameOf(page)) : sSay(NameOf(page)) + " \u00bb";
         const float end = x + writer.Width(name);
         if (open) {
           canvas.Fill(x, line - canvas.thick + canvas.hair, end, line + canvas.hair, sStyle.glow);
@@ -1166,10 +1298,10 @@ namespace moho::perfpanel
       sLastFrame = 0.0;
       sLastUsage = 0.0;
       PACE_KeepRecentTicks(on);
+      LetGo();
       {
         const std::lock_guard lock(sHitsMutex);
         sHits.clear();
-        sPressed.reset();
       }
       if (starting) {
         sMemoryTotal = platform::process::MemoryOfTheComputer();
@@ -1256,6 +1388,8 @@ namespace moho::perfpanel
   )
   {
     std::optional<Hit> clicked;
+    bool reset = false;
+    bool dropped = false;
     {
       const std::lock_guard lock(sHitsMutex);
       sPointer.x = x;
@@ -1270,10 +1404,29 @@ namespace moho::perfpanel
           return false;
         }
         sPressed = *at;
-        return true;
+        if (at->tab != Hit::kGrip) {
+          return true;
+        }
+        if (message == WM_LBUTTONDBLCLK) {
+          reset = true;
+        } else {
+          sDrag.emplace(x, y, sDrawn.corner);
+        }
+        break;
+      case WM_MOUSEMOVE:
+        if (sDrag) {
+          if (const std::optional<Place> place = sDrag->To(x, y, sDrawn.panel, sDrawn.screen)) {
+            sPlace = place;
+          }
+        }
+        return false; // the game goes on following the mouse
       case WM_LBUTTONUP:
         if (!sPressed) {
           return false; // a press that the game took
+        }
+        if (sPressed->tab == Hit::kGrip) {
+          dropped = true;
+          break;
         }
         if (at != sHits.end() && at->tab == sPressed->tab) {
           clicked = *at;
@@ -1283,6 +1436,12 @@ namespace moho::perfpanel
       default:
         return false;
       }
+    }
+    if (reset) {
+      ResetPlace();
+    }
+    if (dropped) {
+      LetGo();
     }
     if (clicked) {
       if (clicked->tab == Hit::kCross) {
@@ -1327,6 +1486,9 @@ namespace moho::perfpanel
       CancelDump();
     }
     const bool shown = ren_PerformancePanel;
+    if (!shown) {
+      LetGo(); // a closed panel does not see the button come up
+    }
     if (!shown && !sDump) {
       ResetMeasurement(false, nullptr);
       return;
@@ -1372,9 +1534,7 @@ namespace moho::perfpanel
       }
       sHistory.Add(steps, now);
       if (shown || ready) {
-        const float shortest = FrameLimiterShortestFrameMs();
-        sReading =
-          sHistory.Read(now, shortest > 0.0f ? 1000.0 / static_cast<double>(shortest) : 0.0, sCores, ReadScene());
+        sReading = sHistory.Read(now, static_cast<double>(FrameLimitFps()), sCores, ReadScene());
         sRows.clear();
       }
     }
@@ -1387,8 +1547,13 @@ namespace moho::perfpanel
       }
       try {
         sWriting = std::async(std::launch::async, [path, reading = std::move(reading)] {
-          (void)::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL); // no frame waits for it
-          WriteDump(path, reading);
+          const auto written = WriteDump(path, reading);
+          const std::string name = PathToUtf8(path);
+          if (written) {
+            ReportDump("wrote ", name);
+          } else {
+            ReportDump("cannot write ", name + " (" + written.error() + ")");
+          }
         });
       } catch (const std::exception& error) {
         ReportDump("could not start writing ", PathToUtf8(path) + " (" + error.what() + ")");
@@ -1398,32 +1563,37 @@ namespace moho::perfpanel
 
   void opened::Draw(
     CD3DPrimBatcher* const batcher,
-    const float screenWidth
+    const float screenWidth,
+    const float screenHeight
   )
   {
     if (batcher == nullptr || !sReading) {
       return;
     }
     if (sRows.empty()) {
-      sPairs = BuildCompact(*sReading);
+      sSay = Words(InterfaceLanguage());
+      sPairs = BuildCompact(*sReading, sSay);
     }
     if (const Page page = OpenPage(); sRows.empty() || page != sShownPage) {
       sShownPage = page; // a chosen tab is there at once, not with the next change of the numbers
-      sRows = BuildRows(*sReading, page);
+      sRows = BuildRows(*sReading, page, sSay);
     }
 
-    Canvas canvas(*batcher, screenWidth);
-    if (!canvas.HasFont()) {
-      return;
-    }
     std::vector<Hit> hits;
     Pointer pointer;
+    std::optional<Place> place;
     {
       const std::lock_guard lock(sHitsMutex);
+      ReadPlace();
+      place = sPlace;
       pointer = sPointer;
       if (sPressed) {
         pointer.pressed = sPressed->tab;
       }
+    }
+    Canvas canvas(*batcher, {screenWidth, screenHeight}, place);
+    if (!canvas.HasFont()) {
+      return;
     }
     if (ren_PerformancePanelLarge) {
       DrawLarge(canvas, pointer, hits);
@@ -1432,5 +1602,6 @@ namespace moho::perfpanel
     }
     const std::lock_guard lock(sHitsMutex);
     sHits = std::move(hits);
+    sDrawn = canvas.drawn;
   }
 } // namespace moho::perfpanel

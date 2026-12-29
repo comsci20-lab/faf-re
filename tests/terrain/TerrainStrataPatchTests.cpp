@@ -13,7 +13,7 @@
 
 #include <gtest/gtest.h>
 
-#include "platform/EnvNames.h"
+#include "../StockEffects.h"
 #include "moho/render/lighting/ModernLightingPatch.h"
 #include "moho/render/lights/LightEffectPatch.h"
 #include "moho/render/shadow/ShadowEffectPatch.h"
@@ -24,23 +24,6 @@
 namespace
 {
   using moho::terrain::PatchTerrainStrataSkip;
-
-  bool ReadStock(
-    const char* name,
-    std::string& out
-  )
-  {
-    const char* const dir = std::getenv(SCFA_ENV("STOCK_FX_DIR"));
-    if (dir == nullptr || *dir == '\0') {
-      return false;
-    }
-    std::ifstream in(std::string(dir) + "/" + name, std::ios::binary);
-    if (!in) {
-      return false;
-    }
-    out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-    return true;
-  }
 
   std::size_t Count(
     const std::string& s,
@@ -251,9 +234,9 @@ TEST(
   StockTerrainKeepsTheOtherPatches
 )
 {
-  std::string stock;
-  if (!ReadStock("terrain.fx", stock)) {
-    GTEST_SKIP() << "no terrain.fx in SCFA_STOCK_FX_DIR";
+  std::string stock = stock_effects::Read("terrain.fx");
+  if (stock.empty()) {
+    GTEST_SKIP() << stock_effects::kNoFolder;
   }
   std::string plain = stock;
   std::string patched = stock;

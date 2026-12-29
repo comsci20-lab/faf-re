@@ -14,6 +14,7 @@ local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local UIUtil = import('/lua/ui/uiutil.lua')
 local WorldView = import('/lua/ui/game/worldview.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 
 --- Griff_Shown's pieces (GriffShown.h): what the touch layer says of its pieces, and Griff of the rest.
 local SHOWN_HANDLE, SHOWN_RING, SHOWN_STROKE, SHOWN_BOX, SHOWN_REST = 0, 1, 2, 3, 4
@@ -53,9 +54,9 @@ local Rings = {
 --- gives (tooltip.lua CreateToolTip). FAF's Lua draws plain lines on the map (UI_DrawLine): the line runs straight from
 --- waypoint to waypoint, where the command graph rounds its corners and ends it in its arrowhead, and a patrol's and an
 --- attack-move's are the same band, where FAF's run as chevrons (orderline_arrow02.dds). By Stroke.h kSays*, in
---- English, but for FAF's own Distribute orders, its key action G's words (keydescriptions.lua, localized), which the
---- handle's rest shows alone, with no route; the waypoints before the last are the route's (a patrol's, an
---- attack-move's, else moves).
+--- the player's language, from the launcher's texts; Distribute orders is FAF's own, its key action G's words
+--- (keydescriptions.lua, localized), which the handle's rest shows alone, with no route; the waypoints before the last
+--- are the route's (a patrol's, an attack-move's, else moves).
 local MOVE, ATTACK, ENGINEERING, NOTHING = '00ffff', 'ff0000', 'ffff00', 'ffffff'
 --- The order line's selected alpha (dd) times its texture's, the band's 122 of 255 and the edge's 202; a stroke that
 --- lifting gives up, half as strong.
@@ -68,17 +69,17 @@ local WAYPOINT_ALPHA = 0x88 / 255
 local WAYPOINTS = '/textures/ui/common/game/waypoints/'
 local SAYS_PATROL = 4
 local Says = {
-    [0] = {words = 'Route', colour = MOVE, icon = 'move_btn_up'},
-    [1] = {words = 'Attack move', colour = ATTACK, icon = 'attack_move_btn_up'},
-    [2] = {words = 'Cancel', colour = NOTHING},
-    [3] = {words = 'Minimap', colour = MOVE, icon = 'move_btn_up'},
-    [4] = {words = 'Patrol', colour = MOVE, icon = 'patrol_btn_up'},
-    [5] = {words = 'Attack', colour = ATTACK, icon = 'attack_btn_up'},
-    [6] = {words = 'Assist', colour = ENGINEERING, icon = 'guard_btn_up'},
-    [7] = {words = 'Guard', colour = ENGINEERING, icon = 'guard_btn_up'},
-    [8] = {words = 'Reclaim', colour = ENGINEERING, icon = 'reclaim_btn_up'},
-    [9] = {words = 'Capture', colour = ENGINEERING, icon = 'convert_btn_up'},
-    [10] = {words = 'Order', colour = MOVE, icon = 'move_btn_up'},
+    [0] = {words = Lang.Mark('Route'), colour = MOVE, icon = 'move_btn_up'},
+    [1] = {words = Lang.Mark('Attack move'), colour = ATTACK, icon = 'attack_move_btn_up'},
+    [2] = {words = Lang.Mark('Cancel'), colour = NOTHING},
+    [3] = {words = Lang.Mark('Minimap'), colour = MOVE, icon = 'move_btn_up'},
+    [4] = {words = Lang.Mark('Patrol'), colour = MOVE, icon = 'patrol_btn_up'},
+    [5] = {words = Lang.Mark('Attack'), colour = ATTACK, icon = 'attack_btn_up'},
+    [6] = {words = Lang.Mark('Assist'), colour = ENGINEERING, icon = 'guard_btn_up'},
+    [7] = {words = Lang.Mark('Guard'), colour = ENGINEERING, icon = 'guard_btn_up'},
+    [8] = {words = Lang.Mark('Reclaim'), colour = ENGINEERING, icon = 'reclaim_btn_up'},
+    [9] = {words = Lang.Mark('Capture'), colour = ENGINEERING, icon = 'convert_btn_up'},
+    [10] = {words = Lang.Mark('Give order'), colour = MOVE, icon = 'move_btn_up'},
     [11] = {words = '<LOC key_desc_distribute_orders>Distribute orders', colour = MOVE},
 }
 
@@ -383,7 +384,7 @@ local function Stroke(made, units)
         line.edge = (givenUp and EDGE_GIVEN_UP or EDGE) .. colour
         line:Show()
     end
-    Label(made, says.words, values[3], values[4])
+    Label(made, Lang.T(says.words), values[3], values[4])
 end
 
 local function HideBox(made)
@@ -444,7 +445,10 @@ local function Ghost(made, at, id, x, y, z, colour)
             LODCutoff = GHOST_CUTOFF})
         made.ghosts[at] = ghost
     end
-    ghost.mesh:SetStance(Vector(x, y, z))
+    if ghost.x ~= x or ghost.y ~= y or ghost.z ~= z then
+        ghost.mesh:SetStance(Vector(x, y, z))
+        ghost.x, ghost.y, ghost.z = x, y, z
+    end
     if ghost.colour ~= colour then
         ghost.mesh:SetColor(colour)
         ghost.colour = colour

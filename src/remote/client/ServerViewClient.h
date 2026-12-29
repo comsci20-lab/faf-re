@@ -264,6 +264,7 @@ namespace scfa::remote::client
     std::unique_ptr<wire::CSessionTableReaders> mTables;
     std::unique_ptr<CSyncRebuilder> mRebuilder;
     CViewFrameMerger mMerger;
+    wire::SViewFrame mMerged; // each view's merged frame, written over the one shown before the last
     std::vector<wire::SArmyRecord> mArmies;
     bool mHaveArmies = false;
     std::vector<wire::SGridSlot> mGrids;

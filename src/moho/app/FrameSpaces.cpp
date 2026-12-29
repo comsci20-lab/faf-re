@@ -2,7 +2,6 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/app/FrameSpaces.h"
 
-#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <utility>
@@ -70,24 +69,15 @@ namespace
     return reinterpret_cast<HWND>(static_cast<std::uintptr_t>(moho::sMainWindow->GetHandle()));
   }
 
-  // The window system's units in the picture's area on the screen, from the window's corner.
+  // An area of the window's pixels on the screen, in the window system's units, for a window whose corner is there.
   [[nodiscard]] RECT AreaOnScreen(
-    const HWND window,
-    const Area& area
+    const POINT corner,
+    const Area& pixels
   )
   {
-    POINT corner{};
-    (void)::ClientToScreen(window, &corner);
-    const float pixels = platform::window::PixelsPerUnitAt(corner.x, corner.y);
-    const auto units = [pixels](const int value) {
-      return static_cast<LONG>(std::lround(static_cast<float>(value) / pixels));
-    };
-    return {
-      corner.x + units(area.x),
-      corner.y + units(area.y),
-      corner.x + units(area.x + area.width),
-      corner.y + units(area.y + area.height)
-    };
+    const Point from{static_cast<int>(corner.x), static_cast<int>(corner.y)};
+    const Area area = scfa::view::ToScreenUnits(pixels, from, platform::window::PixelsPerUnitAt(from.x, from.y));
+    return {area.x, area.y, area.x + area.width, area.y + area.height};
   }
 } // namespace
 
@@ -221,9 +211,18 @@ namespace moho
     }
     RECT area{};
     if (sSpaces.Fitted()) {
-      area = AreaOnScreen(FrameHandle(), sSpaces.PictureArea());
-    } else if (::GetWindowRect(FrameHandle(), &area) == FALSE) {
-      return;
+      POINT corner{};
+      (void)::ClientToScreen(FrameHandle(), &corner);
+      area = AreaOnScreen(corner, sSpaces.PictureArea());
+    } else {
+      RECT window{}; // its corner is in the window system's units, its size in pixels
+      if (::GetWindowRect(FrameHandle(), &window) == FALSE) {
+        return;
+      }
+      area = AreaOnScreen(
+        {window.left, window.top},
+        {0, 0, static_cast<int>(window.right - window.left), static_cast<int>(window.bottom - window.top)}
+      );
     }
     (void)::ClipCursor(&area);
   }

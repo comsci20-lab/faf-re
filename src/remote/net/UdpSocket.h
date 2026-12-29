@@ -6,8 +6,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // Added in our engine implementation, net channel (plan WP10.1): the UDP socket under a channel. BSD sockets on
 // Linux, Winsock on Windows, non-blocking. One socket serves a whole game, so `Wait` polls that one socket; epoll
@@ -117,6 +119,13 @@ namespace scfa::remote::net
    * resolver (blocking), its first IPv4 address preferred, else its first IPv6 one. Why not, when neither.
    */
   [[nodiscard]] std::expected<SEndpoint, std::string> ResolveEndpoint(std::string_view text);
+  /** Added in our engine implementation: the same, with the name's first IPv4 and its first IPv6 address. */
+  [[nodiscard]] std::expected<std::vector<SEndpoint>, std::string> ResolveEndpoints(std::string_view text);
+  /**
+   * Added in our engine implementation: this computer's own address on its way to `to` (nothing is sent); none without
+   * a route.
+   */
+  [[nodiscard]] std::optional<IpAddress> LocalAddressTowards(const SEndpoint& to);
 
   class CUdpSocket
   {

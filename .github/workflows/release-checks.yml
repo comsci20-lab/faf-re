@@ -1,7 +1,8 @@
 name: Release checks
 
-# Tests of what makes a release, on every change to it: the version a build reports (cmake/ScfaBuildInfo.cmake), the
-# release scripts (tools/release) and the fit of the stored profile to the build folder (tools/pgo). scfa-re-setup,
+# Tests of what makes a release, on every change to it: the version a build reports (cmake/ScfaBuildInfo.cmake), its
+# changelog (tools/docs) and the fit of the stored profile to the build folder (tools/pgo). The program that looks at a
+# release and writes its notes (tools/release) is tested by scfa_launch_tests, in the Linux client job. scfa-re-setup,
 # the release signing tool and the updater inside the game are the engine's own C++ since issue #648 (tools/setup,
 # tools/release-sign, src/update). The setup job builds and runs scfa_setup_tests on Windows (DPAPI, shortcuts, the
 # registry, files swapped in); the Linux client job runs them on Linux, with scfa_online_tests and scfa_lua_tests.
@@ -63,8 +64,6 @@ jobs:
       - uses: $/.github/actions/python
       - name: The version a build reports
         run: cmake "-DSCFA_ROOT=${{ github.workspace }}" "-DWORK=${{ runner.temp }}/build-info" -P tests/release/BuildInfoTests.cmake
-      - name: The release scripts
-        run: python -m unittest discover -s tools/release -p "test_*.py"
       - name: The changelog and its pages (docs/changelog)
         run: python -m unittest discover -s tools/docs -p "test_*.py"
       - name: The FAF Lua fix refresh (scfa-lua.nx2)
@@ -93,7 +92,7 @@ jobs:
       - run: |
           cmake --preset clang-x64-release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build --preset clang-x64-release --target scfa_setup_tests scfa_re_setup scfa_release_sign
+          cmake --build --preset clang-x64-release --target scfa_setup_tests scfa_re_setup scfa_faf_wrap scfa_release_sign
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: setup tests
         run: |-

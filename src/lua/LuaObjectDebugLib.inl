@@ -524,6 +524,8 @@ Table* LuaDebugGetSizesTable(
     lua_rawset(state, -3);
     lua_setmetatable(state, -2);
     *sizesSlot = *(state->top - 1);
+    LuaTableWritten(registryTable); // Added in our engine implementation: a collection may have run since luaH_setnum
+    LuaGcBarrierTable(state, registryTable);
     --state->top;
   }
 

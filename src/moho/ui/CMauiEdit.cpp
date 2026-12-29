@@ -2812,6 +2812,9 @@ void moho::CMauiEdit::SetText(
   SetEditClipOffsetRight(this, 0);
 
   if (!mTextChangeCallbackInProgress) {
+    if (sMainWindow != nullptr && Maui_CurrentFocusControl.GetObjectPtr() == this) {
+      platform::window::ResetTyping(sMainWindow->GetPlatformWindow());
+    }
     mTextChangeCallbackInProgress = true;
     TextChanged(mText, previousText);
     mTextChangeCallbackInProgress = false;
@@ -2834,6 +2837,9 @@ void moho::CMauiEdit::ClearText()
   mSelectionEnd = 0;
 
   if (!mTextChangeCallbackInProgress) {
+    if (sMainWindow != nullptr && Maui_CurrentFocusControl.GetObjectPtr() == this) {
+      platform::window::ResetTyping(sMainWindow->GetPlatformWindow());
+    }
     mTextChangeCallbackInProgress = true;
     TextChanged(mText, previousText);
     mTextChangeCallbackInProgress = false;

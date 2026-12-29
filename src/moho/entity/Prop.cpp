@@ -6,7 +6,6 @@
 
 #include <cmath>
 #include <cstdint>
-#include <new>
 #include <string>
 #include <typeinfo>
 
@@ -466,7 +465,7 @@ namespace moho
       return nullptr;
     }
 
-    return new (std::nothrow) Prop(sim, blueprint, transform);
+    return new Prop(sim, blueprint, transform);
   }
 
   /**

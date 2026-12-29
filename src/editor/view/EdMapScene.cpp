@@ -5384,6 +5384,7 @@ namespace scfa::editor
     if (instance != nullptr) {
       instance->SetStance(entry.mTransform, entry.mTransform);
       instance->isHidden = 0;
+      moho::FarTrees::Get().Add(*instance);
     }
     return instance;
   }

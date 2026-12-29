@@ -17,9 +17,36 @@ local kUnits = 0.8 -- the design's pixels are screen pixels at UI scale 1.25
 TitleFont = 'Zeroes Three'
 local kRise, kTitleRise = 1.14, 0.92
 
+--- How wide `text` is in letters (launcher/lang.lua), for the light behind a title, which is drawn by its length.
+function WidthChars(text)
+    local ok, lang = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+    if ok and type(lang) == 'table' and type(lang.WidthChars) == 'function' then
+        return lang.WidthChars(text)
+    end
+    return string.len(text or '')
+end
+
 --- Screen pixels per design pixel.
 function Px()
     return kUnits * LayoutHelpers.GetPixelScaleFactor()
+end
+
+--- Steps the size of a canvas's text `t` down, to 70 % at most, until it is no wider than `wide` design pixels: a button
+--- or a column keeps its place in every language. Call it again when the words change. Returns `t`.
+function Fit(t, wide)
+    if not t.scfaFont then
+        return t
+    end
+    for _, share in { 1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7 } do
+        if (t.scfaShare or 1) ~= share then
+            t:SetFont(t.scfaFont, t.scfaSize * share)
+            t.scfaShare = share
+        end
+        if t:GetStringAdvance(t:GetText()) <= wide * Px() then
+            break
+        end
+    end
+    return t
 end
 
 --- A faction's sign in `color` (the game's 'ffrrggbb'), `size` screen pixels square, as the design draws it (the sign's
@@ -277,6 +304,7 @@ function Canvas(panel, skin, opts)
             font = font()
         end
         local t = UIUtil.CreateText(panel, text, size * kUnits, font)
+        t.scfaFont, t.scfaSize = font, size * kUnits
         t:SetColor(color)
         t:DisableHitTest()
         Depth(t, d or 12)
@@ -441,7 +469,7 @@ function Canvas(panel, skin, opts)
         end
         local Light = Lights(looks[1], looks[2], hiddenBase)
         local color = o.color or 'ffeef8fa'
-        local text = Text(list, x + w / 2, y + h / 2 + size * 0.35, label, size, color, 'title', 'middle')
+        local text = Fit(Text(list, x + w / 2, y + h / 2 + size * 0.35, label, size, color, 'title', 'middle'), w - 14)
         Unfold('Button', looks[1], text)
         local hit = Area(list, x, y, w, h, 20, function(event)
             if event.Type == 'MouseEnter' and not hiddenBase:IsHidden() then
@@ -468,7 +496,7 @@ function Canvas(panel, skin, opts)
                 '" fill-opacity="' .. (on and '.24' or '.55') .. '" stroke="#' .. (on and T.core or T.dim) ..
                 '" stroke-opacity="' .. (on and '.95' or '.6') .. '"/>'
         end)
-        local text = Text(list, x + w / 2, y + 20, label, 14, on and 'ffffffff' or Argb(T.text), true, 'middle')
+        local text = Fit(Text(list, x + w / 2, y + 20, label, 14, on and 'ffffffff' or Argb(T.text), true, 'middle'), w - 12)
         local hit = Area(list, x, y, w, 30, 20, function(event)
             if event.Type == 'MouseEnter' and not on then
                 text:SetColor('ffffffff')
@@ -812,6 +840,8 @@ function Canvas(panel, skin, opts)
     canvas.Depth, canvas.Pin, canvas.Picture, canvas.Solid = Depth, Pin, Picture, Solid
     canvas.Tabs, canvas.Button, canvas.Chip = Tabs, Button, Chip
     canvas.Text, canvas.Area, canvas.Clear, canvas.Sign = Text, Area, Clear, SignAt
+    canvas.Fit = Fit
+    canvas.WidthChars = WidthChars
     canvas.ScrollArea = ScrollArea
     canvas.origin = { ox0, oy0 }
     return canvas

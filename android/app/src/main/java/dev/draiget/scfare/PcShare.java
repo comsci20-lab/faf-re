@@ -25,7 +25,9 @@ import java.net.InterfaceAddress;
 import java.net.MulticastSocket;
 import java.net.NetworkInterface;
 import java.net.SocketTimeoutException;
+import java.net.URI;
 import java.net.URL;
+import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -38,11 +40,14 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -65,6 +70,11 @@ final class PcShare {
     /** Files taken at once: most of the game's are small, so the network would idle while the next one is asked for. */
     private static final int AT_ONCE = 8;
     private static final Pattern IPV4 = Pattern.compile("(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})");
+    private static final ExecutorService PLAN_EXECUTOR = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "share plan");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private PcShare() {}
 
@@ -105,6 +115,8 @@ final class PcShare {
         private final String host;
         private final int port;
         private final String session;
+        private long plannedBytes;
+        private int plannedFiles;
 
         Offer(String name, String host, int port, String session, List<Shared> files) {
             this.name = name;
@@ -112,6 +124,18 @@ final class PcShare {
             this.port = port;
             this.session = session;
             this.files = files;
+        }
+
+        synchronized void setPlanned(long bytes, int files) {
+            plannedBytes = Math.max(0L, bytes);
+            plannedFiles = Math.max(0, files);
+            notifyPlanAsync(this, plannedBytes, plannedFiles);
+        }
+
+        synchronized void addPlanned(long bytes, int files) {
+            plannedBytes += Math.max(0L, bytes);
+            plannedFiles += Math.max(0, files);
+            notifyPlanAsync(this, plannedBytes, plannedFiles);
         }
 
         /** The file named `name`, or null. */
@@ -145,6 +169,14 @@ final class PcShare {
             return false;
         }
 
+        String host() {
+            return host;
+        }
+
+        int port() {
+            return port;
+        }
+
         String url(Shared file) {
             return "http://" + host + ":" + port + "/api/localsend/v2/download?sessionId=" + session + "&fileId="
                 + file.id;
@@ -165,6 +197,69 @@ final class PcShare {
         }
     }
 
+    static void notifyPlanAsync(Offer offer, long bytes, int files) {
+        if (offer == null) {
+            return;
+        }
+        PLAN_EXECUTOR.execute(() -> {
+            HttpURLConnection connection = null;
+            try {
+                URL url = new URL("http", offer.host, offer.port,
+                    "/api/localsend/v2/plan?sessionId="
+                        + URLEncoder.encode(offer.session, StandardCharsets.UTF_8)
+                        + "&bytes=" + Math.max(0L, bytes)
+                        + "&files=" + Math.max(0, files));
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setRequestMethod("POST");
+                connection.setConnectTimeout(1_500);
+                connection.setReadTimeout(1_500);
+                connection.setDoOutput(true);
+                connection.setFixedLengthStreamingMode(0);
+                connection.getResponseCode();
+            } catch (IOException ignored) {
+                // Best effort only: older PC builds return 404 and ignore it.
+            } finally {
+                if (connection != null) {
+                    connection.disconnect();
+                }
+            }
+        });
+    }
+
+    /**
+     * Best-effort fire-and-forget notification telling the PC share that this session ended cleanly (`done=true`) or
+     * was cancelled (`done=false`). Older PC builds return 404, which is silently ignored.
+     */
+    static void notifyEndAsync(Offer offer, boolean done) {
+        if (offer == null) {
+            return;
+        }
+        String action = done ? "done" : "cancel";
+        Thread thread = new Thread(() -> {
+            HttpURLConnection connection = null;
+            try {
+                URL url = new URL("http", offer.host, offer.port,
+                    "/api/localsend/v2/" + action + "?sessionId="
+                        + URLEncoder.encode(offer.session, StandardCharsets.UTF_8));
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setRequestMethod("POST");
+                connection.setConnectTimeout(1_500);
+                connection.setReadTimeout(1_500);
+                connection.setDoOutput(true);
+                connection.setFixedLengthStreamingMode(0);
+                connection.getResponseCode();
+            } catch (IOException ignored) {
+                // Best effort only: older PC builds or dropped Wi-Fi must not affect the UI.
+            } finally {
+                if (connection != null) {
+                    connection.disconnect();
+                }
+            }
+        }, "share end");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
     /** The computer's files for `pin`: LocalSend's prepare-download. */
     static Offer prepare(String host, int port, String pin) throws IOException {
         URL url = new URL("http", host, port,
@@ -172,7 +267,7 @@ final class PcShare {
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         try {
             connection.setRequestMethod("POST");
-            connection.setConnectTimeout(10_000);
+            connection.setConnectTimeout(5_000);
             connection.setReadTimeout(30_000);
             connection.setDoOutput(true);
             connection.setFixedLengthStreamingMode(0);
@@ -205,6 +300,11 @@ final class PcShare {
         }
     }
 
+    /** Progress callback reporting total downloaded bytes and number of completed files. */
+    interface FilesProgress {
+        void progress(long bytes, int filesDone);
+    }
+
     /**
      * `files`, AT_ONCE of them at a time, each to where `place` puts it; `progress` hears the bytes of all of them that
      * are in, from one thread at a time. A dropped connection is tried again from where it stopped, as long as anything
@@ -212,11 +312,17 @@ final class PcShare {
      */
     static void fetch(Offer offer, List<Shared> files, Function<Shared, File> place, FafFiles.Bytes progress,
                       AtomicBoolean cancelled) throws IOException {
+        fetch(offer, files, place, (bytes, filesDone) -> progress.downloaded(bytes), cancelled);
+    }
+
+    static void fetch(Offer offer, List<Shared> files, Function<Shared, File> place, FilesProgress progress,
+                      AtomicBoolean cancelled) throws IOException {
         Queue<Shared> left = new ConcurrentLinkedQueue<>(files);
         AtomicReference<IOException> failure = new AtomicReference<>();
         BooleanSupplier stopped = () -> cancelled.get() || failure.get() != null;
         AtomicLong heard = new AtomicLong(SystemClock.elapsedRealtime());
         long[] all = {0};
+        int[] finished = {0};
         Runnable taker = () -> {
             try {
                 for (Shared file; (file = left.poll()) != null; ) {
@@ -226,9 +332,13 @@ final class PcShare {
                         synchronized (all) {
                             all[0] += bytes - counted[0];
                             counted[0] = bytes;
-                            progress.downloaded(all[0]);
+                            progress.progress(all[0], finished[0]);
                         }
                     }, stopped);
+                    synchronized (all) {
+                        finished[0]++;
+                        progress.progress(all[0], finished[0]);
+                    }
                 }
             } catch (IOException e) {
                 failure.compareAndSet(null, e);
@@ -424,6 +534,173 @@ final class PcShare {
         }
     }
 
+    /** A QR code target parsed from the PC's Share to phone screen. */
+    static final class QrTarget {
+        final String host;
+        final int port;
+        final String pin;
+        final boolean apkOnly;
+
+        QrTarget(String host, int port, String pin, boolean apkOnly) {
+            this.host = host;
+            this.port = port;
+            this.pin = pin;
+            this.apkOnly = apkOnly;
+        }
+    }
+
+    /**
+     * Parses a QR code URL from Share to phone (`http://<host>[:<port>]/?pin=<6 digits>`,
+     * `http://<host>[:<port>]/apk?pin=<6 digits>`, or `scfare://share?host=&port=&pin=`) without Android APIs so
+     * it can run in JVM tests. Returns null if the text isn't a valid share target.
+     */
+    static QrTarget parseQr(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String text = raw.trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        URI uri;
+        try {
+            uri = URI.create(text);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        String scheme = uri.getScheme();
+        if (scheme == null) {
+            return null;
+        }
+        Map<String, String> params = parseQuery(uri.getRawQuery());
+        if ("http".equalsIgnoreCase(scheme)) {
+            String host = uri.getHost();
+            int port = uri.getPort() > 0 ? uri.getPort() : PORT;
+            String path = uri.getPath();
+            if (path == null) {
+                path = "";
+            }
+            boolean apkOnly;
+            if (path.isEmpty() || "/".equals(path)) {
+                apkOnly = false;
+            } else if ("/apk".equals(path)) {
+                apkOnly = true;
+            } else {
+                return null;
+            }
+            String pin = params.get("pin");
+            if (!isValidHost(host) || port <= 0 || port > 65535 || !isSixDigits(pin)) {
+                return null;
+            }
+            return new QrTarget(host, port, pin, apkOnly);
+        }
+        if ("scfare".equalsIgnoreCase(scheme) && "share".equalsIgnoreCase(uri.getHost())) {
+            String host = params.get("host");
+            int port = parsePort(params.get("port"));
+            String pin = params.get("pin");
+            if (!isValidHost(host) || port <= 0 || !isSixDigits(pin)) {
+                return null;
+            }
+            return new QrTarget(host, port, pin, false);
+        }
+        return null;
+    }
+
+    private static boolean isValidHost(String host) {
+        return host != null && !host.isEmpty() && !host.contains("/");
+    }
+
+    private static boolean isSixDigits(String text) {
+        if (text == null || text.length() != 6) {
+            return false;
+        }
+        for (int i = 0; i < 6; i++) {
+            char c = text.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Map<String, String> parseQuery(String rawQuery) {
+        Map<String, String> out = new LinkedHashMap<>();
+        if (rawQuery == null || rawQuery.isEmpty()) {
+            return out;
+        }
+        try {
+            for (String pair : rawQuery.split("&")) {
+                int eq = pair.indexOf('=');
+                if (eq <= 0) {
+                    continue;
+                }
+                String key = URLDecoder.decode(pair.substring(0, eq), StandardCharsets.UTF_8);
+                String value = URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8);
+                out.put(key, value);
+            }
+        } catch (IllegalArgumentException e) {
+            return Collections.emptyMap();
+        }
+        return out;
+    }
+
+    /**
+     * Listens briefly for multicast announcements and returns discovered PCs (returning early ~350 ms after the first
+     * computer appears, or immediately if `cancelled` is set).
+     */
+    static List<Pc> discoverOnce(Context context, long timeoutMs, AtomicBoolean cancelled) {
+        AtomicReference<List<Pc>> found = new AtomicReference<>(Collections.emptyList());
+        Object wake = new Object();
+        long[] firstSeen = {-1L};
+        try (Finder ignored = new Finder(context, pcs -> {
+            if (!pcs.isEmpty()) {
+                found.set(new ArrayList<>(pcs));
+                synchronized (wake) {
+                    if (firstSeen[0] < 0) {
+                        firstSeen[0] = SystemClock.uptimeMillis();
+                    }
+                    wake.notifyAll();
+                }
+            }
+        })) {
+            long deadline = SystemClock.uptimeMillis() + Math.max(0L, timeoutMs);
+            synchronized (wake) {
+                while (!cancelled.get()) {
+                    long now = SystemClock.uptimeMillis();
+                    long waitUntil = firstSeen[0] >= 0 ? Math.min(deadline, firstSeen[0] + 350L) : deadline;
+                    long remaining = waitUntil - now;
+                    if (remaining <= 0) {
+                        break;
+                    }
+                    try {
+                        wake.wait(Math.min(remaining, 100L));
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+            }
+        }
+        return found.get();
+    }
+
+    /** The name `alias` as a line of text can show it: anyone on the network sends one. Without one, `host`. */
+    static String shownName(String alias, String host) {
+        String name = alias.replaceAll("[\\p{C}\\s]+", " ").trim();
+        return name.isEmpty() ? host : name.length() > 40 ? name.substring(0, 40) + "\u2026" : name;
+    }
+
+    /** The ones of `found` whose address is `local` (isLocal) and that aren't the one at `host` and `port`. */
+    static List<Pc> others(List<Pc> found, String host, int port, Predicate<String> local) {
+        List<Pc> others = new ArrayList<>();
+        for (Pc pc : found) {
+            if (local.test(pc.host) && !(pc.host.equals(host) && pc.port == port)) {
+                others.add(pc);
+            }
+        }
+        return others;
+    }
+
     /** The computer a link from its page names (scfare://share?host=&port=&pin=&name=), or null. */
     static Pc fromLink(Uri link) {
         if (link == null || !"scfare".equals(link.getScheme()) || !"share".equals(link.getHost())) {
@@ -581,8 +858,7 @@ final class PcShare {
                     return null;
                 }
                 String host = packet.getAddress().getHostAddress();
-                String name = message.optString("alias", host);
-                return new Pc(name.isEmpty() ? host : name, host, port);
+                return new Pc(shownName(message.optString("alias"), host), host, port);
             } catch (JSONException e) {
                 return null;
             }

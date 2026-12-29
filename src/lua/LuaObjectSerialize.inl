@@ -822,6 +822,7 @@ void Udata::MemberDeserialize(
 
   (void)archive->ReadPointer(&metatable, &ownerRef);
   LuaGcBarrierObject(ownerState, valtogco(this), valtogco(metatable)); // Added in our engine implementation
+  gc_update::NoteUserdataWritten(ownerState->l_G, valtogco(this));     // Added in our engine implementation
   scfa::RType* const payloadType = type;
   void* const payload = Payload();
   archive->Read(payloadType, payload, ownerRef);
@@ -1010,6 +1011,7 @@ void lua_State::MemberDeserialize(
     UnlinkUpvalueFromRootList(this, upvalueObject);
 
     upvalue->v = &stack[upvalueStackIndex];
+    upvalue->marked = lua::igc::NewObjectMark(l_G, 1u); // Added in our engine implementation: as luaF_findupval's
     *openUpvalueInsert = upvalueObject;
     openUpvalueInsert = &upvalueObject->gch.next;
 

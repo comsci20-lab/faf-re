@@ -37,6 +37,7 @@ public final class StatusProvider extends ContentProvider {
 
     static String installed(Context context) {
         synchronized (GameFiles.class) {
+            GameFiles.finishImports(context);
             if (!GameFiles.ready(context, GameFiles.Kind.FAF)) {
                 return "";
             }

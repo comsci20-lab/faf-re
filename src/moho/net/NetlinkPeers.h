@@ -28,8 +28,8 @@ namespace moho
     bool connected = false;
     std::string localType; // the selected pair's candidate types ("host", "srflx", "prflx", "relay")
     std::string remoteType;
-    double rttMs = -1; // the offerer's echo, else the lane's RTT, the game channel's or the game packets'; -1: none
-    bool onLane = false;        // the redundant lane (#240)
+    double rttMs = -1;   // the offerer's echo, else the lane's RTT, the game channel's or the game packets'; -1: none
+    bool onLane = false; // the redundant lane (#240)
     bool laneEncrypted = false; // #289
     bool gameChannel = false;   // net_GameChannel: connections to this peer use the game channel
     bool gameChannelEncrypted = false;
@@ -48,6 +48,8 @@ namespace moho
   {
     // "native" (#274), or empty: this game runs no peer links of its own.
     std::string mode;
+    // The launcher's ICE adapter runs them. With neither there is no ICE: a LAN game, or a game alone.
+    bool adapterLinks = false;
     std::vector<SNetlinkPeerInfo> peers;
     // The latest network log lines (NETLINK: and NET:), oldest first.
     std::vector<std::string> log;
@@ -73,6 +75,8 @@ namespace moho
 
   // Closes every link (launcher link shut down).
   void NETLINK_Shutdown();
+  // Ends the WebRTC library's threads. Once, when the program ends, after NETLINK_Shutdown.
+  void NETLINK_EndLibrary();
 
   // Issue #274, native mode (net_NativeNet, or /nativenet): no ICE adapter; the launcher talks to the game directly and
   // the game links every peer itself (docs/network/LAUNCHER_NATIVE_NETWORK.md).

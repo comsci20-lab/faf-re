@@ -186,7 +186,12 @@ namespace moho
       updatedTarget.UpdateTarget(targetEntity);
       mUnit->FocusEntityRef.ResetFromObject(updatedTarget.GetEntity());
       if (mUnit->FocusEntityRef.GetObjectPtr() != nullptr) {
+        // Added in our engine implementation: the script can end the order, which deletes this task while it is made.
+        const CTaskDestroyWatch watch(*this);
         mUnit->RunScript(kOnAssignedFocusEntityScript);
+        if (IsTaskDestroyed(watch.Flag())) {
+          return;
+        }
       }
       mUnit->NeedSyncGameData = true;
 
@@ -207,7 +212,7 @@ namespace moho
    * Resolves one capture target from command payload, writes dispatch failure
    * result when absent, and allocates/constructs one capture-task object.
    */
-  CUnitCaptureTask* CUnitCaptureTask::Create(
+  void CUnitCaptureTask::Create(
     CCommandTask* const parentTask,
     CAiTarget* const commandTarget
   )
@@ -217,16 +222,16 @@ namespace moho
       if (parentTask != nullptr) {
         parentTask->mLinkResult = static_cast<EAiResult>(2);
       }
-      return nullptr;
+      return;
     }
 
     void* const storage = ::operator new(sizeof(CUnitCaptureTask));
     if (storage == nullptr) {
-      return nullptr;
+      return;
     }
 
     try {
-      return ::new (storage) CUnitCaptureTask(parentTask, targetEntity);
+      ::new (storage) CUnitCaptureTask(parentTask, targetEntity);
     } catch (...) {
       ::operator delete(storage);
       throw;
@@ -239,11 +244,16 @@ namespace moho
    */
   int CUnitCaptureTask::TaskTick()
   {
+    // Added in our engine implementation: a script below can end the order, which deletes this task.
+    const bool* const destroyed = mDestroyFlag;
+
     Entity* targetEntity = mTargetEntity.GetObjectPtr();
     Unit* targetUnit = (targetEntity != nullptr) ? targetEntity->IsUnit() : nullptr;
     if (!IsTargetCaptureCapable(targetEntity, targetUnit)) {
       mUnit->RunScriptUnit(kOnStopCaptureScript, mUnit);
-      *mDispatchResult = static_cast<EAiResult>(1);
+      if (!IsTaskDestroyed(destroyed)) {
+        *mDispatchResult = static_cast<EAiResult>(1);
+      }
       return -1;
     }
 
@@ -283,7 +293,9 @@ namespace moho
         }
 
         const SOCellPos targetCell = mUnit->GetFootprint().ToCellPos(targetPosition);
-        NewMoveTask(SNavGoal(targetCell), this, 0, nullptr, 0);
+        if (!NewMoveTask(SNavGoal(targetCell), this, 0, nullptr, 0)) {
+          return 0;
+        }
       }
 
       mTaskState = NextTaskState(mTaskState);
@@ -310,6 +322,9 @@ namespace moho
       if (mUnit->AiBuilder != nullptr) {
         const VTransform targetTransform = targetEntity->GetBoneWorldTransform(-1);
         mUnit->AiBuilder->BuilderSetAimTarget(targetTransform.pos_);
+        if (IsTaskDestroyed(destroyed)) {
+          return 0;
+        }
       }
 
       SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | (1ull << UNITSTATE_Capturing));
@@ -334,6 +349,9 @@ namespace moho
         captureCostResults.size() != 3
       ) {
         scfa::Warnf(kCaptureCostsError);
+        return -1;
+      }
+      if (IsTaskDestroyed(destroyed)) {
         return -1;
       }
 
@@ -361,18 +379,19 @@ namespace moho
         LuaPlus::LuaObject attachedArg3{};
         LuaPlus::LuaObject attachedArg4{};
         LuaPlus::LuaObject attachedArg5{};
-        if (
-          !mUnit->RunScriptMultiRet(
-            kGetCaptureCostsScript,
-            attachedCaptureCosts,
-            attachedUnit->mLuaObj,
-            attachedArg2,
-            attachedArg3,
-            attachedArg4,
-            attachedArg5
-          ) ||
-          attachedCaptureCosts.size() != 3
-        ) {
+        const bool ran = mUnit->RunScriptMultiRet(
+          kGetCaptureCostsScript,
+          attachedCaptureCosts,
+          attachedUnit->mLuaObj,
+          attachedArg2,
+          attachedArg3,
+          attachedArg4,
+          attachedArg5
+        );
+        if (IsTaskDestroyed(destroyed)) {
+          return -1;
+        }
+        if (!ran || attachedCaptureCosts.size() != 3) {
           continue;
         }
 
@@ -403,6 +422,9 @@ namespace moho
         mUnit->mUnitVarDat.mWorkProgress = 0.0f;
       }
       DoCallback(true);
+      if (IsTaskDestroyed(destroyed)) {
+        return 0;
+      }
       mTaskState = NextTaskState(mTaskState);
       return 0;
     }
@@ -442,12 +464,15 @@ namespace moho
     }
 
     case TASKSTATE_Complete: {
-      mUnit->RunScriptWeakEntity(kOnStopCaptureScript, mTargetEntity);
+      // The capture is done: the target changes hands also when the first script ends the order.
+      Unit* const captor = mUnit;
+      const WeakPtr<Entity> captured = mTargetEntity;
+      captor->RunScriptWeakEntity(kOnStopCaptureScript, captured);
 
-      targetEntity = mTargetEntity.GetObjectPtr();
+      targetEntity = captured.GetObjectPtr();
       if (targetEntity != nullptr) {
-        targetEntity->RunScriptUnit(kOnStopBeingCapturedScript, mUnit);
-        targetEntity->RunScriptUnit(kOnCapturedScript, mUnit);
+        targetEntity->RunScriptUnit(kOnStopBeingCapturedScript, captor);
+        targetEntity->RunScriptUnit(kOnCapturedScript, captor);
       }
 
       return -1;
@@ -570,6 +595,10 @@ namespace moho
     }
 
     mHasStarted = start;
+    // Added in our engine implementation: the target's script can end the order and delete this task; the captor still
+    // hears its own.
+    Unit* const captor = mUnit;
+    const WeakPtr<Entity> target = mTargetEntity;
 
     Entity* const targetEntity = mTargetEntity.GetObjectPtr();
     Unit* const targetUnit = (targetEntity != nullptr) ? targetEntity->IsUnit() : nullptr;
@@ -583,8 +612,8 @@ namespace moho
       );
       ++targetUnit->CaptorCount;
 
-      targetUnit->RunScriptUnit(kOnStartBeingCapturedScript, mUnit);
-      mUnit->RunScriptWeakEntity(kOnStartCaptureScript, mTargetEntity);
+      targetUnit->RunScriptUnit(kOnStartBeingCapturedScript, captor);
+      captor->RunScriptWeakEntity(kOnStartCaptureScript, target);
       return;
     }
 
@@ -604,8 +633,8 @@ namespace moho
       );
     }
 
-    targetUnit->RunScriptUnit(kOnFailedBeingCapturedScript, mUnit);
-    mUnit->RunScriptWeakEntity(kOnFailedCaptureScript, mTargetEntity);
+    targetUnit->RunScriptUnit(kOnFailedBeingCapturedScript, captor);
+    captor->RunScriptWeakEntity(kOnFailedCaptureScript, target);
   }
 
   /**
@@ -616,7 +645,11 @@ namespace moho
     ECommandEvent
   )
   {
+    const CTaskDestroyWatch watch(*this);
     DoCallback(false);
+    if (IsTaskDestroyed(watch.Flag())) {
+      return;
+    }
 
     Entity* const commandTargetEntity = mCommand->mTarget.GetEntity();
     Entity* const rawTargetEntity = mCommand->mTarget.targetEntity.GetObjectPtr();
@@ -626,6 +659,9 @@ namespace moho
     mUnit->FocusEntityRef.ResetFromObject(commandTargetEntity);
     if (mUnit->FocusEntityRef.GetObjectPtr() != nullptr) {
       mUnit->RunScript(kOnAssignedFocusEntityScript);
+      if (IsTaskDestroyed(watch.Flag())) {
+        return;
+      }
     }
     mUnit->NeedSyncGameData = true;
 

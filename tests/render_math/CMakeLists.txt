@@ -14,6 +14,7 @@ add_executable(scfa_render_math_tests EXCLUDE_FROM_ALL
   MeshPoseTests.cpp
   CartographicTests.cpp
   TesselatorTests.cpp
+  StrategicIconGroupTests.cpp
 )
 target_link_libraries(scfa_render_math_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_render_math_tests PROPERTIES FOLDER "Tests/Render")

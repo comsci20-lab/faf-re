@@ -533,13 +533,20 @@ namespace
       std::uint32_t looseCount = 0;
     };
 
+    /// Added in our engine implementation: whether a thread's blocks go back when it ends.
+    enum class ThreadState : std::uint8_t
+    {
+      New,     // its first block, taken or freed, makes it Listed
+      Listed,  // its exit guard returns the blocks
+      Retired, // exiting: every block goes through the global lists
+    };
+
     struct ThreadLists
     {
       FreeBlock* head[kClassCount];
       std::uint32_t count[kClassCount];
       std::int64_t bytesDelta; // in-use change not yet added to gSystemHeapBytesInUse
-      bool registered;
-      bool retired; // thread is exiting: every block goes through the global lists
+      ThreadState state;
     };
 
     std::uintptr_t gBase = 0;
@@ -639,7 +646,7 @@ namespace
     ) noexcept
     {
       lists.bytesDelta += bytes;
-      if (lists.bytesDelta > 65536 || lists.bytesDelta < -65536 || lists.retired) {
+      if (lists.bytesDelta > 65536 || lists.bytesDelta < -65536 || lists.state != ThreadState::Listed) {
         gSystemHeapBytesInUse.fetch_add(static_cast<std::size_t>(lists.bytesDelta), std::memory_order_relaxed);
         lists.bytesDelta = 0;
       }
@@ -770,12 +777,21 @@ namespace
       ~ThreadExitGuard()
       {
         ThreadLists& lists = tLists;
-        lists.retired = true;
+        lists.state = ThreadState::Retired;
         ReturnAll(lists);
         AddInUseBytes(lists, 0);
       }
     };
     thread_local ThreadExitGuard tExitGuard;
+
+    /// Constructs this thread's exit guard. A thread that only frees needs one too.
+    [[gnu::cold, gnu::noinline]] void Register(
+      ThreadLists& lists
+    ) noexcept
+    {
+      lists.state = ThreadState::Listed;
+      (void)&tExitGuard;
+    }
 
     [[nodiscard]] void* Allocate(
       const std::size_t bytes
@@ -783,12 +799,11 @@ namespace
     {
       const std::uint32_t sizeClass = ClassOf(bytes != 0u ? bytes : 1u);
       ThreadLists& lists = tLists;
-      if (!lists.registered) {
-        lists.registered = true;
-        (void)&tExitGuard; // constructs this thread's guard
+      if (lists.state == ThreadState::New) {
+        Register(lists);
       }
 
-      if (lists.retired) {
+      if (lists.state == ThreadState::Retired) {
         std::uint32_t count = 0;
         FreeBlock* const taken = Refill(sizeClass, count);
         if (taken == nullptr) {
@@ -828,8 +843,13 @@ namespace
       lists.head[sizeClass] = block;
       ++lists.count[sizeClass];
       AddInUseBytes(lists, -static_cast<std::int64_t>(ClassBytes(sizeClass)));
-      if (lists.retired) {
-        ReturnAll(lists);
+      if (lists.state != ThreadState::Listed) [[unlikely]] {
+        // Its first block here is a freed one, or it is exiting.
+        if (lists.state == ThreadState::New) {
+          Register(lists);
+        } else {
+          ReturnAll(lists);
+        }
       } else if (lists.count[sizeClass] >= 2u * BatchBlocks(sizeClass)) {
         ReturnBatch(lists, sizeClass);
       }
@@ -1005,10 +1025,12 @@ namespace
       return allocation;
     }
 
-    gHeapReserved += reserveBytes;
     std::uint8_t* const reservedBase = static_cast<std::uint8_t*>(
       ::VirtualAlloc(nullptr, reserveBytes, static_cast<DWORD>(gAllocationType | MEM_RESERVE), PAGE_READWRITE)
     );
+    if (reservedBase != nullptr) {
+      gHeapReserved += reserveBytes;
+    }
     if (outReserveBase != nullptr) {
       *outReserveBase = reservedBase;
     }
@@ -1168,6 +1190,19 @@ namespace
   }
 
   /**
+   * Added in our engine implementation: refills the spare record `SplitHeapRecord` falls back on. A refused commit can
+   * leave none, so no region is taken for a split without one. The record kind needs no spare: its split takes a
+   * record from the region being split.
+   */
+  [[nodiscard]] bool HasSpareHeapRecord()
+  {
+    if (gNextAvailableHeapRecord == nullptr) {
+      gNextAvailableHeapRecord = reinterpret_cast<HeapRecord*>(AllocateInSmallBlock(kHeapRecordSizeBytes, true));
+    }
+    return gNextAvailableHeapRecord != nullptr;
+  }
+
+  /**
    * Splits a larger free-region record into requested and remainder records.
    */
   void SplitHeapRecord(
@@ -1199,9 +1234,7 @@ namespace
     (void)InsertRecordIntoFreeBucket(tailRecord);
 
     record->sizePages = requestedPages;
-    if (gNextAvailableHeapRecord == nullptr) {
-      gNextAvailableHeapRecord = reinterpret_cast<HeapRecord*>(AllocateInSmallBlock(kHeapRecordSizeBytes, true));
-    }
+    (void)HasSpareHeapRecord();
   }
 
   /**
@@ -1447,6 +1480,16 @@ namespace
     );
 
     if (recordCommit == nullptr) {
+      // Fixed in our engine implementation: the range taken by this call goes back, or each refused allocation keeps
+      // address space for good.
+      const std::uint32_t takenBytes = totalPages << kPageShift;
+      if (reserveBase == gHeapBase) {
+        gHeapUsed -= takenBytes;
+      } else {
+        ::VirtualFree(reserveBase, 0, MEM_RELEASE);
+        gHeapReserved -= takenBytes;
+      }
+      gHeapTotal -= takenBytes;
       return false;
     }
 
@@ -1531,9 +1574,15 @@ namespace
       UnlinkRecord(candidate);
 
       const SIZE_T commitBytes = static_cast<SIZE_T>(pages) << kPageShift;
-      ::VirtualAlloc(
-        candidate->allocation, commitBytes, static_cast<DWORD>(gAllocationType | MEM_COMMIT), PAGE_READWRITE
-      );
+      // Fixed in our engine implementation: a refused commit leaves the region free and gives the caller nothing.
+      if (
+        ::VirtualAlloc(
+          candidate->allocation, commitBytes, static_cast<DWORD>(gAllocationType | MEM_COMMIT), PAGE_READWRITE
+        ) == nullptr
+      ) {
+        (void)InsertRecordIntoFreeBucket(candidate);
+        return nullptr;
+      }
 
       gHeapCommitted += static_cast<std::uint32_t>(commitBytes);
       return candidate;
@@ -1548,6 +1597,9 @@ namespace
   )
   {
     const std::uint32_t pages = BytesToPages(bytes);
+    if (!HasSpareHeapRecord()) {
+      return nullptr;
+    }
     HeapRecord* const block = AllocateFreeRegion(pages, true);
     if (block == nullptr) {
       return nullptr;
@@ -1607,6 +1659,9 @@ namespace
         prototype = gSmallBlockPrototypes[kind];
       }
 
+      if (kind != GetSmallBlockIndex(kHeapRecordSizeBytes) && !HasSpareHeapRecord()) {
+        return;
+      }
       const std::uint32_t pages = BytesToPages(32u * blockSize);
       prototype = AllocateFreeRegion(pages, canGrow);
       if (prototype == nullptr) {
@@ -1904,7 +1959,10 @@ extern "C" void* __cdecl malloc_0(
       SmallBlockRequestLane request{};
       (void)ResetSmallBlockRequestLane(&request);
       const std::uint32_t kind = GetSmallBlockIndex(size);
+      // Fixed in our engine implementation: a thread without a cache takes from the lists all threads share.
+      ::EnterCriticalSection(&gAllocatorSentinel);
       AllocateSmallBlocksAmount(&request, kind, 1, true);
+      ::LeaveCriticalSection(&gAllocatorSentinel);
       allocation = request.head;
     } else {
       const std::uint32_t kind = GetSmallBlockIndex(size);
@@ -1929,15 +1987,18 @@ extern "C" void* __cdecl malloc_0(
         ::EnterCriticalSection(&gAllocatorSentinel);
         AllocateSmallBlocksAmount(reinterpret_cast<SmallBlockRequestLane*>(&lane), kind, 16, true);
 
-        threadCache->cachedBytes += static_cast<std::int32_t>(16u * GetBlockSize(kind));
+        // Fixed in our engine implementation: a refused commit can bring fewer than 16 blocks, or none.
+        threadCache->cachedBytes += lane.count * static_cast<std::int32_t>(GetBlockSize(kind));
         if (threadCache->cachedBytes >= static_cast<std::int32_t>(kThreadCacheTrimBytes)) {
           TrimThreadCache(threadCache, false);
         }
         ::LeaveCriticalSection(&gAllocatorSentinel);
       }
 
-      threadCache->cachedBytes -= static_cast<std::int32_t>(GetBlockSize(kind));
       allocation = PopLaneNode(lane);
+      if (allocation != nullptr) {
+        threadCache->cachedBytes -= static_cast<std::int32_t>(GetBlockSize(kind));
+      }
     }
   } else {
     ::EnterCriticalSection(&gAllocatorSentinel);

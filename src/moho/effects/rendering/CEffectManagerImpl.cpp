@@ -295,10 +295,7 @@ namespace moho
     // the base CEffectImpl ctor here would drop all of it. armyIndex is the
     // effect's script-object token, forwarded to the base effect.
     CEffectImpl* const effect =
-      LinkActiveEffect(this, mActiveEffects, new (std::nothrow) CEfxEmitter(this, position, armyIndex, blueprint));
-    if (effect == nullptr) {
-      return nullptr;
-    }
+      LinkActiveEffect(this, mActiveEffects, new CEfxEmitter(this, position, armyIndex, blueprint));
 
     // Plan WP9.1: recorded once the effect exists and is attached.
     EFFECT_Op(
@@ -328,13 +325,8 @@ namespace moho
     }
 
     CEffectImpl* const effect = LinkActiveEffect(
-      this,
-      mActiveEffects,
-      new (std::nothrow) CEfxEmitter(this, moho::math::Vector3<float>(0.0f, 0.0f, 0.0f), armyIndex, blueprint)
+      this, mActiveEffects, new CEfxEmitter(this, moho::math::Vector3<float>(0.0f, 0.0f, 0.0f), armyIndex, blueprint)
     );
-    if (effect == nullptr) {
-      return nullptr;
-    }
 
     effect->SetBone(entity, boneIndex);
 
@@ -366,13 +358,8 @@ namespace moho
     }
 
     CEffectImpl* const effect = LinkActiveEffect(
-      this,
-      mActiveEffects,
-      new (std::nothrow) CEfxEmitter(this, moho::math::Vector3<float>(0.0f, 0.0f, 0.0f), armyIndex, blueprint)
+      this, mActiveEffects, new CEfxEmitter(this, moho::math::Vector3<float>(0.0f, 0.0f, 0.0f), armyIndex, blueprint)
     );
-    if (effect == nullptr) {
-      return nullptr;
-    }
 
     ApplyBoneTransformToEffect(*effect, entity, boneIndex);
 
@@ -403,13 +390,8 @@ namespace moho
     }
 
     CEffectImpl* const effect = LinkActiveEffect(
-      this,
-      mActiveEffects,
-      new (std::nothrow) CEfxEmitter(this, moho::math::Vector3<float>(0.0f, 0.0f, 0.0f), armyIndex, blueprint)
+      this, mActiveEffects, new CEfxEmitter(this, moho::math::Vector3<float>(0.0f, 0.0f, 0.0f), armyIndex, blueprint)
     );
-    if (effect == nullptr) {
-      return nullptr;
-    }
 
     ApplyEntityWorldPositionToEffect(*effect, *entity);
 
@@ -436,13 +418,8 @@ namespace moho
     }
 
     CEffectImpl* const effect = LinkActiveEffect(
-      this,
-      mActiveEffects,
-      new (std::nothrow) CEfxEmitter(this, moho::math::Vector3<float>(0.0f, 0.0f, 0.0f), armyIndex, blueprint)
+      this, mActiveEffects, new CEfxEmitter(this, moho::math::Vector3<float>(0.0f, 0.0f, 0.0f), armyIndex, blueprint)
     );
-    if (effect == nullptr) {
-      return nullptr;
-    }
 
     effect->SetEntity(entity);
 
@@ -470,10 +447,7 @@ namespace moho
     }
 
     const float initialPosition[3] = {0.0f, 0.0f, 0.0f};
-    CEfxTrailEmitter* const effect = new (std::nothrow) CEfxTrailEmitter(this, initialPosition, blueprint, armyIndex);
-    if (effect == nullptr) {
-      return nullptr;
-    }
+    CEfxTrailEmitter* const effect = new CEfxTrailEmitter(this, initialPosition, blueprint, armyIndex);
     (void)LinkActiveEffect(this, mActiveEffects, effect);
 
     effect->SetBone(entity, boneIndex);
@@ -939,10 +913,7 @@ namespace moho
     const int armyIndex
   )
   {
-    CEfxBeam* const effect = new (std::nothrow) CEfxBeam(this, beamBlueprint, armyIndex);
-    if (effect == nullptr) {
-      return nullptr;
-    }
+    CEfxBeam* const effect = new CEfxBeam(this, beamBlueprint, armyIndex);
 
     // Blend mode and every beam parameter are seeded by the blueprint ctor above.
     (void)LinkActiveEffect(this, mActiveEffects, effect);
@@ -963,10 +934,7 @@ namespace moho
     // colour, length, thickness, UV shift, repeat rate, LOD cutoff, texture, and
     // blend mode) and runs Reset(); constructing through the default ctor here
     // would silently drop all of them.
-    CEfxBeam* const effect = new (std::nothrow) CEfxBeam(this, params);
-    if (effect == nullptr) {
-      return nullptr;
-    }
+    CEfxBeam* const effect = new CEfxBeam(this, params);
 
     if (params.mAttachEntity != nullptr) {
       if (params.mAttachBoneIndex == -1) {
@@ -990,10 +958,7 @@ namespace moho
     const int armyIndex
   )
   {
-    CEfxBeam* const effect = new (std::nothrow) CEfxBeam(this, beamBlueprint, armyIndex);
-    if (effect == nullptr) {
-      return nullptr;
-    }
+    CEfxBeam* const effect = new CEfxBeam(this, beamBlueprint, armyIndex);
 
     // Blend mode and every beam parameter are seeded by the blueprint ctor above.
     (void)LinkActiveEffect(this, mActiveEffects, effect);
@@ -1031,10 +996,7 @@ namespace moho
     const int armyIndex
   )
   {
-    CEfxBeam* const effect = new (std::nothrow) CEfxBeam(this, beamBlueprint, armyIndex);
-    if (effect == nullptr) {
-      return nullptr;
-    }
+    CEfxBeam* const effect = new CEfxBeam(this, beamBlueprint, armyIndex);
 
     // Blend mode and every beam parameter are seeded by the blueprint ctor above.
     (void)LinkActiveEffect(this, mActiveEffects, effect);

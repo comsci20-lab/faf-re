@@ -73,7 +73,10 @@ namespace
     std::uint32_t mReserved0;
     std::uint32_t mReserved1;
   };
-  static_assert(sizeof(SScmBoneRecord) == 0x6C, "SCM bone record is read in place from the file");
+  static_assert(
+    sizeof(SScmBoneRecord) == moho::scm_file::kBoneRecordBytes,
+    "SCM bone record is read in place from the file"
+  );
 
   void DefaultAniSkelNoDelete(
     void*

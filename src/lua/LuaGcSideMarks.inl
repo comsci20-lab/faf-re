@@ -102,6 +102,48 @@ namespace side_marks
     return (object->gch.marked & 0xF9u) != 0u || Test(object);
   }
 
+  /// The heaps the sim thread swept: what it keeps between two collections (lua_GcCleanLists, lua_GcLeafSkip,
+  /// lua_GcSweepSkipLive) is about them. Written by the sim thread, and by whoever closes one.
+  inline std::array<std::atomic<const global_State*>, 8> sHeaps{};
+  inline std::atomic<bool> sMoreHeaps{false}; // than fit: from then on every heap counts as one of them
+
+  [[nodiscard]] inline bool Knows(
+    const global_State* const g
+  ) noexcept
+  {
+    return sMoreHeaps.load(std::memory_order_relaxed) || std::ranges::any_of(sHeaps, [g](const auto& heap) {
+      return heap.load(std::memory_order_relaxed) == g;
+    });
+  }
+
+  inline void NoteHeap(
+    const global_State* const g
+  ) noexcept
+  {
+    if (Knows(g)) {
+      return;
+    }
+    for (std::atomic<const global_State*>& heap : sHeaps) {
+      if (heap.load(std::memory_order_relaxed) == nullptr) {
+        heap.store(g, std::memory_order_relaxed);
+        return;
+      }
+    }
+    sMoreHeaps.store(true, std::memory_order_relaxed);
+  }
+
+  /// `g` closes.
+  inline void ForgetHeap(
+    const global_State* const g
+  ) noexcept
+  {
+    for (std::atomic<const global_State*>& heap : sHeaps) {
+      if (heap.load(std::memory_order_relaxed) == g) {
+        heap.store(nullptr, std::memory_order_relaxed);
+      }
+    }
+  }
+
   /// Starts a collection that marks in the bitmap; false when this one cannot (then nothing changed).
   [[nodiscard]] bool Begin(
     lua_State* const state
@@ -134,6 +176,7 @@ namespace side_marks
     sBits = bits;
     sActive = true;
     sDirty = true;
+    NoteHeap(g);
     return true;
 #endif
   }
@@ -231,8 +274,9 @@ namespace side_marks
   {
 #if INTPTR_MAX != INT32_MAX
     constexpr std::size_t kBits = (std::size_t{2} << 30) >> 4;
-    inline std::uint64_t* sWords = nullptr; // kBits / 64 words
-    inline std::uintptr_t sBase = 0;
+    // kBits / 64 words, taken once; another thread's first write to a table may come at that moment.
+    inline std::atomic<std::uint64_t*> sWords{nullptr};
+    inline std::uintptr_t sBase = 0; // set before `sWords`
     inline std::atomic<bool> sValid{false};
     inline bool sActive = false;              // this collection sets and uses bits (sim thread)
     inline const Table* sMetatable = nullptr; // the metatable a bit stands for
@@ -248,10 +292,13 @@ namespace side_marks
     // words below it, so the 16 MB reserve is committed only as far as the Lua range reaches.
     inline std::size_t sWordsUsed = 0;
 
-    /// Zeroes every word that can hold a set bit (sim thread; stores on other threads only clear bits).
+    /// Zeroes every word that can hold a set bit (sim thread; another thread may be clearing one meanwhile).
     inline void ZeroUsed() noexcept
     {
-      std::memset(sWords, 0, sWordsUsed * sizeof(std::uint64_t));
+      std::uint64_t* const words = sWords.load(std::memory_order_relaxed);
+      for (std::size_t word = 0; word < sWordsUsed; ++word) {
+        std::atomic_ref<std::uint64_t>(words[word]).store(0u, std::memory_order_relaxed);
+      }
       sWordsUsed = 0;
     }
 
@@ -266,9 +313,13 @@ namespace side_marks
       const void* const object
     ) noexcept
     {
+      std::uint64_t* const words = sWords.load(std::memory_order_acquire);
+      if (words == nullptr) {
+        return false;
+      }
       const std::size_t index = Index(object);
-      return sWords != nullptr && index < kBits &&
-        (std::atomic_ref<std::uint64_t>(sWords[index >> 6]).load(std::memory_order_relaxed) &
+      return index < kBits &&
+        (std::atomic_ref<std::uint64_t>(words[index >> 6]).load(std::memory_order_relaxed) &
          (std::uint64_t{1} << (index & 63u))) != 0u;
     }
 
@@ -277,8 +328,9 @@ namespace side_marks
     ) noexcept
     {
       const std::size_t index = Index(object);
-      if (sWords != nullptr && index < kBits) {
-        (void)std::atomic_ref<std::uint64_t>(sWords[index >> 6])
+      std::uint64_t* const words = sWords.load(std::memory_order_relaxed);
+      if (words != nullptr && index < kBits) {
+        (void)std::atomic_ref<std::uint64_t>(words[index >> 6])
           .fetch_or(std::uint64_t{1} << (index & 63u), std::memory_order_relaxed);
         if ((index >> 6) >= sWordsUsed) {
           sWordsUsed = (index >> 6) + 1u;
@@ -292,7 +344,7 @@ namespace side_marks
     {
       if (Test(object)) {
         const std::size_t index = Index(object);
-        (void)std::atomic_ref<std::uint64_t>(sWords[index >> 6])
+        (void)std::atomic_ref<std::uint64_t>(sWords.load(std::memory_order_relaxed)[index >> 6])
           .fetch_and(~(std::uint64_t{1} << (index & 63u)), std::memory_order_relaxed);
       }
     }
@@ -310,14 +362,15 @@ namespace side_marks
       if (!sActive) {
         return;
       }
-      if (sWords == nullptr) {
+      if (sWords.load(std::memory_order_relaxed) == nullptr) {
         std::size_t bytes = 0;
         lua::ArenaUsedRange(sBase, bytes);
-        sWords = static_cast<std::uint64_t*>(lua::LargeBufferAllocate(kBits / 8u)); // zeroed, never freed
-        if (sWords == nullptr) {
+        auto* const words = static_cast<std::uint64_t*>(lua::LargeBufferAllocate(kBits / 8u)); // zeroed, never freed
+        if (words == nullptr) {
           sActive = false;
           return;
         }
+        sWords.store(words, std::memory_order_release);
       }
       if (!sValid.exchange(true, std::memory_order_relaxed)) {
         ZeroUsed();
@@ -468,6 +521,8 @@ namespace side_marks
     inline bool sPrefetchGray = true; // lua_GcCleanListsPrefetch, read at Begin
     inline bool sLookAhead = false;   // lua_GcReplayLookAhead, read at Begin
     inline lu_byte sGeneration = 0; // of sCurrent; 0: no buffer yet
+    inline std::atomic<bool> sStale{false};   // a collection that kept no lists went between
+    inline const global_State* sOf = nullptr; // the heap of the last collection that kept lists
     inline lu_byte sNextGeneration = 0;
     using Buffer = std::vector<std::uint32_t, lua::LargeBufferAllocator<std::uint32_t>>;
     inline Buffer sCurrent;
@@ -693,7 +748,15 @@ namespace side_marks
       }
     }
 
-    void Begin() noexcept
+    /// Any thread: that collection may have emptied weak slots without a word to the tables' lists.
+    inline void Invalidate() noexcept
+    {
+      sStale.store(true, std::memory_order_relaxed);
+    }
+
+    void Begin(
+      const global_State* const g
+    ) noexcept
     {
       sActive = moho::lua_GcCleanLists;
       if (!sActive) {
@@ -702,13 +765,18 @@ namespace side_marks
       sCheck = moho::lua_GcCleanListsCheck;
       sPrefetchGray = moho::lua_GcCleanListsPrefetch;
       sLookAhead = moho::lua_GcReplayLookAhead;
-      sCompacting = sGeneration == 0u || sCurrent.size() > 2u * sLiveLast + 65536u;
+      const bool another = std::exchange(sOf, g) != g; // whose tables may name a generation that has come round again
+      const bool stale = sStale.exchange(false, std::memory_order_relaxed) || another;
+      sCompacting = stale || sGeneration == 0u || sCurrent.size() > 2u * sLiveLast + 65536u;
       if (sCompacting) {
         sNextGeneration = static_cast<lu_byte>(sGeneration % 127u + 1u);
         sNext.clear();
         sNext.reserve(sLiveLast + sLiveLast / 8u + 4096u);
       } else {
         sNextGeneration = sGeneration;
+      }
+      if (stale) {
+        sGeneration = 0; // no table's list counts: each is recorded from its slots
       }
       sLive = 0;
       sCounts = Counts{};
@@ -1029,7 +1097,11 @@ namespace side_marks
 #else
     inline bool sActive = false;
     inline const Table* sDefaultMetatable = nullptr;
-    inline void Begin() noexcept {}
+    inline void Invalidate() noexcept {}
+    inline void Begin(
+      const global_State* const
+    ) noexcept
+    {}
     inline void End() noexcept {}
     inline void Traverse(
       GCState* const,
@@ -1038,6 +1110,13 @@ namespace side_marks
     {}
 #endif
   } // namespace lists
+
+  /// Any thread, before a sweep without the side marks: what they keep by table no longer describes the heap.
+  inline void Invalidate() noexcept
+  {
+    lists::Invalidate();
+    leaf::Invalidate();
+  }
 
   /// `traversetable`.
   void TraverseTable(
@@ -1182,6 +1261,8 @@ namespace side_marks
       if (upvalue != nullptr && upvalue->marked == 0) {
         MarkValue(st, upvalue->value);
         upvalue->marked = 1u;
+      } else if (upvalue != nullptr && NamedUpvalues::IsOpen(upvalue)) {
+        st->named->Note(upvalue);
       }
     }
   }

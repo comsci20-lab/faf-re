@@ -9,6 +9,7 @@
 
 local UIUtil = import('/lua/ui/uiutil.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+EngineSays = Lang.EngineSays
 local T, N = Lang.T, Lang.N
 
 local kFormat = 'scfa-re profile'
@@ -245,7 +246,7 @@ end
 local function WithReasons(mods)
     local reasons, byReason = {}, {}
     for _, mod in mods do
-        local why = tostring(mod.why)
+        local why = EngineSays(mod.why)
         if not byReason[why] then
             byReason[why] = {}
             table.insert(reasons, why)
@@ -275,7 +276,7 @@ function Export(say)
     local mods = ActiveUiMods(Mods().AllMods(), Mods().GetSelectedMods())
     local asked, why = ScfaProfile_Export(kFileName, Contents(profiles[current] or {}, mods, Device()))
     if not asked then
-        say(T("Can't export it: %s", tostring(why)), true)
+        say(T("Can't export it: %s", EngineSays(why)), true)
         return
     end
     ForkThread(function()
@@ -284,7 +285,7 @@ function Export(say)
             LOG('LAUNCHER: exported the profile with ' .. table.getn(mods) .. ' UI mod(s)')
             say(N(table.getn(mods), 'Saved, with %d UI mod in the list.', 'Saved, with %d UI mods in the list.'))
         elseif answer.why then
-            say(T("Can't export it: %s", answer.why), true)
+            say(T("Can't export it: %s", EngineSays(answer.why)), true)
         end
     end)
 end
@@ -386,14 +387,14 @@ end
 function Import(launcher, say, done)
     local asked, why = ScfaProfile_Import()
     if not asked then
-        say(T("Can't import it: %s", tostring(why)), true)
+        say(T("Can't import it: %s", EngineSays(why)), true)
         return
     end
     ForkThread(function()
         local answer = Answered()
         if not answer.chosen then
             if answer.why then
-                say(T("Can't import it: %s", answer.why), true)
+                say(T("Can't import it: %s", EngineSays(answer.why)), true)
             end
             return
         end

@@ -1132,6 +1132,17 @@ TEST(
   EXPECT_FALSE(platform::process::Run(shell, slow, std::chrono::milliseconds(500)));
   EXPECT_LT(std::chrono::steady_clock::now() - started, std::chrono::seconds(3));
   EXPECT_FALSE(platform::process::Run(missing, {}, std::chrono::seconds(5)));
+#if !SCFA_PLATFORM_WINDOWS
+  // One that closes its outputs and goes on is held to the same time (https://github.com/Draiget/scfa-re/issues/892),
+  // and has no other descriptor of them.
+  const auto silent = std::chrono::steady_clock::now();
+  EXPECT_FALSE(platform::process::Run(shell, {"-c", "exec 1>&- 2>&-; sleep 6"}, std::chrono::milliseconds(500)));
+  EXPECT_LT(std::chrono::steady_clock::now() - silent, std::chrono::seconds(3));
+  const auto late =
+    platform::process::Run(shell, {"-c", "exec 1>&- 2>&-; sleep 0.2; exit 7"}, std::chrono::seconds(20));
+  ASSERT_TRUE(late) << late.error();
+  EXPECT_EQ(late->exitCode, 7);
+#endif
 }
 
 #if SCFA_PLATFORM_LINUX // macOS runs /usr/bin/open, which would open a real browser
@@ -1518,6 +1529,23 @@ TEST(
   EXPECT_NE(modUrl.find("displayName%3D%3D%22%2Asupreme%2A%22"), std::string::npos) << modUrl;
   EXPECT_NE(modUrl.find("displayName%3D%3D%22%2Aeconomy%2A%22"), std::string::npos) << modUrl;
   EXPECT_NE(modUrl.find("latestVersion.type%3D%3D%22UI%22"), std::string::npos) << modUrl;
+  // Somebody's new mod is found by their name too, and among the newest.
+  EXPECT_NE(
+    modUrl.find(
+      "%28displayName%3D%3D%22%2Aeconomy%2A%22%2Cauthor%3D%3D%22%2Aeconomy%2A%22%2C"
+      "uploader.login%3D%3D%22%2Aeconomy%2A%22%29"
+    ),
+    std::string::npos
+  ) << modUrl;
+  EXPECT_NE(modUrl.find("sort=-reviewsSummary.lowerBound"), std::string::npos) << modUrl;
+  mods.name = "Ann's";
+  const std::string quoteUrl = scfa::online::ModSearchUrl("https://api.example", mods);
+  EXPECT_NE(quoteUrl.find("displayName%3D%3D%22%2AAnn%2A%22"), std::string::npos) << quoteUrl;
+  EXPECT_NE(quoteUrl.find("displayName%3D%3D%22%2As%2A%22"), std::string::npos) << quoteUrl;
+  mods.sort = "-latestVersion.createTime";
+  EXPECT_NE(
+    scfa::online::ModSearchUrl("https://api.example", mods).find("sort=-latestVersion.createTime"), std::string::npos
+  );
 
   const std::string modPage =
     R"({"data":[{"type":"mod","id":"3","attributes":{"displayName":"Supreme Economy","author":"Crotalus",)"

@@ -86,6 +86,9 @@ namespace moho
     /// Every build since the balance fixes: this client's sim has `EScfaSimFix::BalanceFixes`. A host that switches
     /// them on (`sim_FixBalance`) plays without them when a player's build doesn't announce this.
     BalanceFixes = 21,
+    /// Every build since the lobby's weather: this client draws the weather and the time of day a lobby's host picked
+    /// (docs/playing/LOBBY_WEATHER.md). Only drawn, so it never holds up a launch; the host is told whose game doesn't.
+    LobbyWeather = 22,
   };
 
   /// The feature's name as the lobby script sees it in `CLobby.GetPeers`' `features` table; nullptr for a bit this

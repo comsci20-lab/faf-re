@@ -68,14 +68,16 @@ using LPSTR = char*;
 using LPCSTR = const char*;
 using LPWSTR = wchar_t*;
 using PWSTR = wchar_t*;
-struct _GUID
+// Not a struct _GUID: with -fms-extensions clang declares one itself, and up to clang 21 (the NDK's) one that a
+// precompiled header defines is an incomplete type for the sources that take the header.
+struct ScfaGuid
 {
   std::uint32_t Data1;
   std::uint16_t Data2;
   std::uint16_t Data3;
   std::uint8_t Data4[8];
 };
-using GUID = _GUID;
+using GUID = ScfaGuid;
 using LPCWSTR = const wchar_t*;
 using DWORD64 = std::uint64_t;
 using ULONGLONG = std::uint64_t;
@@ -90,6 +92,7 @@ using LONGLONG = std::int64_t;
 
 #define S_OK (static_cast<HRESULT>(0))
 #define E_FAIL (static_cast<HRESULT>(0x80004005u))
+#define E_OUTOFMEMORY (static_cast<HRESULT>(0x8007000eu))
 #define E_INVALIDARG (static_cast<HRESULT>(0x80070057u))
 #define E_NOTIMPL (static_cast<HRESULT>(0x80004001u))
 #define E_NOINTERFACE (static_cast<HRESULT>(0x80004002u))

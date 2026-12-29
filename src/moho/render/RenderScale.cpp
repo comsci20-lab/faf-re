@@ -115,25 +115,28 @@ namespace moho
   {
     // HDR lighting is drawn at the size of the world, so a scale the player chose applies to it too. Default, which
     // nobody chose, leaves HDR its full size, unless temporal anti-aliasing runs, which does its own scaling.
-    [[nodiscard]] bool HdrKeepsDefaultFullSize()
+    [[nodiscard]] bool HdrKeepsDefaultFullSize(
+      const bool temporal
+    )
     {
       scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
-      return ren_Hdr != 0 && !TemporalAA::Get().IsActive() && device != nullptr && HdrRenderer::DeviceCanDraw(*device);
+      return ren_Hdr != 0 && !temporal && device != nullptr && HdrRenderer::DeviceCanDraw(*device);
     }
   } // namespace
 
   float REN_GetRenderScaleFactor(
     const int windowWidth,
-    const int windowHeight
+    const int windowHeight,
+    const bool temporal
   )
   {
     ApplyCommandLine();
     // Temporal anti-aliasing draws the world at this scale itself and rebuilds the full view in its resolve.
-    if (TemporalAA::Get().IsActive()) {
+    if (temporal) {
       return 1.0f;
     }
     const scfa::gal::PictureSizeShare picture = REN_PictureShare(windowWidth, windowHeight);
-    if (ren_RenderScale < 0.0f && HdrKeepsDefaultFullSize()) {
+    if (ren_RenderScale < 0.0f && HdrKeepsDefaultFullSize(temporal)) {
       // The size chosen for full screen stays, and HDR lighting is drawn at it.
       return scfa::gal::RenderScaleWithin(
         REN_BackdropScaleFor(REN_BackdropActive(), picture.ofWindow, ren_BackdropScale), picture
@@ -160,10 +163,11 @@ namespace moho
     }
     const scfa::gal::PictureSizeShare picture = REN_PictureShare(width, height);
     const float share = scfa::gal::RenderScaleWithin(
-      HdrKeepsDefaultFullSize() ? picture.ofWindow
-                                : scfa::gal::RequestedRenderScale(
-                                    -1.0f, picture, width, height, static_cast<float>(width), static_cast<float>(height)
-                                  ),
+      HdrKeepsDefaultFullSize(TemporalAA::Get().IsActive())
+        ? picture.ofWindow
+        : scfa::gal::RequestedRenderScale(
+            -1.0f, picture, width, height, static_cast<float>(width), static_cast<float>(height)
+          ),
       picture
     );
     const auto side = [share](const int pixels) {
@@ -186,6 +190,7 @@ namespace moho
     ScaledWorldFrame& frame,
     CD3DDevice& device,
     const int head,
+    const bool temporal,
     std::shared_ptr<CD3DRenderTarget>& primary,
     std::shared_ptr<CD3DRenderTarget>& secondary,
     std::shared_ptr<CD3DDepthStencil>& viewportDepth
@@ -200,16 +205,15 @@ namespace moho
     }
     const int windowWidth = device.GetHeadWidth(static_cast<unsigned int>(head));
     const int windowHeight = device.GetHeadHeight(static_cast<unsigned int>(head));
-    const float ceiling = REN_GetRenderScaleFactor(windowWidth, windowHeight);
+    const float ceiling = REN_GetRenderScaleFactor(windowWidth, windowHeight, temporal);
     if (ceiling >= 0.999f || windowWidth < 16 || windowHeight < 16) {
       return false;
     }
 
     scfa::gal::RenderScalePass& pass = scfa::gal::RenderScalePass::Instance();
 #if SCFA_PLATFORM_ANDROID // ren_RenderScaleFast, over light post settings only (CanUseFastScale)
-    frame.fast = scfa::gal::CanUseFastScale(
-                   ren_RenderScaleFast, ren_Taa, ren_Fxaa, ren_Grade, ren_Sharpen, ren_RenderScaleSharpness
-                 ) &&
+    frame.fast =
+      scfa::gal::CanUseFastScale(ren_RenderScaleFast, ren_Taa, ren_Fxaa, ren_Sharpen, ren_RenderScaleSharpness) &&
       pass.PrepareFastScale(*galDevice);
 #endif
     if (!pass.Prepare(
@@ -284,6 +288,7 @@ namespace moho
     // The scaled targets start every frame cleared (the native back buffer was cleared by the caller before the frames
     // were drawn).
     device.SetRenderTarget2(head, true, 0, 1.0f, 0);
+    HdrRenderer::Get().NoteHeadCleared(head);
     return true;
   }
 
@@ -377,7 +382,7 @@ namespace moho
     }
     // The blur behind the interface's glass, while the world's own picture is all that is needed for it: once the
     // screen is begun, it is drawn to its end. Only where nothing else works on the whole screen in between (Fast
-    // scaling), and for one view over all of it.
+    // scaling), and for one view over all of it. The blur then has the world's colours from before the colour grade.
     if (frame.fast && frame.views.size() == 1U) {
       const ScaledWorldFrame::View& view = frame.views.front();
       const HeadState& state = gHeads[frame.head];
@@ -397,7 +402,8 @@ namespace moho
         view.source,
         view.dest,
         frame.fast ? ren_Sharpen : sharpness,
-        frame.fast
+        frame.fast,
+        REN_ColourGrade()
       );
     }
     frame.views.clear();

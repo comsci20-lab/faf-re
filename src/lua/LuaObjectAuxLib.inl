@@ -686,7 +686,8 @@ lua_State* luaE_newthread(
   state->l_G->rootgc1 = valtogco(thread);
   sweep_boundaries::NoteLinked(
     state->l_G, sweep_boundaries::kListThreads, valtogco(thread)
-  ); // Added in our engine implementation: lua_ParallelSweep
+  ); // Added in our engine implementation: lua_ParallelSweep, and lua_GcUpdate
+  lua::gc_log::Note(state->l_G, lua::gc_log::kThreads, valtogco(thread));
 
   thread->marked = lua::igc::NewObjectMark(state->l_G); // Added in our engine implementation: 0, or the white
   thread->stack = nullptr;

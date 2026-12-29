@@ -4,9 +4,12 @@
 
 #include "platform/PlatformDefines.h"
 
+#include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <new>
+#include <vector>
 
 /**
  * Where a Lua state's memory lives on 64-bit builds.
@@ -59,6 +62,61 @@ namespace lua
 
   /** Frees a block of the range; `block` may be null. */
   void ArenaFree(void* block) noexcept;
+
+  /**
+   * Called whenever the range takes more memory, with all it has then: on the allocating thread, under a lock of the
+   * range, so it can't allocate from it.
+   */
+  extern std::atomic<void (*)(std::size_t committedBytes) noexcept> gArenaGrown;
+
+  /** Memory for the lists one thread fills. It stays the lists' until ArenaFreeGathered returns. */
+  struct ArenaFreeMemory
+  {
+    static constexpr std::size_t kLeast = 256; // what `more` has to bring at least, aligned to 8
+
+    std::byte* next = nullptr;
+    std::byte* end = nullptr;
+    bool (*more)(ArenaFreeMemory& memory) noexcept = nullptr; // sets `next` and `end`; false: there is none
+  };
+
+  /** Blocks one thread gathers for ArenaFreeGathered, while other threads fill lists of their own. */
+  class ArenaFreeList
+  {
+  public:
+    /**
+     * Takes a block nobody reads any more: its first bytes are overwritten at once. `block` may be null. Without memory
+     * for its address it stays taken.
+     */
+    void Add(void* block, ArenaFreeMemory& memory) noexcept;
+
+  private:
+    friend void ArenaFreeGathered(ArenaFreeList* lists, std::size_t count) noexcept;
+
+    struct Chunk
+    {
+      Chunk* next;
+      std::array<std::uint32_t, 62> blocks;
+    };
+    static_assert(sizeof(Chunk) == ArenaFreeMemory::kLeast);
+
+    /// Offsets in the range, in the order they came.
+    struct Blocks
+    {
+      Chunk* first = nullptr;
+      Chunk* last = nullptr;
+      std::uint32_t count = 0;
+      std::uint32_t newest = 0;
+    };
+
+    std::array<Blocks, 67> mSmall;
+    Blocks mLarge;
+  };
+
+  /**
+   * Frees what the lists hold and empties them. The free lists end up as after an ArenaFree of each block by the
+   * calling thread, list after list, so the next allocations get the same addresses.
+   */
+  void ArenaFreeGathered(ArenaFreeList* lists, std::size_t count) noexcept;
 
   /**
    * A light userdata's pointer as a 32-bit value: a cell in the range holding the pointer. Light userdata can name

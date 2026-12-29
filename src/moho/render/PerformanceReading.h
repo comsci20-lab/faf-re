@@ -12,7 +12,9 @@
 #include <string>
 #include <vector>
 
+#include "moho/render/FrameRateRules.h"
 #include "moho/render/PerformanceNetwork.h"
+#include "moho/render/PerformanceWords.h"
 #include "platform/Processors.h"
 
 namespace moho::perfpanel
@@ -57,7 +59,7 @@ namespace moho::perfpanel
     Network,
   };
   inline constexpr std::size_t kPages = 5;
-  [[nodiscard]] const char* NameOf(Page page) noexcept;
+  [[nodiscard]] const char* NameOf(Page page) noexcept; // in English
 
   /** One player of the game and the speed that this player's computer can hold. */
   struct Player
@@ -146,10 +148,10 @@ namespace moho::perfpanel
   };
 
   /** What keeps the frame rate from being higher. */
-  [[nodiscard]] Cause PictureCause(const Reading& reading);
+  [[nodiscard]] Cause PictureCause(const Reading& reading, const Words& say = {});
 
   /** What keeps the game from being faster: the slowest computer of all players sets the speed for everybody. */
-  [[nodiscard]] Cause SpeedCause(const Reading& reading);
+  [[nodiscard]] Cause SpeedCause(const Reading& reading, const Words& say = {});
 
   /** How a number stands to what it should be. */
   enum class State : std::uint8_t
@@ -181,15 +183,9 @@ namespace moho::perfpanel
    */
   [[nodiscard]] Graph TimesGraph(const std::vector<float>& longest, double target, double late, double tooLate);
 
-  /** What keeps the frame rate from being higher. */
-  enum class Limit : std::uint8_t
-  {
-    Unknown,
-    FrameLimit, ///< the frame rate limit
-    Display,    ///< vertical sync
-    Gpu,        ///< the graphics card
-    Cpu,        ///< the frame thread of the game
-  };
+  using framerate::Limit;
+  using framerate::LimitOf;
+  using framerate::OnePercentLow;
 
   /** The numbers of the panel. An empty one is not known and is left out. */
   struct Reading
@@ -290,15 +286,6 @@ namespace moho::perfpanel
     double mLastStep = -1.0;        ///< Usage::at's clock: up to where steps are counted
   };
 
-  /**
-   * The frame rate that 99 % of `frames` reach: 1000 / the 99th percentile of their times (nearest rank).
-   * Empty below 100 frames, where 1 % is less than one frame.
-   */
-  [[nodiscard]] std::optional<double> OnePercentLow(std::vector<float> frameMs);
-
-  /** What held the frame thread for most of its waiting time. */
-  [[nodiscard]] Limit LimitOf(double frameMs, double limitWaitMs, double displayWaitMs, double cardWaitMs) noexcept;
-
   /** One row: a label, a bar, a number with its unit, and the whole that it is a part of. */
   struct Row
   {
@@ -316,7 +303,8 @@ namespace moho::perfpanel
     bool frozen = false;          ///< the last value before a pause, drawn paler
   };
 
-  [[nodiscard]] std::vector<Row> BuildRows(const Reading& reading, Page page = Page::Overview);
+  /** The rows of a page, in the language of `say`: English for a script (PerformanceJson.h). */
+  [[nodiscard]] std::vector<Row> BuildRows(const Reading& reading, Page page = Page::Overview, const Words& say = {});
 
   /**
    * The small window: the same numbers without bars and wholes, two of them side by side in each row. The left half is
@@ -327,7 +315,7 @@ namespace moho::perfpanel
     Row left;
     Row right;
   };
-  [[nodiscard]] std::vector<Pair> BuildCompact(const Reading& reading);
+  [[nodiscard]] std::vector<Pair> BuildCompact(const Reading& reading, const Words& say = {});
 
   /** `value` in groups of three digits, with a space between them: 24 576. */
   [[nodiscard]] std::string Grouped(std::uint64_t value);

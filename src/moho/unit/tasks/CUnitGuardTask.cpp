@@ -415,7 +415,13 @@ namespace moho
           CAiTarget clearedTarget{};
           clearedTarget.targetPoint = -1;
           clearedTarget.targetIsMobile = false;
+          // Added in our engine implementation: a script of the weapons can end the order, which deletes this task
+          // while it is made.
+          const CTaskDestroyWatch watch(*this);
           attacker->SetDesiredTarget(&clearedTarget);
+          if (IsTaskDestroyed(watch.Flag())) {
+            return;
+          }
         }
       }
     }
@@ -467,17 +473,17 @@ namespace moho
    * Allocates one guard-task object and, on success, forwards the
    * dispatch/target arguments into in-place construction.
    */
-  CUnitGuardTask* CUnitGuardTask::Create(
+  void CUnitGuardTask::Create(
     IAiCommandDispatchImpl* const dispatch,
     CAiTarget* const target
   )
   {
     void* const storage = ::operator new(sizeof(CUnitGuardTask));
     if (storage == nullptr) {
-      return nullptr;
+      return;
     }
 
-    return ::new (storage) CUnitGuardTask(dispatch, target);
+    (void)::new (storage) CUnitGuardTask(dispatch, target);
   }
 
   /**
@@ -1070,6 +1076,7 @@ namespace moho
       return;
     }
 
+    const bool* const destroyed = mDestroyFlag;
     CUnitCommandQueue* const guardedQueue = guardedUnit->CommandQueue;
     const std::size_t guardedCommandCount = guardedQueue->mCommandVec.size();
     for (std::size_t index = 0; index < guardedCommandCount; ++index) {
@@ -1097,6 +1104,10 @@ namespace moho
         (void)guardedQueue->MoveCommandToBackOfQueue(command);
       } else {
         (void)guardedQueue->RemoveCommandFromQueue(command);
+      }
+      // The guarded unit's own tasks can end here, and their scripts this order.
+      if (IsTaskDestroyed(destroyed)) {
+        return;
       }
 
       (void)CFactoryBuildTask::Create(this, blueprint, nullptr, guardedUnit);
@@ -1246,7 +1257,11 @@ namespace moho
       }
 
       // The Lua query runs unconditionally, before the health test.
+      const bool* const destroyed = mDestroyFlag;
       const bool shieldIsOn = guardedUnit->RunScriptBool("ShieldIsOn");
+      if (IsTaskDestroyed(destroyed)) {
+        return nullptr;
+      }
 
       if (guardedUnit->mVarDat.mHealth < guardedUnit->mVarDat.mMaxHealth) {
         return guardedUnit;
@@ -1408,7 +1423,11 @@ namespace moho
     }
 
     // The Lua query runs first, for capture targets too.
+    const bool* const destroyed = mDestroyFlag;
     const bool shieldIsOn = targetUnit->RunScriptBool("ShieldIsOn");
+    if (IsTaskDestroyed(destroyed)) {
+      return;
+    }
 
     const bool isAlliedTarget = mUnit->ArmyRef != nullptr && targetUnit->ArmyRef != nullptr &&
       mUnit->ArmyRef->GetAllianceWith(targetUnit->ArmyRef) == ALLIANCE_Ally;
@@ -1423,9 +1442,9 @@ namespace moho
 
       // Children are parented to the guard task itself.
       if (shouldIssueRepairTask) {
-        (void)moho::CUnitRepairTask::Allocate(this, targetUnit, false);
+        CUnitRepairTask::Allocate(this, targetUnit, false);
       } else if (targetUnit->AiSiloBuild != nullptr && targetUnit->IsUnitState(UNITSTATE_SiloBuildingAmmo)) {
-        (void)moho::CUnitRepairTask::Allocate(this, targetUnit, true);
+        CUnitRepairTask::Allocate(this, targetUnit, true);
       }
       return;
     }
@@ -1433,7 +1452,7 @@ namespace moho
     CAiTarget targetPayload{};
     (void)targetPayload.UpdateTarget(static_cast<Entity*>(targetUnit));
     // Capture is parented to the guard task itself.
-    (void)CUnitCaptureTask::Create(this, &targetPayload);
+    CUnitCaptureTask::Create(this, &targetPayload);
   }
 
   /**
@@ -1451,7 +1470,7 @@ namespace moho
     CAiTarget targetPayload{};
     (void)targetPayload.UpdateTarget(enemy);
     // The parent is the guard task itself, not the dispatch.
-    (void)CAttackTargetTask::CreateRespectFormation(this, &targetPayload, nullptr, false);
+    CAttackTargetTask::CreateRespectFormation(this, &targetPayload, nullptr, false);
   }
 
   /**
@@ -1548,6 +1567,10 @@ namespace moho
       return -1;
     }
 
+    // Added in our engine implementation: a script of what is changed or started below can end the order, which deletes
+    // this task.
+    const bool* const destroyed = mDestroyFlag;
+
     if (CUnitCommand* const primaryCommand = mPrimaryCommandRef.GetObjectPtr(); primaryCommand != nullptr) {
       if (mLinkResult == static_cast<EAiResult>(1)) {
         if (primaryCommand->mVarDat.mCount <= 1) {
@@ -1566,6 +1589,9 @@ namespace moho
         } else {
           primaryCommand->DecreaseCount(1);
         }
+        if (IsTaskDestroyed(destroyed)) {
+          return 1;
+        }
       }
 
       mPrimaryCommandRef.UnlinkFromOwnerChain();
@@ -1581,6 +1607,9 @@ namespace moho
       if (linkedCommand != nullptr && newGuardedUnit != nullptr && mUnit->CommandQueue != nullptr) {
         const int commandIndex = mUnit->CommandQueue->FindCommandIndex(linkedCommand->mConstDat.cmd);
         UpdateQueuedCommandTarget(mUnit->CommandQueue, commandIndex, newGuardedUnit);
+        if (IsTaskDestroyed(destroyed)) {
+          return 1;
+        }
       }
     }
 
@@ -1620,8 +1649,9 @@ namespace moho
       const SFootprint& footprint = mUnit->GetFootprint();
       const moho::math::Vector3f moveAnchorPosition = EnsureReservedGuardMoveAnchorPosition();
       const SOCellPos moveTargetCell = footprint.ToCellPos(moveAnchorPosition);
-      NewMoveTask(SNavGoal(moveTargetCell), mCommandTask, 0, nullptr, 0);
-      mTaskState = TASKSTATE_Waiting;
+      if (NewMoveTask(SNavGoal(moveTargetCell), mCommandTask, 0, nullptr, 0)) {
+        mTaskState = TASKSTATE_Waiting;
+      }
       break;
     }
 
@@ -1660,7 +1690,7 @@ namespace moho
 
       if (shouldDispatchFerryTask) {
         AbortMove();
-        (void)CUnitFerryTask::Create(mCommandTask, mSecondaryUnit.GetObjectPtr());
+        CUnitFerryTask::Create(mCommandTask, mSecondaryUnit.GetObjectPtr());
         break;
       }
 
@@ -1673,7 +1703,9 @@ namespace moho
       if (Entity* const bestEnemy = GetBestEnemy(); bestEnemy != nullptr) {
         AbortMove();
         SetEnemy(bestEnemy);
-        mTaskState = TASKSTATE_Starting;
+        if (!IsTaskDestroyed(destroyed)) {
+          mTaskState = TASKSTATE_Starting;
+        }
         break;
       }
 
@@ -1694,7 +1726,11 @@ namespace moho
         break;
       }
 
-      if (Unit* const assistCandidate = SelectAssistOrCaptureCandidateUnit(); assistCandidate != nullptr) {
+      Unit* const assistCandidate = SelectAssistOrCaptureCandidateUnit();
+      if (IsTaskDestroyed(destroyed)) {
+        break;
+      }
+      if (assistCandidate != nullptr) {
         AbortMove();
         DispatchAssistOrCaptureTask(assistCandidate);
         break;
@@ -1710,6 +1746,10 @@ namespace moho
 
     default:
       break;
+    }
+
+    if (IsTaskDestroyed(destroyed)) {
+      return 1;
     }
 
     if ((!mDisableReactionState && !mDisableBestEnemySearch) || mSecondaryUnit.GetObjectPtr() == nullptr) {

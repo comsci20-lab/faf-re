@@ -488,7 +488,7 @@ namespace
     scfa::SerConstructResult* const constructResult
   )
   {
-    auto* const stats = new (std::nothrow) moho::Stats<moho::CArmyStatItem>();
+    auto* const stats = new moho::Stats<moho::CArmyStatItem>();
     if (constructResult == nullptr) {
       SCFA_NONVIRTUAL_DESTROY(delete stats);
       return;

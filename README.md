@@ -183,6 +183,7 @@ You need your own copy of Forged Alliance (Steam or GOG) and a FAF account. FAF'
 2. **Run it.** It finds Forged Alliance (FAF's `fa_path.lua`, Steam, GOG, or `--fa-dir <folder>`) and checks that there's room and that the game isn't running.
 3. **Sign in to FAF** when it asks: it shows a code and opens FAF's page in your browser. Setup then downloads FAF's latest game files into FAF's usual folder (`C:\ProgramData\FAForever`), each checked against FAF's MD5, and keeps the sign-in for the game, so you sign in once. When FAF's client already put the files there, this step is skipped.
 4. **Play.** Setup downloads the engine, checks it against the release's SHA-256 list, installs it and adds a shortcut.
+5. **From FAF's own client too, if you like.** Setup asks whether that client should start this engine for FAF, FAF Beta and FAF Develop games and replays. Close the client first. Other featured mods still start FAF's game ([how it works](docs/network/LEGACY_GPGNET.md#getting-fafs-client-to-start-this-engine)).
 
 ### Linux
 
@@ -206,7 +207,7 @@ Every Mac with an Apple processor (M1 or later), with macOS from the row `MACOS 
 
 A new release downloads while you're in the launcher and installs when you close the game, or at once with Restart now (Options, "Update automatically"). FAF's game updates download after you sign in and go into place without a restart. The launcher's top bar shows what is downloading and how far it is. An interrupted download waits and goes on from where it stopped.
 
-**Setup's options:** run setup again to update. `--game-files` brings FAF's game files up to date and `--no-game-files` never downloads them, `--uninstall` removes exactly what it installed (FAF's game files and the FAF sign-in stay, as FAF's client uses the same ones), `--check` only runs the checks, and `--help` lists the rest. A setup file saved before 2026-12-08 can't find the current packages: download it again.
+**Setup's options:** run setup again to update. `--game-files` brings FAF's game files up to date and `--no-game-files` never downloads them, `--faf-client` lets FAF's own client start this engine and `--no-faf-client` undoes that, `--uninstall` removes exactly what it installed (FAF's game files and the FAF sign-in stay, as FAF's client uses the same ones), `--check` only runs the checks, and `--help` lists the rest. A setup file saved before 2026-12-08 can't find the current packages: download it again.
 
 <details>
 <summary><b>Install by hand</b></summary>
@@ -217,7 +218,7 @@ A new release downloads while you're in the launcher and installs when you close
   main_x64.exe /init init_faf.lua /nobugreport /log C:\ProgramData\FAForever\logs\main_x64.log
   ```
 
-  This leaves FAF's own `bin` folder alone; deleting `bin_x64` removes it.
+  This leaves FAF's own `bin` folder alone; deleting `bin_x64` removes it. If FAF's client starts this engine, clear its setting "Command Line Format for Executable" first.
 - **Windows x86:** unzip `scfa-engine-<version>-x86.zip` into FAF's `bin` folder, next to `ForgedAlliance.exe` (keep that exe), and start `main.exe` the same way. Setup does this with `--x86`.
 - **Linux x64:** extract `scfa-engine-<version>-linux-x64.tar.gz` into a folder of its own and start `./scfa-launch`.
 
@@ -226,6 +227,8 @@ Each package carries an `INSTALL.txt` with the steps.
 </details>
 
 If the game crashes, it writes `scfa_crash_<date>.txt` next to the exe, beside the log from `/log`.
+
+To report a problem in a FAF Develop game, fill in the [FAF Develop report](https://github.com/Draiget/scfa-re/issues/new?template=faf-develop.yml).
 
 ## Report multiplayer connection problems
 
@@ -472,16 +475,16 @@ cd android && ./gradlew assembleRelease
 
 For generated maps the APK includes a headless Android build of OpenJDK. The Gradle build uses Python 3 to fetch
 and check the archives of `LIBRARY map-java` in [`tools.cmake`](cmake/settings/tools.cmake),
-from [FCL's Android OpenJDK build](https://github.com/FCL-Team/Android-OpenJDK-Build).
+from [MojoLauncher's Android OpenJDK build](https://github.com/MojoLauncher/android-openjdk-build-17-25).
 The app unpacks the runtime into its private code cache only when a replay or match first needs it. Allow about
 150 MiB for that copy, plus the generator and its maps. Each generator downloads once from
 [FAF's Neroxis releases](https://github.com/FAForever/Neroxis-Map-Generator/releases). Android accepts the versions
 listed in `AndroidGeneratorSha256` in `src/moho/app/MapGenerator.cpp` and verifies the JAR before running it.
 Already installed maps also work without a listed generator. Choose Watch again to retry an interrupted generation.
 
-The app's first start asks for Forged Alliance's folder, which it copies onto the phone, and downloads FAF's game files from FAF's update server (about 700 MB); every start after that goes straight to the game's menu. The fingers play by the touch scheme Griff, which gives the selection a route from a handle beside it, or as the mouse (Options → Gameplay → Touch controls; see [docs/playing/TOUCH_CONTROLS.md](docs/playing/TOUCH_CONTROLS.md)). Back is Escape. A player who leaves the app finds a game played alone, a replay or the campaign as they left it, for two hours; loading and downloads go on until they are done, and a lobby or a game with others for half an hour (`KeepRunning.java`, `src/moho/app/BackgroundRule.h`). Share log, in the game menu, on the launcher's bar and on the app icon's menu, hands the game's logs to the system's share sheet for a bug report. The launcher says when a newer release is out and opens its APK in the phone's browser; opening the download installs it over the app, whose files and settings stay. At the sign-in to FAF's lobby the app makes the unique_id from what Android tells an app about the phone: its id for this app, the maker, model, board and processor, and Android's version.
+The app's first start connects over Wi-Fi to a computer running scfa-re (**Options → Share to phone**): tap **Scan QR** (built-in camera scanner) or **PC / PIN** to transfer Forged Alliance's files, UI mods, and FAF's game files (FAF's init file and any missing packages come from FAF's update server, about 700 MB total). Every start after that goes straight to the game's menu. The bottom **Game files** bar keeps **Default (internal)** storage or lets the player choose a custom folder on device storage (such as `/sdcard/SCFA`) so files, mods and replays survive reinstalls; FAF's data uses a visible `faf/` folder (migrating any legacy `.faforever/` automatically). The setup screen also has an `EN`/`RU` language toggle, and **Verify files** beside **Play** checks every FA and FAF file against the computer's share (missing files, size mismatches, and archive CRC32) with one-tap **Repair**. The fingers play by the touch scheme Griff, which gives the selection a route from a handle beside it, or as the mouse (Options → Gameplay → Touch controls; see [docs/playing/TOUCH_CONTROLS.md](docs/playing/TOUCH_CONTROLS.md)). Back is Escape. A player who leaves the app finds a game played alone, a replay or the campaign as they left it, for two hours; loading and downloads go on until they are done, and a lobby or a game with others for half an hour (`KeepRunning.java`, `src/moho/app/BackgroundRule.h`). Share log, in the game menu, on the launcher's bar and on the app icon's menu, hands the game's logs to the system's share sheet for a bug report. The launcher says when a newer release is out and opens its APK in the phone's browser; opening the download installs it over the app, whose files and settings stay. At the sign-in to FAF's lobby the app makes the unique_id from what Android tells an app about the phone: its id for this app, the maker, model, board and processor, and Android's version.
 
-To import the files again, for example when a copy lacks a language's voices, hold the app's icon and choose Game files: the same page opens. An import replaces the files it brings once all of them are in, and settings, saved games and replays stay.
+To verify files, sync UI mods, or change the **Game files** folder later, open **Options → Game files → Open** in the launcher (which restarts into setup) or hold the app's icon and choose **Game files**. An import replaces the files it brings once all of them are in, and settings, saved games and replays stay.
 
 The game mode a player gives the game on the phone counts: *battery saver* holds it to 30 frames a second, *standard* and *performance* play by the game's own settings. `adb shell cmd game mode battery dev.draiget.scfare` sets one without the phone's panel.
 

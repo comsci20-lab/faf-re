@@ -62,6 +62,12 @@ namespace moho
   [[nodiscard]] std::shared_ptr<scfa::gal::Effect> AcquireVisionBaseEffect();
 
   /**
+   * Added in our engine implementation: at the start of a frame that will draw the fog of war, lets a worker sort out
+   * the vision circles that others cover.
+   */
+  void PrepareFogOfWar(const CWldSession& session);
+
+  /**
    * Draws one frame of the fog-of-war overlay: collects every visible vision circle inside the camera's terrain
    * footprint (`VisionDB::TryAdd`), publishes the count to the `Vision_Total` engine stat, clears the stencil.
    */

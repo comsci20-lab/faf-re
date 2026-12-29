@@ -33,6 +33,7 @@
 #include "scfa/core/diagnostics/CrashReport.h"
 #include "scfa/core/diagnostics/ProbeWatch.h"
 #include "scfa/core/time/Timer.h"
+#include "scfa/core/utils/BackgroundLogFile.h"
 #include "scfa/core/utils/Global.h"
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/Error.hpp"
@@ -559,5 +560,6 @@ int WINAPI WinMain(
 
   ConfigureAccessibilitySystemParameters(true);
   (void)TryLaunchMediaCenterIfRequested();
+  scfa::StopBackgroundLog();
   return exitCode;
 }

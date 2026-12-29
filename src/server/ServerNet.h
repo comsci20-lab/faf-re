@@ -18,6 +18,7 @@
 #include "remote/FocusAndCameras.h"
 #include "remote/SeatRoster.h"
 #include "remote/net/GameLinks.h"
+#include "remote/net/MeetingFiles.h"
 #include "server/RoomRelay.h"
 #include "server/SeatIntake.h"
 #include "server/ViewTail.h"
@@ -124,6 +125,12 @@ namespace scfa::server
      * runs another is judged under `MatchContentCheck` (warned, or out of the game), as reported by their game.
      */
     std::optional<std::vector<std::string>> uiModsAllowed;
+    /**
+     * Issue #802 (`--meeting-folder`): where the game that started this server leaves the players on their way and the
+     * STUN servers to ask, and reads the socket's outside addresses (remote/net/MeetingFiles.h), while the lobby is
+     * open. UTF-8; empty: none.
+     */
+    std::string meetingFolder;
   };
 
   /** Plan WP10.13: `srv_ViewCompression` (docs/reference/SWITCHES.md), the zstd level of each player's stream; 0 off.
@@ -461,6 +468,8 @@ namespace scfa::server
      * their channel goes, and they may join again until the lobby closes, as in a lockstep lobby.
      */
     void Reopen(std::int32_t uid, SSeat& seat, const std::string& why);
+    /** The player's next view goes whole (`TakeReturned`), at a beat that is asked for if the game stands. */
+    void SendWholeView(std::int32_t uid);
     void LogLinkStats(std::uint64_t nowUs);
     void Say(std::string line);
     void SendViews();
@@ -560,6 +569,10 @@ namespace scfa::server
     // at the end of the pass while their seat stays theirs (`Reopen`).
     std::vector<std::int32_t> mToReopen;
     bool mAnyoneJoined = false; // on the network thread: a player's channel came up at least once
+
+    /** Issue #802, on the network thread: the hosting game's file read and its answer written, a few times a second. */
+    void TickMeeting(std::uint64_t nowUs);
+    std::optional<remote::net::CMeetingFolder> mMeeting; // until the lobby closes
 
     CRoomRelay mLobby;                     // on the network thread
     std::vector<std::uint8_t> mLobbyFrame; // the frame being relayed

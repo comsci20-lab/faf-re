@@ -140,7 +140,6 @@ function(scfa_install_command program out)
   set(id_ninja Ninja-build.Ninja)
   set(id_ccache Ccache.Ccache)
   set(id_node OpenJS.NodeJS.LTS)
-  set(id_cargo Rustlang.Rustup)
   set(id_lldb LLVM.LLVM)
   scfa_tool_of(python ALL python RELEASE)
   string(REGEX MATCH "^[0-9]+[.][0-9]+" python "${python}") # winget has a program for each

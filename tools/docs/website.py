@@ -134,6 +134,15 @@ def mermaid_source(versions):
     return url.replace("<release>", row[1]), "sha256-" + base64.b64encode(digest).decode("ascii")
 
 
+def head():
+    """The commit of the checkout, None without git."""
+    try:
+        asked = subprocess.run(["git", "-C", ROOT, "rev-parse", "--verify", "HEAD"], capture_output=True, check=True)
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return asked.stdout.decode("ascii").strip() or None
+
+
 def tracked():
     """The files of the repository as git lists them, with the folders they are in: the same on every system, and
     without what is only on this disk. None without git."""
@@ -233,6 +242,7 @@ class Site:
     def __init__(self, out):
         self.out = out
         self.repository = tracked()
+        self.commit = head()
         self.files = sorted(
             name[len("docs/") :] for name in self.repository or self.walked() if self.is_page_file(name)
         )
@@ -590,7 +600,14 @@ class Site:
     def function_html(self, entry, anchor, name, page, line):
         """One function's card: its call as the head, then what it does, arguments, return values and example."""
         state = lua_api.STATE_TITLES[entry["state"]][0]
-        source = "%s/blob/%s/%s%s" % (REPO, BRANCH, entry["file"], "#L%d" % line if line else "")
+        # The line was read from the checkout, so the link names its commit; without one, the file alone.
+        lined = line and self.commit
+        source = "%s/blob/%s/%s%s" % (
+            REPO,
+            self.commit if lined else BRANCH,
+            entry["file"],
+            "#L%d" % line if lined else "",
+        )
         uses = "https://github.com/search?q=%s&type=code" % urllib.parse.quote_plus(
             'repo:Draiget/scfa-re "%s"' % entry["name"]
         )

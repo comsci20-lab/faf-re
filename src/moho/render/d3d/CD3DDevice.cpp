@@ -51,6 +51,7 @@
 #include "moho/misc/StatItem.h"
 #include "moho/misc/Stats.h"
 #include "moho/particles/CWorldParticles.h"
+#include "moho/particles/ParticleRenderBuckets.h"
 #include "moho/render/RenderInfo.h"
 #include "moho/render/d3d/CD3DDeviceResources.h"
 #include "moho/render/d3d/CD3DEffectTechnique.h"
@@ -215,7 +216,7 @@ namespace
 
   /**
    * Clears all pooled world-particle buffer GPU handles during one device
-   * reset transition.
+   * reset transition, and the gathered trails: the next draw gathers them again.
    */
   void ResetWorldParticleBuffers()
   {
@@ -224,6 +225,7 @@ namespace
         particleBuffer->Reset();
       }
     }
+    moho::ClearAllGatheredTrails();
   }
 
   /**

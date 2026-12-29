@@ -65,9 +65,10 @@ namespace moho
     std::vector<View> views;
   };
 
-  // The scale factor the next frame of a window this size uses: 1 when ren_RenderScale is 1, when temporal
-  // anti-aliasing is running (it scales the world itself), or when the backend cannot (no GPU programs).
-  [[nodiscard]] float REN_GetRenderScaleFactor(int windowWidth, int windowHeight);
+  // The scale factor the next frame of a window this size uses: 1 when ren_RenderScale is 1, when its world goes
+  // through the resolve of temporal anti-aliasing (`temporal`, which scales the world itself), or when the backend
+  // cannot (no GPU programs).
+  [[nodiscard]] float REN_GetRenderScaleFactor(int windowWidth, int windowHeight, bool temporal);
 
   /**
    * @brief The size Default gives the 3D picture in the window as it is now, as the options screen shows it after the
@@ -80,11 +81,13 @@ namespace moho
   [[nodiscard]] float REN_GetWorldDrawScale();
 
   // Starts scaled drawing of head `head`: swaps the head's colour and depth lanes of `device` and the viewport's three
-  // frame lanes (`primary`, `secondary`, `viewportDepth`, the references stay the caller's) for scaled ones.
+  // frame lanes (`primary`, `secondary`, `viewportDepth`, the references stay the caller's) for scaled ones. False when
+  // the head's world is drawn at full size here, as with `temporal` (REN_GetRenderScaleFactor).
   bool REN_BeginScaledWorld(
     ScaledWorldFrame& frame,
     CD3DDevice& device,
     int head,
+    bool temporal,
     std::shared_ptr<CD3DRenderTarget>& primary,
     std::shared_ptr<CD3DRenderTarget>& secondary,
     std::shared_ptr<CD3DDepthStencil>& viewportDepth

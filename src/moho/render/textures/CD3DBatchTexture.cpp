@@ -4,7 +4,6 @@
 
 #include <bit>
 #include <cstdint>
-#include <new>
 #include <type_traits>
 
 #include "moho/misc/ID3DDeviceResources.h"
@@ -122,16 +121,13 @@ namespace moho
   {
     std::shared_ptr<CD3DBatchTexture> outTexture;
 
-    std::shared_ptr<SBatchTextureData> data(new (std::nothrow) SBatchTextureData());
-    if (!data) {
-      return outTexture;
-    }
+    std::shared_ptr<SBatchTextureData> data(new SBatchTextureData());
 
     if (!BuildBatchTextureDataFromRows(*data, width, height, dxt5Blocks, sourcePitchBytes)) {
       return outTexture;
     }
 
-    std::shared_ptr<CD3DRawBatchTexture> rawTexture(new (std::nothrow) CD3DRawBatchTexture(data, 0u));
+    std::shared_ptr<CD3DRawBatchTexture> rawTexture(new CD3DRawBatchTexture(data, 0u));
     outTexture = rawTexture;
     return outTexture;
   }

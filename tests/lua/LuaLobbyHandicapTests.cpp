@@ -81,6 +81,20 @@ namespace
 
   TEST_F(
     LuaLobbyHandicap,
+    TheOtherPlayersReadABonusInEnglish
+  )
+  {
+    // The host's game is in another language: the host's menu is too, the message to every player isn't.
+    Run("lobbyImports['/scfa/modules/lua/ui/launcher/lang.lua'] = { T = function() return 'translated' end }");
+    Run("SetGameOptions({ ScfaPlayerHandicap = 'On' }) keys, strings = GetSlotMenuTables('player', 'host', 2)");
+    EXPECT_EQ(Str("return strings[5]"), "translated");
+    Run("ScfaSetResourceBonus(2, 30) ScfaSetResourceBonus(2, 0)");
+    EXPECT_EQ(Str("return public[1]"), "Weak now has +30% income.");
+    EXPECT_EQ(Str("return public[2]"), "Weak now has the normal income.");
+  }
+
+  TEST_F(
+    LuaLobbyHandicap,
     TheHostGivesAPlayerABonusFromTheirMenu
   )
   {

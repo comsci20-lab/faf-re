@@ -222,7 +222,7 @@ namespace moho
       const float range
     ) noexcept
     {
-      return rng->FRand(-range, range) + base;
+      return rng->FRand(platform::Minus(range), range) + base;
     }
   } // namespace
 

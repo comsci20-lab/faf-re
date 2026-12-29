@@ -167,10 +167,27 @@ namespace moho
     template <class Emitter>
     void Reduce(
       const std::vector<Emitter>& emitters,
-      std::vector<Emitter>& needed
+      std::vector<Emitter>& needed,
+      const float mergeEps = 0.0f
+    )
+    {
+      std::vector<Emitter> scratch;
+      Reduce(emitters, needed, scratch, mergeEps);
+    }
+
+    /**
+     * Same as `Reduce(emitters, needed, mergeEps)`, reusing `scratch` to avoid per-beat heap allocations.
+     */
+    template <class Emitter>
+    void Reduce(
+      const std::vector<Emitter>& emitters,
+      std::vector<Emitter>& needed,
+      std::vector<Emitter>& scratch,
+      const float mergeEps = 0.0f
     )
     {
       mBoxMargin = 0.0f;
+      const float eps = std::isfinite(mergeEps) ? std::clamp(mergeEps, 0.0f, 16.0f) : 0.0f;
       if (!Lay(emitters)) {
         needed = emitters;
         return;
@@ -178,18 +195,28 @@ namespace moho
       // The large circles first, and those of one size scattered: neighbours one after the other would each add a
       // sliver.
       std::sort(mOrder.begin(), mOrder.end());
-      Choose(emitters);
+
+      DeduplicateOrMerge(emitters, eps, scratch);
+      if (eps > 0.0f) {
+        if (!Lay(scratch)) {
+          // Only 0 or 1 cluster survived; if 1, it covers every original circle so ground-box culling needs no margin.
+          needed.swap(scratch);
+          return;
+        }
+        std::sort(mOrder.begin(), mOrder.end());
+      }
+      Choose(scratch);
       // Then the chosen ones the other way round: the last fill the gaps and the rim, and with them many of the first
       // are covered as well.
       std::swap(mOrder, mChosen);
       std::reverse(mOrder.begin(), mOrder.end());
-      Choose(emitters);
+      Choose(scratch);
       needed.clear();
       for (const auto& [key, index] : mChosen) {
-        needed.push_back(emitters[index]);
+        needed.push_back(scratch[index]);
       }
       if (needed.size() < emitters.size()) {
-        for (const Emitter& emitter : emitters) {
+        for (const Emitter& emitter : scratch) {
           mBoxMargin = std::max({mBoxMargin, 2.0f * emitter.mPrevious.Radius, 2.0f * emitter.mCurrent.Radius});
         }
       }
@@ -282,6 +309,127 @@ namespace moho
       return {(x - mLeft) * mPerUnit, (z - mTop) * mPerUnit, radius * mPerUnit};
     }
 
+    /// Whether `outer` contains `inner` in full (accounting for the 45-gon edge factor `kInsideEdges`).
+    template <class DrawnCircle>
+    [[nodiscard]] static bool CircleCovers(
+      const DrawnCircle& outer,
+      const DrawnCircle& inner
+    )
+    {
+      const float dr = outer.Radius - inner.Radius;
+      if (dr < 0.0f) {
+        return false;
+      }
+      const float dx = outer.Center.x - inner.Center.x;
+      const float dz = outer.Center.y - inner.Center.y;
+      const float maxDist = dr * kInsideEdges;
+      return dx * dx + dz * dz <= maxDist * maxDist;
+    }
+
+    /**
+     * Pre-pass before the cell grid: drops any emitter whose previous and current circles are both covered by a
+     * single already-kept emitter (by convexity of the norm, it stays covered for every t in [0, 1]).
+     * When `mergeEps > 0`, also absorbs nearby emitters by expanding the cluster's radius by at most
+     * `min(mergeEps, 5% of base radius)` (still conservative: never hides a visible pixel).
+     */
+    template <class Emitter>
+    void DeduplicateOrMerge(
+      const std::vector<Emitter>& emitters,
+      const float mergeEps,
+      std::vector<Emitter>& out
+    )
+    {
+      constexpr std::uint32_t kBuckets = 4096U;
+      constexpr std::uint32_t kEmpty = ~0U;
+      constexpr std::uint32_t kMaxChainChecks = 32U;
+      const float cellSize = mergeEps > 0.0f ? std::max(1.0f, mergeEps) : 1.0f;
+
+      mHashHeads.assign(kBuckets, kEmpty);
+      mHashNext.assign(emitters.size(), kEmpty);
+      mHashCells.assign(emitters.size(), 0U);
+      if (mergeEps > 0.0f) {
+        mBasePrevR.clear();
+        mBasePrevR.reserve(mOrder.size());
+        mBaseCurrR.clear();
+        mBaseCurrR.reserve(mOrder.size());
+      }
+      out.clear();
+      out.reserve(mOrder.size());
+      mUnique.clear();
+      mUnique.reserve(mOrder.size());
+
+      const auto cellKey = [](const std::int32_t cx, const std::int32_t cz) -> std::uint64_t {
+        return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(cx)) << 32U) | static_cast<std::uint32_t>(cz);
+      };
+      const auto bucketOf = [](const std::uint64_t key) -> std::uint32_t {
+        std::uint64_t h = key ^ (key >> 33U);
+        h *= 0xff51afd7ed558ccdULL;
+        h ^= h >> 33U;
+        return static_cast<std::uint32_t>(h) & (kBuckets - 1U);
+      };
+      const auto neededRadius = [](const auto& outer, const auto& inner) -> float {
+        const float dx = outer.Center.x - inner.Center.x;
+        const float dz = outer.Center.y - inner.Center.y;
+        return (std::sqrt(dx * dx + dz * dz) + inner.Radius) / kInsideEdges;
+      };
+
+      for (const auto& entry : mOrder) {
+        const Emitter& inner = emitters[entry.second];
+        const auto cx = static_cast<std::int32_t>(std::floor(inner.mPrevious.Center.x / cellSize));
+        const auto cz = static_cast<std::int32_t>(std::floor(inner.mPrevious.Center.y / cellSize));
+
+        bool handled = false;
+        for (std::int32_t dz = -1; dz <= 1 && !handled; ++dz) {
+          for (std::int32_t dx = -1; dx <= 1 && !handled; ++dx) {
+            const std::uint64_t neighborKey = cellKey(cx + dx, cz + dz);
+            const std::uint32_t bucket = bucketOf(neighborKey);
+            std::uint32_t checks = 0U;
+            for (std::uint32_t outIdx = mHashHeads[bucket]; outIdx != kEmpty && checks < kMaxChainChecks;
+                 outIdx = mHashNext[outIdx]) {
+              ++checks;
+              if (mHashCells[outIdx] != neighborKey) {
+                continue;
+              }
+              Emitter& outer = out[outIdx];
+              if (CircleCovers(outer.mPrevious, inner.mPrevious) && CircleCovers(outer.mCurrent, inner.mCurrent)) {
+                handled = true;
+                break;
+              }
+              if (mergeEps > 0.0f) {
+                const float reqPrev = neededRadius(outer.mPrevious, inner.mPrevious);
+                const float reqCurr = neededRadius(outer.mCurrent, inner.mCurrent);
+                const float capPrev = std::min(mergeEps, 0.05f * mBasePrevR[outIdx]);
+                const float capCurr = std::min(mergeEps, 0.05f * mBaseCurrR[outIdx]);
+                if (reqPrev <= mBasePrevR[outIdx] + capPrev && reqCurr <= mBaseCurrR[outIdx] + capCurr) {
+                  outer.mPrevious.Radius = std::max(outer.mPrevious.Radius, reqPrev);
+                  outer.mCurrent.Radius = std::max(outer.mCurrent.Radius, reqCurr);
+                  handled = true;
+                  break;
+                }
+              }
+            }
+          }
+        }
+        if (handled) {
+          continue;
+        }
+        const auto outIdx = static_cast<std::uint32_t>(out.size());
+        const std::uint64_t key = cellKey(cx, cz);
+        const std::uint32_t bucket = bucketOf(key);
+        out.push_back(inner);
+        if (mergeEps > 0.0f) {
+          mBasePrevR.push_back(inner.mPrevious.Radius);
+          mBaseCurrR.push_back(inner.mCurrent.Radius);
+        }
+        mHashCells[outIdx] = key;
+        mHashNext[outIdx] = mHashHeads[bucket];
+        mHashHeads[bucket] = outIdx;
+        mUnique.emplace_back(entry.first, outIdx);
+      }
+
+      std::swap(mOrder, mUnique);
+    }
+
     /// Goes through the circles in their order and keeps those that those before them don't cover.
     template <class Emitter>
     void Choose(
@@ -343,7 +491,13 @@ namespace moho
 
     using Order = std::vector<std::pair<std::uint64_t, std::uint32_t>>; // what it is sorted by, and the emitter
     Order mOrder;
+    Order mUnique;
     Order mChosen;
+    std::vector<std::uint32_t> mHashHeads;
+    std::vector<std::uint32_t> mHashNext;
+    std::vector<std::uint64_t> mHashCells;
+    std::vector<float> mBasePrevR;
+    std::vector<float> mBaseCurrR;
     Cells mCells;
     Blocks mBlocks;
     float mLeft = 0.0f;

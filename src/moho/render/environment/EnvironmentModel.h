@@ -159,6 +159,22 @@ namespace moho::environment
   /** The other way round: the share of noon's brightness in the picture for `ratio` of noon's light. */
   [[nodiscard]] float PictureShare(float ratio, float lightPower, bool film) noexcept;
 
+  /** How open level ground looks at an hour against its look at noon, per colour. */
+  struct HourLook
+  {
+    float groundShare[3] = {1.0f, 1.0f, 1.0f}; // of noon's light, as the lighting in use adds it up
+    float displayTint[3] = {1.0f, 1.0f, 1.0f}; // of noon's brightness in the picture
+    float lightTint[3] = {1.0f, 1.0f, 1.0f};   // the light that shows as displayTint
+    float nightShare = 0.0f;                   // how far the night has come: 1 from half of noon's brightness down
+    float nightGround[3] = {0.0f, 0.0f, 0.0f}; // noon's light as the terrain shaders add it up, times nightShare
+  };
+
+  /** The look under `now`, SkyAt's light for the hour; `strength` is the map's lighting multiplier. */
+  [[nodiscard]] HourLook HourLookAt(const Light& map, const Light& now, const LightSums& sums, float strength) noexcept;
+
+  /** How much more light ground that shows as `displayTint` of its noon look has at noon: 0 by day. */
+  [[nodiscard]] float NoonGain(float displayTint) noexcept;
+
   struct WeatherNow
   {
     Weather kind = Weather::Clear;

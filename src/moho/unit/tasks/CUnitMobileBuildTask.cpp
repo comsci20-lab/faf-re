@@ -385,6 +385,7 @@ namespace moho
       const LuaPlus::LuaObject e2{};
       const LuaPlus::LuaObject e3{};
       const LuaPlus::LuaObject e4{};
+      const bool* const destroyed = mDestroyFlag;
       // The script runs on the builder (`mUnit`), which is the class that defines
       // GetRebuildBonus -- the wreck has no such method.
       if (
@@ -396,6 +397,9 @@ namespace moho
         // build drone's DummyUnit class) reclaims the wreck.
         scfa::Warnf("Could not get valid rebuild bonus from the script");
         return nearest;
+      }
+      if (IsTaskDestroyed(destroyed)) {
+        return nullptr;
       }
       const float fractionComplete = nearest->mVarDat.mFractionComplete;
       const float rebuildBonus = static_cast<float>(results.begin()->ToNumber());
@@ -483,12 +487,19 @@ namespace moho
    */
   int CUnitMobileBuildTask::Execute()
   {
+    // Added in our engine implementation: a script below can end the order, which deletes this task.
+    const bool* const destroyed = mDestroyFlag;
+
     switch (mTaskState) {
     case TASKSTATE_Preparing: {
       if (!CheckBuildRestriction(mBlueprint, &mBuildRect, &mBuildHelper)) {
         return -1;
       }
-      if (Entity* const obstruction = FindObstructingPropToReclaim(); obstruction != nullptr) {
+      Entity* const obstruction = FindObstructingPropToReclaim();
+      if (IsTaskDestroyed(destroyed)) {
+        return 1;
+      }
+      if (obstruction != nullptr) {
         // Added in our engine implementation: a builder that can't reclaim can't clear the site.
         if (!mUnit->IsInCategory("RECLAIM") && SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes)) {
           return -1;
@@ -537,7 +548,9 @@ namespace moho
           COORDS_ToGridRect(&reserveRect, moveCoords, moveFp.mSizeX, moveFp.mSizeZ);
           mUnit->ReserveOgridRect(reserveRect);
           const SOCellPos goalCell = mUnit->GetFootprint().ToCellPos(moveTarget);
-          NewMoveTask(SNavGoal(goalCell), this, 0, nullptr, 0);
+          if (!NewMoveTask(SNavGoal(goalCell), this, 0, nullptr, 0)) {
+            return 1;
+          }
         }
       }
       mTaskState = static_cast<ETaskState>(static_cast<int>(mTaskState) + 1);
@@ -576,6 +589,9 @@ namespace moho
         // skirt and mesh height disagree.
         const float aimY = (mBlueprint->mSizeY * 0.5f) + mBlueprint->mCollisionOffsetY + mBuildPosition.y;
         builder->BuilderSetAimTarget(moho::math::Vector3f{mBuildPosition.x, aimY, mBuildPosition.z});
+        if (IsTaskDestroyed(destroyed)) {
+          return 0;
+        }
       }
       mTaskState = static_cast<ETaskState>(static_cast<int>(mTaskState) + 1);
       SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kUnitStateBuildingMask);
@@ -626,7 +642,10 @@ namespace moho
           return 10;
         }
         mBuildUnit.Set(seed);
-        mBuildHelper.SetFocus(mBuildUnit.GetObjectPtr());
+        mBuildHelper.SetFocus(mBuildUnit.GetObjectPtr(), destroyed);
+        if (IsTaskDestroyed(destroyed)) {
+          return 0;
+        }
         mTaskState = static_cast<ETaskState>(static_cast<int>(mTaskState) + 1);
         return 0;
       }
@@ -673,26 +692,10 @@ namespace moho
       const VTransform spawnTransform{mBuildPosition, mBuildOrientation};
       SUnitConstructionParams params(layer, spawnTransform, mUnit->ArmyRef, spawnBlueprint, mUnit, instaBuild);
       Unit* const newUnit = mSim->CreateUnitForScript(params, true);
-      mBuildUnit.Set(newUnit);
-      Unit* const spawned = mBuildUnit.GetObjectPtr();
-      if (spawned == nullptr) {
-        return 10;
+      if (IsTaskDestroyed(destroyed)) {
+        return 1;
       }
-      SIM_SharedWrite(spawned->mUnitVarDat.mUnitStates, spawned->mUnitVarDat.mUnitStates | kUnitStateNoReclaimMask);
-
-      if (Entity* const pending = mPendingBuildEntity.GetObjectPtr(); pending != nullptr) {
-        pending->Destroy();
-        mPendingBuildEntity.Set(nullptr);
-      }
-      if (!mBlueprint->General.SeedUnit.name.empty()) {
-        // The callback argument is the *target* blueprint id,
-        // not the seed unit id.
-        const char* blueprintId = mBlueprint->mBlueprintId.c_str();
-        spawned->CallbackStr("OnSeedUnitBuilt", &blueprintId);
-      }
-      mBuildHelper.SetFocus(spawned);
-      mTaskState = static_cast<ETaskState>(static_cast<int>(mTaskState) + 1);
-      return 1;
+      return BeginBuild(newUnit);
     }
 
     case TASKSTATE_Complete: {
@@ -702,7 +705,7 @@ namespace moho
       if (mUnit->mUnitVarDat.mIsPaused) {
         return 10;
       }
-      if (!mBuildHelper.UpdateWorkProgress(mDestroyFlag)) {
+      if (!mBuildHelper.UpdateWorkProgress(destroyed)) {
         return 1;
       }
       Unit* const builtUnit = mBuildUnit.GetObjectPtr();
@@ -734,6 +737,9 @@ namespace moho
           builtUnit->mUnitVarDat.mUnitStates, builtUnit->mUnitVarDat.mUnitStates & ~kUnitStateNoReclaimMask
         );
       }
+      if (IsTaskDestroyed(destroyed)) {
+        return -1;
+      }
       mBuildUnit.UnlinkFromOwnerChain();
       mTaskState = static_cast<ETaskState>(static_cast<int>(mTaskState) + 1);
       return -1;
@@ -745,12 +751,55 @@ namespace moho
     }
   }
 
+  int CUnitMobileBuildTask::BeginBuild(
+    Unit* const newUnit
+  )
+  {
+    const bool* const destroyed = mDestroyFlag;
+    mBuildUnit.Set(newUnit);
+    Unit* const spawned = mBuildUnit.GetObjectPtr();
+    if (spawned == nullptr) {
+      return 10;
+    }
+    SIM_SharedWrite(spawned->mUnitVarDat.mUnitStates, spawned->mUnitVarDat.mUnitStates | kUnitStateNoReclaimMask);
+
+    if (Entity* const pending = mPendingBuildEntity.GetObjectPtr(); pending != nullptr) {
+      pending->Destroy();
+      if (IsTaskDestroyed(destroyed)) {
+        return 1;
+      }
+      mPendingBuildEntity.Set(nullptr);
+    }
+    if (!mBlueprint->General.SeedUnit.name.empty()) {
+      // The callback argument is the *target* blueprint id,
+      // not the seed unit id.
+      const char* blueprintId = mBlueprint->mBlueprintId.c_str();
+      spawned->CallbackStr("OnSeedUnitBuilt", &blueprintId);
+      if (IsTaskDestroyed(destroyed)) {
+        return 1;
+      }
+    }
+    mBuildHelper.SetFocus(spawned, destroyed);
+    if (IsTaskDestroyed(destroyed)) {
+      return 1;
+    }
+    mTaskState = static_cast<ETaskState>(static_cast<int>(mTaskState) + 1);
+    return 1;
+  }
+
   /**
    * Clears owner/build-unit state bits, commits dispatch result lane for
    * failed/interrupted completion, and tears down helper + weak-link lanes.
    */
   CUnitMobileBuildTask::~CUnitMobileBuildTask()
   {
+    // Added in our engine implementation: reported first, as a script below can end the order, which deletes the task
+    // that asked for this one.
+    const bool succeeded = mTaskState == TASKSTATE_5;
+    if (mDispatchResult != nullptr) {
+      *mDispatchResult = static_cast<EAiResult>(succeeded ? 1 : 2);
+    }
+
     if (mUnit != nullptr) {
       SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateBuildingMask);
       if (mUnit->AiBuilder != nullptr) {
@@ -764,17 +813,10 @@ namespace moho
       );
     }
 
-    mBuildHelper.OnStopBuild(true);
+    mBuildHelper.OnStopBuild(true, nullptr);
 
-    if (mDispatchResult != nullptr) {
-      if (mTaskState == TASKSTATE_5) {
-        *mDispatchResult = static_cast<EAiResult>(1);
-      } else {
-        if (mUnit != nullptr) {
-          mUnit->RunScript("OnFailedToBuild");
-        }
-        *mDispatchResult = static_cast<EAiResult>(2);
-      }
+    if (mDispatchResult != nullptr && !succeeded && mUnit != nullptr) {
+      mUnit->RunScript("OnFailedToBuild");
     }
 
     if (mUnit != nullptr) {
@@ -811,7 +853,11 @@ namespace moho
       // No null check on `mUnit` here, unlike the destructor - a listener event
       // can only arrive on a task that still has its builder.
       mUnit->mUnitVarDat.mWorkProgress = 0.0f;
-      mBuildHelper.OnStopBuild(true);
+      const CTaskDestroyWatch watch(*this);
+      mBuildHelper.OnStopBuild(true, watch.Flag());
+      if (IsTaskDestroyed(watch.Flag())) {
+        return;
+      }
 
       mBuildUnit.UnlinkFromOwnerChain();
       mPendingBuildEntity.UnlinkFromOwnerChain();
@@ -888,10 +934,7 @@ namespace moho
     const moho::math::Vector3f& buildDirection
   )
   {
-    auto* const raw = static_cast<CUnitMobileBuildTask*>(::operator new(sizeof(CUnitMobileBuildTask), std::nothrow));
-    if (raw == nullptr) {
-      return nullptr;
-    }
+    auto* const raw = static_cast<CUnitMobileBuildTask*>(::operator new(sizeof(CUnitMobileBuildTask)));
 
     auto guard =
       std::unique_ptr<CUnitMobileBuildTask, void (*)(CUnitMobileBuildTask*)>(raw, [](CUnitMobileBuildTask* p) {

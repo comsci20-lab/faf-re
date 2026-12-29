@@ -382,6 +382,11 @@ namespace moho
   [[nodiscard]] std::shared_ptr<CLauncherLink> LAUNCHLINK_GetPtr();
 
   /**
+   * Added in our engine implementation: whether there is a launcher link. Any thread, unlike LAUNCHLINK_GetPtr.
+   */
+  [[nodiscard]] bool LAUNCHLINK_Active();
+
+  /**
    * Formats one bottleneck report payload and sends `"Bottleneck"` through
    * the active process-global launcher link interface.
    */

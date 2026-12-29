@@ -126,7 +126,7 @@ namespace moho
   void RegisterConCommand(CConCommand& command);
 
   /**
-   * Unregisters command definition from the process-global console command table by command name.
+   * Unregisters command definition from the process-global console command table, where its name leads to it.
    */
   void UnregisterConCommand(CConCommand& command);
 

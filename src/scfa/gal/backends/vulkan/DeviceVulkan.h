@@ -14,7 +14,7 @@
 //     vertex inputs and the vertex-to-pixel interface are matched by HLSL
 //     semantic (Vulkan matches locations, which DXC numbers per shader);
 //   - dynamic rendering (Vulkan 1.3; Vulkan11.h on an older device),
-//     timeline-semaphore frame pacing,
+//     frame pacing by a timeline semaphore or fences (SubmissionTracker.h),
 //     kFramesInFlight frames of command pools and descriptor pools;
 //   - the window surface comes from VulkanSurface (the one platform unit).
 //
@@ -36,6 +36,7 @@
 #include <vector>
 
 #include "ResourcesVulkan.h"
+#include "SubmissionTracker.h"
 #include "VulkanCore.h"
 #include "VulkanPassClear.h"
 #include "GpuDrivenVulkan.h"
@@ -49,6 +50,8 @@
 #include "scfa/gal/FitPass.h"
 #include "scfa/gal/OutputContext.hpp"
 #include "scfa/gal/PipelineBuildWatch.h"
+#include "scfa/gal/PipelineDefer.h"
+#include "scfa/gal/PipelineWaits.h"
 #include "scfa/gal/PipelineList.h"
 #include "scfa/gal/backends/common/BackgroundWorker.h"
 #include "scfa/gal/backends/common/PipelineMemo.h"
@@ -221,7 +224,7 @@ namespace scfa::gal
     }
     [[nodiscard]] std::uint64_t RecordingSerial() const noexcept
     {
-      return mSubmittedSerial + 1U;
+      return mSubmissions.Submitted() + 1U;
     }
     /** The image of swap chain `swapChain` the frame draws into. */
     [[nodiscard]] std::uint32_t AcquiredImage(std::uint32_t swapChain);
@@ -424,12 +427,16 @@ namespace scfa::gal
     [[nodiscard]] VkCommandBuffer WorkAhead(bool wait);
     void Submit(bool wait, bool present);
     void WaitForSerial(std::uint64_t serial);
+    /** vkDeviceWaitIdle; what was submitted counts as complete from then on. */
+    void WaitIdle();
     void CollectCompleted();
     /** Memory for an image or a buffer; what waits for the release thread is given back before it fails. */
     [[nodiscard]] vulkan::Allocation
     AllocateMemory(const VkMemoryRequirements& requirements, VkMemoryPropertyFlags required, bool linear);
     /** Everything the card is done with is gone and its memory free when this returns. */
     void CollectAll();
+    /** The same before an allocation that failed is tried again. */
+    void CollectForMemory();
     void DestroyGarbage(const Garbage& garbage) const noexcept;
     void AcquireNextImages();
 
@@ -500,13 +507,16 @@ namespace scfa::gal
     [[nodiscard]] std::string PipelineKey(const PipelineInputs& inputs) const;
     /** The pipeline `inputs` describe, ready to build; `pass` has their shaders and program. */
     [[nodiscard]] std::shared_ptr<PipelineJob> MakePipelineJob(const PipelineInputs& inputs, const BoundPass& pass);
-    [[nodiscard]] std::future<VkPipeline> BuildInBackground(std::shared_ptr<PipelineJob> job);
+    [[nodiscard]] PipelineBuild<VkPipeline> BuildInBackground(std::shared_ptr<PipelineJob> job, EPipelineNeed need);
     /** Added in our engine implementation (ren_PipelineList): `inputs` with the shaders of `pass`, for any device. */
     [[nodiscard]] ListedPipeline DescribePipeline(const PipelineInputs& inputs, const BoundPass& pass) const;
     /** Added in our engine implementation: blames a build that takes the process's memory (PipelineBuildWatch.h). */
     void WatchPipelineBuilds();
     /** Added in our engine implementation (ren_PipelineList): starts the next listed builds, once a frame. */
     void BuildListedPipelines();
+    /** Makes the listed builds as urgent as this thread, which waits: the driver lets some builds in only one by one.
+     */
+    void HurryListedPipelines();
     /** Whether the device can draw to `format`, or there is none. */
     [[nodiscard]] bool CanDrawTo(VkFormat format, VkFormatFeatureFlags feature) const;
     [[nodiscard]] bool PrepareDraw(std::uint32_t topologyToken, bool indexed);
@@ -556,8 +566,7 @@ namespace scfa::gal
     VkDevice mDevice = VK_NULL_HANDLE;
     std::uint32_t mQueueFamily = 0;
     VkQueue mQueue = VK_NULL_HANDLE;
-    VkSemaphore mTimeline = VK_NULL_HANDLE;
-    std::uint64_t mSubmittedSerial = 0;
+    vulkan::SubmissionTracker mSubmissions;
     bool mAnisotropy = false;
     bool mBlockCompression = false; // BC textures; without, BC1 to BC3 decode on the CPU (CreateTexture)
     bool mWireframeSupported = false;
@@ -572,6 +581,7 @@ namespace scfa::gal
     PFN_vkGetDeviceFaultInfoEXT mDeviceFaultInfo = nullptr; // VK_EXT_device_fault enabled
     bool mSetUp = false;     // Setup is done: a failed frame ends the program (CheckFrame)
     std::string mDriverName; // VkPhysicalDeviceDriverProperties driverName + driverInfo
+    VkDriverId mDriverId{};  // and driverID
     VkFormat mDepthStencilFormat = VK_FORMAT_D24_UNORM_S8_UINT;
 
     vulkan::MemoryAllocator mMemory;
@@ -588,6 +598,7 @@ namespace scfa::gal
     std::vector<vulkan::Allocation> mReleasedMemory;
 
     VkDescriptorSetLayout mTextureLayout = VK_NULL_HANDLE;
+    bool mAfterBindPools = false; ///< mTextureLayout's sets need update-after-bind pools (CreateLayouts)
     VkDescriptorSetLayout mConstantLayout = VK_NULL_HANDLE;
     VkPipelineLayout mPipelineLayout = VK_NULL_HANDLE;
     // Added in our engine implementation (ren_VulkanDynamicConstants): set 1 as a dynamic uniform buffer,
@@ -608,7 +619,7 @@ namespace scfa::gal
     std::unordered_map<std::string, VkPipeline> mPipelines;
     // Added in our engine implementation (ren_AsyncPipelines, scfa/gal/PipelineDefer.h): pipelines building on
     // worker threads, by key.
-    std::unordered_map<std::string, std::future<VkPipeline>> mPendingPipelines;
+    std::unordered_map<std::string, PipelineBuild<VkPipeline>> mPendingPipelines;
     void CollectPendingPipelines() noexcept;
     // Added in our engine implementation (ren_PipelineList, scfa/gal/PipelineList.h): the listed pipelines' builds
     // have their own places, so that they never keep a draw's from starting.
@@ -617,7 +628,7 @@ namespace scfa::gal
     std::mutex mOneBuild; // kOnePipelineAtATime
     std::chrono::steady_clock::time_point mBuildsWatched{};
     std::int32_t mListFidelity = -1; // what mPipelineList was sorted for
-    std::unordered_map<std::string, std::future<VkPipeline>> mListedPipelines;
+    std::unordered_map<std::string, PipelineBuild<VkPipeline>> mListedPipelines;
     std::unordered_map<std::string, std::weak_ptr<effects::EffectProgram>> mListPrograms; // by the effect's file name
     std::chrono::steady_clock::time_point mListStarted{};
     std::uint32_t mListedBuilds = 0;               // since mListStarted
@@ -821,5 +832,6 @@ namespace scfa::gal
     DWORD mLastDumpTick = 0;
     std::uint32_t mSkippedDraws = 0;
     bool mPipelineDeferred = false; // PipelineFor's last null was a deferral
+    PipelineWaits mPipelineWaits;   // ren_PipelineWaitLog
   };
 } // namespace scfa::gal

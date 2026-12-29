@@ -182,7 +182,7 @@ namespace
 namespace moho
 {
   void SND_InstallXactClock(
-    const _GUID* const engineClass
+    const GUID* const engineClass
   )
   {
 #if !SCFA_PLATFORM_WINDOWS

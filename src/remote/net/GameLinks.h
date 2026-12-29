@@ -22,6 +22,7 @@
 #include "remote/net/Handshake.h"
 #include "remote/net/NetChannel.h"
 #include "remote/net/StreamCompression.h"
+#include "remote/net/Stun.h"
 #include "remote/net/UdpSocket.h"
 
 // Added in our engine implementation, net channel (plan WP10.1, WP10.5): the two ends of a game's
@@ -290,6 +291,33 @@ namespace scfa::remote::net
      * at the normal budget.
      */
     void AllowAddress(const IpAddress& address);
+    /**
+     * Issue #802: asks these STUN servers, between the game's own datagrams, which outside address the socket has
+     * (`OutsideAddresses`). An empty list stops it.
+     */
+    void SetStunServers(
+      const std::vector<SEndpoint>& servers
+    )
+    {
+      mStun.SetServers(servers);
+    }
+    [[nodiscard]] std::vector<CStunProbe::SAnswer> OutsideAddresses() const
+    {
+      return mStun.Answers();
+    }
+    /**
+     * Issue #802: where players on their way to this server wait, as they say themselves. Each gets a small datagram
+     * every `kKnockUs` until it has a channel, which opens this side's router for what the player sends, and
+     * `kMostKnocks` at most: a player could name somebody else's address, and leave and come back with it.
+     */
+    void SetComingPlayers(const std::vector<SEndpoint>& players);
+    static constexpr std::uint64_t kKnockUs = 200'000u;
+    static constexpr std::uint32_t kMostKnocks = 300u; // a minute's
+    /** Different addresses knocked at over the server's life; the control service passes on 32 of a player. */
+    static constexpr std::size_t kMostKnocked = 1024u;
+    /** Every seat of a full game, with an address of each kind. */
+    static constexpr std::size_t kMostComing = 64u;
+
     /** Plan WP17.2: off the allowlist again (it shares the unlisted budget from now on); the list stays on. */
     void DisallowAddress(const IpAddress& address);
 
@@ -395,6 +423,14 @@ namespace scfa::remote::net
     ChannelConfig mChannelConfig;
     CUdpSocket mSocket;
     CCookieJar mCookies;
+    CStunProbe mStun; // issue #802
+    struct SComing
+    {
+      SEndpoint at;
+      std::uint64_t nextUs = 0;
+    };
+    std::vector<SComing> mComing;
+    std::unordered_map<SEndpoint, std::uint32_t, SEndpointHash> mKnocks; // how many each address got
     std::map<std::int32_t, SPlayer> mPlayers;
     std::unordered_map<SEndpoint, std::int32_t, SEndpointHash> mByAddress;
     SGameLinkStats mStats;
@@ -445,6 +481,30 @@ namespace scfa::remote::net
      * between servers that are all gone ends with a lost link.
      */
     void MoveTo(const SEndpoint& server, std::uint64_t nowUs);
+    /**
+     * Issue #802: other addresses the server may be reached at (its outside one, or its own network's). Until the first
+     * channel stands each is asked as well as the one given at the start, and the first to answer is the server's from
+     * then on. The server's own datagram from an address nobody named counts too. No effect on a link that had a
+     * channel.
+     */
+    void AddServerAddresses(const std::vector<SEndpoint>& addresses);
+    /** Issue #802: asks these STUN servers which outside address this end's socket has, until the first channel. */
+    void SetStunServers(const std::vector<SEndpoint>& servers);
+    [[nodiscard]] std::vector<CStunProbe::SAnswer> OutsideAddresses() const
+    {
+      const std::scoped_lock lock(mLock);
+      return mStun.Answers();
+    }
+    /** The address the server is reached at. */
+    [[nodiscard]] SEndpoint Server() const
+    {
+      const std::scoped_lock lock(mLock);
+      return mServer;
+    }
+    static constexpr std::size_t kMostAddresses = 8u;
+    /** An address that answered once and then stays silent this long is given up for the next. */
+    static constexpr std::uint64_t kAnswerLimitUs = 3'000'000u;
+
     /**
      * Issue #529, tests only (`net_DebugServerLinkLoss`): drop this share (0-1) of the server's channel datagrams as
      * they arrive, in runs of `meanRun` on average, as a lossy downlink would. 0: none.
@@ -611,6 +671,11 @@ namespace scfa::remote::net
     void PumpLocked(std::uint64_t nowUs);
     void DrainLocked(std::uint64_t nowUs);
     void LoseChannel(std::uint64_t nowUs, bool forAddress);
+    /** Issue #802: a handshake datagram from another address than the server's; true: it is the server's now. */
+    [[nodiscard]] bool MeetLocked(EHandshakeType type, const SEndpoint& from, std::uint64_t nowUs);
+    void AddAddressLocked(const SEndpoint& address);
+    /** Issue #802: the server's address is the next one, the present one last in the line when `keep`. */
+    void NextAddressLocked(bool keep);
 
     std::int32_t mUid;
     Token mToken;
@@ -623,6 +688,11 @@ namespace scfa::remote::net
     EState mState = EState::Connecting;
     std::optional<EHandshakeRefusal> mRefusal;
     std::uint64_t mNextSendUs = 0;
+    std::vector<SEndpoint> mOthers; // issue #802: where else the server may be, until the first channel
+    std::uint64_t mAnsweredUs = 0;  // when the server's present address last answered while others are in line
+    bool mHadChannel = false;
+    bool mMeeting = false; // it was told of other addresses or of STUN servers
+    CStunProbe mStun;
     std::vector<std::vector<std::uint8_t>> mOut;
     bool mOfferCompression = true;
     std::unique_ptr<CStreamDecompressor> mDecompressor; // the live channel's, once offered

@@ -582,7 +582,11 @@ namespace
       const fa::string& filePath = (*files)[data->nextFileIndex];
       ++data->nextFileIndex;
 
-      data->currentChunk = moho::DISK_MemoryMapFile(filePath.c_str());
+      // Added in our engine implementation (res_PrecompileScripts): the text a helper has read already.
+      data->currentChunk = moho::SCR_TakePrecompiledText(filePath.view());
+      if (data->currentChunk.mBegin == nullptr) {
+        data->currentChunk = moho::DISK_MemoryMapFile(filePath.c_str());
+      }
       if (data->currentChunk.mBegin == nullptr) {
         scfa::Warnf("Can\'t read lua file \"%s\"", filePath.c_str());
         continue;

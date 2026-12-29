@@ -7,6 +7,7 @@
 
 #include "platform/CommandLineQuote.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <thread>
@@ -195,6 +196,14 @@ namespace platform::process
     return true;
   }
 
+  bool CanStart(
+    const std::string& program
+  )
+  {
+    const DWORD attributes = ::GetFileAttributesW(Widen(program).c_str());
+    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
+  }
+
   std::expected<void, std::string> Start(
     const std::string& program,
     const std::vector<std::string>& args
@@ -305,6 +314,11 @@ namespace platform::process
     }
   }
 
+  long long Child::Id() const
+  {
+    return mNative ? ::GetProcessId(mNative->process) : 0;
+  }
+
   bool Child::Running()
   {
     if (!mNative || mExitCode >= 0) {
@@ -328,7 +342,9 @@ namespace platform::process
     // A console program in a job of its own gets no Ctrl+Break from here: it is ended, with the server's exit code
     // for a stop (the server writes its replay as it goes).
     (void)::TerminateProcess(mNative->process, 3);
-    (void)::WaitForSingleObject(mNative->process, static_cast<DWORD>(wait.count()));
+    // TerminateProcess only begins the end. Until it is over, the program holds its files.
+    constexpr std::chrono::milliseconds kLeast = std::chrono::seconds(10);
+    (void)::WaitForSingleObject(mNative->process, static_cast<DWORD>(std::max(wait, kLeast).count()));
     (void)Running();
   }
 

@@ -49,6 +49,7 @@
 #include "platform/LoaderLift.h"
 #include "platform/posix/SystemPosix.h"
 #include "scfa/core/utils/Logging.h"
+#include "scfa/gal/PipelineDefer.h"
 
 namespace
 {
@@ -131,6 +132,30 @@ TEST(
   EXPECT_EQ(UrgencyOfRole(SimWorker), UrgencyOfRole(Sim));
   EXPECT_EQ(UrgencyOfRole(SimCollector), UrgencyOfRole(Sim));
   EXPECT_EQ(UrgencyOfRole(UserWorker), UrgencyOfRole(Main));
+}
+
+// The frame that a draw is missing from cannot wait until the simulation leaves a core free
+// (https://github.com/Draiget/scfa-re/issues/1059).
+TEST(
+  ThreadWork,
+  APipelineThatAFrameMissesIsAsUrgentAsTheFrame
+)
+{
+  using scfa::gal::EPipelineNeed;
+  const auto urgencyOfBuild = [](const EPipelineNeed need) {
+    int urgency = -1;
+    // On Linux a new thread is as urgent as the one that starts it, so a lowered one shows who asked for more.
+    (void)UrgencyAfter([&] {
+      ASSERT_TRUE(platform::posix::SetThreadWork(platform::posix::ThreadWork::Loader));
+      urgency = scfa::gal::BuildOnWorker(need, &Urgency).get();
+    });
+    return urgency;
+  };
+  EXPECT_EQ(urgencyOfBuild(EPipelineNeed::Now), UrgencyOfRole(moho::EThreadRole::Main));
+  EXPECT_LE(urgencyOfBuild(EPipelineNeed::Ahead), UrgencyOfPriority(THREAD_PRIORITY_BELOW_NORMAL));
+  scfa::gal::gPipelineHurry = false; // ren_PipelineHurry 0
+  EXPECT_LE(urgencyOfBuild(EPipelineNeed::Now), UrgencyOfPriority(THREAD_PRIORITY_BELOW_NORMAL));
+  scfa::gal::gPipelineHurry = true;
 }
 
 #if !SCFA_PLATFORM_MACOS // scheduling policies and nice values
@@ -287,6 +312,54 @@ namespace
     std::thread mThread; // the last: it uses the rest
   };
 } // namespace
+
+// A draw comes to miss a pipeline that is being built ahead: every frame asks for it, until it is there.
+TEST(
+  ThreadWork,
+  APipelineBuiltAheadIsLiftedWhenADrawMissesIt
+)
+{
+  std::latch begun(1);
+  std::latch end(1);
+  pid_t builder = 0;
+  scfa::gal::PipelineBuild<int> build;
+  std::thread([&] { // a new thread has the policy of the one that starts it
+    ASSERT_TRUE(platform::posix::SetThreadWork(platform::posix::ThreadWork::Loader));
+    build = scfa::gal::BuildOnWorker(scfa::gal::EPipelineNeed::Ahead, [&] {
+      builder = ::gettid();
+      begun.count_down();
+      end.wait();
+      return 7;
+    });
+  })
+    .join();
+  begun.wait();
+  EXPECT_EQ(::sched_getscheduler(builder), SCHED_BATCH);
+  build.Hurry();
+  EXPECT_EQ(::sched_getscheduler(builder), SCHED_OTHER);
+  build.Hurry();
+  EXPECT_EQ(::sched_getscheduler(builder), SCHED_OTHER);
+  end.count_down();
+  EXPECT_EQ(scfa::gal::TakeBuiltPipeline(build), 7);
+  build.Hurry(); // done: there is no thread to lift
+}
+
+// The first frame that misses it can come before its thread has run, the next one does not.
+TEST(
+  ThreadWork,
+  APipelineThatIsMissedBeforeItsThreadRunsIsLiftedByTheNextFrame
+)
+{
+  scfa::gal::PipelineWorker worker;
+  worker.Hurry();
+  std::thread([&] {
+    ASSERT_TRUE(platform::posix::SetThreadWork(platform::posix::ThreadWork::Loader));
+    worker.Begin();
+    EXPECT_EQ(::sched_getscheduler(0), SCHED_BATCH);
+    worker.Hurry();
+    EXPECT_EQ(::sched_getscheduler(0), SCHED_OTHER);
+  }).join();
+}
 
 // Two threads wait at once, and one gives up by an exception: the other still has its lift, whoever came first.
 TEST(
@@ -453,6 +526,16 @@ namespace
     int after = 0;
   };
 
+  int PriorityOf(
+    const mach_port_t port
+  )
+  {
+    thread_extended_info_data_t info{};
+    mach_msg_type_number_t count = THREAD_EXTENDED_INFO_COUNT;
+    EXPECT_EQ(::thread_info(port, THREAD_EXTENDED_INFO, reinterpret_cast<thread_info_t>(&info), &count), KERN_SUCCESS);
+    return info.pth_priority;
+  }
+
   SPriorities PrioritiesOf(
     const std::function<void()>& prepare,
     const platform::posix::ThreadWork waiterWork = platform::posix::ThreadWork::Frame
@@ -471,12 +554,7 @@ namespace
     ready.wait(false);
     // Read before the join, which lifts the joined thread itself.
     const auto priority = [port = ::pthread_mach_thread_np(thread.native_handle())] {
-      thread_extended_info_data_t info{};
-      mach_msg_type_number_t count = THREAD_EXTENDED_INFO_COUNT;
-      EXPECT_EQ(
-        ::thread_info(port, THREAD_EXTENDED_INFO, reinterpret_cast<thread_info_t>(&info), &count), KERN_SUCCESS
-      );
-      return info.pth_priority;
+      return PriorityOf(port);
     };
     SPriorities seen;
     seen.alone = priority();
@@ -526,6 +604,41 @@ TEST(
   EXPECT_EQ(loaderForSim.waitedFor, sim.alone);
   EXPECT_EQ(loaderForSim.after, loaderForSim.alone);
   EXPECT_EQ(loader.after, loader.alone);
+}
+
+// A draw misses a pipeline that is being built ahead, and every frame says so until it is there.
+TEST(
+  ThreadWork,
+  APipelineBuiltAheadGetsTheFramesPriorityWhenADrawMissesIt
+)
+{
+  ASSERT_TRUE(platform::posix::TakeApplicationRole());
+  std::latch begun(1);
+  std::latch end(1);
+  mach_port_t builder = MACH_PORT_NULL;
+  std::thread([&] {
+    EXPECT_TRUE(platform::posix::SetThreadWork(platform::posix::ThreadWork::Frame));
+    auto build = scfa::gal::BuildOnWorker(scfa::gal::EPipelineNeed::Ahead, [&] {
+      builder = ::pthread_mach_thread_np(::pthread_self());
+      begun.count_down();
+      end.wait();
+      return 7;
+    });
+    begun.wait();
+    const int frame = PriorityOf(::pthread_mach_thread_np(::pthread_self()));
+    const int ahead = PriorityOf(builder);
+    EXPECT_LE(ahead, frame);
+    scfa::gal::gPipelineHurry = false; // ren_PipelineHurry 0
+    build.Hurry();
+    EXPECT_EQ(PriorityOf(builder), ahead);
+    scfa::gal::gPipelineHurry = true;
+    build.Hurry();
+    build.Hurry();
+    EXPECT_EQ(PriorityOf(builder), frame);
+    end.count_down();
+    EXPECT_EQ(scfa::gal::TakeBuiltPipeline(build), 7);
+    build.Hurry(); // done: there is no thread to lift
+  }).join();
 }
 #endif
 

@@ -946,7 +946,7 @@ namespace scfa::remote::client
       ++mStats.decodeFailures;
       return false;
     }
-    return ApplyFrame(std::move(frame), frameBytes.size(), packet, start);
+    return SwapInFrame(frame, frameBytes.size(), packet, start);
   }
 
   bool CSyncRebuilder::ApplyFrame(
@@ -955,11 +955,20 @@ namespace scfa::remote::client
     moho::SSyncData& packet
   )
   {
-    return ApplyFrame(std::move(frame), wireBytes, packet, std::chrono::steady_clock::now());
+    return SwapInFrame(frame, wireBytes, packet);
   }
 
-  bool CSyncRebuilder::ApplyFrame(
-    wire::SViewFrame frame,
+  bool CSyncRebuilder::SwapInFrame(
+    wire::SViewFrame& frame,
+    const std::size_t wireBytes,
+    moho::SSyncData& packet
+  )
+  {
+    return SwapInFrame(frame, wireBytes, packet, std::chrono::steady_clock::now());
+  }
+
+  bool CSyncRebuilder::SwapInFrame(
+    wire::SViewFrame& frame,
     const std::size_t wireBytes,
     moho::SSyncData& packet,
     const std::chrono::steady_clock::time_point start
@@ -1124,11 +1133,26 @@ namespace scfa::remote::client
     entityUpdates.reserve(packet.mEntityUpdates.size() + delta.changed.size() + delta.created.size());
     // `frame.entities` and the delta's changes are both in id order: one cursor walks the changes.
     auto changeCursor = delta.changed.begin();
+    auto unsettledCursor = mUnsettled.cbegin();
+    std::vector<std::uint32_t> unsettled;
     for (const wire::SEntityRecord& record : frame.entities) {
       while (changeCursor != delta.changed.end() && changeCursor->record.id < record.id) {
         ++changeCursor;
       }
       const bool changed = changeCursor != delta.changed.end() && changeCursor->record.id == record.id;
+      const bool moving = mCodec.deadReckoning &&
+        (record.velocity != std::array<std::int32_t, 3>{} || record.verticalAcceleration != 0 || record.yawRate != 0);
+      while (unsettledCursor != mUnsettled.cend() && *unsettledCursor < record.id) {
+        ++unsettledCursor;
+      }
+      const bool settling = unsettledCursor != mUnsettled.cend() && *unsettledCursor == record.id;
+      // Nearly every record of a big map is a tree or a wreck standing where it stood: passed by without a look-up.
+      if (
+        !changed && !moving && !settling && !record.isUnit && packetEntityUpdates.empty() &&
+        !createdNow.contains(record.id)
+      ) {
+        continue;
+      }
       const auto heldIt = mHeld.find(record.id);
       if (heldIt == mHeld.end() || (!heldIt->second.live && !erasedNow.contains(record.id))) {
         continue;
@@ -1137,9 +1161,6 @@ namespace scfa::remote::client
       const bool created = createdNow.contains(record.id);
       const auto packetIt = packetEntityUpdates.find(record.id);
       const bool fromPacket = packetIt != packetEntityUpdates.end();
-      const bool moving = mCodec.deadReckoning &&
-        (record.velocity != std::array<std::int32_t, 3>{} || record.verticalAcceleration != 0 || record.yawRate != 0);
-      const bool settling = !created && !SameTransform(held.data.mCurTransform, held.data.mLastTransform);
       // A unit's poses reach its mesh only with an entity update (`UserEntity::ApplyEntityDataUpdate` sets the mesh's
       // pose pair; the unit update only stores it), and lockstep sends one with every unit update
       // (`Unit::SyncInterface`). So a unit with bones this beat, or whose pose moved last beat (this beat gives it
@@ -1312,9 +1333,13 @@ namespace scfa::remote::client
         ++mStats.settleUpdates;
       }
       held.data = data;
+      if (!SameTransform(data.mCurTransform, data.mLastTransform)) {
+        unsettled.push_back(record.id);
+      }
       entityUpdates.push_back(std::move(entry));
       ++mStats.entityUpdates;
     }
+    mUnsettled = std::move(unsettled);
     for (const auto& [id, entry] : packetEntityUpdates) {
       mStats.packetUpdatesDropped += updatable(id) ? 0u : 1u;
     }
@@ -1333,6 +1358,9 @@ namespace scfa::remote::client
         while (changeIt != delta.changed.end() && changeIt->record.id < record.id) {
           ++changeIt;
         }
+        if (!record.isUnit) {
+          continue;
+        }
         const bool unitChanged = changeIt != delta.changed.end() && changeIt->record.id == record.id &&
           (changeIt->fields & wire::kUnitFields) != 0u;
         const bool created = createdNow.contains(record.id);
@@ -1341,7 +1369,7 @@ namespace scfa::remote::client
         const wire::SUnitPose* bones = nullptr;
         bool poseMoving = false;
         bool moved = false; // plan WP8.4: its poses step with its transform (`UpdatePoses`)
-        if (mNoSim && record.isUnit) {
+        if (mNoSim) {
           while (mPoseLane != nullptr && poseAt < mPoseLane->size() && (*mPoseLane)[poseAt].id < record.id) {
             ++poseAt;
           }
@@ -1354,7 +1382,7 @@ namespace scfa::remote::client
           }
         }
         if (
-          !record.isUnit || !updatable(record.id) ||
+          !updatable(record.id) ||
           (!created && !unitChanged && !fromPacket && bones == nullptr && !poseMoving && !moved)
         ) {
           continue;
@@ -1396,9 +1424,12 @@ namespace scfa::remote::client
         while (changeIt != delta.changed.end() && changeIt->record.id < record.id) {
           ++changeIt;
         }
+        if (!record.isUnit) {
+          continue;
+        }
         const bool statsChanged = changeIt != delta.changed.end() && changeIt->record.id == record.id &&
           (changeIt->fields & wire::kFieldUnitStats) != 0u;
-        if (!record.isUnit || (!statsChanged && !createdNow.contains(record.id))) {
+        if (!statsChanged && !createdNow.contains(record.id)) {
           continue;
         }
         const auto heldIt = mHeld.find(record.id);
@@ -1416,7 +1447,7 @@ namespace scfa::remote::client
     packet.mEraseIds.swap(eraseIds);
     packet.mDeleteIds.swap(deleteIds);
 
-    mShown = std::move(frame);
+    std::swap(mShown, frame);
     const Clock::time_point rebuilt = Clock::now();
     mStats.decodeSeconds += std::chrono::duration<double>(decoded - start).count();
     mStats.deltaSeconds += std::chrono::duration<double>(compared - decoded).count();
@@ -1507,8 +1538,9 @@ namespace scfa::remote::client
     const std::function<void(std::uint32_t, const moho::SSTIEntityVariableData&)>& visit
   ) const
   {
+    // Whatever is held is in the frame shown: an entity that leaves it is dropped with it.
     for (const auto& [id, held] : mHeld) {
-      if (held.live && ShownRecord(id) != nullptr) {
+      if (held.live) {
         visit(id, held.data);
       }
     }

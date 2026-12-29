@@ -369,8 +369,7 @@ namespace scfa::setup
         out.push_back({"Free space", true, false, Mb(*free) + " MB free", {}});
       }
     }
-    const std::filesystem::path exe = s.installDir / s.exeName;
-    if (const auto running = EngineRunning(exe); !running) {
+    if (const auto running = InstallRunning(s); !running) {
       out.push_back(
         {"Engine not running",
          false,
@@ -383,7 +382,7 @@ namespace scfa::setup
         {"Engine not running",
          false,
          false,
-         moho::PathToUtf8(exe) + " is running",
+         "a game runs from " + moho::PathToUtf8(s.installDir),
          {"Close the game, then run setup again."}}
       );
     } else {

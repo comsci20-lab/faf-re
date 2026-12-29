@@ -28,4 +28,7 @@ namespace scfa
    * process; does nothing while another thread holds the text (a crash inside the logger).
    */
   void FlushBackgroundLog() noexcept;
+
+  /** Ends the writer thread, as the last thing of the program. A message after it is written by who logs it. */
+  void StopBackgroundLog();
 } // namespace scfa

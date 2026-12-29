@@ -102,7 +102,7 @@ namespace moho
     const char* const aiPlan
   )
   {
-    return new (std::nothrow) CPlatoon(sim, army, platoonName, aiPlan);
+    return new CPlatoon(sim, army, platoonName, aiPlan);
   }
 
   CPlatoon::CPlatoon()

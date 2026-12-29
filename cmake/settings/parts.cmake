@@ -135,7 +135,7 @@ scfa_tests_of(game FOLDERS ao app audio console diagnostics dxgi effect_scan env
   lighting lights linux macos mesh movie online particles postprocess prefs profiling render render_math renderscale
   scripted_decal shadow shell terrain touch tread_rotation ui view vulkan water)
 scfa_tests_of(editor FOLDERS editor)
-scfa_tests_of(tools FOLDERS launch plan release setup)
+scfa_tests_of(tools FOLDERS launch netmodel plan release setup)
 # Tests that ctest runs and that are scripts, by the name of the test.
 scfa_tests_of(server NAMES sync_policy_gen)
-scfa_tests_of(tools NAMES clean_cache compiler_cache lost_files with_pull_requests)
+scfa_tests_of(tools NAMES clean_cache compiler_cache lost_files release_files release_notes test_ends with_pull_requests)

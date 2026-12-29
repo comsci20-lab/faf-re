@@ -134,7 +134,12 @@ namespace moho
       if (
         Unit* const target = mTargetUnit.GetObjectPtr(); target != nullptr && target->IsUnitState(UNITSTATE_Enhancing)
       ) {
+        // Added in our engine implementation: the script can end the order, which deletes this task while it is made.
+        const CTaskDestroyWatch watch(*this);
         mUnit->RunScriptWeakUnit("InheritWork", mTargetUnit);
+        if (IsTaskDestroyed(watch.Flag())) {
+          return;
+        }
         mInheritingWork = true;
       }
     }
@@ -161,10 +166,9 @@ namespace moho
 
   /**
    * Allocates a repair task's storage through the plain global `operator new`, constructs a repair task in that storage
-   * when the allocation succeeded, and returns it. Note this is the throwing `operator new` with an explicit null
-   * check.
+   * when the allocation succeeded. Note this is the throwing `operator new` with an explicit null check.
    */
-  CUnitRepairTask* CUnitRepairTask::Allocate(
+  void CUnitRepairTask::Allocate(
     CCommandTask* const parentTask,
     Unit* const targetUnit,
     const bool isSiloBuild
@@ -172,10 +176,10 @@ namespace moho
   {
     void* const storage = ::operator new(sizeof(CUnitRepairTask));
     if (storage == nullptr) {
-      return nullptr;
+      return;
     }
 
-    return ::new (storage) CUnitRepairTask(parentTask, targetUnit, isSiloBuild);
+    ::new (storage) CUnitRepairTask(parentTask, targetUnit, isSiloBuild);
   }
 
   /**
@@ -184,6 +188,11 @@ namespace moho
    */
   CUnitRepairTask::~CUnitRepairTask()
   {
+    // Added in our engine implementation: reported first, as a script below can end the order, which deletes the task
+    // that asked for this one.
+    // The result is 1 when the task finished in TASKSTATE_5, otherwise 2.
+    *mDispatchResult = static_cast<EAiResult>(mTaskState == TASKSTATE_5 ? 1 : 2);
+
     // Notify the unit script that the active repair work is being torn down.
     mUnit->RunScript("ClearWork");
 
@@ -218,11 +227,7 @@ namespace moho
     }
 
     // Stop the shared build helper (failed == true).
-    mBuildHelper.OnStopBuild(true);
-
-    // Publish the dispatch result: 1 when the task finished in TASKSTATE_5,
-    // otherwise 2. EAiResult has no lexical labels in the RTTI.
-    *mDispatchResult = static_cast<EAiResult>(mTaskState == TASKSTATE_5 ? 1 : 2);
+    mBuildHelper.OnStopBuild(true, nullptr);
 
     // Unlink both weak lanes from their owner chains. WeakPtr<T>'s generic
     // destructor is trivial in our model, so these detaches are explicit.
@@ -418,7 +423,9 @@ namespace moho
             // engineer can work, so a crowd does not queue for the one spot chosen above.
             NAV_SetBuildRangeStop(*mUnit, *target);
           }
-          NewMoveTask(SNavGoal(goalCell), this, 0, nullptr, 0);
+          if (!NewMoveTask(SNavGoal(goalCell), this, 0, nullptr, 0)) {
+            return 0;
+          }
         }
       }
 
@@ -461,7 +468,12 @@ namespace moho
       if (IAiBuilder* const builder = mUnit->AiBuilder; builder != nullptr) {
         Unit* const buildTarget = mBuildTargetUnit.GetObjectPtr();
         const VTransform boneTransform = buildTarget->GetBoneWorldTransform(-1);
+        const bool* const destroyed = mDestroyFlag;
         builder->BuilderSetAimTarget(boneTransform.pos_);
+        // Added in our engine implementation: the script ended the order and deleted this task.
+        if (IsTaskDestroyed(destroyed)) {
+          return 0;
+        }
       }
     }
       [[fallthrough]];
@@ -503,21 +515,26 @@ namespace moho
         return 10;
       }
 
+      Unit* const owner = mUnit;
+      const bool* const destroyed = mDestroyFlag;
       if (Unit* const buildTarget = mBuildTargetUnit.GetObjectPtr(); buildTarget != nullptr) {
         SIM_SharedWrite(
           buildTarget->mUnitVarDat.mUnitStates,
           buildTarget->mUnitVarDat.mUnitStates | (1ull << static_cast<std::uint32_t>(UNITSTATE_NoReclaim))
         );
-        mBuildHelper.SetFocus(buildTarget);
-      } else {
-        mBuildHelper.SetFocus(nullptr);
+        mBuildHelper.SetFocus(buildTarget, destroyed);
       }
-      mBuildHelper.mIsSilo = mIsSilo;
 
       SIM_SharedWrite(
-        mUnit->mUnitVarDat.mUnitStates,
-        mUnit->mUnitVarDat.mUnitStates | (1ull << static_cast<std::uint32_t>(UNITSTATE_Repairing))
+        owner->mUnitVarDat.mUnitStates,
+        owner->mUnitVarDat.mUnitStates | (1ull << static_cast<std::uint32_t>(UNITSTATE_Repairing))
       );
+      // Added in our engine implementation: a script refused the repair and ended the order, so this task is deleted.
+      // The builder keeps the state: old recordings only play back with it.
+      if (IsTaskDestroyed(destroyed)) {
+        return 0;
+      }
+      mBuildHelper.mIsSilo = mIsSilo;
       mTaskState = static_cast<ETaskState>(static_cast<int>(mTaskState) + 1);
       return 0;
     }
@@ -536,7 +553,7 @@ namespace moho
       const bool* const destroyed = mDestroyFlag;
       if (!mBuildHelper.UpdateWorkProgress(destroyed)) {
         // Added in our engine implementation: the finished unit killed this builder, and this task is deleted.
-        if (destroyed != nullptr && *destroyed) {
+        if (IsTaskDestroyed(destroyed)) {
           return 1;
         }
 
@@ -577,7 +594,11 @@ namespace moho
         buildTarget->mUnitVarDat.mUnitStates & ~(1ull << static_cast<std::uint32_t>(UNITSTATE_NoReclaim))
       );
       mUnit->mUnitVarDat.mWorkProgress = 0.0f;
-      mBuildHelper.OnStopBuild(true);
+      const CTaskDestroyWatch watch(*this);
+      mBuildHelper.OnStopBuild(true, watch.Flag());
+      if (IsTaskDestroyed(watch.Flag())) {
+        return;
+      }
       mBuildTargetUnit.UnlinkFromOwnerChain();
     }
 

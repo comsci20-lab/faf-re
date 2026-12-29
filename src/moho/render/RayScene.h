@@ -26,11 +26,13 @@
 #include <memory>
 #include "scfa/gal/RayTracing.h"
 #include "moho/mesh/MeshBatchKey.h"
+#include "moho/render/RayRoofs.h"
 
 namespace scfa::gal
 {
   class Device;
-}
+  class GpuBuffer;
+} // namespace scfa::gal
 
 namespace moho
 {
@@ -41,6 +43,8 @@ namespace moho
 
   // 1: a frame without a shadow map builds the scene from the view's own mesh batch (RayScene::WaitForViewBatch).
   extern int ren_RayViewBatch;
+  // 1: the kernels of ambient and bounce light leave out rays that stay above all that is traced (RayRoofs.h).
+  extern int ren_RayRoofs;
 
   /** The height field the ray scene traces now: null when the terrain isn't drawn (ren_Terrain or its surface off). */
   [[nodiscard]] const CHeightField* RaySceneHeightField();
@@ -72,11 +76,22 @@ namespace moho
     /** Tells the readers there is no scene this frame. */
     static void PublishOff();
 
+    /** How high the last submitted scene reaches, for RayRoofsShader.h's t3; null when no one may leave rays out. */
+    [[nodiscard]] scfa::gal::GpuBuffer* RoofBuffer() const noexcept
+    {
+      return mRoofsReady ? mRoofBuffer.get() : nullptr;
+    }
+    [[nodiscard]] const RayRoofs& Roofs() const noexcept
+    {
+      return mRoofs;
+    }
+
   private:
     struct MeshPieces
     {
       std::weak_ptr<RScmResource> resource;
       std::vector<scfa::gal::RayGeometryId> pieces; // per skin bone, or one for an unskinned batch
+      std::vector<RayPieceBounds> bounds;           // of each piece
       bool skinned = false;
       bool incomplete = false; // a piece with triangles got no geometry (out of memory)
     };
@@ -90,6 +105,8 @@ namespace moho
     /** Frees the pieces of meshes whose resource is gone. */
     void SweepMeshes();
     void AddTerrain(const CHeightField& field);
+    /** Writes the scene's heights to the buffer the kernels read; false without one. */
+    [[nodiscard]] bool UploadRoofs();
     /** `alpha`: the pieces carry texture coordinates (an alpha-tested material). */
     [[nodiscard]] MeshPieces* PiecesFor(const std::shared_ptr<RScmResource>& resource, bool skinned, bool alpha);
 
@@ -98,7 +115,7 @@ namespace moho
     std::uint32_t mSweepFrames = 0U;
     std::map<std::pair<const RScmResource*, int>, MeshPieces> mMeshes; // resource, 1 skinned | 2 alpha-tested
     std::vector<std::shared_ptr<scfa::gal::Texture>>
-      mAlphaTextures;           // this frame's, indexed by RayInstance::texture - 1
+      mAlphaTextures; // this frame's, indexed by RayInstance::texture - 1
     const CHeightField* mTerrainField = nullptr;
     std::uint64_t mTerrainRevision = ~0ULL;
     int mTerrainStep = 1;
@@ -110,6 +127,12 @@ namespace moho
     bool mTerrainComplete = false;     // every tile has its geometry
     std::vector<scfa::gal::RayInstance> mInstances;
     std::vector<std::array<float, 12>> mTransforms;
+    RayRoofs mRoofs;
+    std::shared_ptr<scfa::gal::GpuBuffer> mRoofBuffer;
+    std::uint32_t mRoofElements = 0U;           // the buffer's size
+    std::vector<std::uint16_t> mUploadedMeshes; // what its first elements hold
+    bool mRoofsWanted = false;                  // this frame's kernels leave rays out
+    bool mRoofsReady = false;
     std::uint32_t mLoggedFrames = 0U;
     // WaitForViewBatch: the frame's scene is still to be built. Any Submit ends the wait, so one left over by a frame
     // that drew no view can't add a second scene to a later frame.

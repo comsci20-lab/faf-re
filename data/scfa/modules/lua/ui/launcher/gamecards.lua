@@ -8,6 +8,7 @@ local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local N = Lang.N
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
@@ -277,7 +278,7 @@ function WhyNotJoinable(game, status, asObserver)
         if game.joinable then
             return nil
         end
-        return game.why ~= '' and game.why or T("This game can't be joined from here.")
+        return game.why ~= '' and EngineSays(game.why) or T("This game can't be joined from here.")
     end
     if game.state ~= 'open' then
         return T('The game has started.')
@@ -292,7 +293,7 @@ function WhyNotJoinable(game, status, asObserver)
     if game.featuredMod ~= '' and game.featuredMod ~= status.loadedMod then
         local ready, why = ModFiles(game.featuredMod, status)
         if not ready and not CanInstallMod(game.featuredMod, status) then
-            return T('It runs %s: %s.', ModName(game.featuredMod), tostring(why))
+            return T('It runs %s: %s.', ModName(game.featuredMod), EngineSays(why))
         end
     end
     if game.featuredMod == 'coop' and not asObserver and Seats(game) >= game.maxPlayers and game.maxPlayers > 0 then

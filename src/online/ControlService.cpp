@@ -364,6 +364,16 @@ namespace scfa::online
       }
       return true;
     }
+    [[nodiscard]] JsonNode JsonStrings(
+      const std::vector<std::string>& texts
+    )
+    {
+      std::vector<JsonNode> nodes;
+      for (const std::string& text : texts) {
+        nodes.push_back(JsonString(text));
+      }
+      return JsonArray(std::move(nodes));
+    }
   } // namespace
 
   std::expected<JsonNode, std::string> ControlServiceClient::ListPlayerGame(
@@ -372,10 +382,6 @@ namespace scfa::online
   {
     if (!game.id.empty() && !IsGameId(game.id)) {
       return std::unexpected("not a game id: " + game.id);
-    }
-    std::vector<JsonNode> seats;
-    for (const std::string& line : game.seats) {
-      seats.push_back(JsonString(line));
     }
     const JsonNode body = JsonObject({
       {"name", JsonString(game.name)},
@@ -386,8 +392,10 @@ namespace scfa::online
       {"players", JsonNumber(game.players)},
       {"max_players", JsonNumber(game.maxPlayers)},
       {"state", JsonString(game.state)},
-      {"seats", JsonArray(std::move(seats))},
+      {"seats", JsonStrings(game.seats)},
       {"code", JsonString(game.code)},
+      {"punch", JsonStrings(game.punch)},
+      {"lan", JsonStrings(game.lan)},
     });
     return game.id.empty() ? Call("POST", "/api/v1/games", ToJson(body))
                            : Call("PUT", "/api/v1/games/" + game.id, ToJson(body));
@@ -403,24 +411,34 @@ namespace scfa::online
     return Call("DELETE", "/api/v1/games/" + id, {});
   }
 
-  std::expected<std::string, std::string> ControlServiceClient::ClaimSeat(
+  std::expected<ClaimedSeat, std::string> ControlServiceClient::ClaimSeat(
     const std::string& id,
-    const std::string& code
+    const std::string& code,
+    const std::vector<std::string>& punch
   )
   {
     if (!IsGameId(id)) {
       return std::unexpected("not a game id: " + id);
     }
-    const auto answer =
-      Call("POST", "/api/v1/games/" + id + "/claim", ToJson(JsonObject({{"code", JsonString(code)}})));
+    const auto answer = Call(
+      "POST",
+      "/api/v1/games/" + id + "/claim",
+      ToJson(JsonObject({{"code", JsonString(code)}, {"punch", JsonStrings(punch)}}))
+    );
     if (!answer) {
       return std::unexpected(answer.error());
     }
-    std::string join = answer->String("join");
-    if (!join.starts_with("/connectserver ")) {
+    ClaimedSeat seat;
+    seat.join = answer->String("join");
+    if (!seat.join.starts_with("/connectserver ")) {
       return std::unexpected("the service's answer holds no join line");
     }
-    return join;
+    if (const JsonNode* const host = answer->Get("punch"); host != nullptr) {
+      for (const JsonNode& at : host->items) {
+        seat.punch.push_back(at.text);
+      }
+    }
+    return seat;
   }
 
   PlayerGame ReadPlayerGame(

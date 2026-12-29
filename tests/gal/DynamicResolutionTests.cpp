@@ -523,6 +523,24 @@ TEST(
   EXPECT_FLOAT_EQ(share, 0.75f);
 }
 
+// Issue #1193: a frame has one decision, and each of two displays applies it to what it may have.
+TEST(
+  GalDynamicResolution,
+  AnotherDisplayGoesAsFarBelowItsOwnCeiling
+)
+{
+  using scfa::gal::DynamicResolutionShareFor;
+  // A 4K picture may have half of its size, one of 1080p all of it: at rest each has what it may have.
+  EXPECT_FLOAT_EQ(DynamicResolutionShareFor(0.5f, 0.5f, 1.0f, 0.5f), 1.0f);
+  EXPECT_FLOAT_EQ(DynamicResolutionShareFor(1.0f, 1.0f, 0.67f, 0.5f), 0.67f);
+  // The first one gives up a fifth, and so does the other.
+  EXPECT_FLOAT_EQ(DynamicResolutionShareFor(0.8f, 1.0f, 0.75f, 0.5f), 0.6f);
+  EXPECT_FLOAT_EQ(DynamicResolutionShareFor(0.8f, 1.0f, 1.0f, 0.5f), 0.8f);
+  // Neither goes below the smallest share, but for a ceiling that is lower.
+  EXPECT_FLOAT_EQ(DynamicResolutionShareFor(0.5f, 1.0f, 0.75f, 0.5f), 0.5f);
+  EXPECT_FLOAT_EQ(DynamicResolutionShareFor(0.5f, 1.0f, 0.4f, 0.5f), 0.4f);
+}
+
 TEST(
   GalDynamicResolution,
   ResetStartsAtTheCeilingAgain

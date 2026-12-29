@@ -30,7 +30,8 @@ namespace scfa::remote::client
 
     /**
      * Decodes one view's own and team frames against what each kept, and merges them into `merged` (ascending ids,
-     * the own frame's beat and stamps). False when either doesn't decode; the kept frames then stay as they were.
+     * the own frame's beat and stamps), over the records it holds. False when either doesn't decode; a frame that
+     * didn't isn't kept.
      */
     [[nodiscard]] bool Decode(
       std::span<const std::uint8_t> own,

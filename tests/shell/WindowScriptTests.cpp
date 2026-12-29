@@ -8,6 +8,7 @@
 #include "platform/Window.h"
 #include "platform/sdl/TestInput.h"
 #include "platform/sdl/ToolWindow.h"
+#include "platform/shell/frame.h"
 #include "scfa/core/utils/Logging.h"
 #include "scripted-input/DummyMouseCapture.h"
 
@@ -60,6 +61,67 @@ namespace
       window::Shutdown();
     }
   };
+
+  // The game's main window, on a window of the test's own.
+  class SizedFrame final : public ShellFrame
+  {
+  public:
+    explicit SizedFrame(
+      SDL_Window* const native
+    )
+    {
+      SetTopLevel(native); // which it destroys with itself
+    }
+  };
+
+  // The player can't drag the game's window smaller than its interface has a layout for (issue #880). A size that the
+  // game sets, as with /windowed 1280 720, stays as it is.
+  TEST_F(
+    WindowScript,
+    AFrameTellsTheWindowSystemItsSmallestSize
+  )
+  {
+    SDL_Window* const native = SDL_CreateWindow("Smallest size", 1600, 900, SDL_WINDOW_RESIZABLE);
+    ASSERT_NE(native, nullptr);
+    SizedFrame frame(native);
+    frame.SetSizeHints(1024, 768);
+
+    int width = 0;
+    int height = 0;
+    ASSERT_TRUE(SDL_GetWindowMinimumSize(native, &width, &height));
+    EXPECT_EQ(width, 1024);
+    EXPECT_EQ(height, 768);
+    ASSERT_TRUE(SDL_SetWindowSize(native, 800, 600)); // as the window system does for a dragged edge
+    ASSERT_TRUE(SDL_GetWindowSize(native, &width, &height));
+    EXPECT_EQ(width, 1024);
+    EXPECT_EQ(height, 768);
+
+    window::SetBounds(native, -1, -1, 1280, 720);
+    ASSERT_TRUE(SDL_GetWindowSize(native, &width, &height));
+    EXPECT_EQ(width, 1280);
+    EXPECT_EQ(height, 720);
+    ASSERT_TRUE(SDL_GetWindowMinimumSize(native, &width, &height));
+    EXPECT_EQ(width, 1024);
+    EXPECT_EQ(height, 720);
+
+    // A window that is smaller already, as on a small display, does not grow either.
+    window::SetBounds(native, -1, -1, 800, 600);
+    frame.SetSizeHints(1024, 768);
+    ASSERT_TRUE(SDL_GetWindowSize(native, &width, &height));
+    EXPECT_EQ(width, 800);
+    EXPECT_EQ(height, 600);
+
+    // Once it is larger again, the limit is back.
+    window::SetBounds(native, -1, -1, 1920, 1080);
+    ASSERT_TRUE(SDL_GetWindowSize(native, &width, &height));
+    EXPECT_EQ(width, 1920);
+    EXPECT_EQ(height, 1080);
+    ASSERT_TRUE(SDL_GetWindowMinimumSize(native, &width, &height));
+    EXPECT_EQ(width, 1024);
+    EXPECT_EQ(height, 768);
+
+    ShellFrame().SetSizeHints(1024, 768); // without a window it only remembers them
+  }
 
   // A borrowed modifier contributes to the effective mask. Its physical edges must still be delivered once.
   TEST_F(

@@ -8,7 +8,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import obs
-from convert import SCRIPT_ORDER, Converter
+from convert import SCRIPT_ORDER, Converter, lua_markers, playable_area
 
 GAME = {"id": 1, "map": "", "armies": [{"army": 0, "team": 2}, {"army": 1, "team": 3}]}
 TABLE = {
@@ -29,6 +29,35 @@ def own(uid=1, bp="tank", x=10.0, busy=0, work=0.0, state=None):
 
 def seen(conv, *rows, beat=20):
     return conv.observation({"beat": beat, "own": list(rows)})["units"]
+
+
+class Maps(unittest.TestCase):
+    def test_the_first_marker_keeps_its_name(self):
+        marker = """['%s'] = {
+                    ['type'] = STRING( '%s' ),
+                    ['position'] = VECTOR3( %d.5, 20.0, 40.5 ),
+                },
+                """
+        save = "['_MASTERCHAIN_'] = {\n Markers = {\n" + marker % ("ARMY_1", "Blank Marker", 30)
+        save += marker % ("Mass 01", "Mass", 50) + "},\n},\n"
+        expected = {"ARMY_1": ("Blank Marker", 30.5, 40.5), "Mass 01": ("Mass", 50.5, 40.5)}
+        self.assertEqual(lua_markers(save), expected)
+
+    def test_the_area_the_script_plays_on(self):
+        area = "['%s'] = {\n ['rectangle'] = RECTANGLE( %s ),\n},\n"
+        save = area % ("AREA_1", "4, 56, 252, 200") + area % ("AREA_2", "0.5, 8, 200, 250")
+        save += area % ("AREA_3", "0, 0, 0, 0")
+        play = "ScenarioFramework.SetPlayableArea(%s , false)\n"
+        for script, expected in (
+            (play % "'AREA_1'", [4, 56, 252, 200]),
+            (play % "'AREA_1'" + play % "'AREA_2'", [0, 8, 252, 250]),
+            ("--" + play % "'AREA_1'", None),
+            (play % "'AREA_3'", None),
+            (play % "'AREA_9'", None),
+            ("", None),
+        ):
+            self.assertEqual(playable_area(save, script), expected, script)
+        self.assertEqual(playable_area(area % ("AREA_1", "1, 2, 3, 4"), play % "area"), [1, 2, 3, 4])
 
 
 class Orders(unittest.TestCase):

@@ -203,7 +203,10 @@ namespace moho
               watch.waiting(std::string(), std::chrono::steady_clock::now());
             }
           }
-          out.close();
+          out.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
+          if (!out) {
+            return std::unexpected("can't write the download beside its file (is the disk full?)");
+          }
           if (why.empty() && length >= 0 && got < static_cast<std::uint64_t>(length)) {
             why = "the answer broke off at " + std::to_string(got) + " of " + std::to_string(length) + " bytes";
           }

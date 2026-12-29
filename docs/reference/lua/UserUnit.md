@@ -20,7 +20,7 @@ Clear selection bracket center position override
 number UserUnit:GetRegenRate()
 ```
 
-*Interface · since next release · [source](../../../src/moho/unit/core/UserUnitLua.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/unit/core/UserUnitLua.cpp)*
 
 The health the unit gets back each second; nil for an enemy's unit. Engine addition.
 
@@ -34,7 +34,7 @@ The health the unit gets back each second; nil for an enemy's unit. Engine addit
 boolean UserUnit:IsCapturable()
 ```
 
-*Interface · since next release · [source](../../../src/moho/unit/core/UserUnitLua.cpp)*
+*Interface · since 2026.12.006 · [source](../../../src/moho/unit/core/UserUnitLua.cpp)*
 
 Whether the unit can be captured now. Engine addition.
 

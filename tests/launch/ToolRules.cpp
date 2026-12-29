@@ -277,7 +277,7 @@ namespace
              number,
              "the oldest glibc: " + line.substr(0, 100),
              "a check asks for another one than the game that players get",
-             std::string("Leave it to tools/release/linux/elf_glibc_versions.py, or name the row") + kOneFile}
+             std::string("Leave it to tools/release/Release.cmake, or name the row") + kOneFile}
           );
         }
       }
@@ -437,7 +437,7 @@ namespace
   )
   {
     static const std::regex installs(
-      R"(^\s*(- +)?uses: \$/\.github/actions/(tools|python|windows-build|android-build)\s*$|\btools/linux/toolchain\.sh\b)"
+      R"(^\s*(- +)?uses: \$/\.github/actions/(tools|python|replays|windows-build|android-build)\s*$|\btools/linux/toolchain\.sh\b)"
     );
     static const std::regex calls(
       R"re((^\s*|[|&;(] *|run: +|\$\( *)((sh +)?\./scfa(\.cmd)?|cmake|ctest|cpack|ninja|ccache|python3?|pip3?)( |$))re"
@@ -523,8 +523,8 @@ namespace
       {"cmake/launch/commands/package.cmake", "option STREQUAL \"version\"", "the word of an option"},
       {"cmake/launch/commands/update.cmake", "version", "the version of a mod"},
       {"cmake/toolchains/clang-cl-common.cmake", "VERSION_GREATER SCFA_WINSDK_VERSION", "takes the newest SDK"},
+      {"tools/release/Release.cmake", "check STREQUAL \"version\"", "the name of a check"},
       {"tools/linux/toolchain.sh", "${VERSION_ID:?}", "which system it is; the others get packages too"},
-      {"src/CMakeLists.txt", "SCFA_UCRT_LIB_VERSION", "a note on the C library that is linked; it stops nothing"},
     };
     return all;
   }
@@ -931,7 +931,7 @@ namespace
       "neither a digest nor"
     );
     without(
-      "UNCHECKED \"rustup fetches it, and compares it with the digests in Rust's own list\"", "UNCHECKED \"later\""
+      "UNCHECKED \"the SDK manager of Google fetches it and compares its own list of digests\"", "UNCHECKED \"later\""
     );
     without(ValueOf(ToolsOf(Checkout()), "ALL redis"), "redis:7");
   }

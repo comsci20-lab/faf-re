@@ -104,6 +104,12 @@ namespace scfa::gal
     static Device* Create(DeviceContext* context);
 
     /**
+     * Added in our engine implementation: deletes the active device, then makes `device` the active one and takes it
+     * over. For a device that `Create` does not know: a test's own.
+     */
+    static void Install(Device* device);
+
+    /**
      * Installs the base vtable and builds the empty output context.
      * Both backend constructors inline it.
      */

@@ -92,6 +92,9 @@ namespace moho
 
   namespace scm_file
   {
+    inline constexpr std::size_t kBoneNamesAt = 0x40u;     // after the fixed 0x40-byte header
+    inline constexpr std::size_t kBoneRecordBytes = 0x6Cu; // `SScmBoneRecord` (CAniSkel.cpp)
+
     /// Base pointer of the packed SCM vertex records inside the file image.
     [[nodiscard]] inline const SScmVertex* GetVertices(
       const SScmFile& file
@@ -117,8 +120,14 @@ namespace moho
     ) noexcept
     {
       const auto* const fileBase = reinterpret_cast<const std::uint8_t*>(&file);
-      return reinterpret_cast<const char*>(fileBase + 0x40);
+      return reinterpret_cast<const char*>(fileBase + kBoneNamesAt);
     }
+
+    /**
+     * Added in our engine implementation (https://github.com/Draiget/scfa-re/issues/1000): whether a `.scm` of `size`
+     * bytes holds every bone, name, vertex and index that its header, vertices and indices name. No reader looks again.
+     */
+    [[nodiscard]] bool FileHoldsAll(const char* bytes, std::size_t size) noexcept;
 
     /**
      * Fills one scratch vector with a pointer per bone into the SCM bone-name string block, which starts at file offset

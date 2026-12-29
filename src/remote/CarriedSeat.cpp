@@ -80,6 +80,7 @@ namespace scfa::remote
       return false;
     }
     mManager.ProcessClients(message);
+    mManager.RequestBeat();
     if (beat != nullptr && mManager.mLocalClient != nullptr) {
       *beat = static_cast<std::int32_t>(mManager.mLocalClient->mQueuedBeat);
     }

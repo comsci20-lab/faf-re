@@ -15,6 +15,7 @@ Every version stands once, in [`cmake/settings/tools.cmake`](../../cmake/setting
 | `HELD` | what keeps the row from the newest one today, or why nobody asks |
 | `SHA256` | the digest of what is downloaded, for each platform; `pypi-<platform>` for a package of Python; `any` or a name of its own for a library |
 | `LICENSE`, `FOR` | a library's licence, and what it does here |
+| `TEXT` or `UNTOLD` | the file with that licence, for the systems whose package holds the library, or why no package has one. [`ScfaLicences.cmake`](../../cmake/ScfaLicences.cmake) puts them into `licenses/` of each package |
 | `URL`, `MIRROR`, `FOLDER`, `FILE` | where a library or a tool comes from, with `<release>` in place of the version; a tool's `FOLDER` is the one of its program |
 | `PATCH` | a file of [`dependencies/patches`](../../dependencies/patches), applied in the order of the lines |
 | `TAG` | the project's tag of the release, when neither `URL` nor `SUBMODULE` is the project itself: [known vulnerabilities](#known-vulnerabilities) are looked up by it |
@@ -109,7 +110,7 @@ One repository setting belongs to it: Settings, Actions, General, "Allow GitHub 
 
 **A known hole:** the job runs with the code of `master` alone, and the line that says so stands in the workflow itself. Who may push a branch here can start the workflow from it without that line. That gives them nothing new, as the same right lets them push to those branches; only an environment that `master` alone may use would close it.
 
-[Dependabot](../../.github/dependabot.yml) raises what has a lock file: actions, npm, Go, Python, Rust and Gradle. It cannot read `tools.cmake`: it knows no CMake and takes no form of one's own.
+[Dependabot](../../.github/dependabot.yml) raises what has a lock file: actions, npm, Go, Python and Gradle. It cannot read `tools.cmake`: it knows no CMake and takes no form of one's own.
 
 ### Known vulnerabilities
 
@@ -165,6 +166,7 @@ Four parts of the simulation have no version, as they are our own code, and stan
 | `OnlyTheChangeIsLookedAt` | a change of one file makes it read the others too; it reads all when the rows change, and on master |
 | `EachWordOfARowThatATextNamesIsThere` | a document or script names a word of the rows, such as `RELEASE`, that no row has any more |
 | `EachLibraryIsToldInFull` | a row lacks its licence, purpose, source or patch, a project has two rows, or a submodule is at another commit than its row |
+| `PortedCodeIsTold` | a source file has the notice of another project's licence, and [`ported-code.txt`](../reference/ported-code.txt), which each package holds, does not name it |
 
 `bring_tools` and `tool_updates` run the scripts themselves, with a folder in place of a server and answers of their own.
 

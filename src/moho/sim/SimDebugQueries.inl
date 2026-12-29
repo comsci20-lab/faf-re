@@ -553,7 +553,7 @@ int Sim::sim_Gravity(
     float newGravity = 0.0f;
     const std::string& argument = commandArgs->at(1);
     if (::sscanf_s(argument.c_str(), "%f", &newGravity) == 1) {
-      gravity.y = -platform::NanFromPc(newGravity);
+      gravity.y = platform::Minus(platform::NanFromPc(newGravity));
       sim->Printf("Altering gravity to %.2f ogrids/(second^2) down.", newGravity);
     } else {
       sim->Printf("Illegal number: %s", argument.c_str());

@@ -53,13 +53,13 @@ The command builds the target `scfa_tests`, which collects each executable that 
 scfa test release -L Existing
 ```
 
-`tests/particles/upload_host` is a CMake project of its own (GoogleTest, configured without the engine; its README says how), so `scfa_tests` and the engine's ctest don't include them. Programs that need data or a server are not run by ctest: `scfa_terrain_check --maps <list> /init <init.lua>` (its test is skipped without `--maps`), and the tools `scfa_registration_dump`, `scfa_juice_gather` and `scfa_datachannel_test`, which print rather than pass or fail.
+Programs that need data or a server are not run by ctest: `scfa_terrain_check --maps <list> /init <init.lua>` (its test is skipped without `--maps`), and the tools `scfa_registration_dump`, `scfa_juice_gather` and `scfa_datachannel_test`, which print rather than pass or fail.
 
 ### Recorded games
 
 `scfa test release replays` gets a few recorded games and the data they need, plays them all at once, and compares every beat's checksum with the players'.
 
-`replay_playback` (`tests/replay/ReplayPlaybackTests.cpp`) plays recorded games through headless and fails on any checksum mismatch, crash, or a playback that stops before the game-over beat. It needs the game data and is skipped without it:
+`replay_playback` (`tests/replay/ReplayPlaybackTests.cpp`) plays recorded games through headless and fails on any checksum mismatch, crash, or a playback that stops before the game-over beat. Each of its cases is a test of its own, and `ctest` lists it as skipped without the game data:
 
 ```bash
 SCFA_REPLAY_DATA=<folder with replays/ and faf/bin/> SCFA_REPLAY_INIT=init_replay.lua SCFA_REPLAY_IDS=26930624,26902315 scfa test release -R replay_playback

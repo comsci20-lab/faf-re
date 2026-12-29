@@ -25,6 +25,7 @@ namespace
     "    scfa_library(<name> RELEASE <version>\n"
     "      NEWEST github:<owner>/<name>\n"
     "      LICENSE \"<licence>\"\n"
+    "      TEXT all <the file with it, below dependencies/>\n"
     "      FOR \"<what it does here>\"\n"
     "      URL <address, with <release> in place of the version>\n"
     "      SHA256 any <digest>)\n"
@@ -85,8 +86,7 @@ namespace
          R"re(|\b(?:npm|pnpm|yarn|npx)\b.*[a-z]@\d\S*)re"
          R"re(|\b(?:apt|apt-get|dnf|yum|apk)\b.* (?:install|add)\b.*[a-z]=\d\S*)re"
          R"re(|\bbrew install\b.*[a-z]@\d\S*)re"
-         R"re(|\b(?:choco|winget|cargo|gem|dotnet tool) install\b.*(?:--version|-v)[ =]\S*\d\S*)re"
-         R"re(|\bcargo install\b.*@\d\S*)re"
+         R"re(|\b(?:choco|winget|gem|dotnet tool) install\b.*(?:--version|-v)[ =]\S*\d\S*)re"
          R"re(|\bInstall-Module\b.*Version +\S*\d\S*)re"
          R"re(|\bsdkmanager\b.*[;-]\d\S*)re"
          R"re(|\bgo install\b.*@v?\d\S*))re"
@@ -94,13 +94,6 @@ namespace
        kToolRow,
        "tools/release/linux/package.sh",
        "pip install wheel==1.2"},
-      {"a release that moves",
-       std::regex(".*"),
-       {"rustup "},
-       std::regex(R"re(\brustup (?:toolchain install|default|update|override set) (stable|beta|nightly)\b)re"),
-       kToolRow,
-       "tools/release/linux/package.sh",
-       "rustup default stable"},
       {"a version that CMake fetches",
        std::regex(R"((.*/)?(CMakeLists\.txt|.*\.cmake))"),
        {"GIT_TAG", "SVN_REVISION", "URL_HASH", "URL_MD5"},
@@ -165,9 +158,8 @@ namespace
       {R"(android/gradle/wrapper/gradle-wrapper\.properties)", {kAddress, kDigest}, "Dependabot raises it", "gradle"},
       {R"(cmake/launch/(linters|replays)/requirements\.txt)", {kDigest}, "Dependabot raises it", "pip"},
       {R"(tools/dashboard/package-lock\.json)", {kAddress}, "Dependabot raises it", "npm"},
-      {R"(tools/netmodel/Cargo\.lock)", {kDigest}, "Dependabot raises it", "cargo"},
       {R"(tests/launch/VersionRules\.cpp)",
-       {"a package in a version, installed by hand", "a release that moves"},
+       {"a package in a version, installed by hand"},
        "the faults that this file plants",
        ""},
       {"tests/.*", {kAddress, kDigest}, "what a test gives to a parser or compares; nothing fetches it", ""},
@@ -208,7 +200,7 @@ namespace
        "a tool by its row, compared with the digest there"},
       {R"(tools/netcompare/Dockerfile|android/map_java\.py)", "a library by its row, with its digest"},
       {R"(tools/(deploy/deploy-remote\.ps1|provision/cloud-init\.sh\.tmpl))", "asks a server of ours how it is"},
-      {R"(\.github/scripts/faf_game_version\.py|scripts/perf/vault_scan\.py|tools/(parity-data|replay-parity|server-shadow)/\w+\.py|\.github/workflows/parity-prewarm\.yml)",
+      {R"(cmake/ScfaNetwork\.cmake|scripts/perf/vault_scan\.py|tools/(replay-parity|server-shadow)/\w+\.py|\.github/workflows/parity-prewarm\.yml)",
        "replays and data of FAF, which people play and nobody builds with"},
       {R"(cmake/launch/systems/linux\.cmake|tools/ui-textures/render\.py)", "tells people what to install"},
     };
@@ -227,7 +219,6 @@ namespace
     static const std::vector<Manifest> manifests{
       {R"((.*/)?go\.mod)", "gomod"},
       {R"((.*/)?package\.json)", "npm"},
-      {R"((.*/)?Cargo\.toml)", "cargo"},
       {R"((.*/)?requirements[^/]*\.(txt|in))", "pip"},
       {R"((.*/)?(build|settings)\.gradle(\.kts)?)", "gradle"},
     };
@@ -240,7 +231,8 @@ namespace
     R"(poetry\.lock|uv\.lock|environment\.ya?ml|\.python-version|[^/]*\.(cs|vcx|fs)proj|packages\.config|global\.json|)"
     R"(Directory\.Packages\.props|Gemfile(\.lock)?|composer\.json|pom\.xml|[^/]*\.versions\.toml|flake\.(nix|lock)|)"
     R"(\.tool-versions|\.?mise\.toml|\.nvmrc|\.node-version|\.sdkmanrc|Brewfile|MODULE\.bazel|WORKSPACE|yarn\.lock|)"
-    R"(pnpm-lock\.yaml|bun\.lockb?|deno\.jsonc?|Podfile|Package\.swift|rust-toolchain(\.toml)?|go\.work|[^/]*\.wrap|)"
+    R"(pnpm-lock\.yaml|bun\.lockb?|deno\.jsonc?|Podfile|Package\.swift|Cargo\.(toml|lock)|rust-toolchain(\.toml)?|)"
+    R"(go\.work|[^/]*\.wrap|)"
     R"(xmake\.lua|Chart\.yaml|devcontainer\.json|\.pre-commit-config\.yaml|Jenkinsfile|\.gitlab-ci\.yml|CPM[^/]*\.cmake))";
 
   // ---- Looking ----
@@ -479,12 +471,14 @@ namespace
   {
     // What tells of a day that is over names the versions of that day.
     static const std::regex past(R"((docs/(changelog|measurements)|\.plans)/.*|(.*/)?CHANGELOG[^/]*)");
+    // Dependabot raises these lists, also where one names a tool that has a row of its own.
+    static const std::regex packages(R"((.*/)?package(-lock)?\.json)");
     static const std::regex document(R"(.*\.(md|bat|cmd|ps1|command|html))");
     static const std::regex address(R"re(https?\\?://[^\s"'`<>)]*)re");
     static const std::regex download(
       R"(/releases/download/|/archive/|//codeload\.|//raw\.githubusercontent\.com|//(cdn|esm|unpkg|cdnjs)\.|\.(zip|tar|tgz|exe|msi|7z|dmg|jar|whl|deb|rpm|pkg|AppImage|nupkg)\b)"
     );
-    const bool tells = std::regex_match(file, past);
+    const bool tells = std::regex_match(file, past) || std::regex_match(file, packages);
     const bool isDocument = std::regex_match(file, document);
     const auto hasOneOf = [](const std::string_view where, const auto& words) {
       return std::ranges::any_of(words, [&](const auto& word) {
@@ -1002,6 +996,28 @@ namespace
       if (ValueOf(tools, name, "LICENSE").empty()) {
         wrong("has no LICENSE", "whoever passes the game on has to know it", "Add LICENSE \"<licence>\"");
       }
+      if (!tool.contains("TEXT") && ValueOf(tools, name, "UNTOLD").size() < 5) {
+        wrong(
+          "has neither TEXT nor UNTOLD",
+          "the packages would hold the library and not its licence, which most of them ask for",
+          "Add TEXT <systems, or all> <the file with its licence, below dependencies/>, or UNTOLD with the reason"
+        );
+      }
+      const std::vector<std::string> licences = tool.contains("TEXT") ? tool.at("TEXT") : std::vector<std::string>{};
+      for (std::size_t i = 0; i < licences.size(); i += 2) {
+        static const std::regex systems("all|(windows|linux|macos|android)(,(windows|linux|macos|android))*");
+        const std::string file = i + 1 < licences.size() ? licences[i + 1] : "";
+        const std::string folder = file.substr(0, file.find('/'));
+        const std::vector<std::string> urls = tool.contains("URL") ? tool.at("URL") : std::vector<std::string>{};
+        const bool ours = "LIBRARY " + folder == name || std::ranges::contains(urls, folder);
+        if (!std::regex_match(licences[i], systems) || !file.contains('/') || !ours) {
+          wrong(
+            "has TEXT " + licences[i] + " " + file + ", which is no file of its own for systems we know",
+            "a package would go out without its licence",
+            "Write TEXT <windows, linux, macos and android with commas, or all> <a file of its folder in dependencies/>"
+          );
+        }
+      }
       if (tool.contains("SUBMODULE")) {
         if (!std::regex_match(ValueOf(tools, name, "COMMIT"), std::regex("[0-9a-f]{40}"))) {
           wrong(
@@ -1314,6 +1330,7 @@ namespace
             "ADD --checksum=sha256:" + tools.at("LIBRARY netlab-javafx").at("SHA256").at(1) + " \\\n  " + jar + " /b",
             ""},
            {"cmake/New.cmake", "# clang " + llvm.substr(0, llvm.find('.')) + " has a fault here", ""},
+           {"tools/dashboard/package.json", "    \"typescript\": \"" + ValueOf(tools, "ALL typescript") + "\",", ""},
            {"docs/new.md", "Windows 11, clang-tidy, myllvm " + llvm + ", LLVM " + llvm + "9 and LLVM's 2 parts.", ""},
            {"docs/new.md", "See https://github.com/libsdl-org/SDL/blob/release-2.0.1/x.c.", ""},
            {"docs/changelog/x.md", "SDL is " + sdl + " now.", ""},
@@ -1430,6 +1447,61 @@ namespace
     return breaches;
   }
 
+  constexpr const char* kPorted = "docs/reference/ported-code.txt";
+
+  /** Files with the notice of another project's licence that the packages' list of such code does not name. */
+  Breaches PortedCodeUntold(
+    const Texts& texts
+  )
+  {
+    static const std::regex notice(
+      R"(Permission is hereby granted|Permission to use, copy, modify|Redistribution and use in source)"
+    );
+    Breaches breaches;
+    for (const auto& [name, text] : texts) {
+      if (name != kPorted && std::regex_search(text, notice) && !texts.at(kPorted).contains("  in " + name + "\n")) {
+        breaches.push_back(
+          {name,
+           1,
+           "has the notice of another project's licence, and " + std::string(kPorted) + " does not name the file",
+           "that notice has to go out with each copy of the game, and the packages hold only what stands there",
+           "Add `  in " + name + "` there, with the notice"}
+        );
+      }
+    }
+    return breaches;
+  }
+
+  /** The list, and the sources that a package's programs and scripts are made from. */
+  Texts WithSources()
+  {
+    Texts texts;
+    Read(texts, kPorted);
+    const std::regex sources(R"(.*(\.(h|hpp|cpp|c|inl|lua|fx|hlsl)|/LICENSE))");
+    Read(texts, "src", sources);
+    Read(texts, "data/scfa", sources);
+    return texts;
+  }
+
+  TEST(
+    VersionRules,
+    PortedCodeIsTold
+  )
+  {
+    const Breaches breaches = PortedCodeUntold(WithSources());
+    EXPECT_TRUE(breaches.empty()) << Tell(breaches);
+  }
+
+  TEST(
+    VersionRules,
+    PortedCodeIsTold_FindsEach
+  )
+  {
+    Texts texts = WithSources();
+    texts["src/x.cpp"] = "// Permission is hereby granted, free of charge";
+    ExpectFound(PortedCodeUntold, texts, "src/x.cpp", "does not name the file");
+  }
+
   TEST(
     VersionRules,
     EachLibraryIsToldInFull
@@ -1452,6 +1524,9 @@ namespace
     const std::string go = ValueOf(ToolsOf(Checkout()), "IMAGE go");
     plant("  NEWEST github:libsdl-org/SDL\n", "", "LIBRARY SDL3 has neither NEWEST nor HELD");
     plant("  LICENSE \"zlib\"\n", "", "has no LICENSE");
+    plant("  TEXT all plog/LICENSE\n", "", "LIBRARY plog has neither TEXT nor UNTOLD");
+    plant("  TEXT all plog/", "  TEXT all zstd/", "LIBRARY plog has TEXT all zstd/LICENSE");
+    plant("  TEXT all plog/", "  TEXT window plog/", "LIBRARY plog has TEXT window plog/LICENSE");
     plant("  FOR \"the tests, without gmock\"\n", "", "LIBRARY googletest does not say what it is FOR");
     plant("  COMMIT 99", "  HELD 99", "without its COMMIT");
     plant(

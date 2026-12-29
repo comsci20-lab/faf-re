@@ -59,13 +59,22 @@ namespace scfa::gal::vulkan
       return false;
     }
 
-    /** The file is being written with the cache's `size` bytes. */
+    /** The file has the cache's `size` bytes. */
     void Saved(
       const std::size_t size
     ) noexcept
     {
       mSavedSize = size;
       mLastSize = size;
+    }
+
+    /** The file could not be written at `now`: the next try waits `kQuiet`. */
+    void Failed(
+      const Clock::time_point now
+    ) noexcept
+    {
+      mLastGrowth = now;
+      mLastSaved = now;
     }
 
     [[nodiscard]] std::size_t SavedSize() const noexcept

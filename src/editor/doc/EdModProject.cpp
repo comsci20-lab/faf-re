@@ -335,7 +335,9 @@ namespace scfa::editor
           return false;
         }
         out << text;
-        if (!out.good()) {
+        out.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
+        if (!out) {
+          std::filesystem::remove(temporary, ec);
           return false;
         }
       }

@@ -4,11 +4,11 @@
 
 #pragma once
 
-struct _GUID;
+#include <Windows.h>
 
 namespace moho
 {
 
   /** Added in our engine implementation. */
-  void SND_InstallXactClock(const _GUID* engineClass);
+  void SND_InstallXactClock(const GUID* engineClass);
 } // namespace moho

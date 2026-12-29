@@ -1150,10 +1150,7 @@ namespace moho
     const bool isFocusArmy
   )
   {
-    void* const storage = ::operator new(sizeof(CArmyImpl), std::nothrow);
-    if (storage == nullptr) {
-      return nullptr;
-    }
+    void* const storage = ::operator new(sizeof(CArmyImpl));
 
     try {
       return ::new (storage) CArmyImpl(sim, armyIndex, launchInfo, armySetup, scenarioInfoOptions, isFocusArmy);

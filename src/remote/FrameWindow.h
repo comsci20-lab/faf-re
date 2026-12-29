@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <deque>
 #include <span>
+#include <vector>
 
 #include "remote/wire/EntityFrame.h"
 
@@ -15,9 +16,9 @@
 // lost frame costs freshness, never consistency. The server keeps the frames it sent from that
 // acknowledged one on, at most `kMaxFrames` of them; when the acknowledged frame falls out (or
 // none was acknowledged yet) the next frame goes in full. The client keeps the frames it decoded,
-// as many, and decodes each new one against the frame its header names; a whole frame drops the
-// older ones only when its id restarts, as acknowledgements arrive late and can name a frame
-// before it.
+// as many, and decodes each new one against the frame its header names; the frames older than that
+// one go, as the server never goes back to an older acknowledgement. A whole frame drops the older
+// ones only when its id restarts, as acknowledgements arrive late and can name a frame before it.
 
 namespace scfa::remote
 {
@@ -56,11 +57,31 @@ namespace scfa::remote
   {
   public:
     /**
-     * Decodes one frame against the kept frame its header names (or none for a full frame) and
-     * keeps it. False for a frame whose baseline is not kept, or that does not decode.
+     * Decodes one frame against the kept frame its header names (or none for a full frame) and keeps it: the kept
+     * frame, good until the next call, or null for a frame whose baseline is not kept or that does not decode.
      */
-    [[nodiscard]] bool
-    Decode(std::span<const std::uint8_t> bytes, const wire::SFrameCodec& codec, wire::SViewFrame& out);
+    [[nodiscard]] const wire::SViewFrame* Decode(std::span<const std::uint8_t> bytes, const wire::SFrameCodec& codec);
+
+    /** The same with a copy of the frame in `out`. */
+    [[nodiscard]] bool Decode(
+      const std::span<const std::uint8_t> bytes,
+      const wire::SFrameCodec& codec,
+      wire::SViewFrame& out
+    )
+    {
+      const wire::SViewFrame* const kept = Decode(bytes, codec);
+      if (kept == nullptr) {
+        return false;
+      }
+      out = *kept;
+      return true;
+    }
+
+    /** Frames kept: from the one the newest was decoded against on, once the acknowledgements come back. */
+    [[nodiscard]] std::size_t Kept() const noexcept
+    {
+      return mFrames.size();
+    }
 
     /** The newest frame decoded (what the client acknowledges), or `kNoBaseline`. */
     [[nodiscard]] std::uint32_t Newest() const noexcept
@@ -75,6 +96,9 @@ namespace scfa::remote
     }
 
   private:
-    std::deque<wire::SViewFrame> mFrames; // decoded, oldest first
+    void DropOldest();
+
+    std::deque<wire::SViewFrame> mFrames;    // decoded, oldest first
+    std::vector<wire::SEntityRecord> mSpare; // a dropped frame's records, which the next frame is written over
   };
 } // namespace scfa::remote

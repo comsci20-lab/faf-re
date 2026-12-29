@@ -9,6 +9,7 @@ local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local N = Lang.N
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
@@ -235,7 +236,7 @@ function Build(launcher, page)
         end
         local id, why = FafLibrary_Api(path or '/data/leaderboardRating', query)
         if not id then
-            view.failure = tostring(why)
+            view.failure = EngineSays(why)
             return
         end
         view.jobs[key] = { id = id, done = done }
@@ -364,7 +365,7 @@ function Build(launcher, page)
                         WARN('LAUNCHER: leaderboards: reading ' .. key .. ' failed: ' .. tostring(err))
                     end
                 elseif key == 'page' then
-                    self.failure = (state and state.message ~= '' and state.message) or T("FAF's API didn't answer.")
+                    self.failure = (state and state.message ~= '' and EngineSays(state.message)) or T("FAF's API didn't answer.")
                 end
                 break -- a finished job may start another; the next refresh takes the rest
             end

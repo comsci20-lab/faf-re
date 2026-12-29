@@ -556,14 +556,13 @@ Group:     Look for faults
 For:       A change to the simulation, a container, the network code or the
            replay code, before its pull request. A game in which this build
            differs from the players' own machines would desync.
-Runs:      The build of headless, the game without a window. Then the tools of
-           tools/parity-data: they choose the replays, get the game's files
-           from your Forged Alliance and the rest from FAF, play one replay
-           for each hardware thread at a time, and write the report. Forged
-           Alliance is found as by `play`; where FAF's own data is missing,
-           SCFA_FA_PATH names its folder. The tools run with your python3.
-           One that cannot unpack zstd gets the package that can, in
-           tmp/python of this checkout.
+Runs:      The build of headless, the game without a window. Then
+           scfa_replays (tools/replays): it chooses the replays, gets the
+           game's files from your Forged Alliance and the rest from FAF, plays
+           one replay for each hardware thread at a time, and writes the
+           report. It is built in half a minute, and again only when its own
+           files change. Forged Alliance is found as by `play`; where FAF's
+           own data is missing, SCFA_FA_PATH names its folder.
 Arguments: dev         the player of the games is optimized, without
                        optimization across files and without the recorded
                        profile: while you work

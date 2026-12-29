@@ -230,6 +230,7 @@ namespace scfa::headless
       std::unique_ptr<remote::wire::CSessionTableReaders> tables;
       std::unique_ptr<remote::client::CSyncRebuilder> rebuilder;
       remote::client::CViewFrameMerger merger;
+      remote::wire::SViewFrame merged; // as `CServerViewClient` keeps it
       std::vector<remote::wire::SGridSlot> grids;
       std::vector<remote::wire::SUnitPose> poses;
       std::vector<std::uint32_t> previousIds;

@@ -4,7 +4,7 @@
 // src files too entangled to compile standalone. Each one is a verbatim
 // copy of the engine source it names; keep them in sync (a stale mirror tests
 // nothing). Everything else the harness exercises is compiled straight from
-// src (see build.bat: QuaternionMath.cpp, Vector3f.cpp, X87Math.cpp).
+// src (see difffuzz.cmake: QuaternionMath.cpp, Vector3f.cpp, X87Math.cpp).
 
 #include "moho/math/QuaternionMath.h"
 #include "moho/math/Vector3f.h"

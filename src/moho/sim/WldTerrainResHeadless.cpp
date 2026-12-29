@@ -24,7 +24,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <new>
 #include <vector>
 
 #include "scfa/core/containers/String.h"
@@ -813,5 +812,5 @@ namespace
 
 moho::IWldTerrainRes* moho::WLD_CreateHeadlessTerrainRes()
 {
-  return new (std::nothrow) CWldTerrainResHeadless();
+  return new CWldTerrainResHeadless();
 }

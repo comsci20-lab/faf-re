@@ -18,6 +18,7 @@
 #include <SDL3/SDL.h>
 
 #include "imgui.h"
+#include "moho/app/WindowPlace.h"
 #include "moho/ui/UiRuntimeTypes.h"
 #include "platform/Window.h"
 #include "update/Utf8Path.h"
@@ -436,6 +437,12 @@ moho::WWinLogWindow::WWinLogWindow()
   mSavedWidth = preferences->GetInteger(fa::string(kLogWindowWidthPreferenceKey), kLogWindowGeometryFallback);
   mSavedY = preferences->GetInteger(fa::string(kLogWindowYPreferenceKey), kLogWindowGeometryFallback);
   mSavedX = preferences->GetInteger(fa::string(kLogWindowXPreferenceKey), kLogWindowGeometryFallback);
+  if (mSavedX != kLogWindowGeometryFallback || mSavedY != kLogWindowGeometryFallback) {
+    // The display it was on may be gone. The profile keeps the place there until the window is moved.
+    const WindowArea place = PlaceOnDisplays({mSavedX, mSavedY, mSavedWidth, mSavedHeight});
+    mSavedX = place.x;
+    mSavedY = place.y;
+  }
   SetBounds(mSavedX, mSavedY, mSavedWidth, mSavedHeight);
   // Every change to the output goes through AppendOutput or Clear, which ask for a frame; an idle
   // log window draws nothing (SDL's software renderer drew the whole window every game frame).

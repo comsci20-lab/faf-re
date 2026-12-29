@@ -623,7 +623,7 @@ IAiNavigator* moho::AI_CreatePathingNavigator(
   Unit* const unit
 )
 {
-  auto* const navigator = new (std::nothrow) CAiNavigatorLand(unit);
+  auto* const navigator = new CAiNavigatorLand(unit);
   return navigator;
 }
 
@@ -635,7 +635,7 @@ IAiNavigator* moho::AI_CreateAirNavigator(
   Unit* const unit
 )
 {
-  auto* const navigator = new (std::nothrow) CAiNavigatorAir(unit);
+  auto* const navigator = new CAiNavigatorAir(unit);
   return navigator;
 }
 

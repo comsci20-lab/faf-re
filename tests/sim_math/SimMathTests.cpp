@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <functional>
@@ -340,6 +341,68 @@ namespace
     }
   }
 
+  /** The bits, or NaN: libraries hand on another payload of it, and nothing in the simulation reads that. */
+  template <class T>
+  std::string HexOrNan(
+    const T value
+  )
+  {
+    return std::isnan(value) ? "NaN" : Hex(value);
+  }
+
+  void RunLibraryRounding(
+    Results& results
+  )
+  {
+    static float (*volatile floorOfFloat)(float) = &::floorf;
+    static float (*volatile ceilOfFloat)(float) = &::ceilf;
+    static float (*volatile nearestOfFloat)(float) = &::nearbyintf;
+    static double (*volatile floorOfDouble)(double) = &::floor;
+    static double (*volatile ceilOfDouble)(double) = &::ceil;
+    static double (*volatile scaled)(double, int) = &::ldexp;
+    RunUnary(results, "library_floorf", [](const float x) {
+      return HexOrNan(floorOfFloat(x));
+    });
+    RunUnary(results, "library_ceilf", [](const float x) {
+      return HexOrNan(ceilOfFloat(x));
+    });
+    RunUnary(results, "library_nearbyintf", [](const float x) {
+      return HexOrNan(nearestOfFloat(x));
+    });
+    RunDoubles(results, "library_floor", 1, [](const double* a) {
+      return HexOrNan(floorOfDouble(a[0]));
+    });
+    RunDoubles(results, "library_ceil", 1, [](const double* a) {
+      return HexOrNan(ceilOfDouble(a[0]));
+    });
+    RunDoubles(results, "library_ldexp", 2, [](const double* a) {
+      const auto exponent = static_cast<int>(std::bit_cast<std::uint64_t>(platform::NanToPc(a[1])) >> 40) % 1200 - 600;
+      return HexOrNan(scaled(a[0], exponent));
+    });
+  }
+
+  /** How Lua writes a number, and how it reads that text again. */
+  void RunLibraryNumberTexts(
+    Results& results
+  )
+  {
+    RunDoubles(results, "library_number_text", 1, [](const double* a) -> std::string {
+      if (!std::isfinite(a[0])) {
+        return "not finite";
+      }
+      char text[40];
+      std::snprintf(text, sizeof(text), "%.14g", a[0]);
+      return std::string(text) + " " + Hex(std::strtod(text, nullptr));
+    });
+    // What a script's string.format makes of eighths: many of them lie halfway between two texts.
+    RunDoubles(results, "library_fixed_text", 1, [](const double* a) {
+      const auto eighths = static_cast<std::int16_t>(std::bit_cast<std::uint64_t>(platform::NanToPc(a[0])) >> 32);
+      char text[64];
+      std::snprintf(text, sizeof(text), "%.0f %.1f %.2f", eighths / 8.0, eighths / 8.0, eighths / 8.0);
+      return std::string(text);
+    });
+  }
+
   // --------------------------------------------------------------- the cases
   void RunAll(
     Results& r
@@ -519,9 +582,12 @@ namespace
     RunUnary(r, "logf", [](const float x) {
       return Hex(fa::logf(x));
     });
-    RunFloats(r, "powf", 2, [](const float* a) {
-      return Hex(fa::powf(a[0], a[1]));
-    });
+
+    // Functions of the system's C library that the simulation and its Lua call. Each has one right result, so another
+    // release of the library must not change a row. Called through a volatile pointer, or the compiler would use its
+    // own.
+    RunLibraryRounding(r);
+    RunLibraryNumberTexts(r);
 
     // sqrt as sim code calls it: float in and out, and a widened float in double.
     RunUnary(r, "sqrt_float", [](const float x) {

@@ -9,6 +9,7 @@ local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local N = Lang.N
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
@@ -1282,7 +1283,7 @@ function Build(launcher, page)
             self:Refresh()
         end)
         if not ok then
-            self.status, self.statusColor = T("Can't watch it: %s", tostring(why)), C.bad
+            self.status, self.statusColor = T("Can't watch it: %s", EngineSays(why)), C.bad
             self:Refresh()
         end
     end
@@ -1396,7 +1397,7 @@ function Build(launcher, page)
                         self:Watch()
                     end
                 else
-                    self.status = T('The download failed: %s', tostring(job and job.message or T('no answer')))
+                    self.status = T('The download failed: %s', EngineSays(job and job.message or T('no answer')))
                     self.statusColor = C.bad
                     WARN('LAUNCHER: ' .. self.status)
                 end
@@ -1479,11 +1480,11 @@ function Build(launcher, page)
                     self.vaultTotal = job.totalRecords or 0
                     self.vaultList:ResetScroll()
                     -- A name typed in part: whose games these are.
-                    self.status, self.statusColor = job.message or '', C.subtle
+                    self.status, self.statusColor = EngineSays(job.message or ''), C.subtle
                     LOG('LAUNCHER: replay vault page ' .. self.vaultPage .. ' of ' .. self.vaultPages .. ', ' ..
                         table.getn(job.items) .. ' games' .. ((job.message or '') ~= '' and (': ' .. job.message) or ''))
                 else
-                    self.status = T('The search failed: %s', tostring(job and job.message or T('no answer')))
+                    self.status = T('The search failed: %s', EngineSays(job and job.message or T('no answer')))
                     self.statusColor = C.bad
                     WARN('LAUNCHER: ' .. self.status)
                 end
