@@ -917,10 +917,6 @@ namespace
     OutputRecovery()[engine].mSoundBankFiles[loader].assign(begin, end);
   }
 
-  // Serialize frame and loader DoWork calls with ownership transfers. The recovery worker
-  // never holds this lock, even if XACT blocks indefinitely.
-  std::mutex sAudioWorkLock;
-
   // Set by `SND_Frame` when a DoWork result says the output is gone; read by `SND_RecoverOutput`.
   std::atomic<bool> sOutputLost{false};
   moho::AudioOutputRebuilder sRebuilder;
