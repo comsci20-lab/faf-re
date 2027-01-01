@@ -657,6 +657,9 @@ namespace
       function noop() end
       options, playing = {}, {}
       function import(path)
+          if path == '/scfa/modules/lua/ui/launcher/battle.lua' then
+              return setmetatable({ SoundWanted = function() return true end }, { __index = function() return noop end })
+          end
           if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
           if path == '/lua/user/prefs.lua' then return { GetOption = function(key) return options[key] end } end
           return setmetatable({}, { __index = function() return noop end })

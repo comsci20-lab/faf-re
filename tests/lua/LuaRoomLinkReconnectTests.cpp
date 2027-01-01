@@ -415,11 +415,14 @@ TEST_F(
     assert(button.Right() == 800 and note.Right() == 626 and note.Left() == 425)
     width = 700
     assert(note.Left() == 172)
-    view:SetClassic(false)
+    function ui.ShowsClassic(choice) return choice end
+    view.screenChoices = false
+    view:ShowScreen()
     assert(view.root.visible and not classic.visible)
     button.click()
     assert(opened)
-    view:SetClassic(true)
+    view.screenChoices = true
+    view:ShowScreen()
     assert(not view.root.visible and classic.visible)
   )");
 }

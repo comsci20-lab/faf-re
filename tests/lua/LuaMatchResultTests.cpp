@@ -66,6 +66,9 @@ namespace
           Canvas = function() return canvas end, Px = function() return 1 end,
           Argb = function(color) return color end, WidthChars = string.len, Lights = nothing,
         }
+        function GetSystemTimeSeconds() return 0 end
+        modules['/scfa/modules/lua/ui/game/matchreport.lua'] = {}
+        root.SetNeedsFrameUpdate = nothing
         function GetCursor() return { Show = nothing } end
         function GetFrame() return { GetTopmostDepth = function() return 1 end } end
         function GetGameTime() return '00:00:51' end

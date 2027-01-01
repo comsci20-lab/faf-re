@@ -1796,6 +1796,7 @@ namespace
       options = { mainmenu_bgmovie = true, scfa_menu_music = false }
       local prevImport = import
       function import(path)
+        if path == '/scfa/modules/lua/ui/launcher/battle.lua' then return { SoundWanted = function() return true end } end
         if path == '/lua/maui/movie.lua' then
           return {
             Movie = function(parent)
