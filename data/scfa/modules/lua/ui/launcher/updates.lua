@@ -424,6 +424,9 @@ function Updates:PollGameFiles()
     local started, why = FafGameFiles_Update()
     if started then
         self.gameFilesChecking = true
+        if self.launcher and self.launcher.EnsureMenuMovie then
+            self.launcher:EnsureMenuMovie()
+        end
     else
         -- On a replay's own files, or a start without FAF's init file: nothing to keep current this session.
         LOG('LAUNCHER: game files: no check: ' .. tostring(why))
@@ -443,8 +446,8 @@ function Updates:SafeToRebuild()
     if options and options.pending and options:Changed() > 0 then
         return false
     end
-    -- The battle loading (or its load flag still up on the front end it just left to): once it runs, or is gone.
-    if Battle.Loading and Battle.Loading() and not Battle.InBattle() then
+    -- The battle loads, or was left for something the front end does next: once it runs, or is gone.
+    if not Battle.Settled() then
         return false
     end
     local status = rawget(_G, 'FafOnline_Status') and FafOnline_Status() or {}
@@ -564,6 +567,9 @@ function Updates:CheckBeforeMatch(after)
             end
         end
         self.gameFilesChecking = true
+    end
+    if self.launcher and self.launcher.EnsureMenuMovie then
+        self.launcher:EnsureMenuMovie()
     end
     if not self.matchWaiting then
         self:Notify(T("Checking FAF's game files"), T('The game goes on once they are current.'), nil)

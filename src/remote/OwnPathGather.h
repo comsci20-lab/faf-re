@@ -16,8 +16,10 @@ namespace moho
 
 namespace scfa::remote
 {
-  /** Gathers planned land-unit corner paths for every army bit set in `armyMask`, reading navigator fields directly
-   *  (never calling checksum-folding accessors such as `GetTargetPos`). Clears `outPaths[army]` for each set bit. */
+  /**
+   * Gathers planned land-unit corner paths for every army bit set in `armyMask`, reading navigator fields directly
+   * (never calling checksum-folding accessors such as `GetTargetPos`). Clears `outPaths[army]` for each set bit.
+   */
   void GatherArmyPaths(
     const moho::Sim& sim,
     std::uint32_t armyMask,

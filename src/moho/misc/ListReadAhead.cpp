@@ -35,7 +35,9 @@ namespace
     &moho::ui_ListReadAhead
   );
 
-  /** What FAF's maputil.lua opens for each map, the last two only where they exist, and mods.lua for each mod. */
+  /**
+   * What FAF's maputil.lua opens for each map, the last two only where they exist, and mods.lua for each mod.
+   */
   [[nodiscard]] bool IsListFile(
     const std::filesystem::path& path
   )
@@ -48,7 +50,9 @@ namespace
       name.ends_with("_strings.lua");
   }
 
-  /** The file's length; throws when it can't be read. Shared for deletion, as the player can delete a map meanwhile. */
+  /**
+   * The file's length; throws when it can't be read. Shared for deletion, as the player can delete a map meanwhile.
+   */
   [[nodiscard]] std::uint64_t ReadWhole(
     const std::filesystem::path& path
   )
@@ -63,7 +67,9 @@ namespace
     return bytes;
   }
 
-  /** Every folder below is listed too, as the menu's own search does. */
+  /**
+   * Every folder below is listed too, as the menu's own search does.
+   */
   [[nodiscard]] moho::SListFilesRead ReadFolder(
     const std::filesystem::path& folder
   )
@@ -135,7 +141,7 @@ moho::SListFilesRead moho::UI_ReadListFiles(
 
 void moho::UI_StartListReadAhead()
 {
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS       // system/files-and-paths#text-of-a-path
   static bool sStarted = false; // the interface's thread alone starts the menu
   if (!ui_ListReadAhead || CFG_GetArgOption("/nolistreadahead", 0u, nullptr) || std::exchange(sStarted, true)) {
     return;

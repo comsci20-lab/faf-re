@@ -8,7 +8,8 @@
 // PipelineDeferScope is built on a worker thread, and the draw is skipped until it is ready (a frame or two later),
 // instead of the driver compiling it on the render thread. A compile there took 0.2-0.7 s when a unit type or a
 // shader variant first came into view, a visible freeze. Only the world's per-frame
-// draws open the scope (meshes, the terrain and its decals): a draw that happens once (a thumbnail, a map bake)
+// draws open the scope (meshes, the terrain and its decals, and merged particles, which draw one by one while they
+// wait): a draw that happens once (a thumbnail, a map bake)
 // keeps building its pipeline in place, since skipping it would lose it.
 
 #include <atomic>
@@ -29,7 +30,9 @@
 
 namespace scfa::gal
 {
-  /** `ren_AsyncPipelines`: 1 (the default) builds missing mesh pipelines on worker threads, 0 in place. */
+  /**
+   * `ren_AsyncPipelines`: 1 (the default) builds missing mesh pipelines on worker threads, 0 in place.
+   */
   inline bool gAsyncPipelines = true;
 
   /**
@@ -44,23 +47,35 @@ namespace scfa::gal
    */
   inline constexpr bool kOnePipelineAtATime = SCFA_PLATFORM_ANDROID != 0;
 
-  /** Pipelines building at once at most; a draw that finds them all busy is skipped and asks again next frame. */
+  /**
+   * Pipelines building at once at most; a draw that finds them all busy is skipped and asks again next frame.
+   */
   inline constexpr unsigned kMaxPendingPipelines = 4U;
 
-  /** How many PipelineDeferScope are open (render thread only). */
+  /**
+   * How many PipelineDeferScope are open (render thread only).
+   */
   inline int gPipelineDeferDepth = 0;
 
-  /** Draws that waited for their pipeline, in this frame so far and in the last one (render thread). */
+  /**
+   * Draws that waited for their pipeline, in this frame so far and in the last one (render thread).
+   */
   inline std::uint32_t gDeferredDraws = 0U;
   inline std::uint32_t gLastFrameDeferredDraws = 0U;
 
-  /** Counts the frames, for PipelineWaits.h (render thread). */
+  /**
+   * Counts the frames, for PipelineWaits.h (render thread).
+   */
   inline std::uint32_t gPipelineFrame = 0U;
 
-  /** Whether the pipelines known from earlier games (PipelineList.h) are still being built ahead (render thread). */
+  /**
+   * Whether the pipelines known from earlier games (PipelineList.h) are still being built ahead (render thread).
+   */
   inline bool gPipelineListBuilding = false;
 
-  /** Whether the loading screen stays until those are built (render thread). */
+  /**
+   * Whether the loading screen stays until those are built (render thread).
+   */
   inline bool gPipelineListAwaited = false;
 
   /**
@@ -73,7 +88,9 @@ namespace scfa::gal
    */
   inline bool gPipelineSettle = true;
 
-  /** Frames in which a world draw builds a missing pipeline in place: the frame of the change and the next. */
+  /**
+   * Frames in which a world draw builds a missing pipeline in place: the frame of the change and the next.
+   */
   inline constexpr int kPipelineSettleFrames = 2;
   inline std::atomic<int> gPipelineSettleFramesLeft{0};
 
@@ -86,10 +103,14 @@ namespace scfa::gal
   inline constexpr std::int64_t kPipelineSettleBudgetUs = 250000;
   inline std::int64_t gPipelineSettleSpentUs = 0; // this frame (render thread)
 
-  /** Pipelines building at once while settling: the draws past the budget get theirs a few frames sooner. */
+  /**
+   * Pipelines building at once while settling: the draws past the budget get theirs a few frames sooner.
+   */
   inline constexpr unsigned kMaxPendingPipelinesSettling = 16U;
 
-  /** The world's pipelines were all replaced (an effect created, the world frame's format changed). */
+  /**
+   * The world's pipelines were all replaced (an effect created, the world frame's format changed).
+   */
   inline void SettlePipelines() noexcept
   {
     gPipelineSettleFramesLeft.store(kPipelineSettleFrames, std::memory_order_relaxed);
@@ -100,7 +121,9 @@ namespace scfa::gal
     return gPipelineSettle && gPipelineSettleFramesLeft.load(std::memory_order_relaxed) > 0;
   }
 
-  /** At the end of each frame (render thread). */
+  /**
+   * At the end of each frame (render thread).
+   */
   inline void EndPipelineSettleFrame() noexcept
   {
     gLastFrameDeferredDraws = std::exchange(gDeferredDraws, 0U);
@@ -110,13 +133,17 @@ namespace scfa::gal
     while (left > 0 && !gPipelineSettleFramesLeft.compare_exchange_weak(left, left - 1, std::memory_order_relaxed)) {}
   }
 
-  /** How many builds may run at once now. */
+  /**
+   * How many builds may run at once now.
+   */
   [[nodiscard]] inline unsigned MaxPendingPipelines() noexcept
   {
     return PipelinesSettling() ? kMaxPendingPipelinesSettling : kMaxPendingPipelines;
   }
 
-  /** Counts a settling frame's time in an in-place build or a wait for a worker's (render thread). */
+  /**
+   * Counts a settling frame's time in an in-place build or a wait for a worker's (render thread).
+   */
   struct PipelineSettleTimer
   {
     PipelineSettleTimer() noexcept
@@ -138,7 +165,9 @@ namespace scfa::gal
     std::chrono::steady_clock::time_point mStart;
   };
 
-  /** While one is alive, draws on the render thread may wait for their pipeline. */
+  /**
+   * While one is alive, draws on the render thread may wait for their pipeline.
+   */
   struct PipelineDeferScope
   {
     PipelineDeferScope() noexcept
@@ -159,18 +188,24 @@ namespace scfa::gal
       !(PipelinesSettling() && gPipelineSettleSpentUs < kPipelineSettleBudgetUs);
   }
 
-  /** Who waits for a pipeline that a worker builds. */
+  /**
+   * Who waits for a pipeline that a worker builds.
+   */
   enum class EPipelineNeed
   {
     Now,   ///< a draw of this frame, which is left out until the pipeline is there
     Ahead, ///< nobody yet: the last games used it
   };
 
-  /** The thread at work on a pipeline that nobody needed yet. A draw that comes to miss it makes it urgent. */
+  /**
+   * The thread at work on a pipeline that nobody needed yet. A draw that comes to miss it makes it urgent.
+   */
   class PipelineWorker
   {
   public:
-    /// The worker's first call.
+    /**
+     * The worker's first call.
+     */
     void Begin()
     {
       const std::lock_guard<std::mutex> guard(mLock);
@@ -178,8 +213,10 @@ namespace scfa::gal
       mBegun = true;
     }
 
-    /// Makes the build as urgent as the calling thread until it is done; a thread that has not run yet at the next
-    /// call.
+    /**
+     * Makes the build as urgent as the calling thread until it is done; a thread that has not run yet at the next
+     * call.
+     */
     void Hurry()
     {
       const std::lock_guard<std::mutex> guard(mLock);
@@ -195,13 +232,17 @@ namespace scfa::gal
     bool mBegun = false;
   };
 
-  /** A pipeline that BuildOnWorker makes. */
+  /**
+   * A pipeline that BuildOnWorker makes.
+   */
   template <class Handle>
   struct PipelineBuild : std::future<Handle>
   {
     std::shared_ptr<PipelineWorker> worker; ///< none when the build was urgent from the start
 
-    /// A draw misses the pipeline. Each frame that does, or waits for it, says so again.
+    /**
+     * A draw misses the pipeline. Each frame that does, or waits for it, says so again.
+     */
     void Hurry()
     {
       if (worker && gPipelineHurry) {
@@ -243,8 +284,10 @@ namespace scfa::gal
     return {std::move(result), nullptr};
   }
 
-  /** A finished build's pipeline; a null one when the build threw (it is then kept as a failure, like one the driver
-   * refused), so a worker's exception never reaches the draw that takes it. */
+  /**
+   * A finished build's pipeline; a null one when the build threw (it is then kept as a failure, like one the driver
+   * refused), so a worker's exception never reaches the draw that takes it.
+   */
   template <class Handle>
   [[nodiscard]] Handle TakeBuiltPipeline(
     std::future<Handle>& build

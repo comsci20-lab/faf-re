@@ -59,7 +59,9 @@ namespace moho
       return true;
     }
 
-    /** @brief Stops the owned script before detaching its log target. Shutdown errors propagate. */
+    /**
+     * @brief Stops the owned script before detaching its log target. Shutdown errors propagate.
+     */
     void Close()
     {
       if (!std::exchange(mOwnsScript, false)) {

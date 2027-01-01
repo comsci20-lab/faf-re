@@ -32,11 +32,15 @@ namespace
   constexpr std::uint32_t kWreck = 0x20000001u;
   constexpr std::uint32_t kSunken = 0x20000002u;
 
-  /** Army 0 of three, whose ally is army 2, as the recorder meets it beat by beat. */
+  /**
+   * Army 0 of three, whose ally is army 2, as the recorder meets it beat by beat.
+   */
   class BotTeamView : public testing::Test
   {
   protected:
-    /** One beat with that Lua `Sync` table, and its sample. */
+    /**
+     * One beat with that Lua `Sync` table, and its sample.
+     */
     std::string Sample(
       const int beat,
       const std::string& sync,
@@ -68,7 +72,9 @@ namespace
       return line;
     }
 
-    /** A grid that covers the cell of (x, z) only; none when x is negative. */
+    /**
+     * A grid that covers the cell of (x, z) only; none when x is negative.
+     */
     static SGridSlot Grid(
       const std::uint8_t kind,
       const int x,

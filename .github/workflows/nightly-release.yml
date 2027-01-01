@@ -1,7 +1,8 @@
 name: Nightly release
 
-# Publishes master's head as the latest release unless more than 5 % of that night's Replay parity desynced anew: the x64 and
-# x86 engine, the commits since the previous nightly, and the parity run it passed. Started by hand
+# Publishes master's head as the latest release unless more than 5 % of that night's Replay parity desynced anew, or the
+# newest Shipped tests did not pass: the x64 and x86 engine, the commits since the previous nightly, and the parity run it
+# passed. Started by hand it says how those tests stand and goes on;
 # it only builds and writes the notes, unless `publish` is ticked; with `release` ticked it makes a release
 # (YYYY.MM.NNN, its read-through changelog on top of the notes) instead of a nightly. tools/release/README.md.
 on:
@@ -58,7 +59,7 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       contents: read
-      actions: read # the parity run's report
+      actions: read # the parity run's report, and how the shipped tests ended
     outputs:
       # The tools of the commit to build. One from before cmake/settings/tools.cmake gets this workflow's.
       windows-llvm: ${{ steps.tools.outputs.windows-llvm }}
@@ -78,8 +79,18 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
       - uses: $/.github/actions/python
+      - id: tests
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          retries: 3
+          script: |-
+            const { release } = require('./.github/scripts/shipped-form.js');
+            await release({ github, context, core });
       - id: plan
         env:
+          TESTS: ${{ steps.tests.outputs.line }}
+          HOLD: ${{ steps.tests.outputs.hold }}
+          TESTED: ${{ steps.tests.outputs.tested }}
           GH_TOKEN: ${{ github.token }}
           REF: ${{ github.event.workflow_run.head_sha || inputs.ref }}
           PARITY_RUN: ${{ github.event.workflow_run.id }}
@@ -129,6 +140,13 @@ jobs:
           if [ "$skip" = true ]; then
             echo "$sha already has a $kind: nothing to publish." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
+          # All tests on the code that people download (.github/scripts/shipped-form.js, `release`).
+          echo "$TESTS" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -n "$TESTED" ]; then
+            untested=$(git rev-list --count "$TESTED..$sha" 2>/dev/null || echo "an unknown number of")
+            if [ "$untested" != 0 ]; then echo "Commits of this release that they did not see: $untested" | tee -a "$GITHUB_STEP_SUMMARY"; fi
+          fi
+          if [ "$HOLD" != false ]; then skip=true; fi
           # More than 5 % of the played replays desync where they didn't before: nothing to publish
           # (tools/release/check/ParityGate.h; crashes and other failures don't count). No report at
           # all fails this step.
@@ -169,7 +187,7 @@ jobs:
             echo "$system=$jobs" | tee -a "$GITHUB_OUTPUT"
           done
 
-  # scfa-lua.nx2 made for FAF's files of tonight: tools/fa-lua/refresh.py merges the pull requests in
+  # scfa-lua.nx2 made for FAF's files of tonight: tools/fa-lua/Refresh.cmake merges the pull requests in
   # data/fa-lua/sources.txt onto FAF's deploy branches again, so a FAF release that changed one of the
   # files gets the fix rebuilt for it instead of losing it until someone runs the script. A merge that
   # conflicts leaves that file out for that FAF version. The summary lists what differs from the commit;
@@ -183,13 +201,20 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
-      - uses: $/.github/actions/python
+      - uses: $/.github/actions/tools
+      # A commit from before the refresh was in CMake gets this workflow's, and is refreshed with its own list and patches.
+      - run: |
+          if [ ! -f tools/fa-lua/Refresh.cmake ]; then
+            git fetch --quiet --depth 1 origin "$GITHUB_WORKFLOW_SHA"
+            git checkout --quiet "$GITHUB_WORKFLOW_SHA" -- tools/fa-lua/Refresh.cmake cmake/ScfaNetwork.cmake \
+              cmake/ScfaPolicy.cmake cmake/settings/tools.cmake
+          fi
       - name: Refresh data/fa-lua from FAForever/fa
         continue-on-error: true
         run: |
           git clone --quiet --filter=blob:none --no-checkout https://github.com/FAForever/fa.git "$RUNNER_TEMP/fa"
           status=0
-          python3 tools/fa-lua/refresh.py --fa "$RUNNER_TEMP/fa" > refresh.log 2>&1 || status=$?
+          cmake "-DFA=$RUNNER_TEMP/fa" -P tools/fa-lua/Refresh.cmake > refresh.log 2>&1 || status=$?
           cat refresh.log
           # 3: written, with conflicts left out. Anything else failed, maybe half-way: the commit's data.
           if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then
@@ -204,12 +229,12 @@ jobs:
             case $status in
               0) ;;
               3) echo "Merge conflicts: the files named above are left out for those FAF branches." ;;
-              *) echo "refresh.py failed ($status): the builds use the commit's data/fa-lua." ;;
+              *) echo "Refresh.cmake failed ($status): the builds use the commit's data/fa-lua." ;;
             esac
             if git diff --quiet -- data/fa-lua && [ -z "$(git ls-files --others --exclude-standard data/fa-lua)" ]; then
               echo "Same as the commit's data/fa-lua."
             else
-              echo "Differs from the commit's data/fa-lua (run tools/fa-lua/refresh.py and commit it):"
+              echo "Differs from the commit's data/fa-lua (run tools/fa-lua/Refresh.cmake and commit it):"
               echo '```'
               git diff --stat -- data/fa-lua
               git ls-files --others --exclude-standard data/fa-lua
@@ -256,7 +281,6 @@ jobs:
         with:
           commit: ${{ needs.plan.outputs.sha }}
           downloads: "false"
-          packages: pillow numpy
       # The tag exists only here until the release creates it: the exe reports it as its version.
       - shell: pwsh
         env:
@@ -276,41 +300,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7 # a record: a release that stopped is finished from it, days later too
 
-  # The interface's textures (scfa-ui.nx2) for the Linux package: Chrome draws them, which its container lacks (issue
-  # #898). The other systems' jobs have Chrome and draw their own.
-  ui-textures:
-    needs: plan
-    if: github.repository == 'Draiget/scfa-re' && (needs.plan.outputs.skip != 'true')
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.plan.outputs.sha }}
-          persist-credentials: false
-      - uses: $/.github/actions/python
-        with:
-          packages: pillow numpy
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: dependencies/.downloads
-          key: deps-${{ hashFiles('cmake/settings/tools.cmake') }}
-          restore-keys: deps-
-      - run: cmake -DOUT=build/ui-textures/scfa-ui.nx2 -P tools/ui-textures/archive.cmake
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ui-textures
-          path: build/ui-textures/scfa-ui.nx2
-          if-no-files-found: error
-          retention-days: 7 # a record: a release that stopped is finished from it, days later too
-
   # The native Linux engine (the Linux client, SCFA_LINUX_CLIENT, issue #255) with the pinned toolchain
   # (cmake/settings/tools.cmake) and the headers SDL3 builds its X11,
   # Wayland and audio backends against. It links its libraries in and starts with the oldest glibc that players have
   # (issue #394; tools/release/linux/package.sh checks it). A .tar.gz, as a zip would lose the
   # executable bit.
   build-linux:
-    needs: [plan, fa-lua, ui-textures]
+    needs: [plan, fa-lua]
     if: github.repository == 'Draiget/scfa-re' && (needs.plan.outputs.skip != 'true')
     runs-on: ubuntu-26.04
     strategy:
@@ -332,10 +328,6 @@ jobs:
         with:
           name: fa-lua
           path: build/fa-lua-refreshed
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ui-textures
-          path: build/ui-textures
       - run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           bash tools/linux/toolchain.sh --client
@@ -354,8 +346,7 @@ jobs:
         run: |
           git tag "$TAG" HEAD
           read -ra words <<< "$WORDS"
-          sh ./scfa package "${words[@]}" --version "$TAG" --fa-lua build/fa-lua-refreshed \
-            -DSCFA_UI_TEXTURES_FILE=build/ui-textures/scfa-ui.nx2
+          sh ./scfa package "${words[@]}" --version "$TAG" --fa-lua build/fa-lua-refreshed
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: zip-${{ matrix.name }}
@@ -419,7 +410,6 @@ jobs:
         uses: $/.github/actions/android-build
         with:
           commit: ${{ needs.plan.outputs.sha }}
-          packages: pillow numpy
       - if: *signed
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -512,10 +502,7 @@ jobs:
       - uses: $/.github/actions/tools
         with:
           commit: ${{ needs.plan.outputs.sha }}
-      # For the pictures of the interface, which Chrome draws (tools/ui-textures).
       - uses: $/.github/actions/python
-        with:
-          packages: pillow numpy
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dependencies/.downloads
@@ -660,7 +647,7 @@ jobs:
           cmake -P tools/release/Release.cmake notes zips notes.md player-notes.md
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
       # The signature the game and setup check before they install a release by themselves. Without the key the
-      # release still goes out, and players are told an update exists instead of getting it installed.
+      # release still goes out, but the game and setup refuse to install it until sign-release.yml has signed it.
       # The signing tool is the engine's own code (src/update/ReleaseSigning.h, tools/release-sign).
       - env:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }} # zizmor: ignore[secrets-outside-env] # the repository has no environments

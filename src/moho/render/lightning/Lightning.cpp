@@ -39,7 +39,9 @@ namespace moho
     };
     static_assert(sizeof(LightningConstants) == 112U, "LightningConstants matches the shader's cbuffer");
 
-    /** How much of the storm shows at this camera height: gone from the strategic view, as the rain is. */
+    /**
+     * How much of the storm shows at this camera height: gone from the strategic view, as the rain is.
+     */
     [[nodiscard]] float ShownAt(
       const float zoom
     ) noexcept
@@ -47,7 +49,9 @@ namespace moho
       return std::clamp((800.0f - zoom) / 350.0f, 0.0f, 1.0f);
     }
 
-    /** The land's height at a place, or the water's over it. */
+    /**
+     * The land's height at a place, or the water's over it.
+     */
     [[nodiscard]] float SurfaceAt(
       const IWldTerrainRes& terrain,
       const float x,

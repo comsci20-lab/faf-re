@@ -397,6 +397,8 @@ type fakeMaster struct {
 	beats    []PlaneReport
 	launches []Launch
 	reports  map[string]map[string]any
+	said     []string // every report's room and state, in order
+	state    string   // what the rooms are after a report; empty: the answer doesn't say
 	nonces   map[string]bool
 	early    int // work polls before the first heartbeat (the real master answers them 404)
 }
@@ -448,8 +450,10 @@ func (f *fakeMaster) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/v1/planes/plane1/rooms/"):
 		var rep map[string]any
 		_ = json.Unmarshal(body, &rep)
-		f.reports[strings.TrimPrefix(r.URL.Path, "/api/v1/planes/plane1/rooms/")] = rep
-		_, _ = io.WriteString(w, `{"ok":true}`)
+		room := strings.TrimPrefix(r.URL.Path, "/api/v1/planes/plane1/rooms/")
+		f.reports[room] = rep
+		f.said = append(f.said, fmt.Sprint(room, " ", rep["state"]))
+		_, _ = io.WriteString(w, `{"ok":true,"state":"`+f.state+`"}`)
 	default:
 		w.WriteHeader(404)
 	}

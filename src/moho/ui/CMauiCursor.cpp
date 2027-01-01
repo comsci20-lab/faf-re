@@ -41,8 +41,10 @@ namespace
     return cursor;
   }
 
-  // The engine stats UIWorldViewUpdateCursorEngineStats publishes, each bound
-  // on first use.
+  /**
+   * The engine stats UIWorldViewUpdateCursorEngineStats publishes, each bound
+   * on first use.
+   */
   moho::StatItem* gCameraCursorPositionStat = nullptr;
   moho::StatItem* gCameraCursorElevationStat = nullptr;
   moho::StatItem* gCameraCursorOCellStat = nullptr;
@@ -85,7 +87,9 @@ namespace
     item->StorePrimaryBits(std::bit_cast<std::int32_t>(value));
   }
 
-  // The terrain's height at the cursor's X and Z, under any water.
+  /**
+   * The terrain's height at the cursor's X and Z, under any water.
+   */
   [[nodiscard]] float SampleCursorTerrainElevation(
     const moho::CUIWorldView& worldView,
     const moho::math::Vector3f& cursorWorldPosition
@@ -95,7 +99,9 @@ namespace
     return map->mHeightField->GetElevation(cursorWorldPosition.x, cursorWorldPosition.z);
   }
 
-  // The camera's LOD metric at the cursor, and its focus distance.
+  /**
+   * The camera's LOD metric at the cursor, and its focus distance.
+   */
   void StoreCursorLodAndFocusStats(
     moho::CameraImpl& camera,
     const moho::math::Vector3f& cursorWorldPosition,

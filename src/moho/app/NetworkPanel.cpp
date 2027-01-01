@@ -19,6 +19,7 @@
 #include "scfa/core/utils/Global.h"
 #include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
+#include "moho/app/NetworkPanelScroll.h"
 #include "moho/app/NetworkTray.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/StartupHelpers.h"
@@ -46,7 +47,9 @@ namespace moho
       &net_ShowPanel
     );
 
-    // Window messages the panel reads (winuser.h values; this file stays free of windows.h).
+    /**
+     * Window messages the panel reads (winuser.h values; this file stays free of windows.h).
+     */
     constexpr unsigned kMouseMove = 0x0200;
     constexpr unsigned kLeftDown = 0x0201;
     constexpr unsigned kLeftUp = 0x0202;
@@ -106,21 +109,16 @@ namespace moho
       Click click;
     };
 
-    // What the player did, shared by the window procedure (main thread) and the
-    // draw (render thread).
+    /**
+     * What the player did, shared by the window procedure (main thread) and the
+     * draw (render thread).
+     */
     struct PanelState
     {
       std::mutex mutex;
       Tab tab = Tab::Peers;
       std::optional<std::int64_t> selected;
-      int logScroll = 0; // lines back from the newest
-      int listScroll = 0; // rows down from the top of Peers or ICE servers
-
-      int& Scroll()
-      {
-        return tab == Tab::Log ? logScroll : listScroll;
-      }
-
+      NetworkPanelScroll scroll;
       float mouseX = -1.0f;
       float mouseY = -1.0f;
       std::optional<Box> panel; // as last drawn
@@ -142,7 +140,9 @@ namespace moho
       return state;
     }
 
-    // Only the interactive panel has a scale override. The server stats overlay always follows ui_scale.
+    /**
+     * Only the interactive panel has a scale override. The server stats overlay always follows ui_scale.
+     */
     [[nodiscard]] float UiScale(
       const bool panel = false
     )
@@ -163,8 +163,10 @@ namespace moho
       return NETPANEL_Scale(percent, value.IsNumber() ? std::optional<double>(value.GetNumber()) : std::nullopt);
     }
 
-    // A monospaced face that draws smooth: Consolas from Windows' fonts folder, given to the MSDF registry like the
-    // game's own font files (issue #306), so the panel's text comes from an atlas as the interface's does.
+    /**
+     * A monospaced face that draws smooth: Consolas from Windows' fonts folder, given to the MSDF registry like the
+     * game's own font files (issue #306), so the panel's text comes from an atlas as the interface's does.
+     */
     [[nodiscard]] const char* PanelFace()
     {
       static const bool registered = [] {
@@ -212,7 +214,9 @@ namespace moho
       return columns > 3 ? text.substr(0, static_cast<std::size_t>(columns - 3)) + "..." : text.substr(0, 0);
     }
 
-    // The panel as lines of a character grid (Courier New is monospaced).
+    /**
+     * The panel as lines of a character grid (Courier New is monospaced).
+     */
     struct Item
     {
       int column = 0;
@@ -271,7 +275,9 @@ namespace moho
         Text(text, color);
       }
 
-      // "[ label ]"; wraps to a new line when it doesn't fit.
+      /**
+       * "[ label ]"; wraps to a new line when it doesn't fit.
+       */
       void Button(
         const std::string& label,
         const Click& click,
@@ -290,7 +296,9 @@ namespace moho
         mColumn += width + 1;
       }
 
-      // Buttons flush right on the current line.
+      /**
+       * Buttons flush right on the current line.
+       */
       void RightButtons(
         const std::vector<std::pair<std::string, Click>>& buttons
       )
@@ -325,7 +333,9 @@ namespace moho
       std::vector<Line> mLines;
     };
 
-    /** Plan WP10.10: a server-mode game's bytes from the server by lane: the last seconds' rate and the total. */
+    /**
+     * Plan WP10.10: a server-mode game's bytes from the server by lane: the last seconds' rate and the total.
+     */
     [[nodiscard]] bool BuildServerLanes(
       Builder& b
     )
@@ -361,20 +371,19 @@ namespace moho
         std::snprintf(
           text,
           sizeof(text),
-          "  link: round trip %.0f ms (lowest %.0f), loss %.1f%%, reconnected %u times",
-          link->rttMs,
-          link->rttMinMs,
+          "  link: round trip %s, loss %.1f%%, reconnected %u times",
+          scfa::remote::RoundTripText(*link).c_str(),
           link->lossPercent,
           static_cast<unsigned>(link->reconnects)
         );
         b.Text(text, kDim);
-        if (link->queueing) {
+        if (link->queueMs) {
           b.NewLine();
           std::snprintf(
             text,
             sizeof(text),
             "  The round trip is %.0f ms over its lowest: a queue on the way, most often another download at home.",
-            link->queueMs
+            *link->queueMs
           );
           b.Text(text, kBad);
           b.NewLine();
@@ -665,7 +674,9 @@ namespace moho
       state.flashUntil = Clock::now() + std::chrono::seconds(4);
     }
 
-    // A click on the panel. Main thread; no panel lock held.
+    /**
+     * A click on the panel. Main thread; no panel lock held.
+     */
     void Apply(
       const Click& click,
       void* const window
@@ -676,7 +687,7 @@ namespace moho
       case Click::Kind::Tab: {
         std::lock_guard lock(state.mutex);
         state.tab = click.tab;
-        state.listScroll = 0;
+        state.scroll.Open(click.tab == Tab::Log);
         return;
       }
       case Click::Kind::SelectPeer: {
@@ -738,7 +749,7 @@ namespace moho
       case Click::Kind::Scroll: {
         std::lock_guard lock(state.mutex);
         if (state.tab == click.tab) {
-          state.Scroll() = std::max(0, state.Scroll() + click.step);
+          state.scroll.Set(state.scroll.Rows() + click.step);
         }
         return;
       }
@@ -750,6 +761,9 @@ namespace moho
     const SNetlinkPeerInfo& p
   )
   {
+    if (p.onSteam) {
+      return p.steamRelayed ? "Steam (Valve's relays)" : "Steam (direct)";
+    }
     if (!p.connected || p.localType.empty()) {
       return "-";
     }
@@ -893,7 +907,7 @@ namespace moho
       std::lock_guard lock(state.mutex);
       tab = state.tab;
       selected = state.selected;
-      requestedScroll = state.Scroll();
+      requestedScroll = state.scroll.Rows();
       mouseX = state.mouseX;
       mouseY = state.mouseY;
       position = state.position;
@@ -1061,8 +1075,8 @@ namespace moho
     state.headHeight = headHeight;
     state.hits = std::move(hits);
     // Don't overwrite a wheel or button event received during drawing.
-    if (state.tab == tab && state.Scroll() == requestedScroll) {
-      state.Scroll() = scroll;
+    if (state.tab == tab && state.scroll.Rows() == requestedScroll) {
+      state.scroll.Set(scroll);
     }
   }
 
@@ -1080,7 +1094,7 @@ namespace moho
     const unsigned message,
     const int x,
     const int y,
-    const int wheel
+    const float notches
   )
   {
     PanelState& state = State();
@@ -1157,10 +1171,9 @@ namespace moho
         if (!onPanel) {
           return false;
         }
-        if (wheel != 0) {
+        if (notches != 0.0f) {
           state.pressed.reset();
-          const int up = state.tab == Tab::Log ? 3 : -3;
-          state.Scroll() = std::max(0, state.Scroll() + (wheel > 0 ? up : -up));
+          state.scroll.Turn(notches);
         }
         return true;
       default:

@@ -14,7 +14,9 @@ namespace moho
     constexpr std::int32_t kBlock = 64;
     constexpr float kSamplesPerUnit = 128.0f;
 
-    /// The block a map position lies in; positions off the map read the block at its edge.
+    /**
+     * The block a map position lies in; positions off the map read the block at its edge.
+     */
     [[nodiscard]] std::int32_t BlockAt(
       const float position,
       const std::int32_t blocks

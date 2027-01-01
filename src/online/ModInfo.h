@@ -12,10 +12,14 @@
 
 namespace scfa::online
 {
-  /** The bytes of a mod_info.lua: the game's Lua makes a program of all of it. The largest of 195 had 14 KB. */
+  /**
+   * The bytes of a mod_info.lua: the game's Lua makes a program of all of it. The largest of 195 had 14 KB.
+   */
   inline constexpr std::size_t kLanMostModInfo = 256 * 1024;
 
-  /** What a mod's mod_info.lua says of it. */
+  /**
+   * What a mod's mod_info.lua says of it.
+   */
   struct LanModInfo
   {
     std::string uid;

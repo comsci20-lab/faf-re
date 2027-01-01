@@ -15,7 +15,8 @@
 
 namespace
 {
-  /** The file's text with `\n` at each line's end: a checkout on Windows has `\r\n`, and the tests search over lines.
+  /**
+   * The file's text with `\n` at each line's end: a checkout on Windows has `\r\n`, and the tests search over lines.
    */
   std::string ReadFile(
     const std::string& path
@@ -28,7 +29,9 @@ namespace
     return text;
   }
 
-  /** `text` as a Lua string literal (Lua 5.0 has no long brackets with levels). */
+  /**
+   * `text` as a Lua string literal (Lua 5.0 has no long brackets with levels).
+   */
   std::string Quoted(
     const std::string& text
   )
@@ -158,7 +161,9 @@ namespace
     EXPECT_EQ(Str("return Header(video).title"), "Screen and performance");
   }
 
-  // Every options sync for a new graphics API groups the tab again.
+  /**
+   * Every options sync for a new graphics API groups the tab again.
+   */
   TEST_F(
     LuaOptionsAdvanced,
     GroupingAgainKeepsOneHeaderPerGroup
@@ -184,7 +189,9 @@ namespace
     EXPECT_EQ(Str("return Keys(video)"), "vsync fps_limit ");
   }
 
-  // FAF's Fidelity presets row goes (the Graphics preset sets its rows) and leaves the options map.
+  /**
+   * FAF's Fidelity presets row goes (the Graphics preset sets its rows) and leaves the options map.
+   */
   TEST_F(
     LuaOptionsAdvanced,
     FafsFidelityPresetsRowIsLeftOut
@@ -199,8 +206,10 @@ namespace
     EXPECT_TRUE(Bool("return optionItemMap.fidelity_presets == nil"));
   }
 
-  // Render resolution stays with the screen rows, after the frame rate limit; a row no group names goes under More,
-  // after every group; inside a group the rows follow the group's own order.
+  /**
+   * 3D resolution stays with the screen rows, after the frame rate limit; a row no group names goes under More,
+   * after every group; inside a group the rows follow the group's own order.
+   */
   TEST_F(
     LuaOptionsAdvanced,
     RenderScaleStaysOnTopAndUnknownRowsGoUnderMore
@@ -218,8 +227,10 @@ namespace
     );
   }
 
-  // The frame rate the render resolution holds is a screen row too, right under the render resolution, wherever the
-  // registry listed it.
+  /**
+   * The frame rate the render resolution holds is a screen row too, right under the render resolution, wherever the
+   * registry listed it.
+   */
   TEST_F(
     LuaOptionsAdvanced,
     TheHeldFrameRateFollowsTheRenderResolution
@@ -227,16 +238,22 @@ namespace
   {
     Run(
       "video = { items = {"
+      " Item('render_scale_highest', { renderFeature = true }),"
       " Item('render_scale_fps', { renderFeature = true }), Item('scfa_visual_preset', { renderFeature = true }),"
       " Item('render_scale', { renderFeature = true }), Item('vsync'), Item('taa', { renderFeature = true }),"
       " Item('fps_limit', { renderFeature = true }) } }"
       " ScfaGroupAdvanced(video)"
     );
-    EXPECT_EQ(Str("return Keys(video)"), "scfa_visual_preset # vsync fps_limit render_scale render_scale_fps # taa ");
+    EXPECT_EQ(
+      Str("return Keys(video)"),
+      "scfa_visual_preset # vsync fps_limit render_scale render_scale_fps render_scale_highest # taa "
+    );
   }
 
-  // The rows the engine adds and the group headers are named in the player's language each time the options are
-  // listed; English, a language change back, and a row the game translates itself keep the row's own title.
+  /**
+   * The rows the engine adds and the group headers are named in the player's language each time the options are
+   * listed; English, a language change back, and a row the game translates itself keep the row's own title.
+   */
   TEST_F(
     LuaOptionsAdvanced,
     TheRowsAndHeadersAreNamedInThePlayersLanguage
@@ -302,7 +319,9 @@ namespace
     EXPECT_EQ(Str("return HeaderOf('lighting')"), "Lighting");
   }
 
-  // A player who can't read the game's language finds the way back: the row says "Language" in every one of them.
+  /**
+   * A player who can't read the game's language finds the way back: the row says "Language" in every one of them.
+   */
   TEST_F(
     LuaOptionsAdvanced,
     TheLanguageRowSaysLanguageInEveryLanguage
@@ -323,8 +342,10 @@ namespace
     EXPECT_EQ(Str("return row.title"), "<LOC OPTIONS_0125>Language");
   }
 
-  // FAF's options screen shows a row's help only from its tooltip table: a row without an entry there gets one that
-  // reads the help in the player's language when it is shown, else the row's own tip. FAF's entries stay.
+  /**
+   * FAF's options screen shows a row's help only from its tooltip table: a row without an entry there gets one that
+   * reads the help in the player's language when it is shown, else the row's own tip. FAF's entries stay.
+   */
   TEST_F(
     LuaOptionsAdvanced,
     ARowWithoutAFafTooltipShowsItsHelp
@@ -359,9 +380,11 @@ namespace
     EXPECT_EQ(Str("return tips.options_vsync.description"), "FAF's own text");
   }
 
-  // The tooltip entries the hook of FAF's tooltip table adds (the display, the splat limit, the windowed menu, the
-  // replay rows) show the title and help of the player's language when the tooltip is read; an entry whose title
-  // the game translates keeps its tag, and an entry FAF wrote itself stays FAF's.
+  /**
+   * The tooltip entries the hook of FAF's tooltip table adds (the display, the splat limit, the windowed menu, the
+   * replay rows) show the title and help of the player's language when the tooltip is read; an entry whose title
+   * the game translates keeps its tag, and an entry FAF wrote itself stays FAF's.
+   */
   TEST_F(
     LuaOptionsAdvanced,
     TheTooltipsTheHookAddsFollowTheLanguage
@@ -404,7 +427,9 @@ namespace
     EXPECT_EQ(Str("return Tooltips.options_display_monitor.title"), "FAF");
   }
 
-  // Units Behind Terrain is an Effects row, after the craters, wherever the registry lists it.
+  /**
+   * Units Behind Terrain is an Effects row, after the craters, wherever the registry lists it.
+   */
   TEST_F(
     LuaOptionsAdvanced,
     UnitsBehindTerrainSitsUnderEffects
@@ -437,7 +462,9 @@ namespace
     EXPECT_EQ(Str("return Header(video).title"), "Screen and performance");
   }
 
-  // The Graphics preset's help and every group header have a text in each shipped language.
+  /**
+   * The Graphics preset's help and every group header have a text in each shipped language.
+   */
   TEST_F(
     LuaOptionsAdvanced,
     ThePresetHelpAndTheHeadersHaveEveryShippedLanguage
@@ -456,8 +483,10 @@ namespace
     }
   }
 
-  // Every row the hook groups on the Video tab, and the screen rows the engine adds, has help in each shipped
-  // language; the engine's own rows have a title in each too. FAF's rows are named and explained by the game.
+  /**
+   * Every row the hook groups on the Video tab, and the screen rows the engine adds, has help in each shipped
+   * language; the engine's own rows have a title in each too. FAF's rows are named and explained by the game.
+   */
   TEST_F(
     LuaOptionsAdvanced,
     TheEnginesVideoRowsHaveHelpAndATitleInEveryShippedLanguage
@@ -469,6 +498,7 @@ namespace
       "fps_limit",
       "render_scale",
       "render_scale_fps",
+      "render_scale_highest",
       "render_scale_fast",
       "texture_anisotropy",
       "ground_relief",
@@ -490,6 +520,7 @@ namespace
       "dynlights_quality",
       "particle_quality",
       "soft_particles",
+      "movement_dust",
       "splat_stack",
       "wreck_glow",
       "hit_marks",
@@ -517,6 +548,7 @@ namespace
       "water_sim_wakes",
       "water_particle_wakes",
       "windowed_menu",
+      "scfa_menu_music", // on the Sound tab
     };
     for (const char* language : {"ru", "de", "fr", "pl", "es", "it", "cz", "cn", "tw", "ko", "kk"}) {
       Run(std::string("__language = '") + language + "'");
@@ -542,8 +574,63 @@ namespace
     ));
   }
 
-  // Issue #798: the engine's tooltip replaces FAF's help of "Scale strategic icons", which FAF translates only into
-  // Traditional Chinese; every language the game ships keeps a text of its own (TZM reads the English, as before).
+  /**
+   * Issue #1113: no title of ours says "scale" in any language, as the English ones don't (moho/render/OptionNames.h),
+   * and the rows named after a size or a resolution use one word for it. Several languages have that word for the
+   * map's zoom, too, which one row is about.
+   */
+  TEST_F(
+    LuaOptionsAdvanced,
+    NoTitleSaysScaleInAnyLanguage
+  )
+  {
+    struct Words
+    {
+      const char* language;
+      const char* scale[2]; // how "scale" begins there; a second one is empty when there is none
+      const char* size;
+      const char* resolution;
+    };
+    const Words all[] = {
+      {"ru", {"асштаб", ""}, "Размер", "Разрешение"},
+      {"de", {"kalier", "Maßstab"}, "röße", "uflösung"},
+      {"fr", {"chelle", ""}, "Taille", "Résolution"},
+      {"pl", {"kala ", "kalowan"}, "Rozmiar", "Rozdzielczość"},
+      {"es", {"scala", ""}, "Tamaño", "Resolución"},
+      {"it", {"cala ", "calatura"}, "Dimensione", "Risoluzione"},
+      {"cz", {"ěřítk", "kálov"}, "Velikost", "Rozlišení"},
+      {"cn", {"缩放", ""}, "大小", "分辨率"},
+      {"tw", {"縮放", ""}, "大小", "解析度"},
+      {"ko", {"배율", "스케일"}, "크기", "해상도"},
+      {"kk", {"асштаб", ""}, "өлшем", "ажыратымдылығы"},
+    };
+    for (const Words& words : all) {
+      Run(std::string("__language = '") + words.language + "'");
+      const int count = static_cast<int>(Num("keys = help.TitleKeys() return table.getn(keys)"));
+      ASSERT_GT(count, 50);
+      for (int key = 1; key <= count; ++key) {
+        if (Bool("return keys[" + std::to_string(key) + "] == 'reclaim_prop_zoom'")) {
+          continue;
+        }
+        const std::string title = Str("return help.Title(keys[" + std::to_string(key) + "])") + " ";
+        for (const std::string scale : words.scale) {
+          EXPECT_TRUE(scale.empty() || title.find(scale) == std::string::npos) << words.language << ": " << title;
+        }
+      }
+      for (const char* const row :
+           {"ui_scale", "ui_scale_auto", "menu_scale", "menu_text_scale", "scfa_menu_ice_scale"}) {
+        const std::string title = Str(std::string("return help.Title('") + row + "')");
+        EXPECT_NE(title.find(words.size), std::string::npos) << words.language << ": " << title;
+      }
+      const std::string title = Str("return help.Title('render_scale')");
+      EXPECT_NE(title.find(words.resolution), std::string::npos) << words.language << ": " << title;
+    }
+  }
+
+  /**
+   * Issue #798: the engine's tooltip replaces FAF's help of "Scale strategic icons", which FAF translates only into
+   * Traditional Chinese; every language the game ships keeps a text of its own (TZM reads the English, as before).
+   */
   TEST_F(
     LuaOptionsAdvanced,
     TheIconScaleHelpHasEveryShippedLanguage
@@ -557,8 +644,10 @@ namespace
     }
   }
 
-  // Menu Settings' "ICE debug panel scale": the same English as its option and a text in every shipped language, as its
-  // neighbour "Auto-open ICE debug panel" has.
+  /**
+   * Menu Settings' "ICE debug panel size": the same English as its option and a text in every shipped language, as its
+   * neighbour "Auto-open ICE debug panel" has.
+   */
   TEST_F(
     LuaOptionsAdvanced,
     TheIcePanelScaleHelpHasEveryShippedLanguage
@@ -576,8 +665,10 @@ namespace
     }
   }
 
-  // Options > Gameplay > Queue Over Reclaim: the same English as its option and a text in every shipped language, as
-  // its neighbour Transport Pre-orders has.
+  /**
+   * Options > Gameplay > Queue Over Reclaim: the same English as its option and a text in every shipped language, as
+   * its neighbour Transport Pre-orders has.
+   */
   TEST_F(
     LuaOptionsAdvanced,
     TheQueueOverReclaimHelpHasEveryShippedLanguage
@@ -596,7 +687,9 @@ namespace
     }
   }
 
-  // Options > Gameplay > Queue Over Dying Structures: the same.
+  /**
+   * Options > Gameplay > Queue Over Dying Structures: the same.
+   */
   TEST_F(
     LuaOptionsAdvanced,
     TheQueueOverDyingHelpHasEveryShippedLanguage
@@ -614,7 +707,9 @@ namespace
     }
   }
 
-  // Options > Gameplay > Faster Unit Response: help and a title in every shipped language.
+  /**
+   * Options > Gameplay > Faster Unit Response: help and a title in every shipped language.
+   */
   TEST_F(
     LuaOptionsAdvanced,
     TheFasterUnitResponseRowHasHelpAndATitleInEveryShippedLanguage
@@ -634,7 +729,9 @@ namespace
     }
   }
 
-  // Options > Gameplay > Snap Blocked Buildings: the same.
+  /**
+   * Options > Gameplay > Snap Blocked Buildings: the same.
+   */
   TEST_F(
     LuaOptionsAdvanced,
     TheSnapBlockedBuildingsHelpHasEveryShippedLanguage
@@ -654,8 +751,10 @@ namespace
     }
   }
 
-  // Options > Interface > Show Lifebars Only When Damaged: the same English as its option and a text in every shipped
-  // language.
+  /**
+   * Options > Interface > Show Lifebars Only When Damaged: the same English as its option and a text in every shipped
+   * language.
+   */
   TEST_F(
     LuaOptionsAdvanced,
     TheLifebarsOnlyWhenDamagedHelpHasEveryShippedLanguage
@@ -674,8 +773,10 @@ namespace
     }
   }
 
-  // data/scfa/lua/options/options.lua wraps the game's own setter of the display option, which the options call at the
-  // start: an error there leaves every option after it unset.
+  /**
+   * data/scfa/lua/options/options.lua wraps the game's own setter of the display option, which the options call at the
+   * start: an error there leaves every option after it unset.
+   */
   TEST_F(
     LuaOptionsAdvanced,
     TheDisplayOptionStillCallsTheGamesSetter
@@ -706,8 +807,10 @@ namespace
     EXPECT_EQ(Num("return changed"), 3.0);
   }
 
-  // While the command line sets the mode, Primary Adapter's default is 'overridden', which a new profile stores. FAF's
-  // SetCurrent asks the option what to save in its place: never a resolution the player didn't choose.
+  /**
+   * While the command line sets the mode, Primary Adapter's default is 'overridden', which a new profile stores. FAF's
+   * SetCurrent asks the option what to save in its place: never a resolution the player didn't choose.
+   */
   TEST_F(
     LuaOptionsAdvanced,
     TheCommandLinesModeIsSavedAsBorderless
@@ -732,10 +835,12 @@ namespace
     EXPECT_TRUE(Bool("return item.ignore('1920,1080,60') == nil and item.ignore('windowed') == nil"));
   }
 
-  // Interface text (data/scfa/modules/lua/ui/interfacetext.lua): MSDF fonts or Original; the remastered UI look draws
-  // every interface text with MSDF fonts whatever the player chose, and the options screens show the row locked while
-  // the look's value being edited is On. A profile that saved the old third choice (1, Small text original) gets MSDF
-  // fonts.
+  /**
+   * Interface text (data/scfa/modules/lua/ui/interfacetext.lua): MSDF fonts or Original; the remastered UI look draws
+   * every interface text with MSDF fonts whatever the player chose, and the options screens show the row locked while
+   * the look's value being edited is On. A profile that saved the old third choice (1, Small text original) gets MSDF
+   * fonts.
+   */
   class LuaInterfaceText : public scfa_lua_tests::LuaFixture
   {
   protected:
@@ -814,8 +919,10 @@ namespace
     EXPECT_EQ(Num("return written"), 1.0);
   }
 
-  // FAF's options.lua carries the entry with three choices; data/scfa/lua/options/options.lua takes it over with two,
-  // keeping FAF's title, and the choice goes through interfacetext.lua instead of FAF's setter.
+  /**
+   * FAF's options.lua carries the entry with three choices; data/scfa/lua/options/options.lua takes it over with two,
+   * keeping FAF's title, and the choice goes through interfacetext.lua instead of FAF's setter.
+   */
   TEST_F(
     LuaInterfaceText,
     TheOptionTakesOverFafsEntryWithTwoChoices
@@ -847,7 +954,9 @@ namespace
     EXPECT_TRUE(Bool("return options.video.items[2].locked == text.Locked"));
   }
 
-  // The row goes from Video, where FAF's entry and the block above put it, to Interface after Remastered UI look.
+  /**
+   * The row goes from Video, where FAF's entry and the block above put it, to Interface after Remastered UI look.
+   */
   TEST_F(
     LuaInterfaceText,
     TheRowMovesToInterfaceAfterTheLook
@@ -872,7 +981,9 @@ namespace
     EXPECT_EQ(Str("return options.ui.items[4].key"), "ui_scale");
   }
 
-  // FAF's entry may sit in Interface already: it still ends up once, after Remastered UI look.
+  /**
+   * FAF's entry may sit in Interface already: it still ends up once, after Remastered UI look.
+   */
   TEST_F(
     LuaInterfaceText,
     TheRowInInterfaceMovesAfterTheLook
@@ -928,8 +1039,10 @@ namespace
     EXPECT_TRUE(Bool("return text.Locked(nil) == nil"));
   }
 
-  // The options screens' check (optionspage.lua, Locked): an option's `locked` decides with the values being edited, an
-  // error in it leaves the row open, and an option without one is never locked.
+  /**
+   * The options screens' check (optionspage.lua, Locked): an option's `locked` decides with the values being edited, an
+   * error in it leaves the row open, and an option without one is never locked.
+   */
   TEST_F(
     LuaOptionsAdvanced,
     AnOptionsLockedCheckSeesTheValuesBeingEdited
@@ -959,8 +1072,10 @@ namespace
     EXPECT_TRUE(Bool("return Locked(nil, {}) == nil"));
   }
 
-  // Issue #798: FAF's "Scale strategic icons" sets only ui_StrategicIconScale; the hook makes it scale missiles in
-  // flight (ui_ProjectileIconScale) too, at the start and on Apply, after FAF's own setter.
+  /**
+   * Issue #798: FAF's "Scale strategic icons" sets only ui_StrategicIconScale; the hook makes it scale missiles in
+   * flight (ui_ProjectileIconScale) too, at the start and on Apply, after FAF's own setter.
+   */
   class LuaOptionsIconScale : public scfa_lua_tests::LuaFixture
   {
   protected:
@@ -1047,8 +1162,10 @@ namespace
     EXPECT_TRUE(Bool("return saved.graphics_api == 'auto' and saved.vsync == 1"));
   }
 
-  // The language's default is its value now, set each time the options are listed: a saved language that is not
-  // installed reads as 'us', and Defaults in a match must not save that.
+  /**
+   * The language's default is its value now, set each time the options are listed: a saved language that is not
+   * installed reads as 'us', and Defaults in a match must not save that.
+   */
   TEST_F(
     LuaOptionsAdvanced,
     DefaultsInAMatchLeaveALanguageThatIsNotInstalled

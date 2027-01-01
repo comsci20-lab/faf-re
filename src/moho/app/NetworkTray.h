@@ -21,8 +21,10 @@ namespace moho
 {
   extern bool net_TrayIcon;
 
-  // Shared by the tray menu and the network panel (#322). `owner` is a window of the calling thread (an HWND): the
-  // clipboard needs one. Windows only.
+  /**
+   * Shared by the tray menu and the network panel (#322). `owner` is a window of the calling thread (an HWND): the
+   * clipboard needs one. Windows only.
+   */
   [[nodiscard]] std::string NETDIAG_OpenLogFolder(void* owner);
   [[nodiscard]] std::string NETDIAG_LogFilePath(); // the game's /log file, empty without one
   [[nodiscard]] std::string NETDIAG_Text();        // the build, every link, the log file, the network log lines
@@ -30,13 +32,19 @@ namespace moho
   [[nodiscard]] bool NETDIAG_CopyText(void* owner, const std::string& text);
 #endif
 
-  // Shows the icon from now until NETTRAY_Stop or the end of the process.
-  // Idempotent. Any thread.
+  /**
+   * Shows the icon from now until NETTRAY_Stop or the end of the process.
+   * Idempotent. Any thread.
+   */
   void NETTRAY_Start();
 
-  // Forward launcher notices only while another application has focus.
+  /**
+   * Forward launcher notices only while another application has focus.
+   */
   void NETTRAY_LauncherNotice(const std::string& title, const std::string& text);
 
-  // Removes the icon. Any thread but the icon's own.
+  /**
+   * Removes the icon. Any thread but the icon's own.
+   */
   void NETTRAY_Stop();
 } // namespace moho

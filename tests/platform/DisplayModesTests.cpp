@@ -69,7 +69,9 @@ namespace
     EXPECT_TRUE(Has(WithModeInUse(kListed, {1512, 982, 0}), {1512, 982, 0}));
   }
 
-  // A profile's 1920,1080,0 from a display that told no rate, on a display that lists 1920x1080 at 165 Hz.
+  /**
+   * A profile's 1920,1080,0 from a display that told no rate, on a display that lists 1920x1080 at 165 Hz.
+   */
   TEST(
     DisplayModes,
     TheProfilesModeIsListedUnderItsOwnKey
@@ -90,7 +92,9 @@ namespace
     EXPECT_TRUE(Has(WithModeInUse(kListed, {1920, 1080, 165, 2.0f}), {1920, 1080, 165, 2.0f}));
   }
 
-  // The list on macOS has sizes in pixels: a scaled mode of the player's own arrives there as the picture it is.
+  /**
+   * The list on macOS has sizes in pixels: a scaled mode of the player's own arrives there as the picture it is.
+   */
   TEST(
     DisplayModes,
     AScaledModeOfThePlayersOwnGivesItsPictureSize
@@ -125,7 +129,9 @@ namespace
     EXPECT_TRUE(early.Take(2u, 1, &menu)); // changes between the start's lists and the first frame
   }
 
-  // With Display on Automatic the list is that of the display the window is on, and no display event tells of a move.
+  /**
+   * With Display on Automatic the list is that of the display the window is on, and no display event tells of a move.
+   */
   TEST(
     DisplayModes,
     TheListsAreMadeAnewWhenTheWindowMovesToAnotherDisplay
@@ -148,8 +154,10 @@ namespace
     EXPECT_FALSE(inMatch.Take(0u, 2, &menu));
   }
 
-  // On macOS a tool such as BetterDisplay runs a display at 120 or 164.99 Hz while its mode goes on saying 60 (issue
-  // #1190). The rate of the mode counted then.
+  /**
+   * On macOS a tool such as BetterDisplay runs a display at 120 or 164.99 Hz while its mode goes on saying 60 (issue
+   * #1190). The rate of the mode counted then.
+   */
   TEST(
     RefreshRate,
     TheScreenIsBelievedAndNotItsMode

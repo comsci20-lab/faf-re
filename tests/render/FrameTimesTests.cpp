@@ -28,7 +28,9 @@ namespace
     EXPECT_EQ(LimitOf(result, 60.0), Limit::Unknown);
   }
 
-  // The rate is frames by time, not the mean of each frame's own rate, which a few short frames would raise.
+  /**
+   * The rate is frames by time, not the mean of each frame's own rate, which a few short frames would raise.
+   */
   TEST(
     FrameTimes,
     RateIsFramesByTime
@@ -81,7 +83,9 @@ namespace
     EXPECT_NEAR(result.worldShare, 0.5, 1e-6);
   }
 
-  // The share of the time spent on the card counts only frames whose wait is known.
+  /**
+   * The share of the time spent on the card counts only frames whose wait is known.
+   */
   TEST(
     FrameTimes,
     WaitForTheCard

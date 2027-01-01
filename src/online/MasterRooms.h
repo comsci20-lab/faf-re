@@ -29,7 +29,9 @@ namespace scfa::online
     bool you = false;
   };
 
-  /** One room as the master shows it to this player. */
+  /**
+   * One room as the master shows it to this player.
+   */
   struct MasterRoom
   {
     std::string id;
@@ -39,21 +41,26 @@ namespace scfa::online
     std::string state;   ///< open, launching, handed, failed, closed
     std::string waiting; ///< why an open room can't start on a server now; empty when it can
     std::string error;
-    std::string join; ///< this player's join line, once handed
+    std::string join; ///< this player's join line, once the room's lobby or its game stands on a server
     int gameVersion = 0;
     int maxPlayers = 0;
     bool needsCode = false;
+    bool lobby = false;  ///< its players set the game up in a lobby on a server, which is up or about to be (#854)
     bool member = false; ///< this player is in it
     bool yours = false;  ///< this player owns it
     std::vector<RoomMember> members;
 
-    /** Whether everyone is ready and there are enough players for a game. */
+    /**
+     * Whether everyone is ready and there are enough players for a game.
+     */
     [[nodiscard]] bool AllReady() const;
   };
 
   [[nodiscard]] MasterRoom ReadMasterRoom(const JsonNode& node);
 
-  /** What a new room is made of. */
+  /**
+   * What a new room is made of.
+   */
   struct NewRoom
   {
     std::string name;
@@ -64,11 +71,15 @@ namespace scfa::online
     int maxPlayers = 0;
   };
 
-  /** Follows the master's rooms on a thread of its own and does what the player asks, in order. */
+  /**
+   * Follows the master's rooms on a thread of its own and does what the player asks, in order.
+   */
   class MasterRooms
   {
   public:
-    /** One call of the master's API with the player's sign-in: its answer when it says `ok`, else why not. */
+    /**
+     * One call of the master's API with the player's sign-in: its answer when it says `ok`, else why not.
+     */
     using Caller = std::function<
       std::expected<JsonNode, std::string>(const char* method, const std::string& path, const std::string& body)>;
 
@@ -79,7 +90,9 @@ namespace scfa::online
       Failed,
     };
 
-    /** What the launcher draws. */
+    /**
+     * What the launcher draws.
+     */
     struct View
     {
       State state = State::Connecting;
@@ -87,12 +100,15 @@ namespace scfa::online
       std::vector<std::string> regions; ///< the ones that take games now
       std::vector<MasterRoom> rooms;
       std::optional<MasterRoom> own; ///< the room the player is in, or was until it failed or closed
+      std::string ownCode;           ///< its join code; empty for a room from before this start of the game
       std::string refusal;           ///< why the last thing the player asked for didn't go; empty when it did
       bool busy = false;             ///< something the player asked for is on its way
     };
 
     explicit MasterRooms(Caller call);
-    /** Leaves an open room: a member who isn't there would keep the others from starting. */
+    /**
+     * Leaves an open room: a member who isn't there would keep the others from starting.
+     */
     ~MasterRooms();
     MasterRooms(const MasterRooms&) = delete;
     MasterRooms& operator=(const MasterRooms&) = delete;
@@ -104,9 +120,13 @@ namespace scfa::online
     void Leave();
     void SetReady(bool ready);
     void StartGame();
-    /** The launcher has taken the own room's end (its join line, or why it failed): it is no longer shown. */
+    /**
+     * The launcher has taken the own room's end (its join line, or why it failed): it is no longer shown.
+     */
     void Forget();
-    /** While a game runs nothing is asked. */
+    /**
+     * While a game runs nothing is asked.
+     */
     void SetPaused(bool paused);
 
   private:
@@ -122,6 +142,7 @@ namespace scfa::online
       const char* method = "POST";
       std::string path;
       std::string body;
+      std::string code; ///< Enter: the room's join code
     };
 
     void Ask(Wish wish);
@@ -140,7 +161,9 @@ namespace scfa::online
     std::thread mThread;
   };
 
-  /** The calls over HTTP. `tokens`: where the player's FAF access token comes from. */
+  /**
+   * The calls over HTTP. `tokens`: where the player's FAF access token comes from.
+   */
   [[nodiscard]] MasterRooms::Caller CallMasterOverHttp(
     std::string baseUrl,
     std::string userAgent,

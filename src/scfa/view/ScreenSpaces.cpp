@@ -16,9 +16,11 @@ namespace scfa::view
       return extent.width > 0 && extent.height > 0;
     }
 
-    // The largest area of the window with the picture's shape. Where the two shapes are the same to the nearest pixel,
-    // of the window or of the picture, it is the whole window: 1280x720 fills 1366x768, and that fills 1920x1080,
-    // without a bar one pixel wide.
+    /**
+     * The largest area of the window with the picture's shape. Where the two shapes are the same to the nearest pixel,
+     * of the window or of the picture, it is the whole window: 1280x720 fills 1366x768, and that fills 1920x1080,
+     * without a bar one pixel wide.
+     */
     [[nodiscard]] Area Fit(
       const Extent window,
       const Extent picture
@@ -46,7 +48,9 @@ namespace scfa::view
       return {(window.width - area.width) / 2, (window.height - area.height) / 2, area.width, area.height};
     }
 
-    // The pixel of a row of `to` under the middle of pixel `value` of a row of `from`, both rows equally long.
+    /**
+     * The pixel of a row of `to` under the middle of pixel `value` of a row of `from`, both rows equally long.
+     */
     [[nodiscard]] int PixelUnder(
       const int value,
       const int from,

@@ -25,6 +25,9 @@ namespace moho
     }
     if ((cuts & kRayCutRoofs) != 0U) {
       text += "#define SCFA_RAY_ROOFS 1\n";
+      if ((cuts & kRayCutCloser) != 0U) {
+        text += "#define SCFA_RAY_ROOFS_CLOSER 1\n";
+      }
     }
     if ((cuts & kRayCutReadOnce) != 0U) {
       text += "#define SCFA_AO_READ_ONCE 1\n";

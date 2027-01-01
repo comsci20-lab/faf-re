@@ -15,7 +15,9 @@
 
 namespace
 {
-  // The corner is a whole number of texels, within what a float can hold at this distance.
+  /**
+   * The corner is a whole number of texels, within what a float can hold at this distance.
+   */
   [[nodiscard]] bool OnGrid(
     const float value,
     const float extent,
@@ -99,9 +101,11 @@ TEST(
   EXPECT_LT(held, wide / 5.0f) << "zooming in gives the resolution back";
 }
 
-// Added in our engine implementation (ren_ShadowCascades): a world point looked up through any tile that
-// holds it lands on the texel that tile drew it into, and a tile answers only inside its own viewport,
-// clear of the gutter.
+/**
+ * Added in our engine implementation (ren_ShadowCascades): a world point looked up through any tile that
+ * holds it lands on the texel that tile drew it into, and a tile answers only inside its own viewport,
+ * clear of the gutter.
+ */
 TEST(
   ShadowCascadeFit,
   TilesMapTheWholeViewCoordinateOntoTheirViewport
@@ -162,8 +166,10 @@ TEST(
   EXPECT_EQ(clipped.box[1], 0.0f);
 }
 
-// ren_ShadowTileOnce: a point is looked up in the finest tile that answers for it, up to `margin` texels to each side.
-// Whatever such a lookup can reach in a tile must have been drawn there, or be out of reach of what was left out.
+/**
+ * ren_ShadowTileOnce: a point is looked up in the finest tile that answers for it, up to `margin` texels to each side.
+ * Whatever such a lookup can reach in a tile must have been drawn there, or be out of reach of what was left out.
+ */
 TEST(
   ShadowCascadeFit,
   NothingLeftOutOfATileCanBeSeenInIt

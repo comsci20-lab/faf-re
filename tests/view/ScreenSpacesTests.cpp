@@ -57,7 +57,9 @@ namespace
     {1, 1}
   };
 
-  // Every picture in every window: larger, smaller, of another shape.
+  /**
+   * Every picture in every window: larger, smaller, of another shape.
+   */
   template <class Check>
   void ForEachPair(
     const Check check

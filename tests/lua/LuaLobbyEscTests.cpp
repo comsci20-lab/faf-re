@@ -77,7 +77,9 @@ namespace
     EXPECT_EQ(Str("return pressed"), "shown leave? ");
   }
 
-  // The main menu over the room: Esc returns to the room after the dialogs on top, never through FAF's leaving.
+  /**
+   * The main menu over the room: Esc returns to the room after the dialogs on top, never through FAF's leaving.
+   */
   TEST_F(
     LuaLobbyEsc,
     TheMainMenuOverTheRoomGoesBeforeLeaving
@@ -107,7 +109,9 @@ namespace
   class LuaLobbyExit : public scfa_lua_tests::LuaLobbyHookFixture
   {
   protected:
-    // FAF's function (lobby.lua), whose last step leaves the program: the engine's way back to the launcher.
+    /**
+     * FAF's function (lobby.lua), whose last step leaves the program: the engine's way back to the launcher.
+     */
     const char* BeforeHook() const override
     {
       return R"(

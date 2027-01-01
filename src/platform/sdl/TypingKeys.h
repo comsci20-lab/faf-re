@@ -77,7 +77,9 @@ namespace platform::window::sdl
     {SDL_SCANCODE_INTERNATIONAL3, 0x7D, 0xE2},
   };
 
-  /** @brief The key at a scan code; null for one that types no sign. */
+  /**
+   * @brief The key at a scan code; null for one that types no sign.
+   */
   [[nodiscard]] constexpr const TypingKey* FindTypingKey(
     SDL_Scancode scancode
   ) noexcept
@@ -100,7 +102,9 @@ namespace platform::window::sdl
     return (code >= '0' && code <= '9') || (code >= 'A' && code <= 'Z');
   }
 
-  /** @brief The code of a sign that has one of its own; 0 for another. */
+  /**
+   * @brief The code of a sign that has one of its own; 0 for another.
+   */
   [[nodiscard]] constexpr int CodeOfSign(
     const SDL_Keycode sign
   ) noexcept

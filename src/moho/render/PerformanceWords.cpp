@@ -171,6 +171,10 @@ namespace moho::perfpanel
      {"потеряно {1} %", "{1} % verloren", "{1} % perdus", "utracono {1} %", "{1} % perdidos", "{1} % persi", "ztraceno {1} %", "丢失 {1} %", "遺失 {1} %", "{1} % 손실", "{1} % жоғалды"}},
     {"relay, {1}",
      {"ретранслятор, {1}", "Relay, {1}", "relais, {1}", "przekaźnik, {1}", "relé, {1}", "relay, {1}", "relay, {1}", "中继，{1}", "中繼，{1}", "릴레이, {1}", "релей, {1}"}},
+    {"Steam",
+     {"Steam", "Steam", "Steam", "Steam", "Steam", "Steam", "Steam", "Steam", "Steam", "Steam", "Steam"}},
+    {"Steam, {1}",
+     {"Steam, {1}", "Steam, {1}", "Steam, {1}", "Steam, {1}", "Steam, {1}", "Steam, {1}", "Steam, {1}", "Steam，{1}", "Steam，{1}", "Steam, {1}", "Steam, {1}"}},
     {"{1} behind, {2} resends",
      {"отстаёт на {1}, повторов {2}", "{1} zurück, {2} neu gesendet", "{1} en retard, {2} renvois", "{1} w tyle, ponowień {2}", "{1} por detrás, {2} reenvíos", "{1} in ritardo, {2} reinvii", "pozadu {1}, znovu odesláno {2}", "落后 {1}，重发 {2}", "落後 {1}，重發 {2}", "{1} 뒤처짐, 재전송 {2}", "{1} артта, {2} қайта жіберу"}},
     // In place of a number: cut where the window ends, so in at most 33 letters.

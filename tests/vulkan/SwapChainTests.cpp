@@ -32,7 +32,9 @@ namespace
   constexpr VkImageUsageFlags kAllCopies =
     VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
 
-  /** A surface whose current transform is `current` (the identity allowed too), of `currentExtent`. */
+  /**
+   * A surface whose current transform is `current` (the identity allowed too), of `currentExtent`.
+   */
   VkSurfaceCapabilitiesKHR Sized(
     const VkSurfaceTransformFlagBitsKHR current,
     const VkExtent2D currentExtent

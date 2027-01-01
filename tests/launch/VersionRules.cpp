@@ -44,7 +44,9 @@ namespace
     "   ";
   constexpr const char* kCode = R"((?!.*\.(md|cpp|h|hpp|inl|lua|hlsli?|java|js|ts)$).*)";
 
-  /** A way to write a version down: how it is found in a line, where, and what to do in place of it. */
+  /**
+   * A way to write a version down: how it is found in a line, where, and what to do in place of it.
+   */
   struct Form
   {
     std::string name;
@@ -140,7 +142,8 @@ namespace
 
   // ---- What stands elsewhere ----
 
-  /** Files whose declarations have another home than the rows, each with its reason. One that hides nothing has to go.
+  /**
+   * Files whose declarations have another home than the rows, each with its reason. One that hides nothing has to go.
    */
   struct Elsewhere
   {
@@ -166,13 +169,17 @@ namespace
       {R"(src/moho/app/MapGenerator\.cpp)", {kDigest}, "each release of the map generator that a replay may name", ""},
       {R"(data/fa-lua/manifest\.txt)",
        {kDigest},
-       "what tools/fa-lua/refresh.py took from FAF's branches, file by file",
+       "what tools/fa-lua/Refresh.cmake took from FAF's branches, file by file",
        ""},
       {R"(cmake/Scfa(PgoNames|FafUidKey)\.cmake)",
        {kDigest},
        "of bytes that are made or read here, not of a download",
        ""},
       {R"(android/README\.md|android/app/.*\.java)", {kDigest}, "the certificate that the app is signed with", ""},
+      {R"(docs/measurements/SIM_SPEED_FORECAST\.md)",
+       {kDigest},
+       "of the study's own archive and plan beside it, for a reader to compare; nothing fetches them",
+       ""},
       {R"(dependencies/patches/.*\.md)", {kText}, "measured with that release, which is a fact about it", ""},
       {R"(cmake/ScfaTools\.cmake)", {"an image"}, "words that its own check of a version has to refuse", ""},
       {R"(docs/rules/.*\.md)", {kAddress}, "the example of what is wrong", ""},
@@ -180,7 +187,9 @@ namespace
     return homes;
   }
 
-  /** The files that download something, each with what it does about versions. */
+  /**
+   * The files that download something, each with what it does about versions.
+   */
   struct Fetcher
   {
     std::string files;
@@ -196,18 +205,20 @@ namespace
       {R"(cmake/launch/commands/update\.cmake)", "the mods of the player, in the version that their author gives"},
       {R"(cmake/launch/with\.cmake|tests/launch/on-windows\.cmake)", "commits of the project itself"},
       {R"(tools/release/macos/build\.sh|\.github/workflows/nightly-release\.yml)", "commits of the project itself"},
+      {R"(\.github/workflows/sign-release\.yml)", "the list of files of a release of ours, which it signs"},
       {R"(tools/linux/toolchain\.sh|\.github/actions/(android|windows)-build/get-\w+\.(sh|ps1))",
        "a tool by its row, compared with the digest there"},
-      {R"(tools/netcompare/Dockerfile|android/map_java\.py)", "a library by its row, with its digest"},
       {R"(tools/(deploy/deploy-remote\.ps1|provision/cloud-init\.sh\.tmpl))", "asks a server of ours how it is"},
-      {R"(cmake/ScfaNetwork\.cmake|scripts/perf/vault_scan\.py|tools/(replay-parity|server-shadow)/\w+\.py|\.github/workflows/parity-prewarm\.yml)",
+      {R"(cmake/ScfaNetwork\.cmake|\.github/workflows/parity-prewarm\.yml)",
        "replays and data of FAF, which people play and nobody builds with"},
-      {R"(cmake/launch/systems/linux\.cmake|tools/ui-textures/render\.py)", "tells people what to install"},
+      {R"(cmake/launch/systems/linux\.cmake)", "tells people what to install"},
     };
     return fetchers;
   }
 
-  /** Lists of versions that a package manager reads, by the one of Dependabot that raises them. */
+  /**
+   * Lists of versions that a package manager reads, by the one of Dependabot that raises them.
+   */
   struct Manifest
   {
     std::string files;
@@ -225,7 +236,9 @@ namespace
     return manifests;
   }
 
-  /** The files that other package managers read. None is here, so whoever brings the first one names its home. */
+  /**
+   * The files that other package managers read. None is here, so whoever brings the first one names its home.
+   */
   constexpr const char* kStrangers =
     R"((.*/)?(vcpkg(-configuration)?\.json|conanfile\.(txt|py)|Pipfile(\.lock)?|pyproject\.toml|setup\.(py|cfg)|)"
     R"(poetry\.lock|uv\.lock|environment\.ya?ml|\.python-version|[^/]*\.(cs|vcx|fs)proj|packages\.config|global\.json|)"
@@ -237,7 +250,9 @@ namespace
 
   // ---- Looking ----
 
-  /** A declaration of a version. */
+  /**
+   * A declaration of a version.
+   */
   struct Declaration
   {
     int line = 0;
@@ -257,7 +272,8 @@ namespace
     return text;
   }
 
-  /** What people call a row, in small letters, with its version.
+  /**
+   * What people call a row, in small letters, with its version.
    */
   struct Name
   {
@@ -339,7 +355,9 @@ namespace
     return names;
   }
 
-  /** The name that stands before the version at `at`, over `v`, `release`, brackets and the address of a link. */
+  /**
+   * The name that stands before the version at `at`, over `v`, `release`, brackets and the address of a link.
+   */
   const Name* NameBefore(
     const std::vector<Name>& names,
     const std::string_view line,
@@ -383,7 +401,9 @@ namespace
     return best;
   }
 
-  /** Whether `version`, found in a text, is the one of the row: a commit is often written with its first digits. */
+  /**
+   * Whether `version`, found in a text, is the one of the row: a commit is often written with its first digits.
+   */
   bool IsVersionOf(
     const std::string& version,
     const Name& name
@@ -393,7 +413,9 @@ namespace
       (name.version.size() == 40 && version.size() >= 8 && name.version.starts_with(version));
   }
 
-  /** The rows of one system whose version a line of a guide says, whole or its first numbers: LLVM 18 of 18.1.8. */
+  /**
+   * The rows of one system whose version a line of a guide says, whole or its first numbers: LLVM 18 of 18.1.8.
+   */
   std::vector<std::pair<std::string, const Name*>> SystemsIn(
     const std::string_view line,
     const std::vector<Name>& names
@@ -428,8 +450,10 @@ namespace
     return all;
   }
 
-  /** What a Dockerfile fetches with ADD, each as its digest and address, and the names of its stages. An instruction
-   * may go over several lines. */
+  /**
+   * What a Dockerfile fetches with ADD, each as its digest and address, and the names of its stages. An instruction
+   * may go over several lines.
+   */
   void AddedByDocker(
     const std::string& text,
     Declarations& all,
@@ -462,7 +486,9 @@ namespace
     }
   }
 
-  /** Each declaration in a file. The names are those of the rows. */
+  /**
+   * Each declaration in a file. The names are those of the rows.
+   */
   Declarations LookAt(
     const std::string& file,
     const std::string& text,
@@ -638,7 +664,9 @@ namespace
     return text;
   }
 
-  /** The files that Git knows in this checkout, or that a commit would add. */
+  /**
+   * The files that Git knows in this checkout, or that a commit would add.
+   */
   const std::vector<std::string>& Tracked()
   {
     static const std::vector<std::string> files = [] {
@@ -654,7 +682,9 @@ namespace
     return files;
   }
 
-  /** The files that this change differs in from upstream's master, or nothing when all of them count. */
+  /**
+   * The files that this change differs in from upstream's master, or nothing when all of them count.
+   */
   const std::optional<std::vector<std::string>>& Changed()
   {
     static const std::optional<std::vector<std::string>> files = []() -> std::optional<std::vector<std::string>> {
@@ -672,7 +702,9 @@ namespace
     return files;
   }
 
-  /** What to look at: the changed files, and all when the rows, or what finds the declarations, are among them. */
+  /**
+   * What to look at: the changed files, and all when the rows, or what finds the declarations, are among them.
+   */
   std::vector<std::string> ToLookAt(
     const std::vector<std::string>& tracked,
     const std::optional<std::vector<std::string>>& changed
@@ -683,6 +715,7 @@ namespace
       "tests/launch/VersionRules.cpp",
       "tests/launch/Versions.h",
       "tests/launch/Rules.h",
+      "tests/CppText.h",
       "tests/launch/changed.cmake",
       "cmake/launch/change.cmake",
       "cmake/launch/steps.cmake",
@@ -705,7 +738,9 @@ namespace
 
   using Facts = std::map<std::string, Declarations>;
 
-  /** The folders in which Dependabot looks, by its ecosystems. */
+  /**
+   * The folders in which Dependabot looks, by its ecosystems.
+   */
   std::map<std::string, std::set<std::string>> DependabotOf(
     const std::string& text
   )
@@ -728,7 +763,9 @@ namespace
     return all;
   }
 
-  /** The addresses that the rows of the libraries give, with their versions. */
+  /**
+   * The addresses that the rows of the libraries give, with their versions.
+   */
   std::set<std::string> AddressesOf(
     const Tools& tools
   )
@@ -744,7 +781,9 @@ namespace
     return all;
   }
 
-  /** Whether a row gives this digest to this very address. */
+  /**
+   * Whether a row gives this digest to this very address.
+   */
   bool IsDigestOf(
     const Tools& tools,
     const std::string& digest,
@@ -775,7 +814,9 @@ namespace
     });
   }
 
-  /** What Docker or Go cannot read from the rows: a copy, which has to be equal. */
+  /**
+   * What Docker or Go cannot read from the rows: a copy, which has to be equal.
+   */
   bool IsCopy(
     const Tools& tools,
     const std::string& file,
@@ -806,7 +847,9 @@ namespace
     return false;
   }
 
-  /** The declarations without a home, and with two. */
+  /**
+   * The declarations without a home, and with two.
+   */
   Breaches Homeless(
     const Facts& facts,
     const Tools& tools,
@@ -876,7 +919,9 @@ namespace
     return breaches;
   }
 
-  /** The lists above that nothing needs any more. Only a look at all files can tell. */
+  /**
+   * The lists above that nothing needs any more. Only a look at all files can tell.
+   */
   Breaches NeedlessHomes(
     const Facts& facts,
     const Tools& tools
@@ -934,7 +979,9 @@ namespace
     return breaches;
   }
 
-  /** Rows of libraries and images that lack something, or that have a second place among the rows. */
+  /**
+   * Rows of libraries and images that lack something, or that have a second place among the rows.
+   */
   Breaches RowsWithGaps(
     const Texts& texts
   )
@@ -1085,7 +1132,9 @@ namespace
     return breaches;
   }
 
-  /** The patches that no row names. */
+  /**
+   * The patches that no row names.
+   */
   Breaches PatchesOfNobody(
     const Texts& texts
   )
@@ -1112,7 +1161,9 @@ namespace
     return breaches;
   }
 
-  /** The submodules whose commit in Git is not the one of their row. `links` is what `git ls-files -s` says. */
+  /**
+   * The submodules whose commit in Git is not the one of their row. `links` is what `git ls-files -s` says.
+   */
   Breaches SubmodulesThatDiffer(
     const Tools& tools,
     const std::string& links
@@ -1205,7 +1256,9 @@ namespace
     return text;
   }
 
-  /** What the rule says of one file with this text. */
+  /**
+   * What the rule says of one file with this text.
+   */
   Breaches Of(
     const std::string& file,
     const std::string& text
@@ -1374,7 +1427,9 @@ namespace
     EXPECT_GT(Tracked().size(), 5000) << "Git names too few files";
   }
 
-  /** The texts and scripts that name a word of the rows which no row has: a word goes, and its readers stay. */
+  /**
+   * The texts and scripts that name a word of the rows which no row has: a word goes, and its readers stay.
+   */
   Breaches WordsOfNoRow(
     const Texts& texts
   )
@@ -1449,7 +1504,9 @@ namespace
 
   constexpr const char* kPorted = "docs/reference/ported-code.txt";
 
-  /** Files with the notice of another project's licence that the packages' list of such code does not name. */
+  /**
+   * Files with the notice of another project's licence that the packages' list of such code does not name.
+   */
   Breaches PortedCodeUntold(
     const Texts& texts
   )
@@ -1472,7 +1529,9 @@ namespace
     return breaches;
   }
 
-  /** The list, and the sources that a package's programs and scripts are made from. */
+  /**
+   * The list, and the sources that a package's programs and scripts are made from.
+   */
   Texts WithSources()
   {
     Texts texts;

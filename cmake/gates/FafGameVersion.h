@@ -23,17 +23,25 @@ namespace scfa::gates::faf_version
 {
   inline constexpr std::string_view kHeader = "src/moho/sim/FafGameVersionNumber.h";
 
-  /** The oldest and the latest version of the header's text. @throws Failure when it lacks one. */
+  /**
+   * The oldest and the latest version of the header's text. @throws Failure when it lacks one.
+   */
   [[nodiscard]] std::pair<int, int> SupportedRange(std::string_view header);
 
-  /** The `version = N` of a mod_info.lua, nothing when it has none. */
+  /**
+   * The `version = N` of a mod_info.lua, nothing when it has none.
+   */
   [[nodiscard]] std::optional<int> ModVersion(std::string_view modInfo);
 
   struct Answer
   {
-    /** What each branch has, a line for each, and what the engine supports. */
+    /**
+     * What each branch has, a line for each, and what the engine supports.
+     */
     Words seen;
-    /** The branches that are ahead of the engine. */
+    /**
+     * The branches that are ahead of the engine.
+     */
     Words refused;
   };
 

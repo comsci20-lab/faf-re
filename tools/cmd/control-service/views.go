@@ -50,6 +50,35 @@ type youView struct {
 	Seat  int    `json:"seat,omitempty"`
 	Join  string `json:"join,omitempty"`
 	Watch string `json:"watch,omitempty"`
+
+	// Of the viewer's own seat in a running game, for the way back after a crash: the server lost the player and keeps
+	// the seat for ReturnSeconds more (left out when the server doesn't say), or gave it up.
+	Lost          bool     `json:"lost,omitempty"`
+	Gone          bool     `json:"gone,omitempty"`
+	ReturnSeconds *float64 `json:"return_seconds,omitempty"`
+}
+
+// readSeat takes the viewer's own seat from the lobby server's status, which knows it as `uid`.
+func (y *youView) readSeat(status json.RawMessage, uid int, stale bool) {
+	var st struct {
+		Seats []struct {
+			UID           int      `json:"uid"`
+			Lost          bool     `json:"lost"`
+			Gone          bool     `json:"gone"`
+			ReturnSeconds *float64 `json:"return_seconds"`
+		} `json:"seats"`
+	}
+	if len(status) == 0 || json.Unmarshal(status, &st) != nil {
+		return
+	}
+	for _, seat := range st.Seats {
+		if seat.UID == uid {
+			y.Lost, y.Gone = seat.Lost, seat.Gone
+			if !stale { // the host's answer is old: its time has run on
+				y.ReturnSeconds = seat.ReturnSeconds
+			}
+		}
+	}
 }
 
 // lobbyView is a lobby as one viewer may see it. Join and watch lines are credentials: a viewer gets their own
@@ -135,6 +164,7 @@ func viewLobby(cfg *Config, who Principal, s *LobbyState) lobbyView {
 		}
 		if who.UID != 0 && player == who.UID && seat.Kind == "human" {
 			you.Seat, you.Join = seat.Seat, seat.Join
+			you.readSeat(s.Status, seat.UID, s.Stale)
 		}
 		v.Seats = append(v.Seats, sv)
 	}

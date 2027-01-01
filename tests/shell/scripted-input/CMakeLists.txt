@@ -5,6 +5,7 @@ list(TRANSFORM SCFA_SCRIPTED_INPUT_SOURCES PREPEND "${PROJECT_SOURCE_DIR}/src/")
 add_executable(scfa_scripted_input_tests EXCLUDE_FROM_ALL
   TestInputQueueTests.cpp TestInputScriptTests.cpp TestInputTargetsTests.cpp
   TestInputKeyboardTests.cpp TestInputPointerTests.cpp TestInputDialogsTests.cpp
+  "${PROJECT_SOURCE_DIR}/tests/shell/TouchTimersTests.cpp"
   ${SCFA_SCRIPTED_INPUT_SOURCES})
 target_include_directories(scfa_scripted_input_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
 if(WIN32)

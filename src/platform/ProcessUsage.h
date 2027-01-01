@@ -10,7 +10,9 @@
 
 namespace platform::process
 {
-  /** What this process has used so far. A 0 is "the system did not tell". */
+  /**
+   * What this process has used so far. A 0 is "the system did not tell".
+   */
   struct Usage
   {
     double cpuSeconds = 0.0; ///< processor time of all threads, in the system and outside it, since the start
@@ -23,9 +25,13 @@ namespace platform::process
     std::uint64_t memory = 0;
   };
 
-  /** A few system calls: for about once a second, not for each frame. */
+  /**
+   * A few system calls: for about once a second, not for each frame.
+   */
   [[nodiscard]] Usage ReadUsage() noexcept;
 
-  /** Bytes of main memory that the computer has; 0 when the system did not tell. */
+  /**
+   * Bytes of main memory that the computer has; 0 when the system did not tell.
+   */
   [[nodiscard]] std::uint64_t MemoryOfTheComputer() noexcept;
 } // namespace platform::process

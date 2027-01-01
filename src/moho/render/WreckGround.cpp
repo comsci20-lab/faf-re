@@ -52,7 +52,9 @@ namespace moho
     constexpr float kPlatePixels = 3.5f;          // below this the edge is less than one pixel thick
     constexpr std::uint32_t kPlateVertices = 12U;
     constexpr std::uint32_t kPieceVertices = 60U;
-    // A scorch's grid: cells of one unit or more along a side, for wrecks up to a tank's size and for larger ones.
+    /**
+     * A scorch's grid: cells of one unit or more along a side, for wrecks up to a tank's size and for larger ones.
+     */
     constexpr std::uint32_t kSmallCells = 8U;
     constexpr std::uint32_t kLargeCells = 24U;
     constexpr float kScorchReach = 2.1f;    // the shader's SCORCH_REACH
@@ -66,12 +68,16 @@ namespace moho
       float at[2];
       float heat;
       float seed;
-      // Scorches use the radius and strength. Pieces use both half spans, heading and half length instead.
+      /**
+       * Scorches use the radius and strength. Pieces use both half spans, heading and half length instead.
+       */
       std::array<float, 4> shape;
     };
     static_assert(sizeof(WreckInstance) == 32, "WreckInstance matches Wreck in the shader");
 
-    // Take the footprint just once. A world-aligned box grows wider as a long hull turns.
+    /**
+     * Take the footprint just once. A world-aligned box grows wider as a long hull turns.
+     */
     std::array<float, 4> PieceScatter(
       const MeshInstance& mesh,
       const float radius

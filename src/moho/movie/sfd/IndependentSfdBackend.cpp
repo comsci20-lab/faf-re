@@ -34,7 +34,9 @@ namespace moho::sfd
     long volume{};
     std::atomic<ErrorCallback> errorCallback{};
     std::atomic<std::uint32_t> errorParameter{};
-    // What the queues may hold before Decode fails the movie.
+    /**
+     * What the queues may hold before Decode fails the movie.
+     */
     constexpr std::size_t queueLimit = 128 * 1024 * 1024;
   } // namespace
   void ReportError(
@@ -88,8 +90,10 @@ namespace moho::sfd
       sink.reset();
       ReportError(("FAF SFD: " + filename + ": " + error.what()).c_str());
     }
-    // Only this thread uses the decoder between Open and Close, so a frame's decode leaves the
-    // mutex free for the render thread's CurrentFrame.
+    /**
+     * Only this thread uses the decoder between Open and Close, so a frame's decode leaves the
+     * mutex free for the render thread's CurrentFrame.
+     */
     void Decode(
       std::unique_lock<std::mutex>& lock
     )

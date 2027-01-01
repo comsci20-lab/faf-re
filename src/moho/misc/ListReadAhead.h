@@ -22,25 +22,35 @@ namespace moho
 {
   struct SVFSMountPoint;
 
-  /** `ui_ListReadAhead`: 1 (the default) reads the menu's list files ahead. */
+  /**
+   * `ui_ListReadAhead`: 1 (the default) reads the menu's list files ahead.
+   */
   extern bool ui_ListReadAhead;
 
-  /** What UI_ReadListFiles has read. */
+  /**
+   * What UI_ReadListFiles has read.
+   */
   struct SListFilesRead
   {
     std::size_t files{0};
     std::uint64_t bytes{0};
   };
 
-  /** The mounted folders of the maps and mods: each one's own, or the one that holds them all. Not a whole game folder
-   * mounted at `/`, as the original game's own data paths have it. */
+  /**
+   * The mounted folders of the maps and mods: each one's own, or the one that holds them all. Not a whole game folder
+   * mounted at `/`, as the original game's own data paths have it.
+   */
   [[nodiscard]] std::vector<std::filesystem::path> UI_ListFolders(const fa::vector<SVFSMountPoint>& mountpoints);
 
-  /** Reads the lists' files under the folders with this many threads. One that can't be read isn't counted. */
+  /**
+   * Reads the lists' files under the folders with this many threads. One that can't be read isn't counted.
+   */
   SListFilesRead UI_ReadListFiles(const std::vector<std::filesystem::path>& folders, std::size_t threads);
 
-  /** The menu starts: reads the lists' files in the background, once in a run of the program. Windows only: elsewhere
+  /**
+   * The menu starts: reads the lists' files in the background, once in a run of the program. Windows only: elsewhere
    * no scanner stands before a first open, and the mounted folders' names are lowered, which a file system that heeds
-   * case doesn't find. */
+   * case doesn't find.
+   */
   void UI_StartListReadAhead();
 } // namespace moho

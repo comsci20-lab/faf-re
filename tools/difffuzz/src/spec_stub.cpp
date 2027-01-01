@@ -27,7 +27,9 @@ namespace difffuzz
 {
   namespace spec
   {
-    // Register encodings for the mod/rm and SIB-free forms used below.
+    /**
+     * Register encodings for the mod/rm and SIB-free forms used below.
+     */
     constexpr unsigned kRegEax = 0, kRegEbx = 3;
 
     int BuildStub(

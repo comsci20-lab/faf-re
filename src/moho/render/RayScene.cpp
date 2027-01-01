@@ -10,11 +10,13 @@
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/RaySceneRefit.h"
 #include "scfa/gal/RenderProfiler.h"
 #include "scfa/gal/effects/RayTracedShadows.h"
 #include "moho/render/AmbientOcclusion.h"
 #include "moho/render/AmbientOcclusionRenderer.h"
 #include "moho/render/BounceLight.h"
+#include "moho/render/RayKernels.h"
 #include "moho/console/CConCommand.h"
 #include "moho/mesh/Mesh.h"
 #include "moho/mesh/MeshBatch.h"
@@ -27,20 +29,34 @@
 
 namespace moho
 {
-  // Added in our engine implementation: the ray-traced scene the water reflections, ray AO and bounce light trace.
+  /**
+   * Added in our engine implementation: the ray-traced scene the water reflections, ray AO and bounce light trace.
+   */
   int ren_RayWaterReflections = 0;
   float ren_RayWaterReach = 400.0f;
-  // Alpha-tested meshes (trees) in the scene too, tested against their texture where a ray meets them.
+  /**
+   * Alpha-tested meshes (trees) in the scene too, tested against their texture where a ray meets them.
+   */
   int ren_RayAlphaMeshes = 1;
-  // The traced ground takes one height sample every this many cells; 0 picks it from the map size.
+  /**
+   * The traced ground takes one height sample every this many cells; 0 picks it from the map size.
+   */
   int ren_RayTerrainStep = 0;
-  // The most triangles of meshes seen for the first time that go into the scene in one frame (see PiecesFor).
+  /**
+   * The most triangles of meshes seen for the first time that go into the scene in one frame (see PiecesFor).
+   */
   int ren_RayBuildBudget = 24000;
-  // A frame without a shadow map builds the scene from the view's own mesh batch instead of gathering the view a
-  // second time for it.
+  /**
+   * A frame without a shadow map builds the scene from the view's own mesh batch instead of gathering the view a
+   * second time for it.
+   */
   int ren_RayViewBatch = 1;
-  // Ambient and bounce light leave out the rays that stay above everything in the scene (RayRoofs.h).
+  /**
+   * Ambient and bounce light leave out the rays that stay above everything in the scene (RayRoofs.h).
+   */
   int ren_RayRoofs = 1;
+  int ren_RayRoofsCloser = 1;
+  int ren_RayRoofsAhead = 1;
 
   namespace
   {
@@ -75,12 +91,32 @@ namespace moho
       "from the meshes the view gathers for its own drawing, 0 gathers the view a second time for it.",
       &ren_RayViewBatch
     );
+    TConVar<int> gTConVar_ren_RayRoofsCloser(
+      "ren_RayRoofsCloser",
+      "ren_RayRoofs: 1 (default) a ray that the map of heights doesn't rule out is looked at again in cells half as "
+      "wide, down to half a unit for units and buildings, before it is traced; 0 one look, as before. The picture is "
+      "the same.",
+      &ren_RayRoofsCloser
+    );
+    TConVar<int> gTConVar_ren_RayRoofsAhead(
+      "ren_RayRoofsAhead",
+      "ren_RayRoofs: 1 (default) a worker thread lays the frame's meshes out in the map of heights while the main "
+      "thread draws the shadow map, 0 the main thread does it before. The map is the same.",
+      &ren_RayRoofsAhead
+    );
     TConVar<int> gTConVar_ren_RayRoofs(
       "ren_RayRoofs",
       "ren_RayAo and ren_RayBounce: 1 (default) rays that stay above everything the ray-traced scene holds along their "
       "way, by a map of its heights, aren't traced, as they would meet nothing; 0 every ray is traced, as before. The "
       "picture is the same.",
       &ren_RayRoofs
+    );
+    TConVar<int> gTConVar_ren_RayRefit(
+      "ren_RayRefit",
+      "Ray-traced scene: for how many frames in a row (15 the default) the last scene is fitted to pieces that moved a "
+      "little, before it is built anew; it is at once when a piece comes, goes or jumps. 0 builds it in every frame in "
+      "which something moved, as before. The picture is the same.",
+      &scfa::gal::gRayRefits
     );
     TConVar<int> gTConVar_ren_RayTerrainStep(
       "ren_RayTerrainStep",
@@ -92,11 +128,15 @@ namespace moho
     constexpr int kTerrainTileCells = 64;
     constexpr int kTerrainFullDetailCells = 1024;
 
-    // Tiles rehashed per frame after the heights change: 64 covers a 10 km map's whole field in one frame
-    // (65 x 65 samples a tile), and keeps an 81 km map's (257 x 257 a tile) to about 8 MB a frame.
+    /**
+     * Tiles rehashed per frame after the heights change: 64 covers a 10 km map's whole field in one frame
+     * (65 x 65 samples a tile), and keeps an 81 km map's (257 x 257 a tile) to about 8 MB a frame.
+     */
     constexpr std::size_t kTerrainTilesPerFrame = 64U;
 
-    /** Hash of `count` height samples, eight bytes at a time. */
+    /**
+     * Hash of `count` height samples, eight bytes at a time.
+     */
     [[nodiscard]] std::uint64_t HashHeights(
       const std::uint16_t* const samples,
       const std::size_t count,
@@ -357,7 +397,7 @@ namespace moho
           ray.texture = texture;
           mInstances.push_back(ray);
           if (mRoofsWanted) {
-            mRoofs.AddMesh(ray.transform, pieces->bounds[bone]);
+            mRoofBounds.push_back(pieces->bounds[bone]);
           }
         }
       }
@@ -505,9 +545,71 @@ namespace moho
     }
   }
 
+  std::uint32_t RayScene::RoofCuts() noexcept
+  {
+    return ren_RayRoofsCloser > 0 ? kRayCutRoofs | kRayCutCloser : kRayCutRoofs;
+  }
+
+  scfa::gal::GpuBuffer* RayScene::RoofBuffer()
+  {
+    if (mRoofsPending) {
+      FinishRoofs();
+    }
+    return mRoofsReady ? mRoofBuffer.get() : nullptr;
+  }
+
+  void RayScene::LayOutRoofs(
+    void* const scene
+  )
+  {
+    auto& self = *static_cast<RayScene*>(scene);
+    const scfa::gal::RayInstance* const instances = self.mInstances.data() + self.mRoofFirst;
+    for (std::size_t index = 0U; index < self.mRoofBounds.size(); ++index) {
+      self.mRoofs.AddMesh(instances[index].transform, self.mRoofBounds[index]);
+    }
+    self.mRoofs.FinishMeshes(self.mRoofNarrowest);
+    self.mRoofsChanged = self.mRoofs.Meshes() != self.mUploadedMeshes;
+    if (self.mRoofsChanged) {
+      self.mUploadedMeshes = self.mRoofs.Meshes();
+    }
+  }
+
+  void RayScene::StartRoofs()
+  {
+    mRoofNarrowest = ren_RayRoofsCloser > 0 ? 0.5f : 1.0f;
+    mRoofsPending = true;
+    CUserWorkerPool::Get().Start(mRoofWork, &RayScene::LayOutRoofs, this);
+    if (ren_RayRoofsAhead <= 0) {
+      FinishRoofs();
+    }
+  }
+
+  void RayScene::FinishRoofs()
+  {
+    mRoofsPending = false;
+    try {
+      CUserWorkerPool::Get().Finish(mRoofWork);
+      mRoofsReady = UploadRoofs();
+    } catch (...) {
+      mUploadedMeshes.clear(); // the buffer may not hold them
+      throw;
+    }
+  }
+
+  void RayScene::DropRoofs() noexcept
+  {
+    if (!mRoofsPending) {
+      return;
+    }
+    mRoofsPending = false;
+    try {
+      CUserWorkerPool::Get().Finish(mRoofWork);
+    } catch (...) {}
+    mUploadedMeshes.clear(); // it says what was laid out, which never reached the buffer
+  }
+
   bool RayScene::UploadRoofs()
   {
-    mRoofs.FinishMeshes();
     const std::uint32_t elements = mRoofs.Capacity();
     const bool fresh = mRoofBuffer == nullptr || elements != mRoofElements;
     if (fresh) {
@@ -517,7 +619,6 @@ namespace moho
       desc.capacity = elements;
       mRoofBuffer = mDevice->CreateGpuBuffer(desc);
       mRoofElements = elements;
-      mUploadedMeshes.clear();
       if (mRoofBuffer == nullptr) {
         return false; // every ray is traced
       }
@@ -528,9 +629,8 @@ namespace moho
       }
     }
     const std::vector<std::uint16_t>& meshes = mRoofs.Meshes();
-    if (meshes != mUploadedMeshes) {
+    if (mRoofsChanged || (fresh && !meshes.empty())) {
       mDevice->UpdateGpuBuffer(*mRoofBuffer, 0U, static_cast<std::uint32_t>(meshes.size() / 2U), meshes.data());
-      mUploadedMeshes = meshes;
     }
     return true;
   }
@@ -561,6 +661,7 @@ namespace moho
   )
   {
     mWaitsForViewBatch = false;
+    DropRoofs(); // a frame that read nothing of its scene
     scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     const std::uint64_t epoch = scfa::gal::gRaySceneEpoch.load();
     if (device != mDevice || epoch != mEpoch) {
@@ -591,9 +692,11 @@ namespace moho
     mRoofsWanted = ren_RayRoofs > 0 && (ren_RayAo > 0 || ren_RayBounce > 0);
     mRoofs.TraceGround(false);
     mRoofs.ClearMeshes();
+    mRoofBounds.clear();
     if (heightField != nullptr) {
       AddTerrain(*heightField);
     }
+    mRoofFirst = mInstances.size();
     AddMeshes(meshRenderer, meshes);
     if (!device->SetRayInstances(
           mInstances.data(),
@@ -604,7 +707,9 @@ namespace moho
       PublishOff();
       return false;
     }
-    mRoofsReady = mRoofsWanted && UploadRoofs();
+    if (mRoofsWanted) {
+      StartRoofs();
+    }
     if (mBuildMilliseconds > 2.0 && mBuildLogs < 24U) {
       ++mBuildLogs;
       scfa::Logf(

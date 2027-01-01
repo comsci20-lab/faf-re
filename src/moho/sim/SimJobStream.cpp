@@ -55,11 +55,15 @@ namespace moho
 
   namespace
   {
-    // Jobs the stream holds before it closes and opens again (a beat queues one per moving unit).
+    /**
+     * Jobs the stream holds before it closes and opens again (a beat queues one per moving unit).
+     */
     constexpr std::uint32_t kCapacity = 1u << 16;
 
-    // Rounds an idle worker spins before it sleeps; a beat queues a job every few microseconds, and
-    // waking a sleeper is a system call on the sim thread.
+    /**
+     * Rounds an idle worker spins before it sleeps; a beat queues a job every few microseconds, and
+     * waking a sleeper is a system call on the sim thread.
+     */
     constexpr unsigned int kSpinRounds = 16384u;
 
     constexpr std::size_t kCacheLine = 64u;
@@ -72,8 +76,10 @@ namespace moho
       kStateMask = 3,
     };
 
-    /// A slot's state together with the round (one Open to its Close) it belongs to: a worker that comes late from an
-    /// earlier round can't take the job that stands there now.
+    /**
+     * A slot's state together with the round (one Open to its Close) it belongs to: a worker that comes late from an
+     * earlier round can't take the job that stands there now.
+     */
     [[nodiscard]] constexpr std::uint64_t StateIn(
       const std::uint32_t round,
       const std::uint64_t state
@@ -96,7 +102,9 @@ namespace moho
       return static_cast<std::uint32_t>(next >> 32u);
     }
 
-    // One cache line per slot: the sim thread writes the next slot while a worker runs this one.
+    /**
+     * One cache line per slot: the sim thread writes the next slot while a worker runs this one.
+     */
     struct alignas(
       kCacheLine
     ) Slot
@@ -124,7 +132,9 @@ namespace moho
   {
     std::vector<Slot> slots = std::vector<Slot>(kCapacity);
 
-    // Written by the sim thread only.
+    /**
+     * Written by the sim thread only.
+     */
     bool open = false;
     std::uint32_t epoch = 0;           // bumped by every Open; a ticket is (epoch << 16) | index
     std::uint32_t finishedPrefix = 0;  // every job below this index is done
@@ -143,15 +153,19 @@ namespace moho
     std::uint32_t earlyEnd = 0; // sim_WorkerOrderCheck, odd: the published jobs below this index have run
 #endif
 
-    // Separate lines: the sim thread writes `published`, the workers fight over `next`.
+    /**
+     * Separate lines: the sim thread writes `published`, the workers fight over `next`.
+     */
     alignas(kCacheLine) std::atomic<std::uint32_t> published{0}; // jobs the workers may take
     // The round, then the next job a worker claims. A claim compares both, so a worker of an earlier round gets nothing
     // and leaves: Close waits for the jobs only, never for a worker to wake up and go.
     alignas(kCacheLine) std::atomic<std::uint64_t> next{std::uint64_t{1} << 32u};
-    // A worker about to sleep counts itself in `sleepers`, then looks at `published` once more; the
-    // sim thread stores `published`, then looks at `sleepers` (all seq_cst). One of the two sees
-    // the other, so a job is never left with every worker asleep. `signal` is what they sleep on,
-    // bumped only when someone sleeps.
+    /**
+     * A worker about to sleep counts itself in `sleepers`, then looks at `published` once more; the
+     * sim thread stores `published`, then looks at `sleepers` (all seq_cst). One of the two sees
+     * the other, so a job is never left with every worker asleep. `signal` is what they sleep on,
+     * bumped only when someone sleeps.
+     */
     alignas(kCacheLine) std::atomic<std::uint32_t> signal{0};
     std::atomic<unsigned int> sleepers{0};
 
@@ -165,7 +179,9 @@ namespace moho
       return frequency.QuadPart;
     }();
 
-    /// Runs job `index` of round `ofRound` unless another thread took it first; true when this call ran it.
+    /**
+     * Runs job `index` of round `ofRound` unless another thread took it first; true when this call ran it.
+     */
     bool RunSlot(
       const std::uint32_t index,
       const std::uint32_t ofRound
@@ -188,7 +204,9 @@ namespace moho
       return true;
     }
 
-    /// A worker's part in round `ofRound`: runs jobs until the round is closed.
+    /**
+     * A worker's part in round `ofRound`: runs jobs until the round is closed.
+     */
     void WorkerLoop(
       const std::uint32_t ofRound
     )
@@ -251,7 +269,9 @@ namespace moho
     }
 
 #if defined(SCFA_WORKER_ORDER_CHECK)
-    /// sim_WorkerOrderCheck: runs the jobs of [begin, end) nobody has run or dropped, here and in the switch's order.
+    /**
+     * sim_WorkerOrderCheck: runs the jobs of [begin, end) nobody has run or dropped, here and in the switch's order.
+     */
     void RunInOrder(
       const std::uint32_t begin,
       const std::uint32_t end,
@@ -268,7 +288,9 @@ namespace moho
         return;
       }
       const void* const phase = reinterpret_cast<const void*>(slots[waiting.front()].fn);
+      std::size_t turn = 0;
       for (const std::size_t at : worker_order::NextOrder(orderCheck, phase, waiting.size(), place)) {
+        worker_order::NoteJob(reinterpret_cast<const void*>(slots[waiting[at]].fn), at != turn++);
         if (RunSlot(waiting[at], round) && place == worker_order::EPlace::Late) {
           ++stats.mStolen;
         }
@@ -276,8 +298,10 @@ namespace moho
       worker_order::EndDispatch(phase);
     }
 
-    /// sim_WorkerOrderCheck, odd values: the jobs published since the last call run now, as idle workers would run
-    /// them.
+    /**
+     * sim_WorkerOrderCheck, odd values: the jobs published since the last call run now, as idle workers would run
+     * them.
+     */
     void RunPublishedEarly()
     {
       if (orderCheck > 0 && worker_order::RunsEarly(orderCheck)) [[unlikely]] {
@@ -287,7 +311,9 @@ namespace moho
     }
 #endif
 
-    /// Shows the workers every filled slot.
+    /**
+     * Shows the workers every filled slot.
+     */
     void PublishWritten()
     {
       if (published.load(std::memory_order_relaxed) == written) {
@@ -300,7 +326,9 @@ namespace moho
 #endif
     }
 
-    /// After a store to `published` or `next`: wakes sleeping workers, if there are any.
+    /**
+     * After a store to `published` or `next`: wakes sleeping workers, if there are any.
+     */
     void WakeSleepers(
       const bool all
     )

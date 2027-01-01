@@ -440,7 +440,9 @@ void Proto::MemberSerialize(
     archive->Write(CachedType<TObject>(gLuaTObjectType), &k[index], ownerRef);
   }
 
-  archive->WriteBytes(code, sizeof(Instruction) * static_cast<std::size_t>(sizecode));
+  std::vector<Instruction> plain(static_cast<std::size_t>(sizecode));
+  std::transform(code, code + sizecode, plain.begin(), lua::joined_ops::Plain); // lua_JoinedOps
+  archive->WriteBytes(plain.data(), sizeof(Instruction) * plain.size());
 
   for (int index = 0; index < sizep; ++index) {
     archive->WritePointer<Proto>(p[index], scfa::TrackedPointerState::Unowned, ownerRef);
@@ -534,6 +536,7 @@ void Proto::MemberDeserialize(
   if (!luaG_checkcode(this)) {
     throw scfa::SerializationError("State check did not pass: luaG_checkcode(&value)");
   }
+  lua::joined_ops::Join(this);
 }
 
 /**
@@ -674,6 +677,7 @@ void Table::MemberDeserialize(
   Table* loadedMetatable = metatable;
   (void)archive->ReadPointer(&loadedMetatable, &ownerRef);
   metatable = loadedMetatable;
+  global_reads::Forget(ownerState->l_G); // Added in our engine implementation: lua_GlobalCache
   LuaTableWritten(
     this
   ); // Added in our engine implementation (lua_GcCleanLists): the exact restore below bypasses luaH_set

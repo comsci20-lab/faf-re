@@ -17,20 +17,24 @@
 
 namespace moho
 {
-  // These feed `GeomCamera3::SetLODScale`, and `viewport.r[1]` - the row every
-  // LOD cutoff in the engine is measured against - is `viewport.r[0] *
-  // lodScale`. A *larger* scale therefore makes the measured depth larger and
-  // culls sooner, so the detail levels run high -> low as 0.9 -> 1.0 -> 1.2.
-  // The values that used to sit here (2.0 / 1.0 / 0.0) had the relation
-  // backwards and far out of range: on the "High" detail setting the scale was
-  // 2.0 instead of 0.9, which is 2.2x too large, so every effect carrying a
-  // LODCutoff - build beams among them - disappeared at 45% of the camera
-  // distance it should survive to; "Low" became 0.0, which disables LOD
-  // rejection altogether.
+  /**
+   * These feed `GeomCamera3::SetLODScale`, and `viewport.r[1]` - the row every
+   * LOD cutoff in the engine is measured against - is `viewport.r[0] *
+   * lodScale`. A *larger* scale therefore makes the measured depth larger and
+   * culls sooner, so the detail levels run high -> low as 0.9 -> 1.0 -> 1.2.
+   * The values that used to sit here (2.0 / 1.0 / 0.0) had the relation
+   * backwards and far out of range: on the "High" detail setting the scale was
+   * 2.0 instead of 0.9, which is 2.2x too large, so every effect carrying a
+   * LODCutoff - build beams among them - disappeared at 45% of the camera
+   * distance it should survive to; "Low" became 0.0, which disables LOD
+   * rejection altogether.
+   */
   float cam_HighLOD = 0.9f;
   float cam_MediumLOD = 1.0f;
   float cam_LowLOD = 1.2f;
-  // cam_DefaultLOD: moho/render/camera/GeomCamera3.cpp (GeomCamera3 reads it).
+  /**
+   * cam_DefaultLOD: moho/render/camera/GeomCamera3.cpp (GeomCamera3 reads it).
+   */
   extern float cam_DefaultLOD;
 } // namespace moho
 
@@ -50,7 +54,9 @@ namespace
     &moho::cam_DefaultLOD
   );
 
-  /// of `moho::CConFunc_SC_CameraScaleLOD`.
+  /**
+   * of `moho::CConFunc_SC_CameraScaleLOD`.
+   */
   constexpr const char* kConsoleStartupSCCameraScaleLODDescription = "";
 
   moho::CConFunc gCConFunc_SC_CameraScaleLOD(

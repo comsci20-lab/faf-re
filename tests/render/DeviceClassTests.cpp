@@ -117,8 +117,10 @@ namespace
     EXPECT_EQ(Classify(Computer(true, 128, 0, 0)).deviceClass, DeviceClass::Medium); // the system couldn't say
   }
 
-  // Mesa's llvmpipe on a notebook whose card has no Vulkan driver, and WARP in a virtual machine: neither is a card,
-  // whatever memory it says it has, how many processors there are or whether the computer runs on a battery.
+  /**
+   * Mesa's llvmpipe on a notebook whose card has no Vulkan driver, and WARP in a virtual machine: neither is a card,
+   * whatever memory it says it has, how many processors there are or whether the computer runs on a battery.
+   */
   TEST(
     DeviceClass,
     AComputerWhoseProcessorDrawsIsTheLowest
@@ -290,10 +292,12 @@ namespace
     EXPECT_STREQ(StartingStateKey("render_scale", DeviceClass::Low, kPhone), "0");
     EXPECT_STREQ(StartingStateKey("render_scale", DeviceClass::Medium, kComputer), "-1"); // Default: at least Full HD
     EXPECT_STREQ(StartingStateKey("render_scale", DeviceClass::High, kComputer), "-1");
+    EXPECT_STREQ(StartingStateKey("render_scale_highest", DeviceClass::Low, kPhone), "0"); // about 1.5 million pixels
+    EXPECT_STREQ(StartingStateKey("render_scale_highest", DeviceClass::High, kComputer), "100");
     EXPECT_STREQ(StartingStateKey("fps_limit", DeviceClass::Low, kPhone), "fps60");
     EXPECT_STREQ(StartingStateKey("scfa_menu_battle", DeviceClass::Low, kPhone), "false");
     EXPECT_STREQ(StartingStateKey("mainmenu_bgmovie", DeviceClass::Low, kPhone), "false");
-    ASSERT_EQ(StartingOptionCount(), 10U);
+    ASSERT_EQ(StartingOptionCount(), 11U);
     for (std::size_t i = 0; i < StartingOptionCount(); ++i) {
       const std::string_view option = StartingOptionKey(i);
       EXPECT_STREQ(
@@ -305,9 +309,11 @@ namespace
     EXPECT_EQ(StartingOptionKey(StartingOptionCount()), "");
   }
 
-  // What the releases started a new profile on. A profile holds it to this day, and it is no choice of the player's:
-  // each value is still the class's start, or FormerStartingStateKeys knows it. A release that changes a start adds its
-  // rows.
+  /**
+   * What the releases started a new profile on. A profile holds it to this day, and it is no choice of the player's:
+   * each value is still the class's start, or FormerStartingStateKeys knows it. A release that changes a start adds its
+   * rows.
+   */
   TEST(
     DeviceClass,
     EveryStartOfAReleaseIsStillKnown

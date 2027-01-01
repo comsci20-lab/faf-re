@@ -51,7 +51,9 @@ namespace scfa::remote::wire
     }
   }
 
-  /** Reads the lane; an empty one is a running beat. False on bytes that don't decode. */
+  /**
+   * Reads the lane; an empty one is a running beat. False on bytes that don't decode.
+   */
   [[nodiscard]] inline bool ReadBeatState(
     const std::span<const std::uint8_t> bytes,
     SBeatState& out

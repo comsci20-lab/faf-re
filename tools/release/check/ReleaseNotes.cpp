@@ -18,7 +18,9 @@ namespace scfa::release::notes
     constexpr std::string_view kLuaApi = "Lua API and mods";
     constexpr std::string_view kRemark = "note";
 
-    /** The types in the order in which an area lists them, each with its badge. */
+    /**
+     * The types in the order in which an area lists them, each with its badge.
+     */
     struct Badge
     {
       std::string_view type;
@@ -33,7 +35,9 @@ namespace scfa::release::notes
       {"removed", "Removed", "cf222e"},
     }};
 
-    /** The place of <type> among them; that of a remark is behind them all. */
+    /**
+     * The place of <type> among them; that of a remark is behind them all.
+     */
     std::size_t PlaceOf(
       const Entry& entry
     )
@@ -110,7 +114,9 @@ namespace scfa::release::notes
       return text + ".";
     }
 
-    /** Where each change and each commit is: the page itself lists no commits. */
+    /**
+     * Where each change and each commit is: the page itself lists no commits.
+     */
     std::string Links(
       const Release& release
     )

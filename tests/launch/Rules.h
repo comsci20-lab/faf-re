@@ -4,6 +4,7 @@
 // What the architecture tests of the launch commands and of the caches have in common.
 #pragma once
 
+#include "../CppText.h"
 #include "online/Json.h"
 #include "platform/PlatformDefines.h"
 
@@ -43,7 +44,9 @@
  */
 namespace rules
 {
-  /** A place that breaks a rule, told so that somebody who never saw the rule can go on. */
+  /**
+   * A place that breaks a rule, told so that somebody who never saw the rule can go on.
+   */
   struct Breach
   {
     std::string file;
@@ -54,7 +57,9 @@ namespace rules
   };
   using Breaches = std::vector<Breach>;
 
-  /** The texts by their path from the root of the checkout, without the CR that git adds on Windows. */
+  /**
+   * The texts by their path from the root of the checkout, without the CR that git adds on Windows.
+   */
   using Texts = std::map<std::string, std::string>;
   using Rule = std::function<Breaches(const Texts&)>;
 
@@ -93,7 +98,9 @@ namespace rules
     return folder.path / name;
   }
 
-  /** Adds the files of `part`, a file or a folder, whose path from the root matches `which`. */
+  /**
+   * Adds the files of `part`, a file or a folder, whose path from the root matches `which`.
+   */
   inline void Read(
     Texts& texts,
     const std::string& part,
@@ -121,7 +128,9 @@ namespace rules
     }
   }
 
-  /** The files that decide how the engine is built and how its commands work, read once. */
+  /**
+   * The files that decide how the engine is built and how its commands work, read once.
+   */
   inline const Texts& Checkout()
   {
     static const Texts texts = [] {
@@ -149,9 +158,10 @@ namespace rules
             "ruff.toml",
             ".github/zizmor.yml",
             ".github/scripts/pr-labels.js",
-            "scripts/perf/sampler64.py",
             ".github/scripts/pr-sim-impact.js",
             "tools/release/Release.cmake",
+            "tools/fa-lua/Refresh.cmake",
+            "tools/coverage/Report.cmake",
             "tools/release/linux/scfa-launch",
             "tools/release/windows/scfa-launch.cmake"}) {
         Read(
@@ -176,8 +186,9 @@ namespace rules
     return texts;
   }
 
-  /** The number of the line at `at`. */
-  /** The lines of a text, with their numbers. */
+  /**
+   * The lines of a text, with their numbers.
+   */
   inline std::vector<std::pair<int, std::string>> Lines(
     const std::string& text
   )
@@ -190,6 +201,9 @@ namespace rules
     return lines;
   }
 
+  /**
+   * The number of the line at `at`.
+   */
   inline int LineAt(
     const std::string& text,
     const std::size_t at
@@ -210,58 +224,19 @@ namespace rules
     int line = 0;
   };
 
-  /** The names and signs of a C++ text without comments, literals and lines of the preprocessor. */
+  /**
+   * The names and signs of a C++ text without comments, literals and lines of the preprocessor.
+   */
   inline std::vector<Token> Tokens(
     const std::string& text
   )
   {
     std::vector<Token> tokens;
-    int line = 1;
-    bool first = true; // on its line
-    const auto word = [](const char letter) {
-      return std::isalnum(static_cast<unsigned char>(letter)) != 0 || letter == '_';
-    };
-    for (std::size_t at = 0; at < text.size();) {
-      const char sign = text[at];
-      std::size_t end = at + 1;
-      if (sign == '\n') {
-        first = true;
-        ++line;
-        ++at;
-        continue;
+    cpp_text::Reader reader(text);
+    while (const auto piece = reader.Next()) {
+      if (!piece->directive && (piece->kind == cpp_text::Kind::Name || piece->kind == cpp_text::Kind::Sign)) {
+        tokens.push_back({std::string(piece->whole), piece->line});
       }
-      if (std::isspace(static_cast<unsigned char>(sign)) != 0) {
-        ++at;
-        continue;
-      }
-      if (text.compare(at, 2, "//") == 0) {
-        end = text.find('\n', at);
-      } else if (text.compare(at, 2, "/*") == 0) {
-        end = text.find("*/", at + 2);
-        end += end == std::string::npos ? 0 : 2;
-      } else if (sign == '#' && first) {
-        do {
-          end = text.find('\n', end + 1);
-        } while (end != std::string::npos && text[end - 1] == '\\');
-      } else if (text.compare(at, 2, "R\"") == 0) {
-        const std::size_t open = text.find('(', at);
-        end = open == std::string::npos ? open : text.find(")" + text.substr(at + 2, open - at - 2) + "\"", open);
-        end += end == std::string::npos ? 0 : open - at;
-      } else if (sign == '"' || (sign == '\'' && (at == 0 || !word(text[at - 1])))) { // not the ' in 1'000
-        while (end < text.size() && text[end] != sign && text[end] != '\n')
-          end += text[end] == '\\' ? 2 : 1;
-        ++end;
-      } else {
-        while (word(sign) && end < text.size() && word(text[end]))
-          ++end;
-        tokens.push_back({text.substr(at, end - at), line});
-      }
-      first = false;
-      end = std::min(end, text.size());
-      line += static_cast<int>(std::count(
-        text.begin() + static_cast<std::ptrdiff_t>(at), text.begin() + static_cast<std::ptrdiff_t>(end), '\n'
-      ));
-      at = end;
     }
     return tokens;
   }
@@ -300,7 +275,9 @@ namespace rules
     return tokens.size();
   }
 
-  /** The tokens `begin`..`end` as the sources write them: tight around `::`, `.`, `->`, `(`, `,`, `;`, `<`, `[`. */
+  /**
+   * The tokens `begin`..`end` as the sources write them: tight around `::`, `.`, `->`, `(`, `,`, `;`, `<`, `[`.
+   */
   inline std::string SpanText(
     const std::vector<Token>& tokens,
     const std::size_t begin,
@@ -328,7 +305,9 @@ namespace rules
     return text;
   }
 
-  /** The body of the definition of `name`, in `preferred` first, then in any other file. */
+  /**
+   * The body of the definition of `name`, in `preferred` first, then in any other file.
+   */
   inline BodyRange FindDefinition(
     const FileTokens& all,
     const std::string& name,
@@ -363,7 +342,9 @@ namespace rules
     return {};
   }
 
-  /** The body of the lambda whose `[` stands at `at`. */
+  /**
+   * The body of the lambda whose `[` stands at `at`.
+   */
   inline BodyRange LambdaBody(
     const FileTokens& all,
     const std::string& file,
@@ -381,7 +362,9 @@ namespace rules
     return {file, cursor, MatchPair(tokens, cursor, "{", "}"), true};
   }
 
-  /** The last name of the qualified name at `at`, and where it stands. */
+  /**
+   * The last name of the qualified name at `at`, and where it stands.
+   */
   inline std::pair<std::string, std::size_t> QualifiedName(
     const std::vector<Token>& tokens,
     std::size_t at
@@ -394,7 +377,8 @@ namespace rules
     return {at < tokens.size() ? tokens[at].text : "", at};
   }
 
-  /** The body of the callable at `arg`: a lambda, a named function, one held in a variable, or one a factory returns.
+  /**
+   * The body of the callable at `arg`: a lambda, a named function, one held in a variable, or one a factory returns.
    */
   inline BodyRange ResolveCallable(
     const FileTokens& all,
@@ -438,7 +422,9 @@ namespace rules
     return {};
   }
 
-  /** The names of the vectors and arrays of threads in src, whose `emplace_back` starts a thread. */
+  /**
+   * The names of the vectors and arrays of threads in src, whose `emplace_back` starts a thread.
+   */
   inline std::set<std::string> ThreadContainers(
     const FileTokens& all
   )
@@ -466,7 +452,9 @@ namespace rules
     return containers;
   }
 
-  /** The token ranges of the arguments of the call whose `(` stands at `openParen`. */
+  /**
+   * The token ranges of the arguments of the call whose `(` stands at `openParen`.
+   */
   inline std::vector<std::pair<std::size_t, std::size_t>> ArgRanges(
     const std::vector<Token>& tokens,
     const std::size_t openParen
@@ -491,7 +479,9 @@ namespace rules
     return ranges;
   }
 
-  /** `text` as tokens: word runs and single signs, as `Tokens` reads them. */
+  /**
+   * `text` as tokens: word runs and single signs, as `Tokens` reads them.
+   */
   inline std::vector<std::string> NeedleTokens(
     const std::string& text
   )
@@ -713,8 +703,10 @@ namespace rules
     return starts;
   }
 
-  /** The line where the token sequence of `needle` stands in `body` at its start: in its first 200 tokens, before its
-   * first loop, or `anywhere` in it. 0 when it does not. */
+  /**
+   * The line where the token sequence of `needle` stands in `body` at its start: in its first 200 tokens, before its
+   * first loop, or `anywhere` in it. 0 when it does not.
+   */
   inline int AskedInBody(
     const FileTokens& all,
     const BodyRange& body,
@@ -744,7 +736,9 @@ namespace rules
     return 0;
   }
 
-  /** The function that `body` calls first, within its first 40 tokens. */
+  /**
+   * The function that `body` calls first, within its first 40 tokens.
+   */
   inline BodyRange FirstCalled(
     const FileTokens& all,
     const BodyRange& body
@@ -776,14 +770,18 @@ namespace rules
     return {};
   }
 
-  /** Where a call stands; the line is 0 when it stands nowhere. */
+  /**
+   * Where a call stands; the line is 0 when it stands nowhere.
+   */
   struct CallSite
   {
     std::string file;
     int line = 0;
   };
 
-  /** Where `needle` is asked for at the start of `body`, following one call the body begins with. */
+  /**
+   * Where `needle` is asked for at the start of `body`, following one call the body begins with.
+   */
   inline CallSite AskedAtStart(
     const FileTokens& all,
     const BodyRange& body,
@@ -800,7 +798,9 @@ namespace rules
   constexpr unsigned kWindows = 1;
   constexpr unsigned kEverySystem = 15; ///< Windows, Linux, macOS, Android
 
-  /** The value of a condition of the preprocessor on one system: false, true, or open when another name decides. */
+  /**
+   * The value of a condition of the preprocessor on one system: false, true, or open when another name decides.
+   */
   class Condition
   {
   public:
@@ -811,7 +811,8 @@ namespace rules
       True
     };
 
-    /** `system` is one bit of kEverySystem; the macros have the values that src/platform/PlatformDefines.h gives them.
+    /**
+     * `system` is one bit of kEverySystem; the macros have the values that src/platform/PlatformDefines.h gives them.
      */
     static Value On(
       const unsigned system,
@@ -932,7 +933,9 @@ namespace rules
     return compiled;
   }
 
-  /** How many arguments the call whose `(` stands at `openParen` has, at its top level. */
+  /**
+   * How many arguments the call whose `(` stands at `openParen` has, at its top level.
+   */
   inline std::size_t ArgCount(
     const std::vector<Token>& tokens,
     const std::size_t openParen
@@ -971,7 +974,9 @@ namespace rules
     std::size_t end = 0;
   };
 
-  /** One command of a CMake file, or a whole shell script as the command `sh`. */
+  /**
+   * One command of a CMake file, or a whole shell script as the command `sh`.
+   */
   struct Command
   {
     std::string file;
@@ -999,7 +1004,9 @@ namespace rules
   };
   using Commands = std::vector<Command>;
 
-  /** The commands of a CMake file. Comments, spaces, line breaks and quotes make no difference. */
+  /**
+   * The commands of a CMake file. Comments, spaces, line breaks and quotes make no difference.
+   */
   inline Commands ReadCMake(
     const std::string& file,
     const std::string& text
@@ -1098,7 +1105,9 @@ namespace rules
     return commands;
   }
 
-  /** A shell script as one command with all its words, without comments and quotes. */
+  /**
+   * A shell script as one command with all its words, without comments and quotes.
+   */
   inline Commands ReadShell(
     const std::string& file,
     const std::string& text
@@ -1148,7 +1157,9 @@ namespace rules
     return found != kept.end() ? found->second : kept.emplace(key, look(file, text)).first->second;
   }
 
-  /** The commands of the CMake files and of ScfaCompile.sh whose path matches `which`. */
+  /**
+   * The commands of the CMake files and of ScfaCompile.sh whose path matches `which`.
+   */
   inline Commands CommandsOf(
     const Texts& texts,
     const std::string& which
@@ -1174,11 +1185,15 @@ namespace rules
   inline constexpr const char* kPresets = "CMakePresets.json";
   inline constexpr const char* kModes = "cmake/settings/modes.cmake";
 
-  /** The names of the commands' build and test presets. Another preset is none of these rules' business. */
+  /**
+   * The names of the commands' build and test presets. Another preset is none of these rules' business.
+   */
   inline constexpr const char* kOurPresets =
-    "(macos|linux|windows)-(arm64|x64)-(play|test|dev|debug|coverage|races|memory)";
+    "(macos|linux|windows)-(arm64|x64|x86)-(play|test|dev|debug|coverage|races|memory|shipped)";
 
-  /** The configure presets of CMakePresets.json. */
+  /**
+   * The configure presets of CMakePresets.json.
+   */
   struct Presets
   {
     std::string text;
@@ -1220,7 +1235,9 @@ namespace rules
       }
     }
 
-    /** The preset and those that it inherits, in the order in which CMake takes a value. */
+    /**
+     * The preset and those that it inherits, in the order in which CMake takes a value.
+     */
     [[nodiscard]] std::vector<std::string> MadeOf(
       const std::string& name
     ) const
@@ -1244,7 +1261,9 @@ namespace rules
       return all;
     }
 
-    /** The value that `name` gives a variable of CMake, "" when none. */
+    /**
+     * The value that `name` gives a variable of CMake, "" when none.
+     */
     [[nodiscard]] std::string Value(
       const std::string& name,
       const std::string& variable
@@ -1260,7 +1279,9 @@ namespace rules
       return "";
     }
 
-    /** Whether a build with the preset has a switch of cmake/settings/modes.cmake on: by itself, or by its mode. */
+    /**
+     * Whether a build with the preset has a switch of cmake/settings/modes.cmake on: by itself, or by its mode.
+     */
     [[nodiscard]] bool On(
       const std::string& name,
       const std::string& what
@@ -1282,7 +1303,9 @@ namespace rules
 
   // ---- Rules that are alike ----
 
-  /** Something that has to be there: a command of `file` that has all these words. */
+  /**
+   * Something that has to be there: a command of `file` that has all these words.
+   */
   struct Need
   {
     const char* file;
@@ -1292,7 +1315,9 @@ namespace rules
     const char* why;                ///< what breaks without it
   };
 
-  /** The word without its stars. */
+  /**
+   * The word without its stars.
+   */
   inline std::string Core(
     std::string word
   )
@@ -1320,7 +1345,9 @@ namespace rules
     return begin ? word.ends_with(core) : end ? word.starts_with(core) : word == core;
   }
 
-  /** The command that has most of what `need` wants, and the first word that it lacks, "" when it lacks none. */
+  /**
+   * The command that has most of what `need` wants, and the first word that it lacks, "" when it lacks none.
+   */
   inline std::pair<Command, std::string> Look(
     const Texts& texts,
     const Need& need
@@ -1377,7 +1404,9 @@ namespace rules
     return breaches;
   }
 
-  /** Something that must not be there: a command with a word like this, outside of the places that may. */
+  /**
+   * Something that must not be there: a command with a word like this, outside of the places that may.
+   */
   struct Never
   {
     const char* files;
@@ -1425,7 +1454,9 @@ namespace rules
     return breaches;
   }
 
-  /** Two commands of one function of which the first has to come before the second. */
+  /**
+   * Two commands of one function of which the first has to come before the second.
+   */
   struct Order
   {
     const char* file;
@@ -1435,7 +1466,9 @@ namespace rules
     const char* why;
   };
 
-  /** The first command of the function that matches, or null. */
+  /**
+   * The first command of the function that matches, or null.
+   */
   inline const Command* FindCommand(
     const Commands& commands,
     const std::string& function,
@@ -1492,7 +1525,9 @@ namespace rules
     return text;
   }
 
-  /** The files as they are keep the rule. */
+  /**
+   * The files as they are keep the rule.
+   */
   inline void ExpectKept(
     const Rule& rule
   )
@@ -1501,7 +1536,9 @@ namespace rules
     EXPECT_TRUE(breaches.empty()) << Tell(breaches);
   }
 
-  /** `texts` with `from` replaced in `file`; fails when it is not there, because then nothing would be planted. */
+  /**
+   * `texts` with `from` replaced in `file`; fails when it is not there, because then nothing would be planted.
+   */
   inline Texts Planted(
     Texts texts,
     const std::string& file,
@@ -1519,7 +1556,9 @@ namespace rules
     return texts;
   }
 
-  /** The rule finds the defect: a breach in `file` that names `part`. */
+  /**
+   * The rule finds the defect: a breach in `file` that names `part`.
+   */
   inline void ExpectFound(
     const Rule& rule,
     const Texts& planted,
@@ -1540,7 +1579,9 @@ namespace rules
       << Tell(breaches);
   }
 
-  /** Takes each word of each row out of the files, one at a time: the row must miss it. */
+  /**
+   * Takes each word of each row out of the files, one at a time: the row must miss it.
+   */
   inline void ExpectEveryWordCounts(
     const std::vector<Need>& needs
   )
@@ -1567,7 +1608,9 @@ namespace rules
     }
   }
 
-  /** Moves the first command of each row behind the second, and then leaves it out. */
+  /**
+   * Moves the first command of each row behind the second, and then leaves it out.
+   */
   inline void ExpectEveryOrderCounts(
     const std::vector<Order>& orders
   )
@@ -1595,7 +1638,9 @@ namespace rules
     }
   }
 
-  /** Plants the defect of each row. */
+  /**
+   * Plants the defect of each row.
+   */
   inline void ExpectEachIsFound(
     const std::vector<Never>& nevers,
     const std::string& file
@@ -1610,7 +1655,9 @@ namespace rules
 
   // ---- Scripts that only read and print ----
 
-  /** What `ask` says of each of `items`, in their order. As many run at once as the machine has threads. */
+  /**
+   * What `ask` says of each of `items`, in their order. As many run at once as the machine has threads.
+   */
   template <class Item, class Ask>
   auto AskedAtOnce(
     const std::vector<Item>& items,
@@ -1635,7 +1682,9 @@ namespace rules
     return answers;
   }
 
-  /** What a program prints, its errors included. A failure is said at the end. */
+  /**
+   * What a program prints, its errors included. A failure is said at the end.
+   */
   inline std::string Output(
     const std::string& command
   )
@@ -1666,7 +1715,9 @@ namespace rules
     return text;
   }
 
-  /** What `cmake <arguments>` prints. A home that does not exist shows that the script needs none. */
+  /**
+   * What `cmake <arguments>` prints. A home that does not exist shows that the script needs none.
+   */
   inline std::string Prints(
     const std::string& arguments
   )

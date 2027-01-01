@@ -10,7 +10,9 @@
 
 namespace moho::water
 {
-  // Tip and heading in world space. Widths are half widths measured at the waterline.
+  /**
+   * Tip and heading in world space. Widths are half widths measured at the waterline.
+   */
   struct WetBow
   {
     float x, z, hx, hz;
@@ -19,8 +21,10 @@ namespace moho::water
     float mid, aft, end, contact;
   };
 
-  // Sub-grid waves exist in a close view only. They consume neither displacement
-  // sources nor sea simulation cells. Outside this window the regular wakes continue.
+  /**
+   * Sub-grid waves exist in a close view only. They consume neither displacement
+   * sources nor sea simulation cells. Outside this window the regular wakes continue.
+   */
   struct WaterlineGrid
   {
     static constexpr unsigned kCapacity = 96;
@@ -30,8 +34,10 @@ namespace moho::water
     static constexpr unsigned kLists = 4;
     static constexpr unsigned kBuckets = kLists * kAcross * kAcross;
     static_assert(kCapacity < 128);
-    // When all four quarter tiles fit, the shader reads just one triplet.
-    // A crowded quarter keeps the full cell, with all twelve entries.
+    /**
+     * When all four quarter tiles fit, the shader reads just one triplet.
+     * A crowded quarter keeps the full cell, with all twelve entries.
+     */
     static constexpr float kSplit = 2097152.f; // first bit above the three indices
     std::array<float, kBuckets> cells{};
     std::array<float, kBuckets> quarters{};
@@ -41,8 +47,10 @@ namespace moho::water
     float left = 0.f;
     float top = 0.f;
 
-    // Three nonzero seven-bit indices per scalar are exact even on an API
-    // that transports constants as floats. No sentinel slot in the row array.
+    /**
+     * Three nonzero seven-bit indices per scalar are exact even on an API
+     * that transports constants as floats. No sentinel slot in the row array.
+     */
     static bool Append(
       float& bucket,
       unsigned index

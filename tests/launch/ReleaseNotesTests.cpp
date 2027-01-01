@@ -23,7 +23,9 @@ namespace
   using scfa::release::Words;
   namespace notes = scfa::release::notes;
 
-  /** A commit with the first line <subject> and the lines <more> below. */
+  /**
+   * A commit with the first line <subject> and the lines <more> below.
+   */
   notes::Commit CommitOf(
     const std::string& subject,
     const std::string& more,
@@ -40,7 +42,9 @@ namespace
     return notes::ChangesOf("2026.12.005", "2026.12.004", commits);
   }
 
-  /** The entries as `<area>/<type>/<text>`. */
+  /**
+   * The entries as `<area>/<type>/<text>`.
+   */
   Words Told(
     const notes::Changes& changes
   )

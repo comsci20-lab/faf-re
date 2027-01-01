@@ -28,6 +28,7 @@ namespace moho
   extern float ren_HdrExposure;
   extern float ren_HdrKnee;
   extern int ren_HdrDebug;
+  extern int ren_HdrBeginUi;
   extern int ren_HdrUiExact;
   extern int ren_HdrAutoExposure;
   extern float ren_HdrAutoKey;
@@ -85,9 +86,15 @@ namespace moho
 
     /**
      * Added in our engine implementation (`ren_HdrBeginClear`): the head's colour target was just cleared to 0. While
-     * nothing is drawn after it, `BeginView` clears the float frame instead of copying the head into it.
+     * nothing is drawn after it, `BeginView` clears the float frame instead of copying the head into it. Until
+     * `EndHeadFrames` the draws say where they are, so that it needs only their part (`ren_HdrBeginRect`).
      */
     void NoteHeadCleared(int head);
+
+    /**
+     * The interface frames under the world views are drawn.
+     */
+    void EndHeadFrames() noexcept;
 
     /**
      * Starts the float frame for one world view on `head`, whose frame copy is `frameCopy`: the float frame starts as a
@@ -104,7 +111,9 @@ namespace moho
      */
     bool EndView(bool intoFrameCopy = false);
 
-    /** Restores the head and the frame copy without drawing, for a view whose frame is dropped by an error. */
+    /**
+     * Restores the head and the frame copy without drawing, for a view whose frame is dropped by an error.
+     */
     void DropView() noexcept;
 
     /**
@@ -115,7 +124,9 @@ namespace moho
     void BeginInterface(const ScreenCover* cover = nullptr);
     void EndInterface();
 
-    /** Added in our engine implementation (`ren_HdrUiRect`): whether a cover given to `BeginInterface` is used now. */
+    /**
+     * Added in our engine implementation (`ren_HdrUiRect`): whether a cover given to `BeginInterface` is used now.
+     */
     [[nodiscard]] bool TakesCover() const noexcept;
 
     /**
@@ -131,13 +142,17 @@ namespace moho
      */
     void SetMeterArea(const float* corners, float settle) noexcept;
 
-    /** Whether the float frame is bound now (between `BeginView` and `EndView`): light above white is kept. */
+    /**
+     * Whether the float frame is bound now (between `BeginView` and `EndView`): light above white is kept.
+     */
     [[nodiscard]] bool InView() const noexcept
     {
       return mInView;
     }
 
-    /** Whether `EndView` mapped a frame with a tone curve since the last call; asked once per head and frame. */
+    /**
+     * Whether `EndView` mapped a frame with a tone curve since the last call; asked once per head and frame.
+     */
     [[nodiscard]] bool TakeMapped() noexcept
     {
       return std::exchange(mMapped, false);
@@ -159,21 +174,31 @@ namespace moho
       }
     };
 
-    /** Whether `ren_Hdr` is on and the last device it was tried on could draw it. */
+    /**
+     * Whether `ren_Hdr` is on and the last device it was tried on could draw it.
+     */
     [[nodiscard]] bool Runs() const noexcept;
 
-    /** Whether a device can draw the world into a floating-point frame (`ren_Hdr`): asks only, and makes nothing. */
+    /**
+     * Whether a device can draw the world into a floating-point frame (`ren_Hdr`): asks only, and makes nothing.
+     */
     [[nodiscard]] static bool DeviceCanDraw(scfa::gal::Device& device);
 
   private:
     [[nodiscard]] bool IsSupported();
     [[nodiscard]] bool EnsureTargets(int width, int height);
-    /** Whether this view's interface passes are marked at all. */
+    /**
+     * Whether this view's interface passes are marked at all.
+     */
     [[nodiscard]] bool MarksInterface() const noexcept;
-    /** Meters the float frame and eases the automatic exposure; whether `mExposure` holds it for this frame. */
+    /**
+     * Meters the float frame and eases the automatic exposure; whether `mExposure` holds it for this frame.
+     */
     [[nodiscard]] bool
     MeterExposure(scfa::gal::RenderTarget* scene, scfa::gal::RenderTarget* mask, const float view[4], bool area);
-    /** Spreads the float frame's light above white into the bloom levels; the largest one, or null without bloom. */
+    /**
+     * Spreads the float frame's light above white into the bloom levels; the largest one, or null without bloom.
+     */
     [[nodiscard]] scfa::gal::RenderTarget* Bloom(scfa::gal::RenderTarget* scene);
     [[nodiscard]] bool EnsureBloomLevels();
 
@@ -192,11 +217,15 @@ namespace moho
     // per head (0, 1), each metering its own view: one element, exposure, average, target, written
     std::shared_ptr<scfa::gal::GpuBuffer> mExposure[2];
     bool mExposureRestart[2] = {true, true};
-    // SetMeterArea: the map's corners in normalized device coordinates, and whether they hold this view's
+    /**
+     * SetMeterArea: the map's corners in normalized device coordinates, and whether they hold this view's
+     */
     float mMeterArea[12]{};
     bool mMeterAreaSet = false;
     float mMeterSettle = 0.0f;
-    // ren_HdrBloom: halvings of the float frame, the light above white (WideBloomShader.h)
+    /**
+     * ren_HdrBloom: halvings of the float frame, the light above white (WideBloomShader.h)
+     */
     static constexpr int kBloomLevels = 5;
     struct BloomLevel
     {
@@ -211,12 +240,16 @@ namespace moho
     std::chrono::steady_clock::time_point mExposureTime[2]{};
     int mWidth = 0;
     int mHeight = 0;
-    // Outside a view: the float frame and the float frame copy. Inside one: the head's own lock and the view's
-    // own frame copy, which `EndView` swaps back.
+    /**
+     * Outside a view: the float frame and the float frame copy. Inside one: the head's own lock and the view's
+     * own frame copy, which `EndView` swaps back.
+     */
     std::shared_ptr<ID3DRenderTarget> mScene;
     std::shared_ptr<CD3DRenderTarget> mCopy;
     std::shared_ptr<CD3DRenderTarget>* mCopySlot = nullptr;
-    // NoteHeadCleared: the cleared target, what the float frame is cleared to, and the frame's draws until then.
+    /**
+     * NoteHeadCleared: the cleared target, what the float frame is cleared to, and the frame's draws until then.
+     */
     std::weak_ptr<ID3DRenderTarget> mClearedHead;
     std::uint32_t mClearedColor = 0U;
     std::uint32_t mClearedDraws = 0U;

@@ -95,6 +95,9 @@ namespace
     Write("scfa_crash_20261219_100000.txt", "a fourth", hours(5));
     Write("scfa_crash_20261101_100000.txt", "too old", hours(24 * 20));
     Write("scfa_crash_latest.txt", "a copy");
+    Write("scfa_freeze_20261222_110000.txt", "froze", hours(1));
+    Write("scfa_freeze_20261221_110000.txt", "froze before", hours(2));
+    Write("scfa_freeze_20261220_110000.txt", "a third", hours(3));
     Write("scfa_diag.log", "diag");
     const fs::path log = Write("logs/game.log", "now");
     Write("logs/game.previous.log", "before", hours(1));
@@ -108,6 +111,8 @@ namespace
       "crash/scfa_crash_20261221_100000_assert.txt",
       "crash/scfa_crash_20261220_100000.txt",
       "crash/scfa_crash_20261220_100000.dmp",
+      "freeze/scfa_freeze_20261222_110000.txt",
+      "freeze/scfa_freeze_20261221_110000.txt",
       "logs/game.log",
       "logs/game.previous.log",
       "logs/game.faf-3835.sclog",

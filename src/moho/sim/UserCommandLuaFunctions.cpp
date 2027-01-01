@@ -29,6 +29,7 @@
 #include "scfa/core/utils/Logging.h"
 #include "legacy/algorithms/Sort.h"
 #include "legacy/containers/Set.h"
+#include "legacy/math/X87Math.h"
 #include "lua/LuaTableIterator.h"
 #include "moho/ai/CAiAttackerImpl.h"
 #include "moho/ai/CAiFormationDBImpl.h"
@@ -83,17 +84,23 @@
 
 using namespace moho;
 
-// Added in our engine implementation: helpers shared with the file these
-// functions came from.
+/**
+ * Added in our engine implementation: helpers shared with the file these
+ * functions came from.
+ */
 namespace
 {
-  // Per-tick economy value → per-second UI rate.
+  /**
+   * Per-tick economy value → per-second UI rate.
+   */
   constexpr float kRolloverEconomyPerSecondToUiRate = 10.0f;
-  // The rollover builders read the UI unit's own members: `mParams.mEntityId`,
-  // `mVariableData.mHealth/mMaxHealth`, `mArmy`, the replicated `mUnitVarDat`
-  // block (shield, work, silo counters, custom name, produced / spent /
-  // maintenance pairs, focus / guarded / target-blip ids), and
-  // `mIntelStateFlags` (0x10 = has unit data, 0x08 = health valid).
+  /**
+   * The rollover builders read the UI unit's own members: `mParams.mEntityId`,
+   * `mVariableData.mHealth/mMaxHealth`, `mArmy`, the replicated `mUnitVarDat`
+   * block (shield, work, silo counters, custom name, produced / spent /
+   * maintenance pairs, focus / guarded / target-blip ids), and
+   * `mIntelStateFlags` (0x10 = has unit data, 0x08 = health valid).
+   */
   constexpr std::uint32_t kRolloverHasUnitDataFlag = 0x10u;
   constexpr std::uint32_t kRolloverHealthValidFlag = 0x08u;
 
@@ -249,7 +256,9 @@ namespace
   // Radius padding (world units) added to the nearest-platform distance when the
   // whole selection cannot dock at a single platform (binary literal 100.0f).
   constexpr float kMultiDockRadiusPadding = 100.0f;
-  // RULEUCC_Dock command capability bit tested against UnitAttributes::commandCapsMask.
+  /**
+   * RULEUCC_Dock command capability bit tested against UnitAttributes::commandCapsMask.
+   */
   constexpr std::uint32_t kRuleUccDock = 0x400000u;
 
   /**
@@ -363,12 +372,8 @@ namespace
   constexpr const char* kUIZoomToHelpText = "UIZoomTo(units,[seconds])";
   constexpr const char* kUIZoomToName = "UIZoomTo";
   /**
-   * Core of UISelectionByCategory. Gathers candidate units (camera frustum or the spatial DB), filters by selectability
-   * / focus-army ownership / optional idle / category (+ optional engineer/command exclusion).
-   */
-  /**
-   * The units a player can select of a category: those of the player's army (every army's with the cheat), in view and
-   * idle when asked.
+   * The units a player can select of a category (UISelectionByCategory): those of the player's army (every army's with
+   * the cheat), in view and idle when asked.
    */
   [[nodiscard]] std::vector<moho::UserEntity*> GatherUnitsByCategory(
     moho::CWldSession& session,
@@ -657,7 +662,9 @@ namespace
 
 namespace moho
 {
-  // child wrappers call these deeper callback lanes.
+  /**
+   * child wrappers call these deeper callback lanes.
+   */
   int cfunc_UISelectionByCategoryL(LuaPlus::LuaState* state);
 
   int cfunc_UISelectAndZoomToL(LuaPlus::LuaState* state);
@@ -834,10 +841,6 @@ namespace moho
 
   /**
    * Publishes global Lua binder
-   * `IssueBlueprintCommand(command, blueprintid, count, clear = false)`.
-   */
-  /**
-   * Publishes global Lua binder
    * `IsTransportPreOrdersEnabled() -> bool`.
    */
   CScrLuaInitForm* func_IsTransportPreOrdersEnabled_LuaFuncDef()
@@ -853,6 +856,10 @@ namespace moho
     return &binder;
   }
 
+  /**
+   * Publishes global Lua binder
+   * `IssueBlueprintCommand(command, blueprintid, count, clear = false)`.
+   */
   CScrLuaInitForm* func_IssueBlueprintCommand_LuaFuncDef()
   {
     static CScrLuaBinder binder(
@@ -1103,6 +1110,27 @@ namespace moho
   }
 
   /**
+   * Added in our engine implementation: how many build orders an interface script asks for, at most ten thousand a
+   * call. Each is a message to every player, and an endless count would never come back.
+   */
+  [[nodiscard]] int BuildOrdersToGive(
+    LuaPlus::LuaState* const state,
+    const int argument,
+    const char* const name
+  )
+  {
+    constexpr int kMostPerCall = 10'000;
+    if (lua_type(state->m_state, argument) != LUA_TNUMBER) {
+      LuaPlus::LuaStackObject(state, argument).TypeError("integer");
+    }
+    const int count = fa::TruncateToInt(lua_tonumber(state->m_state, argument));
+    if (count > kMostPerCall) {
+      LuaPlus::LuaState::Error(state, "Invalid count in %s; %d is too many", name, count);
+    }
+    return count;
+  }
+
+  /**
    * Orders `units` to build `blueprint` `repeatCount` times: factories, missile launchers, and everything else.
    */
   void IssueBlueprintOrders(
@@ -1225,12 +1253,7 @@ namespace moho
     REntityBlueprint* const blueprint = session->mRules->GetEntityBlueprint(blueprintResId);
 
     // Arg 3: repeat count (integer).
-    const LuaPlus::LuaStackObject countArg(state, 3);
-    if (lua_type(rawState, 3) != LUA_TNUMBER) {
-      countArg.TypeError("integer");
-      return 0;
-    }
-    const int repeatCount = static_cast<int>(lua_tonumber(rawState, 3));
+    const int repeatCount = BuildOrdersToGive(state, 3, kIssueBlueprintCommandHelpText);
 
     // Arg 4 (optional): clear-queue flag; defaults to false when absent.
     bool clearQueue = false;
@@ -1271,6 +1294,7 @@ namespace moho
     if (focusArmy == nullptr) {
       return 0;
     }
+    const int repeatCount = BuildOrdersToGive(state, 4, kIssueBlueprintCommandToUnitsHelpText);
     WeakSet<UserEntity> units = ReadOwnUnits(state, 1, focusArmy);
 
     EUnitCommandType commandType = EUnitCommandType::UNITCOMMAND_None;
@@ -1278,7 +1302,6 @@ namespace moho
     RResId blueprintId{};
     scfa::STR_InitFilename(&blueprintId.name, LuaPlus::LuaStackObject(state, 3).GetString());
     REntityBlueprint* const blueprint = session->mRules->GetEntityBlueprint(blueprintId);
-    const int repeatCount = LuaPlus::LuaStackObject(state, 4).GetInteger();
     const bool clearQueue = argumentCount >= 5 && LuaPlus::LuaStackObject(state, 5).GetBoolean();
     if (blueprint != nullptr && commandType != EUnitCommandType::UNITCOMMAND_None && !units.Empty()) {
       IssueBlueprintOrders(units, commandType, *blueprint, repeatCount, clearQueue);
@@ -1442,10 +1465,6 @@ namespace moho
   }
 
   /**
-   * Unwraps raw Lua callback context and forwards to
-   * `cfunc_DecreaseBuildCountInQueueL`.
-   */
-  /**
    * Returns whether transport cargo pre-orders and drop ghosts are enabled.
    */
   int cfunc_IsTransportPreOrdersEnabledL(
@@ -1470,6 +1489,10 @@ namespace moho
     return cfunc_IsTransportPreOrdersEnabledL(moho::SCR_ResolveBindingState(luaContext));
   }
 
+  /**
+   * Unwraps raw Lua callback context and forwards to
+   * `cfunc_DecreaseBuildCountInQueueL`.
+   */
   int cfunc_DecreaseBuildCountInQueue(
     lua_State* const luaContext
   )
@@ -2042,7 +2065,9 @@ namespace moho
     return cfunc_GetRolloverInfoL(moho::SCR_ResolveBindingState(luaContext));
   }
 
-  /** Lua worker for UISelectionByCategory(expression, addToCurSel, inViewFrustum, nearestToMouse, mustBeIdle). */
+  /**
+   * Lua worker for UISelectionByCategory(expression, addToCurSel, inViewFrustum, nearestToMouse, mustBeIdle).
+   */
   int cfunc_UISelectionByCategoryL(
     LuaPlus::LuaState* const state
   )

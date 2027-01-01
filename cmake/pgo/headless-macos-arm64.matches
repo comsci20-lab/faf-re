@@ -1,4 +1,4 @@
-# Recorded by `scfa profile` on 2026-12-25, MACOS apple-m4, LLVM version 23.1.7, commit b83ccc1c13408d6406a5183362bd2603f73378ff.
+# Recorded by `scfa profile` on 2026-12-31, MACOS apple-m1, LLVM version 23.1.7, commit bb39cc072a4d35d457122ce8bb302cc5c5c6f7fa.
 # Games: 28221755 28161683 28257003 28226258 28234073 28134984
 # How many functions the compiler found in the profile then, for some sources (cmake/ScfaPgoShare.cmake).
 0 src/moho/net/INetConnector.cpp
@@ -8,29 +8,29 @@
 5 src/moho/animation/CAniSkelTypeInfo.cpp
 6 src/moho/ai/IAiCommandDispatchTypeInfo.cpp
 7 src/moho/ai/ESearchTypeTypeInfo.cpp
-26 src/moho/unit/tasks/CUnitPatrolTask.cpp
-8 src/moho/unit/tasks/CUnitReclaimTaskTypeInfo.cpp
-19 src/moho/unit/tasks/CUnitReclaimTask.cpp
+27 src/moho/unit/tasks/CUnitPatrolTask.cpp
+7 src/moho/unit/tasks/CUnitReclaimTaskTypeInfo.cpp
+17 src/moho/unit/tasks/CUnitReclaimTask.cpp
 1 src/moho/serialization/SBuildReserveInfo.cpp
 7 src/moho/unit/ECommandEventTypeInfo.cpp
 6 src/moho/sim/CArmyImplTypeInfo.cpp
-9 src/moho/console/CConAlias.cpp
+8 src/moho/console/CConAlias.cpp
 6 src/moho/entity/intel/CIntelPosHandleTypeInfo.cpp
 23 src/moho/entity/Shield.cpp
 5 src/moho/net/CLocalClient.cpp
 1 src/remote/wire/PathLane.cpp
 2 src/moho/app/NetDetailsLua.cpp
-15 src/moho/render/d3d/CD3DEffectTechnique.cpp
+18 src/moho/render/d3d/CD3DEffectTechnique.cpp
 0 src/moho/render/SimpleRenderWorldView.cpp
-0 src/moho/render/lights/LightGrid.cpp
+2 src/moho/render/lights/LightGrid.cpp
 0 src/moho/render/ID3DVertexStream.cpp
 1 src/moho/ui/EMauiScrollAxisTypeInfo.cpp
-4 src/moho/render/FrameLimiter.cpp
+5 src/moho/render/FrameLimiter.cpp
 1 src/moho/ui/UiTransitionLua.cpp
 1 src/moho/ui/CMauiHistogramTypeInfo.cpp
-9 src/moho/net/LauncherLink.cpp
+8 src/moho/net/LauncherLink.cpp
 12 src/moho/app/OutsideLaunch.cpp
 2 src/scfa/gal/ContextInterfaces.cpp
-88 src/headless/ReplayRunner.cpp
-15 src/online/FafServerSession.cpp
+94 src/headless/ReplayRunner.cpp
+16 src/online/FafServerSession.cpp
 14 src/update/PhoneShareApk.cpp

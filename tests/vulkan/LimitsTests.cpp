@@ -99,7 +99,9 @@ namespace
     return set;
   }
 
-  /** A hand-made copy of the ray-traced scene's set that DeviceVulkan::CreateLayouts makes with ray queries. */
+  /**
+   * A hand-made copy of the ray-traced scene's set that DeviceVulkan::CreateLayouts makes with ray queries.
+   */
   std::vector<VkDescriptorSetLayoutBinding> RaySceneSet()
   {
     return {
@@ -111,7 +113,9 @@ namespace
     };
   }
 
-  /** A hand-made copy of the effects' set 0 that DeviceVulkan::CreateLayouts makes: 64 textures, then 64 samplers. */
+  /**
+   * A hand-made copy of the effects' set 0 that DeviceVulkan::CreateLayouts makes: 64 textures, then 64 samplers.
+   */
   std::vector<VkDescriptorSetLayoutBinding> EffectTextureSet()
   {
     std::vector<VkDescriptorSetLayoutBinding> set;
@@ -175,6 +179,19 @@ TEST(
   EXPECT_EQ(LayoutBeyondLimits(limits, {Set(programs), Set(scene)}), "");
   // An empty set (the layout's unused set 1) holds nothing.
   EXPECT_EQ(LayoutBeyondLimits(limits, {Set(programs), {}, Set(scene)}), "");
+  // For programs that write targets, set 1 holds two storage images that compute sees.
+  const std::vector<VkDescriptorSetLayoutBinding> targets{
+    Binding(0U, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1U, VK_SHADER_STAGE_COMPUTE_BIT),
+    Binding(1U, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1U, VK_SHADER_STAGE_COMPUTE_BIT),
+  };
+  limits.maxPerStageDescriptorStorageImages = 1U;
+  limits.maxDescriptorSetStorageImages = 24U;
+  EXPECT_EQ(
+    LayoutBeyondLimits(limits, {Set(programs), Set(targets), Set(scene)}),
+    "2 storage images in a stage, where the device allows 1"
+  );
+  limits.maxPerStageDescriptorStorageImages = 4U;
+  EXPECT_EQ(LayoutBeyondLimits(limits, {Set(programs), Set(targets), Set(scene)}), "");
 }
 
 TEST(

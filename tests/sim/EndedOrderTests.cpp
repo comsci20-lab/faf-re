@@ -48,13 +48,17 @@ namespace
 {
   using scfa::tests::LoneUnit;
 
-  /// The memory of the last `Watched` task, and what it held when the task was deleted: its last values, as freed
-  /// memory mostly does. Nothing may write it afterwards.
+  /**
+   * The memory of the last `Watched` task, and what it held when the task was deleted: its last values, as freed
+   * memory mostly does. Nothing may write it afterwards.
+   */
   std::vector<std::byte> gMemory;
   std::vector<std::byte> gAtDeletion;
   int gDeleted = 0;
 
-  /// `Task`, but its memory stays readable after its deletion.
+  /**
+   * `Task`, but its memory stays readable after its deletion.
+   */
   template <class Task>
   class Watched final : public Task
   {
@@ -84,7 +88,9 @@ namespace
     return gMemory == gAtDeletion;
   }
 
-  /// What an order starts its tasks from.
+  /**
+   * What an order starts its tasks from.
+   */
   class Dispatch final : public moho::CCommandTask
   {
   public:
@@ -106,7 +112,9 @@ namespace
     int calls = 0;
   };
 
-  /// A task that builds, reduced to its helper.
+  /**
+   * A task that builds, reduced to its helper.
+   */
   class BuildTask : public moho::CCommandTask
   {
   public:
@@ -127,7 +135,9 @@ namespace
     static inline std::function<void(BuildTask&)> step;
   };
 
-  /// A building task whose step starts with the unit in `newUnit`, as making one needs a game.
+  /**
+   * A building task whose step starts with the unit in `newUnit`, as making one needs a game.
+   */
   template <class Task>
   class Begins : public Task
   {
@@ -146,7 +156,9 @@ namespace
     static inline moho::Unit* newUnit = nullptr;
   };
 
-  /// A navigator that knows its goal and goes nowhere.
+  /**
+   * A navigator that knows its goal and goes nowhere.
+   */
   class StillNavigator final : public moho::IAiNavigator
   {
   public:
@@ -228,7 +240,9 @@ namespace
 
   std::function<void()> gEndOrder;
 
-  /// Stands for the script of a weapon that is told to let go of its target.
+  /**
+   * Stands for the script of a weapon that is told to let go of its target.
+   */
   class EndsWithItsTarget final : public moho::Listener<moho::EAiAttackerEvent>
   {
   public:
@@ -250,7 +264,9 @@ namespace
     return 0;
   }
 
-  /// The scripts `Hears` gave a unit, in the order they ran.
+  /**
+   * The scripts `Hears` gave a unit, in the order they ran.
+   */
   std::vector<std::string> gHeard;
 
   int Heard(
@@ -296,7 +312,9 @@ namespace
       mOther.reset();
     }
 
-    /// The unit's script `name` ends the builder's order.
+    /**
+     * The unit's script `name` ends the builder's order.
+     */
     void EndsTheOrder(
       moho::Unit& unit,
       const char* const name
@@ -310,7 +328,9 @@ namespace
       lua_settop(L, 0);
     }
 
-    /// The unit's script `name` notes itself in `gHeard`.
+    /**
+     * The unit's script `name` notes itself in `gHeard`.
+     */
     void Hears(
       moho::Unit& unit,
       const char* const name
@@ -325,7 +345,9 @@ namespace
       lua_settop(L, 0);
     }
 
-    /// The frame, counted from now, in which the order's thread runs its next task. A step's 10 is the ninth.
+    /**
+     * The frame, counted from now, in which the order's thread runs its next task. A step's 10 is the ninth.
+     */
     [[nodiscard]] int Wait() const
     {
       return mDispatch->mOwnerThread->mPendingFrames;
@@ -348,7 +370,9 @@ namespace
     int mEnded = 0;
   };
 
-  // FAF's OnStartBuild refuses a restricted unit, and one of a player who isn't an ally, this way.
+  /**
+   * FAF's OnStartBuild refuses a restricted unit, and one of a player who isn't an ally, this way.
+   */
   TEST_F(
     EndedOrder,
     AScriptThatRefusesTheRepairEndsIt
@@ -389,7 +413,9 @@ namespace
     EXPECT_EQ(mBuilder->GetFocusEntity(), mTarget.get());
   }
 
-  // The order's events come from outside the task's step too, where no task thread watches it.
+  /**
+   * The order's events come from outside the task's step too, where no task thread watches it.
+   */
   TEST_F(
     EndedOrder,
     AScriptEndsTheOrderWhileItChanges
@@ -455,7 +481,9 @@ namespace
     EXPECT_EQ(gHeard, std::vector<std::string>{"OnFailedCapture"});
   }
 
-  /// A script of the build helper, and whose it is.
+  /**
+   * A script of the build helper, and whose it is.
+   */
   struct BuildScript
   {
     const char* name;
@@ -465,7 +493,9 @@ namespace
   class EndedBuild : public EndedOrder, public ::testing::WithParamInterface<BuildScript>
   {};
 
-  // A builder leaves its work item for the next one, and one of the scripts on the way ends the order.
+  /**
+   * A builder leaves its work item for the next one, and one of the scripts on the way ends the order.
+   */
   TEST_P(
     EndedBuild,
     LeavesTheDeletedTaskAlone
@@ -509,7 +539,9 @@ namespace
     }
   );
 
-  /// Rules in which every unit is a shield generator.
+  /**
+   * Rules in which every unit is a shield generator.
+   */
   class ShieldRules final : public scfa::tests::NoRules
   {
   public:
@@ -531,8 +563,10 @@ namespace
     moho::EntityCategorySet mShields;
   };
 
-  /// A builder that helps an unharmed shield generator whose shield is low and switched off. The game asks for its
-  /// ShieldIsOn in two places: with the shield repair fix of newer games, and without.
+  /**
+   * A builder that helps an unharmed shield generator whose shield is low and switched off. The game asks for its
+   * ShieldIsOn in two places: with the shield repair fix of newer games, and without.
+   */
   class EndedShieldAssist : public EndedOrder, public ::testing::WithParamInterface<bool>
   {
   protected:
@@ -611,8 +645,10 @@ namespace
     return std::string(info.param ? "WithTheRepairFix" : "WithoutTheRepairFix");
   });
 
-  // Old recordings depend on what is left when a script refuses the unit: a factory that counts as building, holds
-  // nothing and looks at its orders again in the ninth frame after this one.
+  /**
+   * Old recordings depend on what is left when a script refuses the unit: a factory that counts as building, holds
+   * nothing and looks at its orders again in the ninth frame after this one.
+   */
   TEST_F(
     EndedOrder,
     AFactoryWhoseScriptRefusesTheUnitWaits
@@ -659,7 +695,9 @@ namespace
     EXPECT_EQ(mBuilder->GetFocusEntity(), mTarget.get());
   }
 
-  /// A script on the way to a builder's new unit, and whose it is; `seed` when the unit grows into the wanted one.
+  /**
+   * A script on the way to a builder's new unit, and whose it is; `seed` when the unit grows into the wanted one.
+   */
   struct BeginScript
   {
     const char* name;
@@ -747,7 +785,9 @@ namespace
     }
   );
 
-  // The launch still sends the unit off: it left the carrier whatever became of its order.
+  /**
+   * The launch still sends the unit off: it left the carrier whatever became of its order.
+   */
   TEST_F(
     EndedOrder,
     AScriptEndsTheOrderAsARefuelledUnitLeavesItsCarrier
@@ -773,7 +813,9 @@ namespace
     EXPECT_EQ(Wait(), 1);
   }
 
-  // Its memory goes back while its constructor still runs; AddressSanitizer sees what is written after that.
+  /**
+   * Its memory goes back while its constructor still runs; AddressSanitizer sees what is written after that.
+   */
   TEST_F(
     EndedOrder,
     AScriptEndsTheOrderWhileItsRepairIsMade
@@ -788,7 +830,9 @@ namespace
     EXPECT_EQ(mDispatch->mOwnerThread->mTaskTop, mDispatch.get());
   }
 
-  /// Who asks for the walk: the order's task itself, or the dispatcher in its name, as a ferry's task does it.
+  /**
+   * Who asks for the walk: the order's task itself, or the dispatcher in its name, as a ferry's task does it.
+   */
   class EndedWalk : public EndedOrder, public ::testing::WithParamInterface<bool>
   {
   protected:
@@ -867,7 +911,9 @@ namespace
     EXPECT_FALSE(BuilderIs(moho::UNITSTATE_Repairing));
   }
 
-  // The formation's script runs before the patrol's task is made, and can have ended the patrol by then.
+  /**
+   * The formation's script runs before the patrol's task is made, and can have ended the patrol by then.
+   */
   TEST_F(
     EndedOrder,
     APatrolWhoseOrderIsGoneIsNotStarted
@@ -882,7 +928,9 @@ namespace
     EXPECT_FALSE(BuilderIs(moho::UNITSTATE_Patrolling));
   }
 
-  /// A task that another one asked for, as a guard asks for a repair, and the script its end runs.
+  /**
+   * A task that another one asked for, as a guard asks for a repair, and the script its end runs.
+   */
   struct AskedTask
   {
     const char* name;
@@ -981,7 +1029,9 @@ namespace
     }
   );
 
-  /// A script task's own scripts: its file and its class. As above, AddressSanitizer sees what is written late.
+  /**
+   * A script task's own scripts: its file and its class. As above, AddressSanitizer sees what is written late.
+   */
   struct TaskScript
   {
     const char* name;

@@ -8,7 +8,9 @@
 
 namespace platform::window::sdl
 {
-  /** Match the accepted SDL button payload, including signed zero and excluding padding. */
+  /**
+   * Match the accepted SDL button payload, including signed zero and excluding padding.
+   */
   [[nodiscard]] inline bool SameMouseButtonEdge(
     const SDL_MouseButtonEvent& left,
     const SDL_MouseButtonEvent& right

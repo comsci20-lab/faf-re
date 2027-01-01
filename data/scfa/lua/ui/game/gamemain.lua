@@ -7,7 +7,7 @@
 -- CreateUI then makes the bar, so this doesn't.
 
 -- Issue #1186: at the start of a match FAF set the shortest frame from its Frametime option, or to 100 frames a second,
--- whatever the display could do. Frame Rate Limit alone decides now, before a match and in it.
+-- whatever the display could do. Frame rate limit alone decides now, before a match and in it.
 function AdjustFrameRate()
 end
 
@@ -151,6 +151,19 @@ function CreateUI(isReplay)
     return result
 end
 
+-- The parts of the interface that the player moved or resized get their places (Options > Interface > Arrange the
+-- interface, /scfa/modules/lua/ui/hud/places.lua).
+local arrangedCreateUI = CreateUI
+function CreateUI(isReplay)
+    arrangedCreateUI(isReplay)
+    local ok, why = pcall(function()
+        import('/scfa/modules/lua/ui/hud/places.lua').Start(GetFrame(0))
+    end)
+    if not ok then
+        WARN('HUD PLACES: ' .. tostring(why))
+    end
+end
+
 local oldOnSelectionChanged = OnSelectionChanged
 function OnSelectionChanged(oldSelection, newSelection, added, removed)
     if newSelection and table.getn(newSelection) > 0 then
@@ -201,6 +214,20 @@ end
 local function Benchmark()
     local options = SessionGetScenarioInfo().Options or {}
     return options.ScfaBenchmark == true or options.ScfaBenchmark == 'true'
+end
+--- No chat in this game, whose player only watches computer players (issue #1483): FAF's feed shows itself outside the
+--- HUD that is hidden, and would tell of each upgrade of a commander. No window or feed is made, whoever asks for it,
+--- and no line is kept. The next game has a UI state of its own.
+local function NoChat()
+    local ok, why = pcall(function()
+        local controller = import('/lua/ui/game/chat/ChatController.lua')
+        controller.Init = function() end
+        controller.AppendEntry = function() end
+        import('/lua/ui/game/chat/ChatInterface.lua').EnsureInstance = function() end
+    end)
+    if not ok then
+        WARN('MENU BATTLE: the chat stays: ' .. tostring(why))
+    end
 end
 --- The battle's HUD hidden (HideGameUI toggles: only while it shows). FAF builds and expands the HUD as the game
 --- starts running, and its opening animations show parts again after that, so the battle asks for a few seconds.
@@ -362,6 +389,9 @@ function CreateUI(isReplay)
     import('/scfa/modules/lua/ui/uiscale.lua').BeginScreen(menuBattle)
     -- the remastered look's "In replays" turns smooth interface text on in a replay only
     pcall(function() import('/scfa/modules/lua/ui/interfacetext.lua').Apply() end)
+    if menuBattle or (not isReplay and Benchmark()) then
+        NoChat() -- before FAF's makes the chat
+    end
     local result = battleCreateUI(isReplay)
     if menuBattle then
         local ok, why = pcall(function()

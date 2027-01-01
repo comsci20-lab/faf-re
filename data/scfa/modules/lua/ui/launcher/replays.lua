@@ -165,6 +165,15 @@ local function TeamsText(teams, hidden)
     return table.concat(parts, '  ' .. T('vs') .. '  ')
 end
 
+local function CleanMapName(name, folder)
+    local text = name and name ~= '' and name or folder or ''
+    local _, _, ver, tail = string.find(folder or text, 'neroxis_map_generator_([%d%.]+)_([%w]+)')
+    if ver then
+        return 'Neroxis ' .. ver .. ' (' .. string.sub(tail, 1, 6) .. ')'
+    end
+    return (string.gsub(text, '^[Nn]eroxis [Mm]ap [Gg]enerator%s*', 'Neroxis '))
+end
+
 local function AverageRating(players)
     local total, count = 0, 0
     for _, player in players or {} do
@@ -425,7 +434,7 @@ function Build(launcher, page)
 
     -- The list on the left, the details on the right.
     local listArea, details = Widgets.ListAndDetails(page, top, view.search, low and 360 or 400,
-        { under = 16, between = 20, foot = low and 36 or 34 })
+        { under = 16, between = 20, foot = low and 36 or 34, backing = true })
     view.details = details
     -- Under the toolbar, or under the filters while they show (set again when that changes).
     function view:PlaceList()
@@ -499,9 +508,12 @@ function Build(launcher, page)
             end
             return item.validity == 'VALID' and { T('Rated'), C.good } or { T('Unrated'), C.bad }
         end, kind = 'badge' },
-        { Mark('Map'), low and 0.26 or 0.13, function(item) return item.mapName end, C.muted },
+        { Mark('Map'), low and 0.26 or 0.13, function(item) return CleanMapName(item.mapName, item.map) end, C.muted },
         { Mark('Teams'), 0.29, function(item) return TeamsText(Teams(item.players), view:Hidden(item)) end, C.muted },
-        { Mark('Avg'), 0.08, function(item) return tostring(AverageRating(item.players) or '') end, C.gold },
+        { Mark('Avg'), 0.08, function(item)
+            local avg = AverageRating(item.players)
+            return (avg and avg > 0) and tostring(avg) or '—'
+        end, C.gold },
         { Mark('Length'), 0.09, function(item)
             return view:Hidden(item) and kHiddenLength or Length(item.seconds)
         end, C.muted },
@@ -544,7 +556,7 @@ function Build(launcher, page)
     view.footer.Bottom:Set(function() return page.Bottom() - Scale(6) end)
     view.next = Theme.Button(page, '', function()
         view:SearchVault(view.vaultPage + 1)
-    end, 'ghost', { icon = 'chevronRight', width = 34, height = low and 32 or 26 })
+    end, 'ghost', { icon = 'arrowRight', width = 34, height = low and 32 or 26 })
     view.next.Right:Set(listArea.Right)
     view.next.Bottom:Set(page.Bottom)
     view.pageText = Theme.Text(page, '', 12, C.muted)
@@ -1726,6 +1738,8 @@ function Build(launcher, page)
             if not rawget(_G, 'FafOnline_Games') or status.signIn ~= 'signedin' then
                 self.liveCache = nil
                 empty = T('Sign in to FAF to see live replays.')
+            elseif status.lobbyPaused then
+                empty = T('Disconnected from the FAF lobby. Press Reconnect to go back online.')
             elseif status.lobby ~= 'signedin' then
                 self.liveCache = nil
                 empty = T('Waiting for the FAF lobby connection.')

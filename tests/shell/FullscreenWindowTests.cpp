@@ -124,7 +124,9 @@ namespace
     return DISP_CHANGE_SUCCESSFUL;
   }
 
-  // Three modes, whatever the monitor of the PC the test runs on has.
+  /**
+   * Three modes, whatever the monitor of the PC the test runs on has.
+   */
   BOOL WINAPI EnumDisplaySettings(
     LPCWSTR const device,
     const DWORD index,
@@ -197,7 +199,9 @@ namespace
     return gDisplay.second ? tell(kSecondDisplay, nullptr, &area, data) : TRUE;
   }
 
-  // The frame frees the cursor as the player leaves; the player's own stays as it is.
+  /**
+   * The frame frees the cursor as the player leaves; the player's own stays as it is.
+   */
   BOOL WINAPI KeepCursor(
     const RECT* const area
   )
@@ -234,7 +238,9 @@ namespace
     return static_cast<SHORT>(virtualKey == VK_CONTROL && gCtrlHeld ? 0x8000 : 0);
   }
 
-  // Replaces the program's import of `name`; false when it has none.
+  /**
+   * Replaces the program's import of `name`; false when it has none.
+   */
   bool ReplaceImport(
     const char* const name,
     void* const replacement,
@@ -273,7 +279,9 @@ namespace
     return replaced;
   }
 
-  // False for a service or a program started over SSH: its windows are kept, but none counts as visible.
+  /**
+   * False for a service or a program started over SSH: its windows are kept, but none counts as visible.
+   */
   [[nodiscard]] bool SessionHasScreen()
   {
     USEROBJECTFLAGS flags{};
@@ -282,14 +290,18 @@ namespace
     return known != FALSE && (flags.dwFlags & WSF_VISIBLE) != 0U;
   }
 
-  // Once for the program: the windows go on a desktop nobody sees. False where the system gives none.
+  /**
+   * Once for the program: the windows go on a desktop nobody sees. False where the system gives none.
+   */
   [[nodiscard]] bool TakeUnseenDesktop()
   {
     HDESK const desktop = ::CreateDesktopW(L"scfa_fullscreen_tests", nullptr, nullptr, 0, GENERIC_ALL, nullptr);
     return desktop != nullptr && ::SetThreadDesktop(desktop) != FALSE;
   }
 
-  // Once for the program: the display is only a size. What went wrong, or null.
+  /**
+   * Once for the program: the display is only a size. What went wrong, or null.
+   */
   [[nodiscard]] const char* TakeStandInDisplay()
   {
     const auto replaceTo = [](const char* const name, auto* const replacement, void** const original = nullptr) {
@@ -314,7 +326,9 @@ namespace
     return nullptr;
   }
 
-  // The log window's kind, without its content. F9 closes it, as the player's key for it, and Ctrl+F9 where asked for.
+  /**
+   * The log window's kind, without its content. F9 closes it, as the player's key for it, and Ctrl+F9 where asked for.
+   */
   class EmptyToolWindow final : public platform::tools::ToolWindow
   {
   public:
@@ -414,7 +428,9 @@ namespace
       }
     }
 
-    // What Windows tells a window as the player goes to it, or from it to another program.
+    /**
+     * What Windows tells a window as the player goes to it, or from it to another program.
+     */
     void Activate(
       HWND const window
     ) const
@@ -435,7 +451,9 @@ namespace
       Dispatch();
     }
 
-    // What Windows puts in a window's queue for a key.
+    /**
+     * What Windows puts in a window's queue for a key.
+     */
     static void PostKey(
       HWND const window,
       const UINT message,
@@ -456,7 +474,9 @@ namespace
       PostKey(window, down ? WM_KEYDOWN : WM_KEYUP, virtualKey, down ? 1 : static_cast<LPARAM>(0xC0000001));
     }
 
-    // A key that is held: Windows says with each repeat that it was down before, whichever window had the keyboard.
+    /**
+     * A key that is held: Windows says with each repeat that it was down before, whichever window had the keyboard.
+     */
     static void Repeat(
       HWND const window,
       const int virtualKey
@@ -465,7 +485,9 @@ namespace
       PostKey(window, WM_KEYDOWN, virtualKey, 0x40000001);
     }
 
-    // The keyboard goes from the game to the log window, or back.
+    /**
+     * The keyboard goes from the game to the log window, or back.
+     */
     void MoveKeyboard(
       HWND const from,
       HWND const to
@@ -484,7 +506,9 @@ namespace
       Activate(Handle(*mFrame));
     }
 
-    // Another program gives the first display another mode, and the game hears of it.
+    /**
+     * Another program gives the first display another mode, and the game hears of it.
+     */
     void SwitchDisplay(
       const int width,
       const int height
@@ -504,8 +528,10 @@ namespace
       Dispatch();
     }
 
-    // The game goes full screen at a resolution, or in Borderless window without one, as CScApp::CreateAppFrame has it
-    // go. False, with the reason, where there is no Direct3D 11 device.
+    /**
+     * The game goes full screen at a resolution, or in Borderless window without one, as CScApp::CreateAppFrame has it
+     * go. False, with the reason, where there is no Direct3D 11 device.
+     */
     [[nodiscard]] bool StartFullscreen(
       const moho::ScreenExtent resolution
     )
@@ -540,7 +566,9 @@ namespace
       Dispatch();
     }
 
-    // The size of what the head draws, and whether the device fits it into the window.
+    /**
+     * The size of what the head draws, and whether the device fits it into the window.
+     */
     static void ExpectHead(
       const Extent size,
       const bool fitted
@@ -564,7 +592,9 @@ namespace
       return folder;
     }
 
-    // The size of what the window gets of a frame, by the file that the device writes of each (SCFA_GAL_DUMP_DIR).
+    /**
+     * The size of what the window gets of a frame, by the file that the device writes of each (SCFA_GAL_DUMP_DIR).
+     */
     [[nodiscard]] static Extent ShownSize()
     {
       ::Sleep(20); // the device writes one for each tick of the clock
@@ -583,7 +613,9 @@ namespace
       return size;
     }
 
-    // The mouse at a place of the viewport, as SDL tells it, and what the game's windows are told of that.
+    /**
+     * The mouse at a place of the viewport, as SDL tells it, and what the game's windows are told of that.
+     */
     [[nodiscard]] std::vector<platform::window::Event> Mouse(
       const SDL_EventType type,
       const float x,
@@ -625,7 +657,9 @@ namespace
       return told;
     }
 
-    // The main loop, for longer than full screen waits for more changes.
+    /**
+     * The main loop, for longer than full screen waits for more changes.
+     */
     void RunMainLoop() const
     {
       Dispatch();
@@ -847,14 +881,22 @@ TEST_F(
   ExpectArea(FrameArea(), windowed, "a window");
   EXPECT_FALSE(platform::window::CoverDisplay(window));
   EXPECT_FALSE(platform::window::CoverDisplay(nullptr));
+  const double desktopRate = moho::APP_DisplayRate();
+  EXPECT_EQ(platform::window::FullscreenModeRate(window), 0.0) << "a window has the desktop's mode";
+  EXPECT_EQ(platform::window::FullscreenModeRate(nullptr), 0.0);
 
   // A mode of the game's own changes the display too, and is SDL's to look after.
   ASSERT_TRUE(platform::window::SetFullscreenMode(window, 1024, 768, 120));
   RunMainLoop();
+  const double modeRate = platform::window::FullscreenModeRate(window);
+  EXPECT_GT(modeRate, 0.0);
+  EXPECT_DOUBLE_EQ(moho::APP_DisplayRate(), modeRate);
   EXPECT_FALSE(platform::window::CoverDisplay(window));
   EXPECT_EQ(gDisplay.switches, 1);
 
   ASSERT_NO_FATAL_FAILURE(GoFullscreen());
+  EXPECT_EQ(platform::window::FullscreenModeRate(window), 0.0) << "it covers the desktop, in the desktop's mode";
+  EXPECT_DOUBLE_EQ(moho::APP_DisplayRate(), desktopRate);
   SwitchDisplay(2560, 1440);
   moho::sMainWindow = nullptr;
   RunMainLoop();

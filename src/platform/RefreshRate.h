@@ -26,7 +26,9 @@ namespace platform::window
     return std::isfinite(shortestInterval) && shortestInterval > 0.0 ? 1.0 / shortestInterval : std::max(0.0, modeHz);
   }
 
-  /** @brief A rate as a graphics device takes it: 59.94 is 60 there. 0 leaves the rate to the system. */
+  /**
+   * @brief A rate as a graphics device takes it: 59.94 is 60 there. 0 leaves the rate to the system.
+   */
   [[nodiscard]] inline std::uint32_t WholeHz(
     const double rate
   )

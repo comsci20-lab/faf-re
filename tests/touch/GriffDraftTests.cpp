@@ -45,7 +45,9 @@ namespace
     return Building{"ueb5101", 1, 1, 0, 0, 1, 1, Deposit::kNone};
   }
 
-  /// FAF's own check, as the game asks it: everything free, or nothing.
+  /**
+   * FAF's own check, as the game asks it: everything free, or nothing.
+   */
   bool Anywhere(
     const Building&,
     float,
@@ -76,7 +78,9 @@ namespace
     }
   }
 
-  /// A draft of generators with plans at these places.
+  /**
+   * A draft of generators with plans at these places.
+   */
   Draft Generators(
     const std::vector<Place>& places
   )
@@ -343,10 +347,12 @@ TEST(
   EXPECT_TRUE(draft.LineTo(70.5f, 50.5f, Anywhere).empty());
 }
 
-// LineTo asks FAF's own check (USERUNIT_CanBeBuiltAt: OCCUPY_Check, a spatial query, a walk over every queued command)
-// once per place, on each coalesced move of the finger, while the touch layer is shown at most kMaxPlans of them and
-// the lift adds at most kMaxPlans less the plans. A wall dragged 900 world units from the newest plan, as zoomed out:
-// no more than a draft holds.
+/**
+ * LineTo asks FAF's own check (USERUNIT_CanBeBuiltAt: OCCUPY_Check, a spatial query, a walk over every queued command)
+ * once per place, on each coalesced move of the finger, while the touch layer is shown at most kMaxPlans of them and
+ * the lift adds at most kMaxPlans less the plans. A wall dragged 900 world units from the newest plan, as zoomed out:
+ * no more than a draft holds.
+ */
 TEST(
   GriffDraft,
   ALineAsksNoMorePlacesThanTheDraftCouldHold
@@ -365,9 +371,11 @@ TEST(
   EXPECT_EQ(asked, Draft::kMaxPlans);
 }
 
-// The touch layer is shown the line's first kMaxPlans places; the lift must add none beyond them, also where some of
-// the shown ones are taken. Generators from 10.5 towards 1210.5: 600 places 2 apart, FAF refuses the 11 from 14.5 to
-// 34.5; the preview ends at 1010.5.
+/**
+ * The touch layer is shown the line's first kMaxPlans places; the lift must add none beyond them, also where some of
+ * the shown ones are taken. Generators from 10.5 towards 1210.5: 600 places 2 apart, FAF refuses the 11 from 14.5 to
+ * 34.5; the preview ends at 1010.5.
+ */
 TEST(
   GriffDraft,
   ALineAddsNoPlaceItsPreviewDidNotShow
@@ -390,8 +398,10 @@ TEST(
   }
 }
 
-// A plan is ordered where it stands. On a deposit that is where FAF's cursor snaps, the middle of the deposit's middle
-// cell, also where the deposit's middle is a cell's corner.
+/**
+ * A plan is ordered where it stands. On a deposit that is where FAF's cursor snaps, the middle of the deposit's middle
+ * cell, also where the deposit's middle is a cell's corner.
+ */
 TEST(
   GriffDraft,
   APlanIsOrderedWhereItStandsOrOnItsDepositsMiddleCell
@@ -481,8 +491,10 @@ TEST(
   EXPECT_EQ(draft.Taken(Anywhere), (std::vector<bool>{false, true, true}));
 }
 
-// FAF's check walks over every queued command, so a large draft asks it no more often than it must: once for each plan
-// whose ground no other plan takes.
+/**
+ * FAF's check walks over every queued command, so a large draft asks it no more often than it must: once for each plan
+ * whose ground no other plan takes.
+ */
 TEST(
   GriffDraft,
   APlanIsAskedOfTheGameOnce
@@ -504,7 +516,9 @@ TEST(
   EXPECT_TRUE(taken[0]);
 }
 
-// The touch layer has room for what a full draft shows: its plans, a line as long as one can be, and the aim.
+/**
+ * The touch layer has room for what a full draft shows: its plans, a line as long as one can be, and the aim.
+ */
 TEST(
   GriffDraft,
   TheTouchLayerTakesAFullDraft

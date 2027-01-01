@@ -2,9 +2,11 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/sim/FafGameVersion.h"
 #include "moho/unit/core/UnitLuaPrivate.h"
+#include "legacy/math/X87Math.h"
 #include "moho/ai/CAiSteeringImpl.h"
 #include "moho/entity/EntityDb.h"
 #include "moho/sim/SimSharedField.h"
+#include "platform/NumberText.h"
 
 namespace
 {
@@ -189,7 +191,7 @@ namespace
     }
 
     char* end = nullptr;
-    const long value = std::strtol(lexical, &end, 10);
+    const int value = platform::ReadInt(lexical, &end);
     if (end != lexical && end != nullptr && *end == '\0' && value >= 0 && value <= 2) {
       outFireState = static_cast<std::int32_t>(value);
       return true;
@@ -386,7 +388,7 @@ int moho::cfunc_UnitEnableManipulatorsL(
       boneIndexArg.TypeError("integer");
     }
 
-    const int boneIndex = static_cast<int>(lua_tonumber(rawState, 2));
+    const int boneIndex = fa::TruncateToInt(lua_tonumber(rawState, 2));
     unit->AniActor->EnableBoneIndex(enabled, boneIndex);
     return 0;
   }
@@ -589,7 +591,7 @@ int moho::cfunc_ToggleFireStateL(
     LuaPlus::LuaStackObject::TypeError(&currentFireStateArg, "integer");
   }
 
-  const std::int32_t currentFireState = static_cast<std::int32_t>(lua_tonumber(rawState, 2));
+  const std::int32_t currentFireState = fa::TruncateToInt(lua_tonumber(rawState, 2));
   EFireState nextFireState = static_cast<EFireState>((currentFireState + 1) % 3);
 
   if (unitsObject.IsTable()) {
@@ -1566,7 +1568,7 @@ int moho::cfunc_UnitSetStatL(
 
   if (lua_type(rawState, 3) == LUA_TNUMBER) {
 
-    const std::int32_t value = static_cast<std::int32_t>(lua_tonumber(rawState, 3));
+    const std::int32_t value = fa::TruncateToInt(lua_tonumber(rawState, 3));
     (void)StorePrimaryStatBitsAtomic(statItem, &value);
     return 0;
   }
@@ -2004,7 +2006,7 @@ int moho::cfunc_UnitSetStunnedL(
 
   // `fmul dword [10.0f]` on the float lua_Number, rounded to single precision
   // by the sim's `_PC_24` control word, then truncated by `_ftol2`.
-  unit->mUnitVarDat.mStunTicks = static_cast<std::int32_t>(static_cast<float>(lua_tonumber(rawState, 2)) * 10.0f);
+  unit->mUnitVarDat.mStunTicks = fa::TruncateToInt(static_cast<float>(lua_tonumber(rawState, 2)) * 10.0f);
   AI_WakeSteering(unit);
   return 0;
 }

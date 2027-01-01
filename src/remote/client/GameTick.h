@@ -38,7 +38,9 @@ namespace scfa::remote::client
         ++mStood;
       }
     }
-    /** The sim's tick of `beat`, by what the last view said. */
+    /**
+     * The sim's tick of `beat`, by what the last view said.
+     */
     [[nodiscard]] std::int32_t Of(
       const std::int32_t beat
     ) const noexcept

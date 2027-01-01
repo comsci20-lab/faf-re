@@ -33,7 +33,9 @@ namespace scfa::replays::fakes
     return text;
   }
 
-  /** A string of a table that the game wrote. */
+  /**
+   * A string of a table that the game wrote.
+   */
   inline std::string Told(
     const std::string& text
   )
@@ -79,7 +81,9 @@ namespace scfa::replays::fakes
     return Message(0, Low(count));
   }
 
-  /** The player <source> had the checksum of 32 times <digit> at <beat>. */
+  /**
+   * The player <source> had the checksum of 32 times <digit> at <beat>.
+   */
   inline std::string Checksum(
     int source,
     char digit,
@@ -91,7 +95,9 @@ namespace scfa::replays::fakes
       Message(3, std::string(16, static_cast<char>(half * 17)) + Low(beat));
   }
 
-  /** The stream of a game of Somebody and Other on a_map: 1000 beats, or these messages. */
+  /**
+   * The stream of a game of Somebody and Other on a_map: 1000 beats, or these messages.
+   */
   inline std::string Stream(
     const std::string& messages = Beats(1000),
     const std::string& mods = "",
@@ -123,7 +129,9 @@ namespace scfa::replays::fakes
     return text;
   }
 
-  /** The file that FAF hands out. */
+  /**
+   * The file that FAF hands out.
+   */
   inline std::string Recording(
     const std::string& stream = Stream(),
     const std::string& mod = "faf",
@@ -144,7 +152,9 @@ namespace scfa::replays::fakes
     return std::format("{{\"featured_mod\": \"{}\", \"num_players\": 2{}}}\n", mod, more) + Base64(length + packed);
   }
 
-  /** Hands out made-up files in FAF's place. */
+  /**
+   * Hands out made-up files in FAF's place.
+   */
   class StandInFaf : public Faf
   {
   public:
@@ -152,7 +162,8 @@ namespace scfa::replays::fakes
       : Faf(0)
     {}
 
-    /** By the end of the address: what comes at each request, the last again and again. Nothing breaks the connection.
+    /**
+     * By the end of the address: what comes at each request, the last again and again. Nothing breaks the connection.
      */
     std::map<std::string, std::deque<std::optional<std::string>>> answers;
 

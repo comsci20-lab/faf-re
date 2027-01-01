@@ -44,7 +44,7 @@ namespace {
       {
         Feature feature;
         feature.key = "scale";
-        feature.title = "Render resolution";
+        feature.title = "3D resolution";
         feature.states = {{"Default", "-1", "-1", &DefaultText}, {"100%", "100", "1"}};
         const std::string_view start = StartingStateKey(feature.key, DeviceClass::High);
         feature.defaultLevel =

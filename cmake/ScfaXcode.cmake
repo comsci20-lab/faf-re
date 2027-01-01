@@ -65,6 +65,18 @@ function(scfa_set_macos_sysroot)
   set(CMAKE_OSX_SYSROOT "${sdk}" PARENT_SCOPE)
 endfunction()
 
+# Sets <out> to the option that makes Clang take the linker of the Xcode in use: else it takes the first ld of PATH, which can
+# be another package's. Not --ld-path: CMake 4.5 then does not know the linker, and -fatal_warnings is lost without a word.
+function(scfa_xcode_linker out)
+  execute_process(COMMAND xcrun --find ld OUTPUT_VARIABLE linker OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET
+    RESULT_VARIABLE status)
+  if(NOT status EQUAL 0 OR NOT IS_ABSOLUTE "${linker}")
+    message(FATAL_ERROR "xcrun names no linker: reinstall Xcode or the Command Line Tools (xcode-select --install)")
+  endif()
+  get_filename_component(folder "${linker}" DIRECTORY)
+  set(${out} "-B${folder}" PARENT_SCOPE)
+endfunction()
+
 # Sets <out> to ON when the SDK <has> will do for <version>.
 function(_scfa_sdk_fits out has version exact)
   set(${out} OFF PARENT_SCOPE)

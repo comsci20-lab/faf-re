@@ -43,7 +43,9 @@ export function kindChip(lobby: Lobby): HTMLElement {
 const SEVERITY_ICON: Record<string, string> = { error: "ban", warn: "warn", info: "info" };
 const SEVERITY_TONE: Record<string, string> = { error: "bad", warn: "warn", info: "info" };
 
-/** Placement warnings, most severe first, one line per code with the rest of the same code folded under it. */
+/**
+ * Placement warnings, most severe first, one line per code with the rest of the same code folded under it.
+ */
 export function warningList(warnings: PlacementWarning[]): HTMLElement {
   const order: Record<string, number> = { error: 0, warn: 1, info: 2 };
   const sorted = [...warnings].sort((a, b) => (order[a.severity] ?? 3) - (order[b.severity] ?? 3));
@@ -71,7 +73,9 @@ export function warningList(warnings: PlacementWarning[]): HTMLElement {
   );
 }
 
-/** A compact warnings line that opens to the list. */
+/**
+ * A compact warnings line that opens to the list.
+ */
 export function warningSummary(warnings: PlacementWarning[]): HTMLElement | null {
   if (warnings.length === 0) return null;
   const errors = warnings.filter((warning) => warning.severity === "error").length;
@@ -81,7 +85,9 @@ export function warningSummary(warnings: PlacementWarning[]): HTMLElement | null
   return h("details", { class: `warn-details tone-${tone}` }, h("summary", {}, icon(SEVERITY_ICON[errors > 0 ? "error" : warns > 0 ? "warn" : "info"] ?? "info", "icon tiny"), `Placement: ${parts.join(", ")}`), warningList(warnings));
 }
 
-/** Each human seat's join switches, with a copy button. */
+/**
+ * Each human seat's join switches, with a copy button.
+ */
 export function joinBlock(lobby: { seats?: Lobby["seats"] }): HTMLElement {
   const humans = (lobby.seats ?? []).filter((seat) => seat.kind === "human");
   if (humans.length === 0) return h("p", { class: "dim join-help" }, "No human seats: nobody joins this lobby from a game.");
@@ -106,12 +112,16 @@ export function joinBlock(lobby: { seats?: Lobby["seats"] }): HTMLElement {
   );
 }
 
-/** How far behind the game its observers watch, for people: "10 min", "45 s". */
+/**
+ * How far behind the game its observers watch, for people: "10 min", "45 s".
+ */
 function lateText(seconds: number): string {
   return seconds >= 60 && seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} s`;
 }
 
-/** Each observer's watch line (a live replay of the lobby's game), with copy buttons for it and the whole command. */
+/**
+ * Each observer's watch line (a live replay of the lobby's game), with copy buttons for it and the whole command.
+ */
 export function watchBlock(lobby: Lobby): HTMLElement {
   const list = lobby.observers ?? [];
   const delay = isNumber(lobby.observer_delay_seconds) ? lobby.observer_delay_seconds : 0;
@@ -180,7 +190,9 @@ export function cpuChips(cpus: number[], id: string): Child {
   return box;
 }
 
-/** A small bar: the lobby's CPU use against its CPUs, with cores and memory. */
+/**
+ * A small bar: the lobby's CPU use against its CPUs, with cores and memory.
+ */
 export function usageLine(cpus: number, usage: Lobby["usage"]): Child {
   const cores = usage?.cpu_cores;
   const rss = usage?.rss_mb;
@@ -200,7 +212,9 @@ export function fact(label: string, value: Child, wide = false): HTMLElement {
   return h("div", { class: `fact-item${wide ? " wide" : ""}` }, h("dt", {}, label), h("dd", {}, value));
 }
 
-/** A coloured square in the lobby's colour (the one its CPUs carry on the machine map). */
+/**
+ * A coloured square in the lobby's colour (the one its CPUs carry on the machine map).
+ */
 export function swatch(id: string): HTMLElement {
   const node = h("span", { class: "swatch", "aria-hidden": "true" });
   node.style.setProperty("--swatch", colour(id));
@@ -250,7 +264,9 @@ export async function forgetLobby(id: string, button: HTMLButtonElement): Promis
   }
 }
 
-/** A host address only this machine can reach (players elsewhere can't use a link to it). */
+/**
+ * A host address only this machine can reach (players elsewhere can't use a link to it).
+ */
 export function loopback(base: string): boolean {
   try {
     const name = new URL(base).hostname.replace(/^\[|\]$/g, "");
@@ -260,7 +276,9 @@ export function loopback(base: string): boolean {
   }
 }
 
-/** KB/s for people. */
+/**
+ * KB/s for people.
+ */
 export function rate(kbs: unknown): string {
   if (!isNumber(kbs)) return "–";
   if (kbs >= 1000) return `${(kbs / 1000).toFixed(kbs >= 10000 ? 0 : 1)} MB/s`;
@@ -278,14 +296,18 @@ export function meter(label: string, value: number, max: number, text: string, t
   return h("div", { class: `bar${tone === "" ? "" : ` tone-${tone}`}`, role: "meter", "aria-label": label, "aria-valuemin": 0, "aria-valuemax": max, "aria-valuenow": Math.round(value), "aria-valuetext": text }, fillEl);
 }
 
-/** The time of day of an ISO time, or "–". */
+/**
+ * The time of day of an ISO time, or "–".
+ */
 export function timeOf(time: string | null | undefined): string {
   if (typeof time !== "string" || time === "") return "–";
   const at = new Date(time);
   return Number.isNaN(at.getTime()) ? "–" : at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-/** The page-wide empty state: a title, a line, and maybe a button. */
+/**
+ * The page-wide empty state: a title, a line, and maybe a button.
+ */
 export function emptyState(title: string, text: string, action?: HTMLElement | null): HTMLElement {
   return h("div", { class: "empty big-empty" }, h("p", { class: "empty-title" }, title), h("p", { class: "dim" }, text), action ?? null);
 }

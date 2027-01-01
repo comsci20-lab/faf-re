@@ -115,9 +115,9 @@ function(scfa_change_is_known out)
 endfunction()
 
 # Sets <out> to the names of the files that git does not know yet, as scfa_git_names has them. <ARGN> are git's pathspecs that limit them. Left out
-# are Finder's own file, which it leaves in the folders it shows, and the crash report of a game that `play` started.
+# are Finder's own file, which it leaves in the folders it shows, and the crash or freeze report of a game that `play` started.
 function(scfa_new_files out)
-  scfa_git(names "" ls-files --others --exclude-standard --exclude=.DS_Store --exclude=/scfa_crash_* -- ${ARGN})
+  scfa_git(names "" ls-files --others --exclude-standard --exclude=.DS_Store --exclude=/scfa_crash_* --exclude=/scfa_freeze_* -- ${ARGN})
   scfa_git_names(names "${names}")
   set(${out} "${names}" PARENT_SCOPE)
 endfunction()

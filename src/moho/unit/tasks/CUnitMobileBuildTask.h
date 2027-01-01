@@ -69,8 +69,10 @@ namespace moho
       const moho::math::Vector3f& buildDirection
     );
 
-    // `CUnitMobileBuildTaskSerializer::Init`; see
-    // `moho/unit/tasks/CUnitMobileBuildTaskSerializer.cpp`.
+    /**
+     * `CUnitMobileBuildTaskSerializer::Init`; see
+     * `moho/unit/tasks/CUnitMobileBuildTaskSerializer.cpp`.
+     */
     static scfa::RType* sType;
 
     /**
@@ -91,11 +93,15 @@ namespace moho
      */
     int Execute() override;
 
-    /// Added in our engine implementation: the part of the step that sets the builder to its new unit;
-    /// returns the frames to wait.
+    /**
+     * Added in our engine implementation: the part of the step that sets the builder to its new unit;
+     * returns the frames to wait.
+     */
     [[nodiscard]] int BeginBuild(Unit* newUnit);
 
-    /** Re-seats the build order after the owning command was edited. */
+    /**
+     * Re-seats the build order after the owning command was edited.
+     */
     void OnEvent(ECommandEvent event) override;
 
   private:
@@ -123,8 +129,10 @@ namespace moho
      */
     [[nodiscard]] bool BuildsFromReach() const;
 
-    /// Added in our engine implementation: a bit of mPlacementRetryCount, so that a save has it. There is no spot
-    /// in reach, or something kept the engineer from it, so it walks up to the building as without BuildFromReach.
+    /**
+     * Added in our engine implementation: a bit of mPlacementRetryCount, so that a save has it. There is no spot
+     * in reach, or something kept the engineer from it, so it walks up to the building as without BuildFromReach.
+     */
     static constexpr std::int32_t kWalksUp = 1 << 8;
 
   public:

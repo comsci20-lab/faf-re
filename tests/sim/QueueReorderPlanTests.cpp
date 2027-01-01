@@ -15,7 +15,9 @@ namespace
   using namespace moho;
   using namespace moho::queue_reorder;
 
-  /// One unit after a plan: its queue, and the order its command dispatch carries out.
+  /**
+   * One unit after a plan: its queue, and the order its command dispatch carries out.
+   */
   struct UnitAfter
   {
     std::vector<CmdId> mQueue;
@@ -319,8 +321,10 @@ namespace
     EXPECT_TRUE(PlanMoveToTarget(units, 12, 12, kAllCopy).Empty());
   }
 
-  /// A factory's queue after `PlanMoveBuildItem`: item `from` to the place of item `to`, copies named by their
-  /// original.
+  /**
+   * A factory's queue after `PlanMoveBuildItem`: item `from` to the place of item `to`, copies named by their
+   * original.
+   */
   std::vector<CmdId> AfterMove(
     const std::vector<std::vector<CmdId>>& items,
     const std::size_t from,

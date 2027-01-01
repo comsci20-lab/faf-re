@@ -119,8 +119,10 @@ namespace scfa::predict_replay
     std::int32_t maxLeadBeats = 8; // `net_ClientPredictMaxLead`
     std::int32_t smoothMs = 150;   // `net_ClientPredictSmoothMs`
     remote::client::SInterpConfig interpConfig{};
-    // Diagnostic zero-latency baseline (only valid when pingMs == 0 && jitterMs == 0):
-    // bypasses `CInterpBuffer` depth so displayBeat == newestReal and lead == 0.
+    /**
+     * Diagnostic zero-latency baseline (only valid when pingMs == 0 && jitterMs == 0):
+     * bypasses `CInterpBuffer` depth so displayBeat == newestReal and lead == 0.
+     */
     bool leadZero = false;
     std::int32_t windowBeats = 10; // gap threshold for merging contiguous bad ticks into episodes
     // Optional per-frame dump window (disabled when dumpUnitId == 0).
@@ -131,7 +133,9 @@ namespace scfa::predict_replay
 
   struct SReplayMetrics
   {
-    // Axis 1: Responsiveness (from command send `S` to first visible reaction in `shown`).
+    /**
+     * Axis 1: Responsiveness (from command send `S` to first visible reaction in `shown`).
+     */
     std::uint64_t moveReactCount = 0;
     double moveReactP50Beats = 0.0;
     double moveReactP95Beats = 0.0;
@@ -141,7 +145,9 @@ namespace scfa::predict_replay
     double stopOvershootMean = 0.0;
     double stopOvershootMax = 0.0;
 
-    // Axis 2: Accuracy evaluated at each unit's actual drawn lead (`displayBeat + ShownLeadOf(id)`).
+    /**
+     * Axis 2: Accuracy evaluated at each unit's actual drawn lead (`displayBeat + ShownLeadOf(id)`).
+     */
     double errDrawnMean = 0.0;
     double errDrawnP95 = 0.0;
     double errDrawnMax = 0.0;
@@ -150,7 +156,9 @@ namespace scfa::predict_replay
     double errDisplayMean = 0.0; // `shown` vs `truth(displayBeat)`
     double effectiveLeadMean = 0.0;
 
-    // Axis 3: Visual artifacts (`snaps`, `correctionMost`, `answerOrderLost` are global predictor stats).
+    /**
+     * Axis 3: Visual artifacts (`snaps`, `correctionMost`, `answerOrderLost` are global predictor stats).
+     */
     double backPct = 0.0;
     double slidePct = 0.0; // strictly `groundFollow && !hover && !reversing`
     double maxStep = 0.0;
@@ -159,7 +167,9 @@ namespace scfa::predict_replay
     double correctionMost = 0.0;
     std::uint64_t answerOrderLost = 0;
 
-    // Supporting counts & raw subsystem stats.
+    /**
+     * Supporting counts & raw subsystem stats.
+     */
     std::uint64_t samples = 0;
     std::uint64_t groundNonRevSamples = 0;
     std::uint64_t backCount = 0;
@@ -234,9 +244,13 @@ namespace scfa::predict_replay
    */
   [[nodiscard]] bool LoadTraceJsonl(const std::string& path, STraceData& out, std::string& error);
 
-  /** Replays `trace` through `COwnUnitPredictor` with `cfg` and computes metrics + ranked anomaly episodes. */
+  /**
+   * Replays `trace` through `COwnUnitPredictor` with `cfg` and computes metrics + ranked anomaly episodes.
+   */
   [[nodiscard]] SReplayResult RunPredictReplay(const STraceData& trace, const SReplayRunConfig& cfg);
 
-  /** Human-readable command name for a numeric `EUnitCommandType`. */
+  /**
+   * Human-readable command name for a numeric `EUnitCommandType`.
+   */
   [[nodiscard]] const char* CommandTypeName(std::int32_t ctype) noexcept;
 } // namespace scfa::predict_replay

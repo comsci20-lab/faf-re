@@ -39,8 +39,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/windows-build
-        with:
-          packages: numpy pillow # the packages make the interface's textures
       - run: cmake -DWORK=tmp/build-settings -P cmake/ScfaCheckPresets.cmake
 
   linux:
@@ -80,8 +78,6 @@ jobs:
         with:
           more: llvm
       - uses: $/.github/actions/python
-        with:
-          packages: numpy pillow
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dependencies/.downloads
@@ -97,8 +93,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/android-build
-        with:
-          packages: numpy pillow
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dependencies/.downloads

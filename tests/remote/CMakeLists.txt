@@ -28,13 +28,6 @@ if(TARGET scfa_netchannel)
   endif()
 endif()
 
-# The Sync routing policy generator (tools/sync-routing/policy_gen.py) and its acceptance rule: Python only.
-find_program(SCFA_PYTHON3 NAMES python3 python)
-if(SCFA_PYTHON3)
-  add_test(NAME sync_policy_gen COMMAND "${SCFA_PYTHON3}" "${CMAKE_SOURCE_DIR}/tools/sync-routing/test_policy_gen.py")
-  set_tests_properties(sync_policy_gen PROPERTIES LABELS "Existing")
-endif()
-
 if(SCFA_SERVER_MODE)
   # Plan WP9.3: the effect classes hosted outside a sim, and the client's follow targets.
   # Plan WP9.5: a beam's create parameters from the server's recorder, through the lane, into the client's beam.
@@ -58,6 +51,9 @@ add_executable(scfa_remote_tests EXCLUDE_FROM_ALL WireTests.cpp EffectHostingTes
     FirstTargetsTests.cpp
     GuessRouteTests.cpp
     BotTeamViewTests.cpp
+    SpyHeldPropsTests.cpp
+    ViewJobsTests.cpp
+    ServerLinkViewTests.cpp
     ${CMAKE_SOURCE_DIR}/src/server/EffectOpEncoder.cpp ${CMAKE_SOURCE_DIR}/src/server/EffectOpRecorder.cpp
     ${CMAKE_SOURCE_DIR}/src/headless/StateDigest.cpp ${CMAKE_SOURCE_DIR}/src/headless/BotTeamView.cpp
     ${CMAKE_SOURCE_DIR}/src/headless/BotObsText.cpp)

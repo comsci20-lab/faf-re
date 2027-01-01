@@ -34,7 +34,9 @@ namespace
 
   const std::string kTag = "2026.11.017";
 
-  /** Writes <value> at <at>, low byte first, and makes room for it. */
+  /**
+   * Writes <value> at <at>, low byte first, and makes room for it.
+   */
   template <class Whole>
   void Put(
     std::string& bytes,
@@ -61,7 +63,9 @@ namespace
     return wide;
   }
 
-  /** What a program says of its version: in its label, in Git's words, and in the text and numbers of its resource. */
+  /**
+   * What a program says of its version: in its label, in Git's words, and in the text and numbers of its resource.
+   */
   struct Said
   {
     std::string label = kTag;
@@ -139,7 +143,9 @@ namespace
     EXPECT_EQ(version::ResourceProblems("MZ", kTag), Words{"has no version resource"});
   }
 
-  /** A program for Windows that has nothing but resources of the kind RCDATA. */
+  /**
+   * A program for Windows that has nothing but resources of the kind RCDATA.
+   */
   std::string ProgramWith(
     const std::map<std::string, std::string>& resources,
     bool x86
@@ -227,25 +233,27 @@ namespace
       {"lua/options.lua", "-- a hook\nlocal x = 1\n"}, {"water_hd.fx", "float4 main()\n"}, {"streak.dds", "DDS \0\n\1"s}
     };
     data::Files carried = own;
-    carried["textures/ui/panel.dds"] = "DDS";
+    carried["fonts/Face.ttf"] = "face";
     EXPECT_EQ(data::Problems(carried, own), Words{});
     carried["lua/options.lua"] = "-- a hook\r\nlocal x = 1\r\n"; // from a checkout on Windows
     EXPECT_EQ(data::Problems(carried, own), Words{});
     carried["lua/options.lua"] = "-- an older hook\n";
     carried.erase("water_hd.fx");
-    carried.erase("textures/ui/panel.dds");
+    carried.erase("fonts/Face.ttf");
     carried["textures/unit.dds"] = "DDS";
     EXPECT_EQ(
       data::Problems(carried, own),
       (Words{
         "holds another lua/options.lua than the commit",
         "lacks water_hd.fx",
-        "has no interface textures (textures/ui/)",
+        "has not the interface's typeface (fonts/)",
       })
     );
   }
 
-  /** A library for Linux that needs these versions of one other library. */
+  /**
+   * A library for Linux that needs these versions of one other library.
+   */
   std::string LibraryThatNeeds(
     const Words& versions
   )

@@ -69,7 +69,9 @@ namespace
   constexpr const char* kLauncherLinkActiveHelpText = "bool GpgNetActive()";
   constexpr const char* kLauncherLinkSendHelpText = "GpgNetSend(cmd,args...)";
 
-  // Stopped before the end by `LAUNCHLINK_Shutdown`.
+  /**
+   * Stopped before the end by `LAUNCHLINK_Shutdown`.
+   */
   std::shared_ptr<CLauncherLink> sLauncherLink;
   std::atomic<bool> sLauncherLinkActive{false}; // whether sLauncherLink holds one, for other threads
 
@@ -340,7 +342,8 @@ void moho::LAUNCHLINK_SubmitArmyStats(
  */
 void moho::LAUNCHLINK_ReportRejoinOffer(
   const fa::string& localSource,
-  const fa::string& seats
+  const fa::string& seats,
+  const int waitSeconds
 )
 {
   const std::shared_ptr<CLauncherLink> active = LAUNCHLINK_GetPtr();
@@ -350,7 +353,34 @@ void moho::LAUNCHLINK_ReportRejoinOffer(
 
   const SNetCommandArg sourceArg(localSource);
   const SNetCommandArg seatsArg(seats);
-  active->WriteCommandWith2Args("RejoinOffer", &sourceArg, &seatsArg);
+  if (waitSeconds < 0) {
+    active->WriteCommandWith2Args("RejoinOffer", &sourceArg, &seatsArg);
+    return;
+  }
+  const SNetCommandArg waitArg(scfa::STR_Printf("%d", waitSeconds));
+  active->WriteCommandWith3Args("RejoinOffer", &sourceArg, &seatsArg, &waitArg);
+}
+
+/**
+ * Added in our engine implementation (issue #275).
+ */
+void moho::LAUNCHLINK_ReportRejoinFailed(
+  const bool forGood,
+  const fa::string& reason
+)
+{
+  const std::shared_ptr<CLauncherLink> active = LAUNCHLINK_GetPtr();
+  if (!active) {
+    return;
+  }
+  const SNetCommandArg forGoodArg(fa::string(forGood ? "1" : "0"));
+  const SNetCommandArg reasonArg(reason);
+  try {
+    active->WriteCommandWith2Args("RejoinFailed", &forGoodArg, &reasonArg);
+  } catch (const std::exception& exception) {
+    // The launcher has gone, or isn't connected yet: without the message it takes the failure for a final one.
+    scfa::Warnf("GPGNET: RejoinFailed wasn't sent: %s", exception.what());
+  }
 }
 
 /**
@@ -1190,7 +1220,9 @@ LuaPlus::LuaObject* moho::NET_MakeNATTraversal(
   return out;
 }
 
-/** Calls Lua-side `CreateLobby` factory and stores returned lobby object. */
+/**
+ * Calls Lua-side `CreateLobby` factory and stores returned lobby object.
+ */
 void CLauncherLink::CreateLobby(
   fa::vector<SNetCommandArg>& args
 )

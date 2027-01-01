@@ -61,7 +61,9 @@ namespace
     return missing;
   }
 
-  /** Where `text` (Source::text) gives SDL a display mode; `nullptr` there is full screen at the display's own. */
+  /**
+   * Where `text` (Source::text) gives SDL a display mode; `nullptr` there is full screen at the display's own.
+   */
   std::vector<std::size_t> CallsWithAMode(
     const std::string& text
   )
@@ -88,8 +90,10 @@ namespace
     EXPECT_EQ(places, std::vector<std::string>{"platform/sdl/WindowSdl.cpp"});
   }
 
-  // The start and the options (SC_PrimaryAdapter) go full screen through one function, which decides whether the
-  // display switches at all (APP_FitsResolution). FullscreenWindowTests runs that function.
+  /**
+   * The start and the options (SC_PrimaryAdapter) go full screen through one function, which decides whether the
+   * display switches at all (APP_FitsResolution). FullscreenWindowTests runs that function.
+   */
   TEST(
     DisplayModeRule,
     TheGameAsksForAModeInOnePlaceOnly
@@ -168,7 +172,9 @@ namespace
     }
   }
 
-  // A size or a rate that changes while the game runs has to reach the lists, and the list the mode in use.
+  /**
+   * A size or a rate that changes while the game runs has to reach the lists, and the list the mode in use.
+   */
   TEST(
     DisplayModeRule,
     TheWindowSystemTellsOfEveryChangeAndTheModeInUse
@@ -190,7 +196,9 @@ namespace
     FAIL() << "platform/sdl/WindowSdl.cpp was not read";
   }
 
-  /** The whitespace-free text of `path` between `from` and the next `to` after it; empty where either is missing. */
+  /**
+   * The whitespace-free text of `path` between `from` and the next `to` after it; empty where either is missing.
+   */
   [[nodiscard]] std::string RegionOf(
     const std::string_view path,
     const std::string_view from,
@@ -206,10 +214,12 @@ namespace
     return text.substr(begin, end == std::string::npos ? std::string::npos : end - begin);
   }
 
-  // The old default key reads as borderless on one head (`EffectivePrimaryAdapter`, DefaultSize.h) at three
-  // places, all on the one head count this start made: startup decides it (`HeadsMadeAtStartup` in SetUpHeads),
-  // the console and the options list read the live count (`OneHeadMade`). Deleting a wiring leaves its region
-  // without the call. Read from the sources, as the paths need a display and a device.
+  /**
+   * The old default key reads as borderless on one head (`EffectivePrimaryAdapter`, DefaultSize.h) at three
+   * places, all on the one head count this start made: startup decides it (`HeadsMadeAtStartup` in SetUpHeads),
+   * the console and the options list read the live count (`OneHeadMade`). Deleting a wiring leaves its region
+   * without the call. Read from the sources, as the paths need a display and a device.
+   */
   TEST(
     DisplayModeRule,
     StartupReadsTheOldDefaultThroughTheHeadsItMakes
@@ -251,7 +261,9 @@ namespace
     EXPECT_NE(settings.find("label.assign_owned(oldDefaultLabel);"), std::string::npos);
   }
 
-  // The size's own row and the held old key are split in `CollectAdapterModes`, on the same one-head count.
+  /**
+   * The size's own row and the held old key are split in `CollectAdapterModes`, on the same one-head count.
+   */
   TEST(
     DisplayModeRule,
     TheListGivesTheOldDefaultsSizeItsOwnRow
@@ -267,8 +279,10 @@ namespace
     EXPECT_NE(modes.find("kLegacyPictureDefaultKey"), std::string::npos);
   }
 
-  // With Display on Automatic the list is the window's display's: moving the main window to another display
-  // makes it anew, though no display event fires.
+  /**
+   * With Display on Automatic the list is the window's display's: moving the main window to another display
+   * makes it anew, though no display event fires.
+   */
   TEST(
     DisplayModeRule,
     MovingTheWindowOnAutomaticMakesTheListsAnew
@@ -295,9 +309,11 @@ namespace
     EXPECT_NE(follow.find("SetupPrimaryAdapterSettings();"), std::string::npos);
   }
 
-  // Alt+Tab minimizes full screen, also in a lobby. The main loop then waits for a message without an end, unless its
-  // rule for a minimized game asks to be woken, and the lobby's Lua stands still meanwhile. The loop needs the whole
-  // game, so the rule is read here.
+  /**
+   * Alt+Tab minimizes full screen, also in a lobby. The main loop then waits for a message without an end, unless its
+   * rule for a minimized game asks to be woken, and the lobby's Lua stands still meanwhile. The loop needs the whole
+   * game, so the rule is read here.
+   */
   TEST(
     MinimizedGame,
     TheFrontEndGoesOn

@@ -20,7 +20,9 @@
 
 namespace scfa::replays
 {
-  /** How the replays of a shard are played. */
+  /**
+   * How the replays of a shard are played.
+   */
   struct Playing
   {
     fs::path headless;
@@ -32,17 +34,33 @@ namespace scfa::replays
     Checks checks;
     bool perf = false;
     bool loadTrace = false;
-    fs::path probeScript; ///< tools/simspeed/mkprobe.py
   };
 
-  /** Splits <text> as a shell does: at blanks, but not in '...' or "...", and \ takes the next letter as it is. */
+  /**
+   * Splits <text> as a shell does: at blanks, but not in '...' or "...", and \ takes the next letter as it is.
+   */
   [[nodiscard]] Words ShellWords(std::string_view text);
 
-  /** Plays the replays of one job and writes a result for each. */
+  /**
+   * What headless is told for every game: what it plays, its log, and <engineArgs>, where {id} becomes the replay's id.
+   */
+  [[nodiscard]] Words HeadlessWords(
+    const Prepared& prepared,
+    const fs::path& log,
+    long long minutes,
+    long long simWorkers,
+    std::string engineArgs
+  );
+
+  /**
+   * Plays the replays of one job and writes a result for each.
+   */
   class Shard
   {
   public:
-    /** A replay of the plan: what the plan says of it. */
+    /**
+     * A replay of the plan: what the plan says of it.
+     */
     struct Item
     {
       long long id = 0;
@@ -51,7 +69,9 @@ namespace scfa::replays
       long long seconds = 0;
     };
 
-    /** @param replays The longest first, as a plan has them. */
+    /**
+     * @param replays The longest first, as a plan has them.
+     */
     Shard(Playing how, std::vector<Item> replays, Preparer& preparer, std::unique_ptr<Stretch> stretch);
     virtual ~Shard() = default;
 
@@ -81,7 +101,9 @@ namespace scfa::replays
       std::string mass; ///< the mass points of its map, as JSON
     };
 
-    /** Starts headless on it. */
+    /**
+     * Starts headless on it.
+     */
     virtual void Launch(Game& game);
     void Record(JsonNode entry, const Game* game = nullptr);
 
@@ -107,4 +129,9 @@ namespace scfa::replays
     Watch::time_point began_ = Watch::now();
     Watch::time_point shown_ = began_;
   };
+
+  /**
+   * The replays of a plan's shard.
+   */
+  [[nodiscard]] std::vector<Shard::Item> ItemsOf(const JsonNode& plan, long long number);
 } // namespace scfa::replays

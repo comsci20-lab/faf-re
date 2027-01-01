@@ -39,7 +39,9 @@ namespace
     return promise.get_future();
   }
 
-  /** Puts the settle state and the switches back after a test. */
+  /**
+   * Puts the settle state and the switches back after a test.
+   */
   class SettleState
   {
   public:
@@ -140,7 +142,9 @@ TEST(
   EXPECT_EQ(scfa::gal::gPipelineSettleFramesLeft.load(), 0);
 }
 
-// wld_GraphicsWait reads the draws that waited for their pipeline in the frame before.
+/**
+ * wld_GraphicsWait reads the draws that waited for their pipeline in the frame before.
+ */
 TEST(
   GalPipelineDefer,
   AFrameEndKeepsItsDeferredDrawsForTheNext
@@ -217,7 +221,9 @@ TEST(
 
 namespace
 {
-  /** `milliseconds` after the start, in frame `frame`. */
+  /**
+   * `milliseconds` after the start, in frame `frame`.
+   */
   scfa::gal::PipelineWaits::Moment At(
     const int milliseconds,
     const std::uint32_t frame

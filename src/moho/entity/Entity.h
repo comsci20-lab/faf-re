@@ -13,6 +13,7 @@
 #include "scfa/core/utils/SharedPtrUtils.h"
 #include "../script/CScriptObject.h"
 #include "../task/CTask.h"
+#include "Coords.h"
 #include "EntityId.h"
 #include "scfa/core/containers/FastVector.h"
 #include "scfa/core/containers/Rect2.h"
@@ -35,6 +36,7 @@
 #include "moho/math/Vector2.h"
 #include "moho/math/Vector3.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
+#include "moho/unit/UnitTickStamps.h"
 
 struct lua_State;
 
@@ -115,21 +117,9 @@ namespace moho
     int boneIndex
   );
 
-  /**
-   * Builds an orientation quaternion whose forward axis follows `direction`,
-   * with fixed fallback quaternions for zero-length and vertical vectors.
-   */
-  [[nodiscard]] moho::math::Quaternionf COORDS_Orient(const moho::math::Vector3f& direction) noexcept;
-
   [[nodiscard]] float COORDS_Pitch(const moho::math::Vector3f& velocity) noexcept;
 
   [[nodiscard]] float COORDS_Pitch(const moho::math::Quaternionf& orientation) noexcept;
-
-  /**
-   * Tilts `orientation` so its local up-axis follows `surfaceNormal` while
-   * preserving heading by pre-multiplying one shortest-arc tilt quaternion.
-   */
-  void COORDS_Tilt(moho::math::Quaternionf* orientation, moho::math::Vector3f surfaceNormal) noexcept;
 
   /**
    * Parses one layer-name string and returns the matching `ELayer` value,
@@ -333,7 +323,9 @@ namespace moho
 
       [[nodiscard]] bool operator==(const iterator& other) const noexcept = default;
 
-      /** The `Entity*` slot this iterator is on. */
+      /**
+       * The `Entity*` slot this iterator is on.
+       */
       [[nodiscard]] Entity* const* slot() const noexcept
       {
         return mSlot;
@@ -516,14 +508,20 @@ namespace moho
    * shape's `Remove`. The node and the counter were members until 2026-09-24.
    */
 #if SCFA_ARCH_64BIT
-  /// Added in our engine implementation (Entity.cpp): per-step checks read the hint bytes after
-  /// Entity's destroy flags.
+  /**
+   * Added in our engine implementation (Entity.cpp): per-step checks read the hint bytes after
+   * Entity's destroy flags.
+   */
   extern bool sim_HotHints;
-  /// Added in our engine implementation (Entity.cpp): the task tick reads its scroller and attachment target
-  /// only after a hint bit.
+  /**
+   * Added in our engine implementation (Entity.cpp): the task tick reads its scroller and attachment target
+   * only after a hint bit.
+   */
   extern bool sim_TaskTickHint;
-  /// Added in our engine implementation (Entity.cpp): the sync record reads attachments
-  /// only after hint bits.
+  /**
+   * Added in our engine implementation (Entity.cpp): the sync record reads attachments
+   * only after hint bits.
+   */
   extern bool sim_SyncAttachHint;
 #endif
 
@@ -536,7 +534,6 @@ namespace moho
   {
   public:
     static void* operator new(std::size_t size);
-    static void* operator new(std::size_t size, std::nothrow_t) noexcept;
     static void operator delete(void* ptr, std::size_t size) noexcept;
 
     static void* operator new[](std::size_t) = delete;
@@ -562,7 +559,9 @@ namespace moho
      */
     void MemberDeserialize(scfa::ReadArchive* archive);
 
-    /** Reflection SAVE serializer. */
+    /**
+     * Reflection SAVE serializer.
+     */
     void MemberSerialize(scfa::WriteArchive* archive) const;
 
     /**
@@ -874,8 +873,10 @@ namespace moho
 
     virtual void SyncInterface(SSyncData*);
 
-    /// The body of `Entity::SyncInterface`. `mayBeShort` false (recon blips, whose record the caller overwrites
-    /// from recon data) always queues the whole record (sim_SyncEntityDelta).
+    /**
+     * The body of `Entity::SyncInterface`. `mayBeShort` false (recon blips, whose record the caller overwrites
+     * from recon data) always queues the whole record (sim_SyncEntityDelta).
+     */
     void SyncEntityRecord(SSyncData* syncData, bool mayBeShort);
 
     virtual void UpdateVisibility();
@@ -970,25 +971,41 @@ namespace moho
      */
     void AdvanceCoords();
 
-    /// Added in our engine implementation (`sim_DirtyEntityOrder`): puts the entity at the end of the sim's dirty list
-    /// (also when it is in it already) and of its array; takes it out of both.
+    /**
+     * Added in our engine implementation (`sim_DirtyEntityOrder`): puts the entity at the end of the sim's dirty list
+     * (also when it is in it already) and of its array; takes it out of both.
+     */
     void LinkDirty(Sim& sim);
     void UnlinkDirty() noexcept;
-    /// The list's own calls would leave the array behind.
+
+    /**
+     * Added in our engine implementation (`sim_SkipUnreadSync`): what `Sync` does for the simulation, without the
+     * records it writes for a client: the entity leaves the dirty list when `Sync` would take it out.
+     */
+    void SettleUnsynced();
+    /**
+     * The list's own calls would leave the array behind.
+     */
     void ListLinkBefore(TDatListItem<Entity, EntityDirtyList>* that) = delete;
     void ListLinkAfter(TDatListItem<Entity, EntityDirtyList>* that) = delete;
     void ListUnlink() = delete;
 
-    /** Added in our engine implementation (`sim_ParallelCoords`): `AdvanceCoords` in two halves. */
+    /**
+     * Added in our engine implementation (`sim_ParallelCoords`): `AdvanceCoords` in two halves.
+     */
     void AdvanceCoordsOwn(CollisionShapeBase::DeferredRelink& relink);
     void AdvanceCoordsShared(const CollisionShapeBase::DeferredRelink& relink, bool withIntel = true);
 
-    /// Added in our engine implementation (`sim_ParallelIntel`): the intel refresh at the new position, the part of
-    /// `AdvanceCoordsShared` that writes only this entity's handles and intel grids.
+    /**
+     * Added in our engine implementation (`sim_ParallelIntel`): the intel refresh at the new position, the part of
+     * `AdvanceCoordsShared` that writes only this entity's handles and intel grids.
+     */
     void AdvanceCoordsIntel();
 
-    /// Added in our engine implementation (sim_DirtyWalkPrefetch): asks for the lines
-    /// AdvanceCoords reads first.
+    /**
+     * Added in our engine implementation (sim_DirtyWalkPrefetch): asks for the lines
+     * AdvanceCoords reads first.
+     */
     void PrefetchCoords() const noexcept
     {
       __builtin_prefetch(&mVarDat.mCurTransform);
@@ -1032,13 +1049,17 @@ namespace moho
      */
     [[nodiscard]] static const char* LayerToString(const ELayer layer) noexcept;
 
-    // Entity data begins after the CScriptObject (0x34), CTask (
-    // 0x18), CollisionShape<Entity> (0x14) and dirty-list node (
-    // 0x08) subobjects.
+    /**
+     * Entity data begins after the CScriptObject (0x34), CTask (
+     * 0x18), CollisionShape<Entity> (0x14) and dirty-list node (
+     * 0x08) subobjects.
+     */
     EntId id_;
 #if SCFA_ARCH_64BIT
-    /// Added in our engine implementation (sim_DirtyEntityOrder): this entity's place in `Sim::mDirtyOrder` plus one,
-    /// 0 while it is not in the dirty list. Fills the gap before the next pointer. Never saved.
+    /**
+     * Added in our engine implementation (sim_DirtyEntityOrder): this entity's place in `Sim::mDirtyOrder` plus one,
+     * 0 while it is not in the dirty list. Fills the gap before the next pointer. Never saved.
+     */
     std::uint32_t mDirtyPlace = 0u;
 #endif
     REntityBlueprint* BluePrint;
@@ -1049,17 +1070,21 @@ namespace moho
     std::uint8_t mOnDestroyDispatched;
     std::uint8_t mInterfaceCreated;
 #if SCFA_ARCH_64BIT
-    // Added in our engine implementation (sim_HotHints, 64-bit): the padding after the flags above holds hints that
-    // let per-step checks skip a cache line. Each is set by every writer that may add and cleared only where the set
-    // was just seen empty.
-    // Bit kHintShooters: mShooters may hold entries. sim_TaskTickHint: kHintScroller, mScroller may be set;
-    // kHintAttached, the attachment may have a target. Other entities' tasks set bits: atomic_ref access.
+    /**
+     * Added in our engine implementation (sim_HotHints, 64-bit): the padding after the flags above holds hints that
+     * let per-step checks skip a cache line. Each is set by every writer that may add and cleared only where the set
+     * was just seen empty.
+     * Bit kHintShooters: mShooters may hold entries. sim_TaskTickHint: kHintScroller, mScroller may be set;
+     * kHintAttached, the attachment may have a target. Other entities' tasks set bits: atomic_ref access.
+     */
     std::uint8_t mShootersHint = 0u;
     std::uint8_t mGuardedByHint = 0u; // units: GuardedByList may hold entries
     std::uint8_t mAttrFlagsHint = 0u; // units: bit 0 valid, bit 1 reclaimable, bit 2 capturable (atomic_ref access)
-    /// Added in our engine implementation (sim_SyncEntityDelta): 1 once a whole entity record with no attachment
-    /// ids went out and none of the members a short record leaves out (mesh, underlay, sounds, intel attributes)
-    /// has been written since.
+    /**
+     * Added in our engine implementation (sim_SyncEntityDelta): 1 once a whole entity record with no attachment
+     * ids went out and none of the members a short record leaves out (mesh, underlay, sounds, intel attributes)
+     * has been written since.
+     */
     std::uint8_t mEntityColdSent = 0u;
     void NoteEntityColdChanged() noexcept
     {
@@ -1075,6 +1100,9 @@ namespace moho
     ) noexcept
     {
       std::atomic_ref<std::uint8_t>(mShootersHint).fetch_or(bits, std::memory_order_relaxed);
+      if ((bits & ~kHintChildren) != 0) {
+        UNIT_NoteOwnInput(*this); // the bit may have been set before, and what is behind it still changed
+      }
     }
     void ClearTaskHint(
       const std::uint8_t bits
@@ -1111,8 +1139,10 @@ namespace moho
     Motor* mMotor;
   };
 
-  // Defined here rather than in the class: the body reads `Entity::id_`,
-  // which needs `Entity` complete.
+  /**
+   * Defined here rather than in the class: the body reads `Entity::id_`,
+   * which needs `Entity` complete.
+   */
   template <class T>
   template <class Slot>
   Slot* EntitySetTemplate<T>::LowerBound(
@@ -1880,8 +1910,10 @@ namespace moho
    */
   int ENTSCR_ResolveBoneIndex(Entity* entity, LuaPlus::LuaStackObject& boneIdentifier, bool allowNilAndSpecialIndices);
 
-  // `SEntAttachInfo`'s weak link to its parent needs `Entity` complete: linking
-  // and decoding are the casts to and from the entity's `WeakObject`.
+  /**
+   * `SEntAttachInfo`'s weak link to its parent needs `Entity` complete: linking
+   * and decoding are the casts to and from the entity's `WeakObject`.
+   */
   inline SEntAttachInfo::SEntAttachInfo(
     Entity* const parent,
     const std::int32_t childBoneIndex,

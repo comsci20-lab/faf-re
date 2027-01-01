@@ -34,7 +34,9 @@ namespace moho
   public:
     static FarTrees& Get();
 
-    /// The trees of one model. Row `i` of each list belongs to `instances[i]`.
+    /**
+     * The trees of one model. Row `i` of each list belongs to `instances[i]`.
+     */
     struct Kind
     {
       const Mesh* mesh = nullptr;
@@ -50,10 +52,14 @@ namespace moho
       std::atomic<bool> anyStale = false; ///< entities are updated on several threads
     };
 
-    /// Takes in an instance that stands in the world, when its model is a tree's. Previews and clutter stay out.
+    /**
+     * Takes in an instance that stands in the world, when its model is a tree's. Previews and clutter stay out.
+     */
     void Add(MeshInstance& instance);
     void Remove(MeshInstance& instance) noexcept;
-    /// The instance moved or looks different.
+    /**
+     * The instance moved or looks different.
+     */
     static void Changed(MeshInstance& instance) noexcept;
 
     /**
@@ -62,7 +68,9 @@ namespace moho
      */
     void Choose(const GeomCamera3& camera, const Vector4f& fadePlane, float pixelsPerUnit);
 
-    /// Hands over each model with trees chosen for `camera`: its last level of detail, and the batch with its records.
+    /**
+     * Hands over each model with trees chosen for `camera`: its last level of detail, and the batch with its records.
+     */
     void ForEachChosen(
       const GeomCamera3& camera,
       const std::function<void(MeshLOD& lod, HardwareMeshBatch& batch, const Kind& kind)>& visit

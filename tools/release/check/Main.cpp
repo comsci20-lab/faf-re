@@ -37,7 +37,9 @@ namespace
   constexpr int kWrong = 1;
   constexpr int kDoNotPublish = 3; ///< a verdict, where kWrong says that there is none
 
-  /** The words <name>=<value> of the command line; a name may come more than once. */
+  /**
+   * The words <name>=<value> of the command line; a name may come more than once.
+   */
   class Options
   {
   public:
@@ -141,7 +143,9 @@ namespace
     return std::move(*json);
   }
 
-  /** Prints each line about <what> so that it is seen, at GitHub beside the job too. */
+  /**
+   * Prints each line about <what> so that it is seen, at GitHub beside the job too.
+   */
   int Refuse(
     const std::string& what,
     const Words& lines
@@ -295,7 +299,9 @@ namespace
     return kRight;
   }
 
-  /** A word that the job of the release sets, "" without; a note of a person may have any sign in it. */
+  /**
+   * A word that the job of the release sets, "" without; a note of a person may have any sign in it.
+   */
   std::string Set(
     const char* name
   )

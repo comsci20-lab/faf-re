@@ -19,7 +19,9 @@ namespace scfa::gal
 
 namespace moho
 {
-  /** The points a kernel traces: every second pixel, ren_RayPoints' grid, or that grid into ren_LightLayer's layer. */
+  /**
+   * The points a kernel traces: every second pixel, ren_RayPoints' grid, or that grid into ren_LightLayer's layer.
+   */
   enum class RayKernelPoints : std::uint32_t
   {
     EverySecond,
@@ -27,11 +29,14 @@ namespace moho
     Layer,
   };
 
-  /** Work a kernel leaves out, as bits. */
+  /**
+   * Work a kernel leaves out, as bits.
+   */
   enum RayKernelCut : std::uint32_t
   {
     kRayCutRoofs = 1U << 0U,    // ren_RayRoofs: rays that can meet nothing
     kRayCutReadOnce = 1U << 1U, // ren_AoReadOnce: a second read of the depths around a point
+    kRayCutCloser = 1U << 2U,   // ren_RayRoofsCloser, with kRayCutRoofs: more of those rays, by a second look
   };
 
   class RayKernels
@@ -54,6 +59,8 @@ namespace moho
     std::map<std::uint32_t, std::shared_ptr<scfa::gal::GpuProgram>> mBuilds; // null: tried, can't be made
   };
 
-  /** A kernel's text for `points` and `cuts`: the defines and helpers `source` needs in front of it. */
+  /**
+   * A kernel's text for `points` and `cuts`: the defines and helpers `source` needs in front of it.
+   */
   [[nodiscard]] std::string RayKernelSource(const char* source, RayKernelPoints points, std::uint32_t cuts);
 } // namespace moho

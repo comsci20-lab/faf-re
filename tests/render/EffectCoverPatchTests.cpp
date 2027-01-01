@@ -44,7 +44,9 @@ namespace
     return depth;
   }
 
-  /** The text of one technique, from its name to the next one. */
+  /**
+   * The text of one technique, from its name to the next one.
+   */
   std::string Technique(
     const std::string& text,
     const std::string& name
@@ -151,8 +153,10 @@ TEST(
   EXPECT_EQ(again, text);
 }
 
-// `ren_ParticleVertices` with the cover on top: the techniques for plain vertices have their covering twins too, with
-// the vertex shader of the first and the pixel shader and blend of the second.
+/**
+ * `ren_ParticleVertices` with the cover on top: the techniques for plain vertices have their covering twins too, with
+ * the vertex shader of the first and the pixel shader and blend of the second.
+ */
 TEST(
   EffectCoverPatch,
   ParticlesAsPlainVertices

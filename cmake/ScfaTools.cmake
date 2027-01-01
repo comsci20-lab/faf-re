@@ -7,7 +7,7 @@
 #   cmake "-DTOOL=LINUX llvm RELEASE" -P cmake/ScfaTools.cmake             prints one value
 #   cmake -DOUTPUTS=<file> [-DCOMMIT=<commit>] -P cmake/ScfaTools.cmake    for .github/actions/tools: writes every
 #                                                                          RELEASE as <system>-<name>=<value>
-#   cmake "-DPACKAGES=ninja numpy" -DREQUIREMENTS=<file> -P cmake/ScfaTools.cmake    for pip, with this system's digests
+#   cmake "-DPACKAGES=ninja clang-format" -DREQUIREMENTS=<file> -P cmake/ScfaTools.cmake    for pip, with this system's digests
 
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 

@@ -30,6 +30,8 @@ scfa_switch(BOLT SCFA_BOLT_RELOCS "Linux: keep relocations in the linked binarie
 # scfa_mode(<value of MODE> <configuration of CMake> "<what for>" <switches>)
 
 scfa_mode(RELEASE Release "a game for people to download" WARNINGS PROFILE THINLTO VTABLES RELEASED)
+# RELEASE for the tests: some seventy programs hold the whole engine, and the cache compiles once what they have in common.
+scfa_mode(SHIPPED Release "the tests, on the code that people download" WARNINGS PROFILE THINLTO VTABLES RELEASED LINKER_CACHE)
 scfa_mode(PLAY Release "the game that you play on this computer" WARNINGS PROFILE THINLTO VTABLES LINKER_CACHE)
 scfa_mode(PERF Release "looks where the time goes, in Tracy" WARNINGS THINLTO VTABLES TRACY)
 # Without ThinLTO: each of the many test programs would compile the engine again. With the profile: the tests run the code

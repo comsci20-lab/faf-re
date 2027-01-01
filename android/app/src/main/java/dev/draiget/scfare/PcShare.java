@@ -61,13 +61,21 @@ import java.util.regex.Pattern;
 final class PcShare {
     static final int PORT = 53318;
     private static final String GROUP = "224.0.0.167";
-    /** A computer not heard from for this long has stopped sharing or left the network. */
+    /**
+     * A computer not heard from for this long has stopped sharing or left the network.
+     */
     private static final long GONE_MS = 5_000;
-    /** The pauses between the tries at a file; the last one repeats. */
+    /**
+     * The pauses between the tries at a file; the last one repeats.
+     */
     private static final long[] RETRY_MS = {1_000, 3_000, 5_000};
-    /** A transfer gives up once nothing has come in for this long: a phone that lost its Wi-Fi finds back sooner. */
+    /**
+     * A transfer gives up once nothing has come in for this long: a phone that lost its Wi-Fi finds back sooner.
+     */
     private static final long PATIENCE_MS = 120_000;
-    /** Files taken at once: most of the game's are small, so the network would idle while the next one is asked for. */
+    /**
+     * Files taken at once: most of the game's are small, so the network would idle while the next one is asked for.
+     */
     private static final int AT_ONCE = 8;
     private static final Pattern IPV4 = Pattern.compile("(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})");
     private static final ExecutorService PLAN_EXECUTOR = Executors.newSingleThreadExecutor(runnable -> {
@@ -78,7 +86,9 @@ final class PcShare {
 
     private PcShare() {}
 
-    /** A computer that shares, as its announcement or a link names it. */
+    /**
+     * A computer that shares, as its announcement or a link names it.
+     */
     static final class Pc {
         final String name;
         final String host;
@@ -91,10 +101,14 @@ final class PcShare {
         }
     }
 
-    /** What the names of the UI mods' files start with (PhoneShare.h). */
+    /**
+     * What the names of the UI mods' files start with (PhoneShare.h).
+     */
     static final String MODS = "mods/";
 
-    /** One of the computer's files. */
+    /**
+     * One of the computer's files.
+     */
     static final class Shared {
         final String id;
         final String name;
@@ -107,9 +121,13 @@ final class PcShare {
         }
     }
 
-    /** What the computer gives for the PIN: its files, for a session of their own. */
+    /**
+     * What the computer gives for the PIN: its files, for a session of their own.
+     */
     static final class Offer {
-        /** The computer's name, which a stopped transfer goes on with. */
+        /**
+         * The computer's name, which a stopped transfer goes on with.
+         */
         final String name;
         final List<Shared> files;
         private final String host;
@@ -138,7 +156,9 @@ final class PcShare {
             notifyPlanAsync(this, plannedBytes, plannedFiles);
         }
 
-        /** The file named `name`, or null. */
+        /**
+         * The file named `name`, or null.
+         */
         Shared find(String name) {
             for (Shared file : files) {
                 if (file.name.equals(name)) {
@@ -148,7 +168,9 @@ final class PcShare {
             return null;
         }
 
-        /** The UI mods' files (MODS); empty from a computer whose game doesn't share them yet. */
+        /**
+         * The UI mods' files (MODS); empty from a computer whose game doesn't share them yet.
+         */
         List<Shared> mods() {
             List<Shared> mods = new ArrayList<>();
             for (Shared file : files) {
@@ -159,7 +181,9 @@ final class PcShare {
             return mods;
         }
 
-        /** Whether a UI mod comes along: the list of them comes also with none on, or none that can. */
+        /**
+         * Whether a UI mod comes along: the list of them comes also with none on, or none that can.
+         */
         boolean hasMods() {
             for (Shared file : files) {
                 if (file.name.startsWith(MODS) && file.name.indexOf('/', MODS.length()) >= 0) {
@@ -183,14 +207,18 @@ final class PcShare {
         }
     }
 
-    /** The computer refused the PIN. */
+    /**
+     * The computer refused the PIN.
+     */
     static final class WrongPin extends IOException {
         WrongPin() {
             super("wrong PIN");
         }
     }
 
-    /** The computer takes no more PINs from this phone: too many were wrong. */
+    /**
+     * The computer takes no more PINs from this phone: too many were wrong.
+     */
     static final class TooManyPins extends IOException {
         TooManyPins() {
             super("too many wrong PINs");
@@ -260,7 +288,9 @@ final class PcShare {
         thread.start();
     }
 
-    /** The computer's files for `pin`: LocalSend's prepare-download. */
+    /**
+     * The computer's files for `pin`: LocalSend's prepare-download.
+     */
     static Offer prepare(String host, int port, String pin) throws IOException {
         URL url = new URL("http", host, port,
             "/api/localsend/v2/prepare-download?pin=" + URLEncoder.encode(pin, StandardCharsets.UTF_8));
@@ -300,7 +330,9 @@ final class PcShare {
         }
     }
 
-    /** Progress callback reporting total downloaded bytes and number of completed files. */
+    /**
+     * Progress callback reporting total downloaded bytes and number of completed files.
+     */
     interface FilesProgress {
         void progress(long bytes, int filesDone);
     }
@@ -384,7 +416,9 @@ final class PcShare {
         }
     }
 
-    /** Waits `ms`, or until `stopped` ends it. */
+    /**
+     * Waits `ms`, or until `stopped` ends it.
+     */
     static void pause(long ms, BooleanSupplier stopped) throws Cancelled {
         for (long end = SystemClock.elapsedRealtime() + ms; SystemClock.elapsedRealtime() < end; ) {
             if (stopped.getAsBoolean()) {
@@ -394,14 +428,18 @@ final class PcShare {
         }
     }
 
-    /** A failure that another try wouldn't mend. */
+    /**
+     * A failure that another try wouldn't mend.
+     */
     private static class Final extends IOException {
         Final(String message, Throwable cause) {
             super(message, cause);
         }
     }
 
-    /** An answer that isn't the file: the share ended or never had it. */
+    /**
+     * An answer that isn't the file: the share ended or never had it.
+     */
     private static final class Status extends Final {
         Status(int status) {
             super(status == HttpURLConnection.HTTP_FORBIDDEN ? "the computer stopped sharing"
@@ -409,7 +447,9 @@ final class PcShare {
         }
     }
 
-    /** Nothing came from the computer for PATIENCE_MS. */
+    /**
+     * Nothing came from the computer for PATIENCE_MS.
+     */
     static final class Gone extends Final {
         Gone(IOException last) {
             super("the computer no longer answers", last);
@@ -484,7 +524,9 @@ final class PcShare {
         return out.toByteArray();
     }
 
-    /** The computer of a transfer that didn't end: it failed, or the app was closed during it. */
+    /**
+     * The computer of a transfer that didn't end: it failed, or the app was closed during it.
+     */
     static final class Unfinished {
         private static final String HOST = "host";
         private static final String PORT = "port";
@@ -516,7 +558,9 @@ final class PcShare {
             return context.getSharedPreferences("unfinished_share", Context.MODE_PRIVATE);
         }
 
-        /** Null when there is none. */
+        /**
+         * Null when there is none.
+         */
         static Unfinished get(Context context) {
             SharedPreferences kept = kept(context);
             String host = kept.getString(HOST, null);
@@ -534,7 +578,9 @@ final class PcShare {
         }
     }
 
-    /** A QR code target parsed from the PC's Share to phone screen. */
+    /**
+     * A QR code target parsed from the PC's Share to phone screen.
+     */
     static final class QrTarget {
         final String host;
         final int port;
@@ -684,13 +730,17 @@ final class PcShare {
         return found.get();
     }
 
-    /** The name `alias` as a line of text can show it: anyone on the network sends one. Without one, `host`. */
+    /**
+     * The name `alias` as a line of text can show it: anyone on the network sends one. Without one, `host`.
+     */
     static String shownName(String alias, String host) {
         String name = alias.replaceAll("[\\p{C}\\s]+", " ").trim();
         return name.isEmpty() ? host : name.length() > 40 ? name.substring(0, 40) + "\u2026" : name;
     }
 
-    /** The ones of `found` whose address is `local` (isLocal) and that aren't the one at `host` and `port`. */
+    /**
+     * The ones of `found` whose address is `local` (isLocal) and that aren't the one at `host` and `port`.
+     */
     static List<Pc> others(List<Pc> found, String host, int port, Predicate<String> local) {
         List<Pc> others = new ArrayList<>();
         for (Pc pc : found) {
@@ -701,7 +751,9 @@ final class PcShare {
         return others;
     }
 
-    /** The computer a link from its page names (scfare://share?host=&port=&pin=&name=), or null. */
+    /**
+     * The computer a link from its page names (scfare://share?host=&port=&pin=&name=), or null.
+     */
     static Pc fromLink(Uri link) {
         if (link == null || !"scfare".equals(link.getScheme()) || !"share".equals(link.getHost())) {
             return null;
@@ -715,7 +767,9 @@ final class PcShare {
         return new Pc(name != null && !name.isEmpty() ? name : host, host, port);
     }
 
-    /** "1-65535" as a port, else -1. */
+    /**
+     * "1-65535" as a port, else -1.
+     */
     static int parsePort(String text) {
         try {
             int port = Integer.parseInt(text == null ? "" : text.trim());
@@ -847,7 +901,9 @@ final class PcShare {
             }
         }
 
-        /** The computer an announcement names: one that shares over HTTP (LocalSend's form), from the sender's address. */
+        /**
+         * The computer an announcement names: one that shares over HTTP (LocalSend's form), from the sender's address.
+         */
         private static Pc announced(DatagramPacket packet) {
             try {
                 JSONObject message = new JSONObject(

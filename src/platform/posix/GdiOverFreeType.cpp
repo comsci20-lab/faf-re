@@ -56,7 +56,9 @@ namespace
     const GdiKind mKind;
   };
 
-  /// One face of a registered font file.
+  /**
+   * One face of a registered font file.
+   */
   struct RegisteredFace
   {
     const void* mRegistration = nullptr; // the AddFontMemResourceEx handle it came from
@@ -170,7 +172,9 @@ namespace
     return text;
   }
 
-  /// A 'name' table string: UTF-16BE for the Windows and Unicode platforms, single bytes otherwise.
+  /**
+   * A 'name' table string: UTF-16BE for the Windows and Unicode platforms, single bytes otherwise.
+   */
   [[nodiscard]] std::wstring DecodeName(
     const FT_SfntName& name
   )
@@ -225,7 +229,9 @@ namespace
     return face;
   }
 
-  /// Registers every face in `bytes`; returns how many.
+  /**
+   * Registers every face in `bytes`; returns how many.
+   */
   DWORD RegisterFaces(
     const void* const registration,
     std::shared_ptr<const std::vector<unsigned char>> bytes
@@ -284,7 +290,9 @@ namespace
     return registered;
   }
 
-  /// A registered face of `family`, upright and regular when there is one.
+  /**
+   * A registered face of `family`, upright and regular when there is one.
+   */
   [[nodiscard]] const RegisteredFace* FindFace(
     const std::string& family
   )
@@ -386,7 +394,9 @@ namespace
     }
   }
 
-  /// Windows' core fonts are not on Linux/Android/macOS: their metric-compatible stand-ins, then any sans face.
+  /**
+   * Windows' core fonts are not on Linux/Android/macOS: their metric-compatible stand-ins, then any sans face.
+   */
   [[nodiscard]] const RegisteredFace* FindSystemFace(
     const std::string& family
   )
@@ -441,7 +451,9 @@ namespace
     return nullptr;
   }
 
-  /// Resolves a face that contains `character`, falling back to game fonts, system sans, and CJK fonts.
+  /**
+   * Resolves a face that contains `character`, falling back to game fonts, system sans, and CJK fonts.
+   */
   [[nodiscard]] FT_Face ResolveFace(
     FontObject& font,
     const wchar_t character
@@ -502,7 +514,9 @@ namespace
     return static_cast<LONG>(std::lround(units * scale));
   }
 
-  /// GDI's TEXTMETRIC for a TrueType face at `emPixels`.
+  /**
+   * GDI's TEXTMETRIC for a TrueType face at `emPixels`.
+   */
   void ComputeMetrics(
     FontObject& font,
     const int emPixels
@@ -559,7 +573,9 @@ namespace
     return static_cast<std::uint16_t>((bytes[0] << 8) | bytes[1]);
   }
 
-  /// The 'kern' table's horizontal format-0 pairs, per character, scaled to pixels.
+  /**
+   * The 'kern' table's horizontal format-0 pairs, per character, scaled to pixels.
+   */
   void ReadKerning(
     FontObject& font
   )
@@ -616,7 +632,9 @@ namespace
 
   constexpr FT_Int32 kLoadFlags = FT_LOAD_TARGET_LIGHT;
 
-  /// A character's advance in whole pixels, as GDI reports it.
+  /**
+   * A character's advance in whole pixels, as GDI reports it.
+   */
   [[nodiscard]] int Advance(
     const FT_Face face,
     const wchar_t character
@@ -655,7 +673,9 @@ namespace
     }
   }
 
-  /// Draws `character` with its origin at (penX, baseline): coverage blends the text colour over the background.
+  /**
+   * Draws `character` with its origin at (penX, baseline): coverage blends the text colour over the background.
+   */
   void DrawGlyph(
     DcObject& dc,
     const FT_Face face,

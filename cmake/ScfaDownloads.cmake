@@ -18,7 +18,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/ScfaGitVariables.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaNetwork.cmake")
 
 # Notes that this checkout needs the file <name> with this SHA-256 as its <what>. At every configure, also when the file
-# is there, so that `clean unused` knows it.
+# is there, so that `clean unused` knows it. The next file with this <what> takes its place, as another release of it.
 function(scfa_use_download what name sha256)
   scfa_cache_use("${what}" "downloads/${sha256}-${name}")
 endfunction()

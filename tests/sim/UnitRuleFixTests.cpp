@@ -16,7 +16,9 @@ namespace
 {
   using scfa::tests::LoneUnit;
 
-  /// Four units; `assist(a, b)` makes unit a assist unit b. The links go before the units do.
+  /**
+   * Four units; `assist(a, b)` makes unit a assist unit b. The links go before the units do.
+   */
   struct Chain
   {
     std::array<std::unique_ptr<moho::Unit>, 4> units{LoneUnit(), LoneUnit(), LoneUnit(), LoneUnit()};
@@ -76,7 +78,9 @@ namespace
     EXPECT_EQ(chain.Last(0), chain.units[2].get());
   }
 
-  // The walk used to stop only at the unit it began with, so it never ended here.
+  /**
+   * The walk used to stop only at the unit it began with, so it never ended here.
+   */
   TEST(
     UnitRuleFixes,
     ACircleAheadOfTheUnitEndsToo
@@ -90,7 +94,9 @@ namespace
     EXPECT_EQ(chain.Last(0), chain.units[3].get());
   }
 
-  // What keeps a factory from closing a circle (Unit::SetGuardedUnit).
+  /**
+   * What keeps a factory from closing a circle (Unit::SetGuardedUnit).
+   */
   TEST(
     UnitRuleFixes,
     AChainKnowsTheUnitsInIt

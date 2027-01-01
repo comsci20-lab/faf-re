@@ -2,9 +2,11 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// Added in our engine implementation (issue #1355): the engine's part of the benchmark that Options > Video starts. The
-// scenes, the camera and the result's window are Lua (data/scfa/modules/lua/ui/game/benchmark.lua), which counts frames
-// with the functions Benchmark.cpp gives it: ScfaBenchmark_Start, _Measure and _Stop.
+/**
+ * Added in our engine implementation (issue #1355): the engine's part of the benchmark that Options > Video starts. The
+ * scenes, the camera and the result's window are Lua (data/scfa/modules/lua/ui/game/benchmark.lua), which counts frames
+ * with the functions Benchmark.cpp gives it: ScfaBenchmark_Start, _Measure and _Stop.
+ */
 namespace moho
 {
   /**

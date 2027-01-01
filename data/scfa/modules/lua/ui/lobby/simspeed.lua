@@ -2,8 +2,9 @@
 -- The engine stores that curve in SimProbeCurve and sends it in the optional Curve field.
 -- From every
 -- player's curve and the recorded reference games closest to the one being set up, ScfaSimSpeed_Predict estimates what
--- the slot shows: the speed the game settles on, the lowest speed it can drop to, game time per real time, the p99
--- beat, the share of reference games in which the speed falls below +0, and when and for how long that happens.
+-- the slot shows: the game's middle speed (half its beats run at it or below), the lowest speed it can drop to, game
+-- time per real time, the p99 beat, the share of reference games in which the speed falls below +0, and when that
+-- first happens and for how long in all.
 
 local MapUtil = import('/lua/ui/maputil.lua')
 
@@ -58,6 +59,12 @@ function Progress()
     return string.format('step %d of %d', state.step + 1, state.steps)
 end
 
+-- A match waits for this player after a crash: its time runs, and the way back needs the PC's cores.
+local function MatchWaits()
+    local match = rawget(_G, 'FafOnline_RunningMatch') and FafOnline_RunningMatch()
+    return match and match.stage ~= 'ended' and match.stage ~= 'refused' or false
+end
+
 --- Starts the probe when this PC has no fresh curve (none, another build, CPU or number of worker threads, or 30 days
 --- old), or always with `force`. Once a session, unless a game's start or the lobby's map load stopped it. True when
 --- it started.
@@ -66,7 +73,7 @@ function MaybeStart(force)
     if not state or state.running then
         return false
     end
-    if not force and (not state.stale or (startedOnce and state.outcome ~= 'stopped')) then
+    if not force and (not state.stale or (startedOnce and state.outcome ~= 'stopped') or MatchWaits()) then
         return false
     end
     if ScfaSimProbe_Start() then
@@ -139,9 +146,13 @@ local function RequestedSpeed(options)
 end
 
 --- The prediction for the lobby's game: { references, games, game, bySlot = { [slot] = prediction } }, or nil. A prediction
---- is { known, speed, throughput, p99, share, from, to, beyond }; `known` is false for a player without a curve, and
+--- is { known, speed, throughput, p99, share, from, to, beyond, estimates }: `from` and `to` are the minutes the first
+--- slowdown starts between in most of the games that slow down (the 10th and 90th percentile), and `estimates` is true
+--- while `throughput` and `p99` are only near the truth. The answer's `finishing` is true while the exact ones are
+--- still to come. `known` is false for a player without a curve, and
 --- the game's has `missing`, the players it leaves out. While the engine works it out on its own thread, the answer is
---- { pending = true, bySlot = {} }: ask again once Busy() is false.
+--- { pending = true, bySlot = {} }: ask again once Busy() is false. `refused` is true when the system gave no thread
+--- for what is still to come: ask again a little later.
 function Predict(gameInfo, maxSlots)
     if not Available() or not gameInfo or not gameInfo.PlayerOptions then
         return nil
@@ -182,13 +193,19 @@ function Predict(gameInfo, maxSlots)
     end
     for i, slot in slots do
         result.bySlot[slot] = result.players[i]
+        result.players[i].estimates = result.estimates
     end
+    result.game.estimates = result.estimates
     return result
 end
 
---- Whether the engine is still working out a prediction (ScfaSimSpeed_Busy).
-function Busy()
-    return rawget(_G, 'ScfaSimSpeed_Busy') ~= nil and ScfaSimSpeed_Busy() or false
+--- Whether an answer is still to come; `finishing` also asks for the exact figures of one that has `finishing`.
+function Busy(finishing)
+    if rawget(_G, 'ScfaSimSpeed_Busy') == nil then
+        return false
+    end
+    local first, exact = ScfaSimSpeed_Busy()
+    return first or finishing and exact or false
 end
 
 --- How many of the reference games hold +0 the whole game, how many there are, and how many drop below it.
@@ -226,7 +243,7 @@ local function Signed(speed)
     return speed >= 0 and ('+' .. speed) or tostring(speed)
 end
 
---- The slot's short text: the speed the game runs at, or the range it can drop through, "-1..+0"; "..." while this PC
+--- The slot's short text: the game's middle speed, or the range it can drop through, "-1..+0"; "..." while this PC
 --- measures or the prediction is being worked out, "?" without a measurement.
 function Short(p, measuring)
     if measuring then
@@ -291,23 +308,26 @@ function Describe(p, references, measuring, games)
         local when = Phase(p.slowAt or 1)
         if p.from >= 0 then
             when = when .. (p.to - p.from >= 1 and
-                T(' (minute %d to %d)', math.floor(p.from), math.ceil(p.to)) or
-                T(' (around minute %d)', math.floor(p.from + 0.5)))
+                T(' (first slowdown in minute %d to %d)', math.floor(p.from), math.ceil(p.to)) or
+                T(' (first slowdown around minute %d)', math.floor(p.from + 0.5)))
         end
         local below = math.floor(100 * (p.below or 0) + 0.5)
         if p.lowest and p.lowest < p.speed then
-            table.insert(lines, T('Estimate: %s, dropping as low as %s %s; below +0 for about %d%% of the game.',
-                Signed(p.speed), Signed(p.lowest), when, below))
+            table.insert(lines, T('Estimate: %s, dropping as low as %s; below +0 for about %d%% of the game, starting %s.',
+                Signed(p.speed), Signed(p.lowest), below, when))
         else
-            -- A game that swings around its settled speed holds nothing lower for 10 seconds.
+            -- A game that swings around its middle speed holds nothing lower for 10 seconds.
             table.insert(lines, T('Estimate: %s; below +0 for about %d%% of the game, starting %s.',
                 Signed(p.speed), below, when))
         end
         table.insert(lines, T('Chance of dropping below +0: %d in %d, from the %d recorded test games closest to this one run at this speed.',
             slowed, count, games))
     end
-    table.insert(lines, T('About %.2f game minutes per real minute; the slowest 1 in 100 sim ticks takes about %d ms (100 ms at +0).',
-        p.throughput, math.floor(p.p99 + 0.5)))
+    -- With ui_SimSpeedCompact these two are only near the truth at first; the lobby asks again for the exact ones.
+    if not p.estimates then
+        table.insert(lines, T('About %.2f game minutes per real minute; the slowest 1 in 100 sim ticks takes about %d ms (100 ms at +0).',
+            p.throughput, math.floor(p.p99 + 0.5)))
+    end
     if p.beyond then
         table.insert(lines, T('Some of those games have more units than the measurement reached: less certain.'))
     end

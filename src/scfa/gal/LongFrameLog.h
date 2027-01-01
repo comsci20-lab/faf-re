@@ -15,7 +15,9 @@
 
 namespace scfa::gal
 {
-  /** `ren_LongFrameLog`: a frame longer than this many milliseconds is logged; 0 logs none. */
+  /**
+   * `ren_LongFrameLog`: a frame longer than this many milliseconds is logged; 0 logs none.
+   */
   extern int gLongFrameLog;
 
   enum class FramePart : std::uint8_t
@@ -51,7 +53,9 @@ namespace scfa::gal
   public:
     static constexpr std::uint32_t kLinesPerMinute = 10U;
 
-    /** The line for one frame that ended at `now` (seconds), or nothing to write. */
+    /**
+     * The line for one frame that ended at `now` (seconds), or nothing to write.
+     */
     [[nodiscard]] std::optional<std::string>
     Frame(double wallMilliseconds, double limitMilliseconds, const FramePartTimes& parts, double now);
 
@@ -63,14 +67,20 @@ namespace scfa::gal
     double mLongestLeftOut = 0.0;
   };
 
-  /** The frame thread enters a part, and `EndFramePart` leaves it; one inside another stops the outer one's clock. */
+  /**
+   * The frame thread enters a part, and `EndFramePart` leaves it; one inside another stops the outer one's clock.
+   */
   [[nodiscard]] FramePart BeginFramePart(FramePart part) noexcept;
   void EndFramePart(FramePart outer) noexcept;
 
-  /** The frame thread ends a frame: writes a line when it was long and a game is running. */
+  /**
+   * The frame thread ends a frame: writes a line when it was long and a game is running.
+   */
   void EndLongFrame() noexcept;
 
-  /** The window is minimised and nothing drawn: the time until the next frame is no frame. */
+  /**
+   * The window is minimised and nothing drawn: the time until the next frame is no frame.
+   */
   void RestartLongFrame() noexcept;
 
   class FramePartScope

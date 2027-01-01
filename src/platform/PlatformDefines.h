@@ -22,6 +22,16 @@
  * it fails to build instead of reading 0.
  */
 
+/**
+ * GUARDED(platform): one set of names says for which system and processor the engine is built.
+ * - **Place:**
+ *   https://github.com/Draiget/scfa-re/blob/master/docs/platforms/data/types-and-layout.md#names-of-systems-and-processors
+ * - **Differs:** each compiler has its own macros, and _WIN32 is there for 64 bits too.
+ * - **Right:** the names of this file.
+ * - **Use:** SCFA_PLATFORM_WINDOWS, SCFA_ARCH_ARM64 and their neighbours.
+ * - **Never:** _WIN32, __linux__, __APPLE__ or __aarch64__ elsewhere.
+ * - **Test:** PlatformMacros.TheCompilersMacrosAreRefused
+ */
 #if defined(_WIN32)
 #define SCFA_PLATFORM_WINDOWS 1
 #else

@@ -622,6 +622,111 @@ public class GameFilesVerifyTest {
         GameFiles.LastVerify fafWhole = new GameFiles.LastVerify(5L, 1, 0, java.util.Set.of("fa/gamedata/a.scd"))
             .after(GameFiles.Kind.FA, Collections.emptyList());
         assertEquals("FAF's files are still verified", 0, fafWhole.issues(GameFiles.Kind.FAF));
+
+        GameFiles.LastVerify steamVerified = found.verified(GameFiles.Kind.FA, 99L);
+        assertEquals(99L, steamVerified.timeMs(GameFiles.Kind.FA));
+        assertEquals("FAF keeps its own verification timestamp", 5L, steamVerified.timeMs(GameFiles.Kind.FAF));
+        assertEquals(0, steamVerified.issues(GameFiles.Kind.FA));
+        assertEquals(1, steamVerified.issues(GameFiles.Kind.FAF));
+        assertEquals(java.util.Set.of("faf/gamedata/lua.nx2"), steamVerified.broken);
+    }
+
+    @Test public void cancelledSteamVerifyLeavesUnfinishedMarkerUntilDone() throws IOException {
+        File home = folder.newFolder("steam-cancel");
+        File fa = new File(home, "fa");
+        File faGamedata = new File(fa, "gamedata");
+        File faSounds = new File(fa, "sounds");
+        File fafBin = new File(home, "faf/bin");
+        assertTrue(faGamedata.mkdirs());
+        assertTrue(faSounds.mkdirs());
+        assertTrue(fafBin.mkdirs());
+
+        File unitsScd = new File(faGamedata, "units.scd");
+        writeZip(unitsScd, "u.lua", "return 1\n", ZipEntry.DEFLATED);
+        File soundFile = new File(faSounds, "ui.xwb");
+        Files.write(soundFile.toPath(), new byte[16]); // pre-allocated zeros, right length
+        File initFaf = new File(fafBin, "init_faf.lua");
+        Files.write(initFaf.toPath(), "-- init\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(home, "faf/fa_path.lua").toPath(),
+            ("fa_path = \"" + fa.getPath().replace("\\", "\\\\") + "\"\n").getBytes(StandardCharsets.UTF_8));
+
+        assertTrue(GameFiles.faReady(fa));
+
+        // Cancelling while Steam is still checking (looking = true) must not mark the game as damaged.
+        int cancelledWhileChecking = GameFiles.runFaVerify(fa, watch -> {
+            assertTrue(watch.fetched(8, 16, true));
+            return SteamDownload.Problem.STOPPED.ordinal();
+        }, (done, total, looking) -> true, null);
+        assertEquals(SteamDownload.Problem.STOPPED.ordinal(), cancelledWhileChecking);
+        assertFalse(GameFiles.hasUnfinishedFaRepair(fa));
+        assertTrue(GameFiles.faReady(fa));
+
+        // If writing the marker fails before files change, the callback returns false so native code aborts early.
+        File notADir = folder.newFile("not-a-dir");
+        IOException[] markerError = {null};
+        int blocked = GameFiles.runFaVerify(notADir, watch -> {
+            assertFalse("must abort before modifying files when marker cannot be written", watch.fetched(0, 16, false));
+            return SteamDownload.Problem.STOPPED.ordinal();
+        }, (done, total, looking) -> true, markerError);
+        assertEquals(SteamDownload.Problem.STOPPED.ordinal(), blocked);
+        assertNotNull("marker write failure must be reported", markerError[0]);
+
+        // Cancelling once Steam transitions to writing (looking = false) leaves the marker until DONE.
+        int cancelledWhileWriting = GameFiles.runFaVerify(fa, watch -> {
+            assertTrue(watch.fetched(8, 16, true));
+            assertTrue(watch.fetched(8, 16, false));
+            return SteamDownload.Problem.STOPPED.ordinal();
+        }, (done, total, looking) -> true, null);
+        assertEquals(SteamDownload.Problem.STOPPED.ordinal(), cancelledWhileWriting);
+        assertTrue(GameFiles.hasUnfinishedFaRepair(fa));
+        assertFalse("unfinished repair must block ready()", GameFiles.faReady(fa));
+
+        PcShare.Offer offer = new PcShare.Offer("PC", "127.0.0.1", PcShare.PORT, "sess-steam-cancel",
+            java.util.Arrays.asList(
+                new PcShare.Shared("1", "fa/gamedata/units.scd", unitsScd.length()),
+                new PcShare.Shared("2", "fa/sounds/ui.xwb", soundFile.length()),
+                new PcShare.Shared("3", "faf/bin/init_faf.lua", initFaf.length())));
+
+        GameFiles.ReceivePlan pcPlan = GameFiles.buildReceivePlan(fa, offer, null);
+        assertNotNull(pcPlan);
+        assertFalse("PC transfer must not trust zero-filled files incrementally", pcPlan.incremental);
+
+        GameFiles.VerifyResult pcVerify = GameFiles.verifyHomeAgainstOffer(home, offer, null, new AtomicBoolean(false));
+        assertFalse("PC verify must not pass while Steam repair is unfinished", pcVerify.isOk());
+        assertTrue(pcVerify.brokenPaths.contains("fa/sounds/ui.xwb"));
+
+        // A partial import missing some FA_FOLDERS must keep the marker; a full import clears it.
+        File partialImport = folder.newFolder("partial-fa");
+        assertTrue(new File(partialImport, "gamedata").mkdirs());
+        writeZip(new File(partialImport, "gamedata/units.scd"), "u.lua", "return 1\n", ZipEntry.DEFLATED);
+        assertEquals(GameFiles.Result.Status.OK,
+            GameFiles.put(partialImport, fa, new AtomicBoolean(false)).status);
+        assertTrue("partial import without movies/maps must not clear marker", GameFiles.hasUnfinishedFaRepair(fa));
+
+        File fullImport = folder.newFolder("full-fa");
+        for (String name : new String[] {"gamedata", "fonts", "sounds", "movies", "maps"}) {
+            assertTrue(new File(fullImport, name).mkdirs());
+        }
+        writeZip(new File(fullImport, "gamedata/units.scd"), "u.lua", "return 1\n", ZipEntry.DEFLATED);
+        assertEquals(GameFiles.Result.Status.OK,
+            GameFiles.put(fullImport, fa, new AtomicBoolean(false)).status);
+        assertFalse("full import of all FA folders clears marker", GameFiles.hasUnfinishedFaRepair(fa));
+        assertTrue(GameFiles.faReady(fa));
+
+        // Completing Steam verify with DONE also clears the marker.
+        assertEquals(SteamDownload.Problem.STOPPED.ordinal(), GameFiles.runFaVerify(fa, watch -> {
+            assertTrue(watch.fetched(0, 16, false));
+            return SteamDownload.Problem.STOPPED.ordinal();
+        }, (done, total, looking) -> true, null));
+        assertTrue(GameFiles.hasUnfinishedFaRepair(fa));
+
+        int completed = GameFiles.runFaVerify(fa, watch -> {
+            assertTrue(watch.fetched(16, 16, false));
+            return SteamDownload.DONE;
+        }, (done, total, looking) -> true, null);
+        assertEquals(SteamDownload.DONE, completed);
+        assertFalse(GameFiles.hasUnfinishedFaRepair(fa));
+        assertTrue(GameFiles.faReady(fa));
     }
 
     @Test public void forgetPartsRemovesOnlyTheBrokenFilesDownloads() throws IOException {

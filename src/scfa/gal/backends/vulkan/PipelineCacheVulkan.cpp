@@ -13,9 +13,12 @@
 #include <fstream>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <system_error>
 #include <thread>
+#include <utility>
 
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/PipelineDiskCache.h"
 #include "scfa/gal/backends/common/SnapshotFile.h"
@@ -34,7 +37,10 @@ namespace scfa::gal::vulkan
       return commandLine != nullptr && std::wcsstr(commandLine, L"/nopipelinecache") != nullptr;
     }
 
-    [[nodiscard]] std::vector<std::uint8_t> ReadFileBytes(
+    /**
+     * @return The file, empty where there is none to use; nothing when it was refused memory (issue #1415).
+     */
+    [[nodiscard]] std::optional<std::vector<std::uint8_t>> ReadFileBytes(
       const std::string& path
     )
     {
@@ -45,14 +51,18 @@ namespace scfa::gal::vulkan
         return bytes;
       }
       std::ifstream file(path, std::ios::binary);
-      bytes.resize(static_cast<std::size_t>(size));
+      if (!scfa::ResizeRefusable(scfa::RefusableRequest::CacheFile, bytes, static_cast<std::size_t>(size))) {
+        return std::nullopt;
+      }
       if (!file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()))) {
         bytes.clear();
       }
       return bytes;
     }
 
-    /** Temporary files a process left when it ended mid-write, untouched for ten minutes (another may be writing). */
+    /**
+     * Temporary files a process left when it ended mid-write, untouched for ten minutes (another may be writing).
+     */
     void RemoveStaleTemporaries(
       const std::string& path
     )
@@ -94,7 +104,13 @@ namespace scfa::gal::vulkan
     }
     mPath = directory + kFileName;
     RemoveStaleTemporaries(mPath);
-    std::vector<std::uint8_t> bytes = ReadFileBytes(mPath);
+    std::optional<std::vector<std::uint8_t>> read = ReadFileBytes(mPath);
+    if (!read.has_value()) {
+      scfa::Warnf("Vulkan: no memory to read pipeline cache %s; this session leaves it as it is", mPath.c_str());
+      LeaveFile();
+      return {};
+    }
+    std::vector<std::uint8_t> bytes = std::move(*read);
     if (bytes.empty()) {
       scfa::Logf("Vulkan: pipeline cache %s (new)", mPath.c_str());
       return bytes;
@@ -173,6 +189,7 @@ namespace scfa::gal::vulkan
   ) noexcept
   {
     try {
+      const scfa::MayBeRefused without(scfa::RefusableRequest::CacheFile);
       // Pipeline workers add to the cache meanwhile: VK_INCOMPLETE means it grew between the size and the copy.
       for (int attempt = 0; attempt < 3; ++attempt) {
         std::size_t size = 0U;

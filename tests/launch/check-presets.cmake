@@ -4,10 +4,12 @@ include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE
 set(root "${SCRATCH}/checkout")
 set(work "${SCRATCH}/work")
 file(REMOVE_RECURSE "${SCRATCH}")
-foreach(file IN ITEMS ScfaCheckPresets.cmake ScfaGlob.cmake ScfaPolicy.cmake settings/tools.cmake)
+foreach(file IN ITEMS ScfaCheckPresets.cmake ScfaCheckPlanPaths.cmake ScfaGlob.cmake
+    ScfaPolicy.cmake settings/tools.cmake)
   configure_file("${CMAKE_CURRENT_LIST_DIR}/../../cmake/${file}" "${root}/cmake/${file}" COPYONLY)
 endforeach()
 file(WRITE "${root}/cmake/ScfaDependencies.cmake" "")
+file(WRITE "${root}/cmake/ScfaCache.cmake" "function(scfa_cache_dir out)\n  set(\${out} \"\" PARENT_SCOPE)\nendfunction()\n")
 file(WRITE "${root}/cmake/launch/systems/linux.cmake" "")
 file(WRITE "${root}/cmake/launch/steps.cmake" [[
 function(scfa_machine threads memory cores)

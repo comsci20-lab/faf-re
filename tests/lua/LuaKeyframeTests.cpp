@@ -4,6 +4,7 @@
 // walk every table in the same order as the game that was saved, so both must drop the same objects at the same
 // collection: the restore keeps what the saved game would have kept until then.
 
+#include <algorithm>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -12,12 +13,19 @@
 
 #include "LuaTestSupport.h"
 #include "lua/LuaGcSwitches.h"
+#include "lua/LuaJoinedOps.h"
+#include "lua/LuaRuntimeTypes.h"
 #include "moho/sim/CPlatoon.h"
 #include "moho/sim/SimArchiveMode.h"
 #include "moho/sim/SimThreadRole.h"
 #include "moho/sim/SimWorkerPool.h"
 #include "scfa/core/containers/ReadArchive.h"
 #include "scfa/core/containers/WriteArchive.h"
+
+namespace moho
+{
+  extern bool lua_JoinedOps;
+} // namespace moho
 
 namespace
 {
@@ -30,8 +38,10 @@ namespace
     }
   };
 
-  // `t[k] = nil` leaves the key in its slot until the next collection, and setting it again before that reuses the
-  // slot. The saved game did not run the collection that ends a restore.
+  /**
+   * `t[k] = nil` leaves the key in its slot until the next collection, and setting it again before that reuses the
+   * slot. The saved game did not run the collection that ends a restore.
+   */
   TEST_F(
     LuaKeyframe,
     RestoreCollectionKeepsTheSlotsOfRemovedKeys
@@ -63,7 +73,9 @@ namespace
     EXPECT_EQ(Str(orderAfterSettingThemAgain), expected);
   }
 
-  // The keys are kept for that one collection only: the next one frees them, as in the saved game.
+  /**
+   * The keys are kept for that one collection only: the next one frees them, as in the saved game.
+   */
   TEST_F(
     LuaKeyframe,
     RemovedKeysGoAtTheNextCollection
@@ -76,8 +88,10 @@ namespace
     EXPECT_LT(lua_getgccount(L()), kept - 500);
   }
 
-  // GetPlatoonUnits' table stays with the platoon after a change makes it out of date, and with it the Lua objects of
-  // units that have died: they leave the weak tables that name them only once the platoon lets go of the table.
+  /**
+   * GetPlatoonUnits' table stays with the platoon after a change makes it out of date, and with it the Lua objects of
+   * units that have died: they leave the weak tables that name them only once the platoon lets go of the table.
+   */
   TEST_F(
     LuaKeyframe,
     PlatoonKeepsItsOutdatedUnitTable
@@ -115,8 +129,10 @@ namespace
     EXPECT_EQ(restoredWithoutTable.mLuaUnitList.m_state, nullptr);
   }
 
-  /// Saves a waiting coroutine with a function that uses its local, loads both, drops the coroutine and collects.
-  /// Returns what the function then finds in the local.
+  /**
+   * Saves a waiting coroutine with a function that uses its local, loads both, drops the coroutine and collects.
+   * Returns what the function then finds in the local.
+   */
   std::string LocalOfADroppedCoroutineAfterALoad()
   {
     std::string found;
@@ -172,8 +188,10 @@ namespace
     return found;
   }
 
-  // A function keeps the local of a coroutine that was loaded waiting and is dropped before the next collection, as it
-  // does in the saved game.
+  /**
+   * A function keeps the local of a coroutine that was loaded waiting and is dropped before the next collection, as it
+   * does in the saved game.
+   */
   TEST_F(
     LuaKeyframe,
     ALoadedCoroutinesLocalStaysForTheFunctionThatUsesIt
@@ -194,5 +212,100 @@ namespace
     moho::sim_Workers = workers;
     moho::lua_GcUpdate = update;
     moho::lua_GcCheck = check;
+  }
+
+  /**
+   * Saves a coroutine that waits in the middle of joined instructions, loads it with `loader` and lets it end. Returns
+   * the save's bytes.
+   */
+  std::string SavedAndLoaded(
+    const bool saver,
+    const bool loader
+  )
+  {
+    std::string bytes;
+    std::thread sim([&] {
+      moho::tIsSimThread = true;
+      moho::lua_JoinedOps = saver;
+      LuaPlus::LuaState state(LuaPlus::LuaState::LIB_BASE);
+      lua_State* const lua = state.GetCState();
+      const auto run = [lua](const char* const source) {
+        ASSERT_EQ(luaL_loadbuffer(lua, source, std::char_traits<char>::length(source), "=test"), 0);
+        ASSERT_EQ(LuaCallProtected(lua, 0, 0), 0) << lua_tostring(lua, -1);
+      };
+      run(R"(
+        collectgarbage(1048576)
+        __serialize_name_for_object = {[coroutine.yield] = 'yield', [_G] = 'globals'}
+        __serialize_object_for_name = {yield = coroutine.yield, globals = _G}
+        local yield = coroutine.yield
+        local t = {{n = {4, {5}}}, name = {x = 'y', on = true}}
+        pair = {}
+        pair[1] = coroutine.create(function(a)
+          local list, sum = {t.name.x, t[1].n[1], t[1].n[2][1]}, 1
+          local got = yield(list[1], a)
+          while sum + 1 < 4 do sum = sum + list[2] / 4 end
+          if t.name.on == true and list[sum - 1] == 5 - 1 then return got, t.name.x, sum end
+        end)
+        pair[2] = function(k) local on = t.name.on if on == true then return t[k].n[k], yield end end
+        pair[3] = function(t, k) local on = t.name.on if on == true then return t[k].n[k] end end
+        coroutine.resume(pair[1], 2))");
+      const auto text = std::make_shared<std::stringstream>();
+      moho::gSimExactArchive.store(true);
+      {
+        moho::CPlatoon saved; // it has a table to save
+        saved.mLuaUnitList = state.GetGlobal("pair");
+        const std::unique_ptr<scfa::WriteArchive> archive(scfa::CreateTextWriteArchive(text));
+        archive->PreCreatedPtr(scfa::MakeRRef<LuaPlus::LuaState>(&state));
+        saved.MemberSerialize(archive.get());
+        archive->Close();
+      }
+      bytes = text->str();
+      run("dumped = string.dump(pair[3]) pair = nil");
+      moho::lua_JoinedOps = loader;
+      {
+        moho::CPlatoon restored;
+        const std::unique_ptr<scfa::ReadArchive> archive(scfa::CreateTextReadArchive(text));
+        archive->TrackPointer(scfa::MakeRRef<LuaPlus::LuaState>(&state));
+        restored.MemberDeserialize(archive.get());
+        state.GetGlobals().SetObject("pair", restored.mLuaUnitList);
+      }
+      moho::gSimExactArchive.store(false);
+      const LuaPlus::LuaObject function = state.GetGlobal("pair")[2];
+      const Proto& proto = *static_cast<const GCObject*>(function.m_object.value.p)->cl.l.p;
+      const auto isJoined = [](const Instruction i) {
+        return static_cast<int>(i & 0x3Fu) >= lua::joined_ops::kFirst;
+      };
+      EXPECT_EQ(std::any_of(proto.code, proto.code + proto.sizecode, isJoined), loader && SCFA_ARCH_64BIT != 0);
+      run(R"(
+        assert(dumped == string.dump(pair[3]))
+        assert(pair[2](1) == 4)
+        local ok, got, name, sum = coroutine.resume(pair[1], 'back')
+        assert(ok and got == 'back' and name == 'y' and sum == 3, tostring(got) .. tostring(name) .. tostring(sum)))");
+    });
+    sim.join();
+    return bytes;
+  }
+
+  /**
+   * Instructions that run as one (lua_JoinedOps) are saved as Lua's compiler wrote them, so a save is the same with and
+   * without them, and a function loaded with either goes on the same.
+   */
+  TEST_F(
+    LuaKeyframe,
+    JoinedInstructionsAreSavedAsLuaWroteThem
+  )
+  {
+    const bool joined = moho::lua_JoinedOps;
+    std::string first;
+    for (const bool saver : {false, true}) {
+      for (const bool loader : {false, true}) {
+        SCOPED_TRACE(std::string(saver ? "joined" : "plain") + " saved, " + (loader ? "joined" : "plain") + " loaded");
+        const std::string saved = SavedAndLoaded(saver, loader);
+        first = first.empty() ? saved : first;
+        EXPECT_FALSE(saved.empty());
+        EXPECT_TRUE(saved == first);
+      }
+    }
+    moho::lua_JoinedOps = joined;
   }
 } // namespace

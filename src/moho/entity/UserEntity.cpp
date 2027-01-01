@@ -32,7 +32,9 @@
 
 namespace
 {
-  // Spatial-db routing classes chosen from packed entity-id family.
+  /**
+   * Spatial-db routing classes chosen from packed entity-id family.
+   */
   constexpr std::uint32_t kSpatialDbClassLandLike = 0x100u;
   constexpr std::uint32_t kSpatialDbClassProjectile = 0x400u;
   constexpr std::uint32_t kSpatialDbClassProp = 0x200u;
@@ -286,7 +288,7 @@ namespace moho
    * Applies one replicated variable-data snapshot, refreshes mesh/pose and
    * spatial-db state, then updates fog-of-war vision handle tracking.
    */
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_SyncEntityDelta
   void UserEntity::UpdateEntityHotData(
     const SSTIEntityHotData& payload
   )
@@ -299,8 +301,10 @@ namespace moho
 
   namespace
   {
-    // Added in our engine implementation (ren_WaterMirror): what floats on the water shows in it
-    // (MeshInstance::isReflected).
+    /**
+     * Added in our engine implementation (ren_WaterMirror): what floats on the water shows in it
+     * (MeshInstance::isReflected).
+     */
     [[nodiscard]] std::uint8_t MirroredInWater(
       const SSTIEntityVariableData& data
     )

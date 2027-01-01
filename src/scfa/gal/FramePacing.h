@@ -2,8 +2,10 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// Added in our engine implementation: how the Direct3D 12 device paces its frames, set by the console variables in
-// moho/app/FramePacingSettings.cpp.
+/**
+ * Added in our engine implementation: how the Direct3D 12 device paces its frames, set by the console variables in
+ * moho/app/FramePacingSettings.cpp.
+ */
 namespace scfa::gal
 {
   /**

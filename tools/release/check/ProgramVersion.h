@@ -13,12 +13,18 @@
  */
 namespace scfa::release::version
 {
-  /** Whether <tag> is one of a release or of a nightly, such as 2026.11.017-nightly. */
+  /**
+   * Whether <tag> is one of a release or of a nightly, such as 2026.11.017-nightly.
+   */
   [[nodiscard]] bool IsTag(std::string_view tag);
 
-  /** What is wrong with the version that the program <bytes> reports. */
+  /**
+   * What is wrong with the version that the program <bytes> reports.
+   */
   [[nodiscard]] Words Problems(std::string_view bytes, const std::string& tag);
 
-  /** What is wrong with the version resource of a program for Windows: its text, and the numbers 2026.11.17.0. */
+  /**
+   * What is wrong with the version resource of a program for Windows: its text, and the numbers 2026.11.17.0.
+   */
   [[nodiscard]] Words ResourceProblems(std::string_view bytes, const std::string& tag);
 } // namespace scfa::release::version

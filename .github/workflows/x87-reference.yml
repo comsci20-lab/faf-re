@@ -44,6 +44,7 @@ on:
       - cmake/launch/commands/check.cmake
       - cmake/pgo/apple-to-ndk.txt
       - cmake/pgo/headless-macos-arm64.profdata
+      - cmake/settings/cache.cmake
       - cmake/settings/compatible.cmake
       - cmake/settings/diagnose.cmake
       - cmake/settings/dimensions.cmake
@@ -68,10 +69,12 @@ on:
       - dependencies/patches/**
       - dependencies/zlib
       - docs/reference/SWITCHES.md
+      - src/legacy/math/X87Fma.h
       - src/legacy/math/X87Routines.h
       - src/legacy/math/X87Soft.h
       - src/legacy/math/x87/X87SoftAngles.cpp
       - src/legacy/math/x87/X87SoftArithmetic.cpp
+      - src/legacy/math/x87/X87SoftFma.cpp
       - src/legacy/math/x87/X87SoftLogExp.cpp
       - src/legacy/math/x87/X87SoftTrig.cpp
       - src/legacy/math/x87/common/EngineNaN.h

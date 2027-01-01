@@ -23,7 +23,9 @@ namespace
 {
   using moho::CScrLuaBinder;
 
-  /// The session's map, or null outside a game.
+  /**
+   * The session's map, or null outside a game.
+   */
   [[nodiscard]] const moho::STIMap* SessionMap()
   {
     const moho::CWldSession* const session = moho::WLD_GetActiveSession();

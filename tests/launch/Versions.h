@@ -62,7 +62,9 @@ namespace rules
     return tool->second.at(key).front();
   }
 
-  /** The version in a RELEASE: that of an image without its name, its other words and its digest. */
+  /**
+   * The version in a RELEASE: that of an image without its name, its other words and its digest.
+   */
   inline std::string VersionIn(
     const std::string& release
   )
@@ -102,7 +104,9 @@ namespace rules
     return values;
   }
 
-  /** Something in a line that can be a version. */
+  /**
+   * Something in a line that can be a version.
+   */
   struct VersionAt
   {
     std::string value;     ///< `1.2.3` for `1_2_3` too, or a commit, a digest or a month such as may2026
@@ -190,7 +194,9 @@ namespace rules
     return all;
   }
 
-  /** The versions of three numbers, commits and digests of a file, by their lines; not those of a source's address. */
+  /**
+   * The versions of three numbers, commits and digests of a file, by their lines; not those of a source's address.
+   */
   inline std::vector<std::pair<int, std::string>> LongVersionsOf(
     const std::string& file,
     const std::string& text

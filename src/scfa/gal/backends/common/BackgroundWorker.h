@@ -31,7 +31,9 @@ namespace scfa::gal::backend
     BackgroundWorker(const BackgroundWorker&) = delete;
     BackgroundWorker& operator=(const BackgroundWorker&) = delete;
 
-    /** Runs `job` on the thread, or here when the system gives no thread. */
+    /**
+     * Runs `job` on the thread, or here when the system gives no thread.
+     */
     void Give(
       Job job
     )
@@ -57,14 +59,18 @@ namespace scfa::gal::backend
       mGiven.notify_one();
     }
 
-    /** Whether every job given so far has ended. */
+    /**
+     * Whether every job given so far has ended.
+     */
     [[nodiscard]] bool Idle() const
     {
       const std::lock_guard<std::mutex> lock(mLock);
       return mJobs.empty() && !mRunning;
     }
 
-    /** Runs what is left and ends the thread; the next Give starts it again. */
+    /**
+     * Runs what is left and ends the thread; the next Give starts it again.
+     */
     void Stop() noexcept
     {
       if (!mThread.joinable()) {

@@ -28,6 +28,7 @@
 #include "scfa/gal/DeviceContext.hpp"
 #include "scfa/gal/FitPass.h"
 #include "scfa/gal/Head.hpp"
+#include "scfa/gal/PlacedResources.h"
 #include "scfa/gal/RenderTargetContext.hpp"
 #include "scfa/view/ScreenSpaces.h"
 
@@ -43,7 +44,9 @@ namespace
 
   using Color = std::array<double, 3>; // blue, green, red, 0 to 255
 
-  /** An image in main memory, for what is drawn and for what the window should get. */
+  /**
+   * An image in main memory, for what is drawn and for what the window should get.
+   */
   struct Image
   {
     Extent size;
@@ -64,7 +67,9 @@ namespace
       return pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(size.width) + static_cast<std::size_t>(x)];
     }
 
-    /** The pixel, or the nearest one at the edge. */
+    /**
+     * The pixel, or the nearest one at the edge.
+     */
     [[nodiscard]] const Color& Near(
       const int x,
       const int y
@@ -77,7 +82,9 @@ namespace
     }
   };
 
-  /** One pixel of the window, as the mean of the picture's pixels with these weights. */
+  /**
+   * One pixel of the window, as the mean of the picture's pixels with these weights.
+   */
   template <std::size_t kCount>
   [[nodiscard]] Color Weighted(
     const Image& picture,
@@ -118,7 +125,9 @@ namespace
     };
   }
 
-  /** Catmull-Rom, from the pixel `left`, `top` on, without the corners. */
+  /**
+   * Catmull-Rom, from the pixel `left`, `top` on, without the corners.
+   */
   [[nodiscard]] Color CatmullRom(
     const Image& picture,
     const int left,
@@ -146,7 +155,9 @@ namespace
     Mean,
   };
 
-  /** Each pixel within the four of the picture around it. */
+  /**
+   * Each pixel within the four of the picture around it.
+   */
   void HoldInRange(
     const Image& picture,
     const int left,
@@ -171,7 +182,9 @@ namespace
     }
   }
 
-  /** The picture through a filter on its area of a window, with black beside it. */
+  /**
+   * The picture through a filter on its area of a window, with black beside it.
+   */
   [[nodiscard]] Image FitInto(
     const Image& picture,
     const Extent window,
@@ -229,7 +242,9 @@ namespace
     return worst;
   }
 
-  /** How far a row of green values goes up and down between neighbours, and the brightest of them. */
+  /**
+   * How far a row of green values goes up and down between neighbours, and the brightest of them.
+   */
   struct Edges
   {
     double steepest = 0.0;
@@ -252,7 +267,9 @@ namespace
     return edges;
   }
 
-  /** The renderers write a frame each millisecond that differs, as SCFA_GAL_DUMP_MS says, into this folder. */
+  /**
+   * The renderers write a frame each millisecond that differs, as SCFA_GAL_DUMP_MS says, into this folder.
+   */
   [[nodiscard]] const std::filesystem::path& DumpFolder()
   {
     static const std::filesystem::path folder = [] {
@@ -282,17 +299,25 @@ namespace
 
     void SetUp() override
     {
-      mWindow = ::CreateWindowExW(
+      mWindow = NewWindow();
+      ASSERT_NE(mWindow, nullptr);
+    }
+
+    [[nodiscard]] static HWND NewWindow()
+    {
+      return ::CreateWindowExW(
         WS_EX_NOACTIVATE, L"STATIC", L"", WS_POPUP, 0, 0, 64, 64, nullptr, nullptr, ::GetModuleHandleW(nullptr), nullptr
       );
-      ASSERT_NE(mWindow, nullptr);
     }
 
     void TearDown() override
     {
       Device::DestroyInstance();
-      if (mWindow != nullptr) {
-        (void)::DestroyWindow(mWindow);
+      scfa::gal::gVulkanScaledPresent = true;
+      for (const HWND window : {mWindow, mSecondWindow}) {
+        if (window != nullptr) {
+          (void)::DestroyWindow(window);
+        }
       }
     }
 
@@ -303,7 +328,9 @@ namespace
       (void)::SetWindowPos(mWindow, nullptr, 0, 0, window.width, window.height, SWP_NOZORDER | SWP_NOACTIVATE);
     }
 
-    /** A picture fitted into the window, or a plain window that shows its own pixels. */
+    /**
+     * A picture fitted into the window, or a plain window that shows its own pixels.
+     */
     [[nodiscard]] DeviceContext Context(
       const Extent picture,
       const Extent window,
@@ -325,7 +352,9 @@ namespace
       return context;
     }
 
-    /** False, with the reason, where there is no device to test on. */
+    /**
+     * False, with the reason, where there is no device to test on.
+     */
     [[nodiscard]] bool Start(
       const Extent picture,
       const Extent window,
@@ -356,7 +385,9 @@ namespace
       mDrawn = Image(picture);
     }
 
-    /** Draws a rectangle of one colour, 0xRRGGBB, here and on the device. */
+    /**
+     * Draws a rectangle of one colour, 0xRRGGBB, here and on the device.
+     */
     void Fill(
       const Area& area,
       const std::uint32_t color
@@ -388,7 +419,9 @@ namespace
       Fill({0, 0, mDrawn.size.width, mDrawn.size.height}, color);
     }
 
-    /** Light strokes one and two pixels wide on a dark panel, a dark one on a light panel, and marks at the edges. */
+    /**
+     * Light strokes one and two pixels wide on a dark panel, a dark one on a light panel, and marks at the edges.
+     */
     void DrawTextLikeStrokes()
     {
       const Extent size = mDrawn.size;
@@ -407,7 +440,9 @@ namespace
       Fill({0, size.height - 1, size.width / 2, 1}, 0x00FF00);
     }
 
-    /** Ends the frame, and gives what the window got. */
+    /**
+     * Ends the frame, and gives what the window got.
+     */
     [[nodiscard]] Image Shown()
     {
       for (const auto& file : std::filesystem::directory_iterator(DumpFolder())) {
@@ -464,6 +499,7 @@ namespace
     }
 
     HWND mWindow = nullptr;
+    HWND mSecondWindow = nullptr;
     Device* mDevice = nullptr;
     Image mDrawn;
     std::string mWhy;
@@ -480,10 +516,14 @@ namespace
     }
   );
 
-  // The same bytes: what the comparison itself loses.
+  /**
+   * The same bytes: what the comparison itself loses.
+   */
   constexpr double kExact = 1e-6;
 
-  // The rounding of three steps, and the 1/256 of a pixel a card places its reads with.
+  /**
+   * The rounding of three steps, and the 1/256 of a pixel a card places its reads with.
+   */
   constexpr double kRounding = 3.0;
 } // namespace
 
@@ -679,6 +719,65 @@ TEST_P(
       ASSERT_LT(WorstDifference(image, FitInto(mDrawn, shown, Filter::Linear)), kExact);
     }
     EXPECT_EQ(shown, GetParam() == DeviceApi::Vulkan ? window : (Extent{480, 270}));
+  }
+}
+
+/**
+ * Two windows, one of which changes its size again and again while the other keeps its swap chain. An image of that one
+ * that each change left behind would be the last to be had after a few of them.
+ */
+TEST_P(
+  FitPass,
+  AWindowShowsItsFramesWhileAnotherOneChangesItsSize
+)
+{
+  mSecondWindow = NewWindow();
+  ASSERT_NE(mSecondWindow, nullptr);
+  // Both are plain windows. A head of another kind that is not fitted takes the whole display from the desktop.
+  const auto both = [&](const Extent first, const Extent second) {
+    (void)::SetWindowPos(
+      mSecondWindow, nullptr, 0, 0, second.width, second.height, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE
+    );
+    DeviceContext context = Context(first, first, false);
+    context.AddHead(Head(
+      mSecondWindow,
+      mSecondWindow,
+      false,
+      static_cast<std::uint32_t>(second.width),
+      static_cast<std::uint32_t>(second.height),
+      60U
+    ));
+    return context;
+  };
+  constexpr Extent kSize{480, 270};
+  for (const bool ownImage : {true, false}) { // Vulkan: whether a window's picture is drawn beside its swap chain
+    scfa::gal::gVulkanScaledPresent = ownImage;
+    DeviceContext start = both(kSize, kSize);
+    try {
+      Device::Create(&start);
+    } catch (const std::exception& error) {
+      GTEST_SKIP() << "no device: " << error.what();
+    }
+    mDevice = Device::GetInstance();
+    for (const bool firstChanges : {false, true}) {
+      for (int change = 0; change < 12; ++change) {
+        const testing::ScopedTrace trace(
+          __FILE__,
+          __LINE__,
+          testing::Message() << "own image " << ownImage << ", first changes " << firstChanges << ", " << change
+        );
+        const Extent changed{500 + 4 * change, 280};
+        const Extent first = firstChanges ? changed : kSize;
+        DeviceContext next = both(first, firstChanges ? kSize : changed);
+        mDevice->Reset(&next);
+        mDrawn = Image(first);
+        for (int frame = 0; frame < change % 3; ++frame) {
+          FillAll(0x103050U * static_cast<std::uint32_t>(change + frame + 1) & 0xFFFFFFU);
+          ASSERT_LT(WorstDifference(Shown(), mDrawn), kExact);
+        }
+      }
+    }
+    Device::DestroyInstance();
   }
 }
 

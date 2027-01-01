@@ -435,7 +435,9 @@ namespace
     EXPECT_EQ(Num("return ScfaLobbyApi.NumSlots()"), 16);
   }
 
-  // The room screen over it: the note in the picture's place, and the map as if it had always been there afterwards.
+  /**
+   * The room screen over it: the note in the picture's place, and the map as if it had always been there afterwards.
+   */
   TEST_F(
     LuaLobbyMap,
     TheRoomShowsHowFarItIsThenTheMap
@@ -455,6 +457,7 @@ namespace
     )");
     LoadModule("lobbyweather", std::string(SCFA_LAUNCHER_LUA_DIR) + "/../lobby/lobbyweather.lua");
     Run("lobbyImports['/scfa/modules/lua/ui/lobby/lobbyweather.lua'] = lobbyweather");
+    Run("lobbyImports['/scfa/modules/lua/ui/room/mapmarks.lua'] = { Fit = function() end }");
     LoadModule("room", std::string(SCFA_LAUNCHER_LUA_DIR) + "/../room/roomview.lua");
     Run(R"(
       local Room

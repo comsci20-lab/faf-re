@@ -19,6 +19,7 @@ Thanks for helping. This engine has one job above all others: play every game ex
 - **Change plan**: needs the build graphs from upstream master.
 - **Commit titles**: checks titles using the pull request's base branch.
 - **Docs**: uses the site's deploy key and publishes to GitHub Pages.
+- **Cache entries**: deletes replaced entries of the upstream cache.
 - **Downloads for the cache**: fills and cleans the cache on upstream master.
 - **Format**: checks changed lines using the pull request's base branch.
 - **Guards**: reads and removes review labels on upstream pull requests.
@@ -28,9 +29,12 @@ Thanks for helping. This engine has one job above all others: play every game ex
 - **PR sim impact**: checks the PR description from the base branch.
 - **Parity prewarm**: fills the replay cache and uses protected game data.
 - **Playtest labels**: labels the FAF Develop reports of the upstream issues.
+- **Record profiles**: plays recorded games for the profiles that releases take, with protected game data.
 - **Replay check**: needs the replay label or a maintainer's manual run and protected game data.
 - **Replay parity**: uses the upstream replay cache and protected game data.
 - **Scam comments**: hides comments on upstream issues and pull requests.
+- **Shipped form**: opens and closes the upstream issue about builds that fail on master.
+- **Sign a release**: signs an upstream release with the project's key.
 - **Tool updates**: updates the upstream issue that tracks new tool releases.
 
 ## Build, test and check with the commands
@@ -51,6 +55,8 @@ One file in [`docs/rules`](docs/rules) for each, and **its name is the rule**, s
 - [A change to a check needs a maintainer](docs/rules/a-change-to-a-check-needs-a-maintainer.md)
 - [A command deletes for good](docs/rules/a-command-deletes-for-good.md)
 - [A command says what it does and guesses nothing](docs/rules/a-command-says-what-it-does-and-guesses-nothing.md)
+- [A document links what changes](docs/rules/a-document-links-what-changes.md)
+- [A module stays within its declared architecture](docs/rules/a-module-stays-within-its-declared-architecture.md): where a file goes, and what it may use.
 - [A program prints only what one acts on](docs/rules/a-program-prints-only-what-one-acts-on.md)
 - [A rule file is named by its rule](docs/rules/a-rule-file-is-named-by-its-rule.md)
 - [A rule is short, structured and linked](docs/rules/a-rule-is-short-structured-and-linked.md)
@@ -61,6 +67,7 @@ One file in [`docs/rules`](docs/rules) for each, and **its name is the rule**, s
 - [Every command serves every system or says why](docs/rules/every-command-serves-every-system-or-says-why.md)
 - [Every default key is on a small keyboard](docs/rules/every-default-key-is-on-a-small-keyboard.md)
 - [Every gain stays and the cause is cured](docs/rules/every-gain-stays-and-the-cause-is-cured.md)
+- **[Every platform difference has one owner and a mark](docs/rules/every-platform-difference-has-one-owner-and-a-mark.md)**: where a system, processor, compiler or library could change a result. [The list](docs/platforms/README.md).
 - [Every possible optimization is on by default](docs/rules/every-possible-optimization-is-on-by-default.md)
 - [Every program fails early, loudly and never stalls](docs/rules/every-program-fails-early-loudly-and-never-stalls.md)
 - [Every raise brings its new abilities](docs/rules/every-raise-brings-its-new-abilities.md)
@@ -131,6 +138,16 @@ scfa format
 ```
 
 It fetches that clang-format by its digest, once, and leaves the one of your computer alone. New files are included once `git add` knows them.
+
+A comment above a declaration is a block, also when it is one line long:
+
+```cpp
+/**
+ * How many threads this process has.
+ */
+```
+
+Not `/** ... */` on one line, `///` or `//`. Notes inside a function stay `//`, and a comment beside a member stays `///<`.
 
 ### Language level
 

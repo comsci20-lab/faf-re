@@ -66,10 +66,6 @@ function(scfa_install_command program out)
     set(${out} "sudo apt-get install python3-pip") # Ubuntu has no uv, and pip does the same here
   elseif(program STREQUAL "perf")
     set(${out} "sudo apt-get install \"linux-tools-$(uname -r)\"")
-  elseif(program MATCHES "^(numpy|pillow)$")
-    # Those of Ubuntu 22.04, and the Pillow of 24.04, are older than those of cmake/settings/tools.cmake.
-    set(${out} "python3 -m pip install --upgrade ${program} (python3-pip has it; where the system forbids it, in a virtual \
-environment: https://docs.python.org/3/library/venv.html)")
   elseif(program STREQUAL "pwsh")
     set(${out} "sudo snap install powershell --classic")
   elseif(program STREQUAL "node")

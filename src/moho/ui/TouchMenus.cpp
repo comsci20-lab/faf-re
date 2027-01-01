@@ -22,7 +22,9 @@
 #include "platform/sdl/TouchSdl.h"
 #include "platform/touch/ListDrag.h"
 
-// The window system's touch host (src/platform/sdl/TouchSdl.h).
+/**
+ * The window system's touch host (src/platform/sdl/TouchSdl.h).
+ */
 namespace host = platform::window::touch;
 
 namespace
@@ -31,7 +33,9 @@ namespace
 
   // --- The touch layer --------------------------------------------------------------------------
 
-  /// Who hears what is new (moho::touch::menus::SetListener).
+  /**
+   * Who hears what is new (moho::touch::menus::SetListener).
+   */
   std::atomic<void (*)()> gHeard{nullptr};
 
   void HeardTask(
@@ -43,7 +47,9 @@ namespace
     }
   }
 
-  /// The layer reads what is new in a task of its own, after the task or the Lua that has it.
+  /**
+   * The layer reads what is new in a task of its own, after the task or the Lua that has it.
+   */
   void TellLayer()
   {
     host::RunNewestOnGameThread(&HeardTask, 0);
@@ -51,11 +57,17 @@ namespace
 
   // --- What FAF's Lua declares ------------------------------------------------------------------
 
-  /// Whether a game's fingers are the menus': each game's UI says it as it is made (gamemain.lua's hook).
+  /**
+   * Whether a game's fingers are the menus': each game's UI says it as it is made (gamemain.lua's hook).
+   */
   std::atomic<bool> gMenuFingers{true};
-  /// The session's UI factor, for Griff's handle; 0: nothing has said yet.
+  /**
+   * The session's UI factor, for Griff's handle; 0: nothing has said yet.
+   */
   std::atomic<float> gHudFactor{0};
-  /// Flat `(left, top, right, bottom)` boxes of open in-game dialogs/panels whose touches use menu fingers.
+  /**
+   * Flat `(left, top, right, bottom)` boxes of open in-game dialogs/panels whose touches use menu fingers.
+   */
   std::mutex gMenuBoxesMutex;
   std::vector<float> gMenuBoxes;
 
@@ -148,8 +160,10 @@ namespace
     return root != nullptr ? moho::CMauiControl::GetTopmostControl(root, x, y) : nullptr;
   }
 
-  /// Whether it has anywhere to go: some of FAF's lists say that they scroll whatever they hold, and an ItemList is the
-  /// engine's, whose Lua answers IsScrollable with Control's false.
+  /**
+   * Whether it has anywhere to go: some of FAF's lists say that they scroll whatever they hold, and an ItemList is the
+   * engine's, whose Lua answers IsScrollable with Control's false.
+   */
   [[nodiscard]] bool Scrolls(
     moho::CMauiControl* const control
   )
@@ -161,7 +175,9 @@ namespace
     return values.mMaxRange > values.mMaxVisible || values.mMinVisible > values.mMinRange;
   }
 
-  /// The first thing that scrolls from this control up, and for a scroll bar what it scrolls.
+  /**
+   * The first thing that scrolls from this control up, and for a scroll bar what it scrolls.
+   */
   [[nodiscard]] moho::CMauiControl* ScrollableFrom(
     moho::CMauiControl* control
   )
@@ -188,14 +204,18 @@ namespace
   using moho::touch::menus::kNotKnownYet;
   using moho::touch::menus::kWheel;
 
-  /// The serial of the finger that has asked last, and the answer with the serial it is for.
+  /**
+   * The serial of the finger that has asked last, and the answer with the serial it is for.
+   */
   std::atomic<std::uint32_t> gListSerial{0};
   std::atomic<std::uint64_t> gListAnswer{0};
   std::uint32_t gListAppliedSerial = 0;
   moho::WeakPtr<moho::CMauiControl> gList;
   platform::touch::list_drag::ListDrag gListDrag;
   bool gListSmooth = false;
-  /// Whether the finger that asked last has stopped a glide (FingerStoppedList).
+  /**
+   * Whether the finger that asked last has stopped a glide (FingerStoppedList).
+   */
   bool gListStopped = false;
 
   [[nodiscard]] Argument PackSerialFloat(
@@ -230,8 +250,10 @@ namespace
     return static_cast<bool>(script);
   }
 
-  /// Whether a window is moved or sized by this control or by one that holds it: the hook of /lua/maui/window.lua and
-  /// the launcher's Movable (widgets.lua) say so.
+  /**
+   * Whether a window is moved or sized by this control or by one that holds it: the hook of /lua/maui/window.lua and
+   * the launcher's Movable (widgets.lua) say so.
+   */
   [[nodiscard]] bool IsHandle(
     moho::CMauiControl* control
   )
@@ -246,7 +268,9 @@ namespace
     return false;
   }
 
-  /// On the main thread: what list a finger that has come down here would scroll.
+  /**
+   * On the main thread: what list a finger that has come down here would scroll.
+   */
   void LookForList(
     const Argument place
   )
@@ -282,7 +306,9 @@ namespace
     TellLayer();
   }
 
-  /// On the main thread: this much of a finger's drag, packed with its list serial; stale gestures are ignored.
+  /**
+   * On the main thread: this much of a finger's drag, packed with its list serial; stale gestures are ignored.
+   */
   void ScrollList(
     const Argument packed
   )
@@ -320,7 +346,9 @@ namespace
     }
   }
 
-  /// On the main thread: the scroll ended at `packed` velocity (picture pixels/s downward) with its list serial.
+  /**
+   * On the main thread: the scroll ended at `packed` velocity (picture pixels/s downward) with its list serial.
+   */
   void FlingList(
     const Argument packed
   )

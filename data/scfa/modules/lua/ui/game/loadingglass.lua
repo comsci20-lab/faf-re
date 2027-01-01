@@ -239,6 +239,23 @@ local function Map(canvas, list, model, x, y, size)
     return true
 end
 
+--- Of the game's clients: { [name] = ready } for those whose state is known, and the names of those that still load.
+--- A game played from a server's views isn't told whether the others have loaded (no `ready`).
+function Ready(clients)
+    local ready, missing = {}, {}
+    for _, client in clients do
+        if client['local'] or not client.connected then
+            ready[client.name] = true
+        elseif client.ready ~= nil then
+            ready[client.name] = client.ready
+            if not client.ready then
+                table.insert(missing, client.name)
+            end
+        end
+    end
+    return ready, missing
+end
+
 local function Build(o, screen)
     local model = Model(o.info, import('/lua/gamecolors.lua').GameColors.PlayerColors)
     local places, lines = Places(model)
@@ -348,16 +365,11 @@ local function Build(o, screen)
 
     --- Which players are ready, from the game's clients.
     function screen.Look()
-        local missing = {}
-        for _, client in GetSessionClients() or {} do
-            local ready = client.ready or client['local'] or not client.connected
-            local state = screen.states[client.name]
-            if state then
-                state:SetText(ready and LOC('<LOC scfa_load_0005>Ready') or LOC('<LOC scfa_load_0006>Loading'))
-                state:SetColor(ready and kGood or Glass.Argb(T.soft))
-            end
-            if not ready then
-                table.insert(missing, client.name)
+        local ready, missing = Ready(GetSessionClients() or {})
+        for name, state in screen.states do
+            if ready[name] ~= nil then
+                state:SetText(ready[name] and LOC('<LOC scfa_load_0005>Ready') or LOC('<LOC scfa_load_0006>Loading'))
+                state:SetColor(ready[name] and kGood or Glass.Argb(T.soft))
             end
         end
         screen.Say(table.getn(missing) > 0 and

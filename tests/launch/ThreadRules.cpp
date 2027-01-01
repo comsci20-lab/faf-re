@@ -40,7 +40,9 @@ using namespace rules;
 
 namespace
 {
-  /** `Type name` as it stands in a class, in a namespace or, with `static`, in a function. */
+  /**
+   * `Type name` as it stands in a class, in a namespace or, with `static`, in a function.
+   */
   struct Declaration
   {
     std::vector<std::string> types; ///< the names in its type
@@ -62,7 +64,9 @@ namespace
     std::map<std::string, std::set<std::string>> includes;   ///< by file, the names of the headers without folders
   };
 
-  /** Reads a declaration, the tokens before its `=`, `{`, `(` or `;`. `types` stays empty when it owns nothing. */
+  /**
+   * Reads a declaration, the tokens before its `=`, `{`, `(` or `;`. `types` stays empty when it owns nothing.
+   */
   Declaration ReadDeclaration(
     const std::vector<Token>& tokens
   )
@@ -266,7 +270,9 @@ namespace
     }
   }
 
-  /** The class that `type` means in `file`, inside the class `outer`, or null. */
+  /**
+   * The class that `type` means in `file`, inside the class `outer`, or null.
+   */
   const Class* Find(
     const Code& code,
     const std::string& type,
@@ -294,7 +300,9 @@ namespace
     return included != nullptr ? included : (count == 1 ? &begin->second : nullptr);
   }
 
-  /** The names and signs of the code with one space between them, whatever its layout is. */
+  /**
+   * The names and signs of the code with one space between them, whatever its layout is.
+   */
   std::string OneLine(
     const std::string& text
   )
@@ -306,7 +314,9 @@ namespace
     return line;
   }
 
-  /** Whether the comment above `line` says why the object may be destroyed. What it says wrongly goes to `wrong`. */
+  /**
+   * Whether the comment above `line` says why the object may be destroyed. What it says wrongly goes to `wrong`.
+   */
   bool Explained(
     const Texts& texts,
     const std::string& file,
@@ -316,13 +326,21 @@ namespace
   {
     const auto lines = Lines(texts.at(file));
     std::string comment;
+    bool block = false; // between the end and the begin of a /* comment, going up
     for (int above = line - 1; above > 0; --above) {
-      const std::string& text = lines[static_cast<std::size_t>(above) - 1].second;
-      const std::size_t begin = text.find_first_not_of(' ');
-      if (begin == std::string::npos || text.compare(begin, 2, "//") != 0) {
+      const std::string& whole = lines[static_cast<std::size_t>(above) - 1].second;
+      const std::size_t begin = whole.find_first_not_of(' ');
+      if (begin == std::string::npos) {
         break;
       }
-      comment = text.substr(begin + 2) + comment;
+      const std::string text = whole.substr(begin, whole.find_last_not_of(" \r") + 1 - begin);
+      block = block || (text.ends_with("*/") && (text.starts_with("/*") || text.starts_with('*')));
+      if (!block && !text.starts_with("//")) {
+        break;
+      }
+      const std::size_t words = text.find_first_not_of("/* ");
+      comment = (words == std::string::npos ? "" : ' ' + text.substr(words)) + comment;
+      block = block && !text.starts_with("/*");
     }
     static const std::regex issue(R"(https://github\.com/Draiget/scfa-re/issues/\d+)");
     static const std::regex stop(R"(Stopped before the end by `(\w+)`)");
@@ -368,7 +386,9 @@ namespace
     return called;
   }
 
-  /** Every static object in src that owns a thread and is destroyed. */
+  /**
+   * Every static object in src that owns a thread and is destroyed.
+   */
   Breaches ThreadsJoinedAtTheEnd(
     const Texts& texts
   )
@@ -484,7 +504,8 @@ namespace
     {"src/moho/app/",
      "src/moho/app/LauncherLibrary.cpp job->thread = std::thread( | src/moho/app/LauncherUpdates.cpp task.thread = "
      "std::thread( | src/moho/app/NetworkTray.cpp mThread = std::thread( | src/moho/app/OnlineLauncher.cpp "
-     "gClosingViewer = std::async( | src/moho/app/OnlineLauncher.cpp s.iceThread = std::thread( | "
+     "gClosingViewer = std::async( | src/moho/app/OnlineLauncher.cpp s.matchWrite = std::async( | "
+     "src/moho/app/OnlineLauncher.cpp s.iceThread = std::thread( | "
      "src/moho/app/OnlineLauncher.cpp std::thread( | src/moho/app/OnlineLauncher.cpp std::thread( | "
      "src/moho/app/OnlineLauncher.cpp job->worker = std::thread( | src/moho/app/SteamStatus.cpp s.retry = "
      "std::async( "
@@ -492,7 +513,7 @@ namespace
      Work::Loader,
      "callable handed in by the caller; its function owns placement",
      2},
-    {"src/moho/app/", "", Work::Loader, "no placement call at its start", 2},
+    {"src/moho/app/", "", Work::Loader, "no placement call at its start", 3},
     {"src/moho/app/", "", Work::Network, "no placement call at its start", 4},
     {"src/moho/app/", "", Work::Frame, "no placement call at its start", 2},
     {"src/headless/LiveLockstep.cpp", "live->ticker = std::thread(", Work::Network, "PlaceNetworkThread()"},
@@ -512,12 +533,16 @@ namespace
      "gProbe.thread = std::thread(",
      Work::Loader,
      "SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) on Windows"},
-    {"src/headless/SimProbeLua.cpp", "mThread = std::thread(", Work::Sim, "no placement call at its start"},
+    {"src/headless/SimSpeedWorker.cpp", "mThread = std::thread(", Work::Sim, "no placement call at its start"},
     {"src/moho/app/UserWorkerPool.cpp",
      "threads.emplace_back(",
      Work::Frame,
      "PlaceCurrentThread(placement); PlacementFor(EThreadRole::UserWorker"},
     {"src/moho/audio/AudioEngine.cpp", "readers.emplace_back(", Work::Sound, "no placement call at its start"},
+    {"src/moho/audio/AudioEngine.cpp",
+     "sKeepAliveThread = std::thread(",
+     Work::Sound,
+     "initializes COM only; no placement call"},
     {"src/moho/audio/AudioEngine.cpp", "std::thread creator(", Work::Sound, "initializes COM only; no placement call"},
     {"src/moho/audio/CUserSoundManager.cpp",
      "early.builder = std::thread(",
@@ -539,6 +564,10 @@ namespace
     {"src/moho/net/CReplayClient.cpp", "auto * const worker = new fa::thread(", Work::Network, "PlaceNetworkThread()"},
     {"src/moho/net/LauncherLink.cpp", "mSocketThread = std::thread(", Work::Network, "PlaceNetworkThread()"},
     {"src/moho/net/NetlinkPeers.cpp", "mTicker = std::thread(", Work::Network, "PlaceNetworkThread()"},
+    {"src/moho/particles/ParticleTrimCache.cpp",
+     "mThread = std::thread(",
+     Work::Loader,
+     "gives way while it computes, but not while it reads: a frame may wait for the lock of the files"},
     {"src/moho/render/EnvPrefilter.cpp",
      "workers[static_cast<std::size_t>(face)] = std::thread(",
      Work::Loader,
@@ -557,6 +586,11 @@ namespace
      "registry.mThread = std::thread(",
      Work::Loader,
      "SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL)"},
+    {"src/moho/render/mappicture/MapPictureWork.cpp", "helpers.emplace_back(", Work::Loader, "nobody waits for it"},
+    {"src/moho/render/mappicture/MapPictureWork.cpp",
+     "mShared->worker = std::thread(",
+     Work::Loader,
+     "nobody waits for it"},
     {"src/moho/render/lights/LightFeeds.cpp",
      "gWarmup.threads.emplace_back(",
      Work::Loader,
@@ -574,6 +608,7 @@ namespace
      "mPrefetchThread.reset(new fa::thread(",
      Work::Loader,
      "SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_IDLE)"},
+    {"src/moho/sim/BeatAhead.cpp", "thread = std::thread(", Work::Loader, "a frame may wait for it"},
     {"src/moho/sim/CWldSessionLoaderImpl.cpp",
      "mThread = std::thread(",
      Work::Loader,
@@ -611,10 +646,6 @@ namespace
     {"src/platform/posix/ClientMainPosix.cpp", "std::thread(", Work::Loader, "nobody waits for it"},
     {"src/platform/posix/ClientMainPosix.cpp", "std::thread(", Work::Frame, "RunClient places the main thread inside"},
     {"src/platform/posix/FpEnvPosix.cpp",
-     "return __real_pthread_create(",
-     Work::NotPlacedYet,
-     "wrapper forwards the routine; its own row owns its placement"},
-    {"src/platform/posix/FpEnvPosix.cpp",
      "const int result = __real_pthread_create(",
      Work::NotPlacedYet,
      "wrapper forwards the routine; its own row owns its placement"},
@@ -633,7 +664,7 @@ namespace
     {"src/platform/posix/NetPosix.cpp", "std::thread(", Work::Network, "signals readiness only, no packets"},
     {"src/platform/posix/ProcessPosix.cpp", "std::thread(", Work::Loader, "nobody waits for it"},
     {"src/platform/posix/SystemPosix.cpp",
-     "if(::pthread_create(",
+     "return::pthread_create(",
      Work::Loader,
      "watcher blocks in kevent; no placement call"},
     {"src/platform/windows/HttpWindows.cpp", "std::thread(", Work::Network, "says goodbye on a connection that ends"},
@@ -643,11 +674,17 @@ namespace
     {"src/remote/ViewJobs.cpp", "mThreads.emplace_back(", Work::Sim, "its caller waits for it"},
     {"src/remote/client/ServerConnect.cpp", "stallCover = std::thread(", Work::Network, "PlaceNetworkThread()"},
     {"src/remote/client/ServerConnect.cpp", "std::thread(", Work::Network, "resolves name only, no packets"},
+    {"src/remote/client/ServerViewClient.cpp", "decoder->thread = std::thread(", Work::Network, "PlaceNetworkThread()"},
     {"src/remote/net/GameLinks.cpp", "mPumpThread = std::thread(", Work::Network, "placeThisThread()"},
+    {"src/online/SteamNetwork.cpp", "shared_->receiver = std::thread(", Work::Network, "placeThisThread()"},
     {"src/scfa/core/diagnostics/FrameSampler.cpp",
      "HANDLE const thread = ::CreateThread(",
      Work::Frame,
      "SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL)"},
+    {"src/scfa/core/diagnostics/FreezeWatch.cpp",
+     "mThread = std::thread(",
+     Work::Loader,
+     "looks once a second; nobody waits for it"},
     {"src/scfa/core/diagnostics/ProbeWatch.cpp",
      "HANDLE thread = ::CreateThread(",
      Work::Loader,
@@ -657,6 +694,10 @@ namespace
      "mThread = std::thread(",
      Work::Loader,
      "keeps its creator's class"},
+    {"src/platform/speed/SpeedKeeper.cpp",
+     "std::thread(",
+     Work::Loader,
+     "waits for a system's service; nobody waits for it"},
     {"src/scfa/gal/backends/common/ImageCodec.cpp",
      "std::thread(",
      Work::Loader,
@@ -683,16 +724,20 @@ namespace
      "auto result = std::async(",
      Work::Frame,
      "SetThreadWork(platform::posix::ThreadWork::Frame) outside Windows"},
-    {"src/scfa/gal/effects/EffectRuntime.cpp",
-     "std::thread(",
+    {"src/scfa/gal/effects/ShaderWorkers.cpp",
+     "mThreads.emplace_back(",
      Work::Loader,
      "SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL)"},
     {"src/server/LiveReplaySender.cpp", "mThread = std::thread(", Work::Network, "PlaceNetworkThread()"},
     {"src/server/ObserverListener.cpp", "mThread = std::thread(", Work::Network, "PlaceNetworkThread()"},
     {"src/server/ServerNet.cpp", "mThread = std::thread(", Work::Network, "PlaceNetworkThread()"},
+    {"src/steampipe/Game.cpp", "workers.emplace_back(", Work::Network, "only in setup, where no game runs"},
+    {"src/steampipe/Session.cpp", "mReader = std::thread(", Work::Network, "only in setup, where no game runs"},
   };
 
-  /** The functions that place the calling thread; the last two are the names of a placer that was handed in. */
+  /**
+   * The functions that place the calling thread; the last two are the names of a placer that was handed in.
+   */
   const std::set<std::string> kPlacements = {
     "PlaceCurrentThread",
     "SetThreadWork",
@@ -703,7 +748,9 @@ namespace
     "placeThisThread"
   };
 
-  /** Whether `call`, a placement call of a row, places a thread for `work`. */
+  /**
+   * Whether `call`, a placement call of a row, places a thread for `work`.
+   */
   bool Fits(
     const std::string& call,
     const Work work
@@ -726,7 +773,9 @@ namespace
     });
   }
 
-  /** The placement functions that `body` calls; when it calls none, those of the function that it calls first. */
+  /**
+   * The placement functions that `body` calls; when it calls none, those of the function that it calls first.
+   */
   std::set<std::string> PlacementsIn(
     const FileTokens& all,
     const BodyRange& body
@@ -747,7 +796,9 @@ namespace
     return found;
   }
 
-  /** The line where `body` lets others lift its thread before the thread has taken its own place; 0 when nowhere. */
+  /**
+   * The line where `body` lets others lift its thread before the thread has taken its own place; 0 when nowhere.
+   */
   int LiftedBeforePlaced(
     const FileTokens& all,
     const BodyRange& body
@@ -1006,7 +1057,9 @@ namespace
     return breaches;
   }
 
-  /** Whether `body` begins with PlaceThisThreadOnce: within its first three statements and its first 80 tokens. */
+  /**
+   * Whether `body` begins with PlaceThisThreadOnce: within its first three statements and its first 80 tokens.
+   */
   bool PlacedAtFirstCallback(
     const FileTokens& all,
     const BodyRange& body
@@ -1171,7 +1224,9 @@ namespace
     }
     return {};
   }
-  /** The game asks how another program has ended and never waits for it: a slow disk would hold up the frame. */
+  /**
+   * The game asks how another program has ended and never waits for it: a slow disk would hold up the frame.
+   */
   Breaches GameWaitsForNoProgram(
     const Texts& texts
   )
@@ -1261,6 +1316,12 @@ private:
     finds("// Stopped before the end by `Stop`.\nstd::thread gOne;\nvoid Stop();\n", 2, "gOne");
     finds("// Stopped before the end by `Stop`.\nstd::thread gOne;\nint x = (Stop(), std::atexit(Stop));\n", 2, "gOne");
     finds("// Stopped before the end.\nstd::thread gOne;\n", 2, "gOne");
+    finds("/**\n * Stopped before the end by `Stop`.\n */\nstd::thread gOne;\nvoid Stop();\n", 4, "gOne");
+    finds(
+      "/**\n * Stopped before the end by `Stop`.\n */\nint x;\nstd::thread gOne;\nvoid End()\n{\n  Stop();\n}\n",
+      5,
+      "gOne"
+    );
     const std::string given = "// On Windows its threads build no static object: `PlacementFor(role)`, "
                               "`Place(placement);`.\nstd::thread gOne;\n";
     finds(given + "void Start() { auto placement = PlacementFor(role); }\n// Place(placement);\n", 2, "gOne");
@@ -1275,6 +1336,8 @@ private:
     passes("[[clang::no_destroy]] std::thread gOne;\n");
     passes("void Run()\n{\n  [[clang::no_destroy]] static std::thread sOne;\n  std::thread two;\n}\n");
     passes("// Stopped before the end by `Stop`.\nstd::thread gOne;\nvoid End()\n{\n  Stop();\n}\n");
+    passes("/**\n * Stopped before the end by `Stop`.\n */\nstd::thread gOne;\nvoid End()\n{\n  Stop();\n}\n");
+    passes("/** Stopped before the end by `Stop`. */\nstd::thread gOne;\nvoid End()\n{\n  Stop();\n}\n");
     passes("// It has work to do: https://github.com/Draiget/scfa-re/issues/1\nstd::thread gOne;\n");
     passes("struct Loader\n{\n  std::unique_ptr<fa::thread> thread;\n};\nLoader gLoader;\n");
     passes(given + "void Main() { Place(placement); }\nauto placement = PlacementFor( role );\n");

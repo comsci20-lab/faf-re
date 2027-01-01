@@ -27,7 +27,8 @@ endif()
 include(Sources.cmake)
 add_executable(scfa_replays Main.cpp ${SCFA_REPLAYS_SOURCES} "${_scfa_process}"
   "${_scfa_root}/src/online/FafReplay.cpp" "${_scfa_root}/src/online/Json.cpp"
-  "${_scfa_root}/src/scfa/core/algorithms/SHA256.cpp")
+  "${_scfa_root}/src/headless/SimProbeReplay.cpp"
+  "${_scfa_root}/src/remote/SyncPolicy.cpp" "${_scfa_root}/src/scfa/core/algorithms/SHA256.cpp")
 target_compile_features(scfa_replays PRIVATE cxx_std_23)
 target_include_directories(scfa_replays PRIVATE "${_scfa_root}/src")
 target_link_libraries(scfa_replays PRIVATE scfa_zlib scfa_zstd)

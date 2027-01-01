@@ -399,7 +399,9 @@ namespace
     EXPECT_EQ(Num("return prepared"), 1);
   }
 
-  // One an earlier replay left in the app's cache isn't asked for again, and one that downloads goes there (forGame).
+  /**
+   * One an earlier replay left in the app's cache isn't asked for again, and one that downloads goes there (forGame).
+   */
   TEST_F(
     LuaLauncherReplays,
     AReplaysMissingModsComeFromTheCacheOrGoThere
@@ -446,7 +448,9 @@ namespace
     EXPECT_EQ(Str("return installed"), "cached zip nil");
   }
 
-  // The game has the cache's mods from the launch on, and not at all when the replay can't start.
+  /**
+   * The game has the cache's mods from the launch on, and not at all when the replay can't start.
+   */
   TEST_F(
     LuaLauncherReplays,
     AReplayTakesItsModsFromTheCacheOnceItIsLaunched
@@ -479,7 +483,9 @@ namespace
     EXPECT_EQ(Str("return done"), "good") << "all its mods are installed";
   }
 
-  // Nobody chose a replay's map: it goes into the app's cache (forGame).
+  /**
+   * Nobody chose a replay's map: it goes into the app's cache (forGame).
+   */
   TEST_F(
     LuaLauncherReplays,
     AReplaysMissingMapIsFetchedForTheGame
@@ -515,7 +521,9 @@ namespace
     EXPECT_EQ(Str("return installed"), "seton.v0003 nil true") << "by its folder's name, as a match's map";
   }
 
-  // Nor the maps of a matchmaker queue, which come before the search starts.
+  /**
+   * Nor the maps of a matchmaker queue, which come before the search starts.
+   */
   TEST_F(
     LuaLauncherReplays,
     AQueuesMissingMapsAreFetchedForTheGame

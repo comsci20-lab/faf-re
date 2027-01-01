@@ -12,8 +12,10 @@ namespace platform::window::test::steps
 {
   inline constexpr std::string_view kStepWhitespace = " \t\r\n\v\f";
 
-  // A drag has the longest fixed form, seven words. An eighth marks trailing input.
-  // Free-form payloads use the original line. No token owns a string.
+  /**
+   * A drag has the longest fixed form, seven words. An eighth marks trailing input.
+   * Free-form payloads use the original line. No token owns a string.
+   */
   using ArgumentStorage = std::array<std::string_view, 8>;
   using Arguments = std::span<const std::string_view>;
   [[nodiscard]] Arguments ParseWords(std::string_view line, ArgumentStorage& buffer);

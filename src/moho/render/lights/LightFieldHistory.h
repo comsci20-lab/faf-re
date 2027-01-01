@@ -6,14 +6,20 @@
 
 namespace moho::lights
 {
-  // How many of its turns (every other frame) a cell's visibility is averaged over at most: while units move, and while
-  // none does (a paused game).
+  /**
+   * How many of its turns (every other frame) a cell's visibility is averaged over at most: while units move, and while
+   * none does (a paused game).
+   */
   inline constexpr float kFieldFramesMoving = 12.0f;
   inline constexpr float kFieldFramesStill = 255.0f;
-  // How long after a unit moved, died or stopped the short average goes on: until the old shadow has left it.
+  /**
+   * How long after a unit moved, died or stopped the short average goes on: until the old shadow has left it.
+   */
   inline constexpr int kFieldFramesSettling = 72;
 
-  // What a frame does with the sun visibility of the cells the last one had (the numbers are FieldKeepsSun's).
+  /**
+   * What a frame does with the sun visibility of the cells the last one had (the numbers are FieldKeepsSun's).
+   */
   enum class SunWork : int
   {
     March = 0, // all of it anew

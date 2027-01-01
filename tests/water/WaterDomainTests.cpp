@@ -59,8 +59,10 @@ TEST(
 
 namespace
 {
-  // The window over a map of islands, a number a tile: 1 where a full step finds land all over, else one that no other
-  // place and step has.
+  /**
+   * The window over a map of islands, a number a tile: 1 where a full step finds land all over, else one that no other
+   * place and step has.
+   */
   struct DryWindow
   {
     static constexpr int kSide = moho::water::WaterDryTiles::kSide;
@@ -91,7 +93,9 @@ namespace
       return from[static_cast<std::size_t>(z) * kWidth + static_cast<std::size_t>(x)];
     }
 
-    // As SimCS: the ground between the four samples around each cell against the level.
+    /**
+     * As SimCS: the ground between the four samples around each cell against the level.
+     */
     [[nodiscard]] bool LandAllOver(
       const int tileX,
       const int tileZ

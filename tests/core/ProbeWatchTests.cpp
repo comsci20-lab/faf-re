@@ -29,13 +29,17 @@
 
 namespace
 {
-  /** Two values side by side in memory. */
+  /**
+   * Two values side by side in memory.
+   */
   struct Neighbours
   {
     std::uint32_t watched; ///< What the watch covers and its report shows.
     std::uint32_t behind;  ///< Never 0, so that a report which reads on into it shows another value.
   };
-  /** Aligned to 8 bytes, so that a read which is too wide stays inside it. */
+  /**
+   * Aligned to 8 bytes, so that a read which is too wide stays inside it.
+   */
   alignas(8) volatile Neighbours gPair = {0, 7};
 
   std::string Hex(
@@ -74,7 +78,9 @@ namespace
     return text.str();
   }
 
-  /** What the log holds since <address> was last armed as the first watch; it keeps earlier tests' reports too. */
+  /**
+   * What the log holds since <address> was last armed as the first watch; it keeps earlier tests' reports too.
+   */
   std::string LogSinceArmed(
     const std::uintptr_t address
   )
@@ -84,7 +90,9 @@ namespace
     return (armed != std::string::npos) ? section.substr(armed) : std::string();
   }
 
-  /** The calling thread's debug registers as the system holds them, which only another thread can read. */
+  /**
+   * The calling thread's debug registers as the system holds them, which only another thread can read.
+   */
   CONTEXT DebugRegistersOfThisThread()
   {
     const HANDLE self = ::OpenThread(THREAD_GET_CONTEXT | THREAD_SUSPEND_RESUME, FALSE, ::GetCurrentThreadId());
@@ -108,7 +116,9 @@ namespace
     return registers;
   }
 
-  // The probed functions: not inlined, and unlike each other, so that the linker does not fold them into one.
+  /**
+   * The probed functions: not inlined, and unlike each other, so that the linker does not fold them into one.
+   */
   __declspec(noinline) int Probed(
     const int value
   )
@@ -125,7 +135,9 @@ namespace
     gTaken = at;
   }
 
-  /** The page the next write's report finds unreadable. */
+  /**
+   * The page the next write's report finds unreadable.
+   */
   void* gPageToClose = nullptr;
 
   LONG CALLBACK ClosePageBeforeTheReport(
@@ -139,7 +151,9 @@ namespace
     return EXCEPTION_CONTINUE_SEARCH;
   }
 
-  /** Whether a debug register of the thread is on; only another thread can read them. */
+  /**
+   * Whether a debug register of the thread is on; only another thread can read them.
+   */
   bool AnyWatchIsOn(
     const DWORD watchedThread = ::GetCurrentThreadId()
   )
@@ -159,7 +173,9 @@ namespace
     return (context.Dr7 & 0xFF) != 0;
   }
 
-  /** A watch left on would stop whatever uses its memory after the test. */
+  /**
+   * A watch left on would stop whatever uses its memory after the test.
+   */
   struct ProbeWatch : testing::Test
   {
     void TearDown() override
@@ -234,7 +250,9 @@ TEST_F(
   other.join();
 }
 
-// Each of the four debug registers covers its own 4 bytes and nothing behind them.
+/**
+ * Each of the four debug registers covers its own 4 bytes and nothing behind them.
+ */
 TEST_F(
   ProbeWatch,
   FourWatchesEachCoverTheirOwnBytes
@@ -260,7 +278,9 @@ TEST_F(
   }
 }
 
-// An offset from an address that is no multiple of 4: the start of the watch lies before that address.
+/**
+ * An offset from an address that is no multiple of 4: the start of the watch lies before that address.
+ */
 TEST_F(
   ProbeWatch,
   AWatchThatStartsBeforeItsBaseIsNamedByItsAddress
@@ -278,7 +298,9 @@ TEST_F(
   ) << log;
 }
 
-// Memory that goes away between the write and its report: the report says so, and the program goes on.
+/**
+ * Memory that goes away between the write and its report: the report says so, and the program goes on.
+ */
 TEST_F(
   ProbeWatch,
   AReportOnMemoryThatIsGoneDoesNotCrash
@@ -321,7 +343,9 @@ TEST_F(
   EXPECT_NE(Section().find("watch " + Hex(watched) + ": 1 report(s)"), std::string::npos) << Section();
 }
 
-// A probe in a DLL's start code asks while its thread holds the loader's lock, and no new thread begins until then.
+/**
+ * A probe in a DLL's start code asks while its thread holds the loader's lock, and no new thread begins until then.
+ */
 TEST_F(
   ProbeWatch,
   ARequestUnderTheLoadersLockComesBack
@@ -344,7 +368,9 @@ TEST_F(
   EXPECT_EQ(AnyWatchIsOn(), armed);
 }
 
-// Threads that write at once: each report gets a line of its own and is counted.
+/**
+ * Threads that write at once: each report gets a line of its own and is counted.
+ */
 TEST_F(
   ProbeWatch,
   ThreadsThatReportAtOnceLoseNothing
@@ -422,7 +448,9 @@ TEST_F(
   EXPECT_NE(section.find("probe " + Hex(site) + " hit 2\n", armed), std::string::npos) << section;
 }
 
-// The watch a probe arms is on in the thread that hit the probe, after the handler has returned.
+/**
+ * The watch a probe arms is on in the thread that hit the probe, after the handler has returned.
+ */
 TEST_F(
   ProbeWatch,
   AProbeArmsItsWatchInTheThreadThatHitIt
@@ -451,7 +479,9 @@ TEST_F(
   EXPECT_TRUE(std::regex_search(section.substr(armed), line)) << section;
 }
 
-// The game's own end-to-end check (/crashtest watch): arms a watch on a local and writes it.
+/**
+ * The game's own end-to-end check (/crashtest watch): arms a watch on a local and writes it.
+ */
 TEST_F(
   ProbeWatch,
   SelfTestRunsThroughTheWholeWatchPath

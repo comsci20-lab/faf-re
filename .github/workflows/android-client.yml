@@ -14,9 +14,7 @@ on:
       - "cmake/**"
       - "data/**"
       - "tools/fa-lua/**"
-      - "tools/ui-textures/**" # scfa-ui.nx2, which the app packages (cmake/ScfaUiTextures.cmake)
-      - "tools/ui-vec/**"
-      - "docs/images/logo.png"
+      - "docs/images/logo.png" # in scfa-ui.nx2, which the app packages (cmake/ScfaUiArchive.cmake)
       - "docs/reference/SWITCHES.md" # the switch names every build generates a header from
       - "android/**"
       - "dependencies/**"
@@ -24,12 +22,14 @@ on:
       - "CMakeLists.txt"
       - "CMakePresets.json"
       - ".github/workflows/android-client.yml"
+      - ".github/scripts/shipped-form.js" # which changes wait for the form that people get
   pull_request:
     paths: *paths
   workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read # the names of the changed files
 
 concurrency:
   group: android-client-${{ github.event.pull_request.number || github.ref }}
@@ -52,21 +52,58 @@ jobs:
       - id: needs
         uses: $/.github/actions/android-build
         with:
-          packages: pillow numpy
+          more: ccache
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dependencies/.downloads
           key: deps-${{ hashFiles('cmake/settings/tools.cmake') }}
           restore-keys: deps-
-      # The app's interface (the remastered look, the Modern launcher's faces) is in scfa-ui.nx2: without its tools the
-      # configure stops instead of making an APK without it.
-      - run: cmake --preset android-arm64-release -DSCFA_POSIX_CLIENT=ON -DSCFA_UI_TEXTURES=ON
+      # The form that people get, or the plain one for a change that cannot break the other in a way of its own.
+      - id: form
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          retries: 3
+          script: |-
+            const { reaches } = require('./.github/scripts/shipped-form.js');
+            await reaches({ github, context, core });
+      - id: scfa-cache
+        uses: $/.github/actions/android-build-cache
+        with:
+          ndk: ${{ steps.needs.outputs.android-ndk }}
+          shipped: ${{ steps.form.outputs.shipped }}
+      - if: steps.form.outputs.shipped == 'true'
+        uses: $/.github/actions/compiled-code
+        with:
+          job: android
+      - name: Configure (shipped)
+        if: steps.form.outputs.shipped == 'true'
+        shell: bash
+        env:
+          SCFA_LINKER_CACHE_SIZE: 700m # about 235 MB in GitHub's cache, within its row in cmake/settings/cache.cmake
+        run: |
+          mkdir -p build/android-arm64-release/red
+          cmake --preset android-arm64-release -DSCFA_POSIX_CLIENT=ON -DSCFA_COMPILER_CACHE=ON -DSCFA_LINKER_CACHE=ON |& tee build/android-arm64-release/red/configure.txt
+      - name: Configure (plain)
+        if: steps.form.outputs.shipped == 'false'
+        shell: bash
+        run: |
+          mkdir -p build/android-arm64-release/red
+          cmake --preset android-arm64-release-plain -B build/android-arm64-release -DSCFA_POSIX_CLIENT=ON |& tee build/android-arm64-release/red/configure.txt # the folder that the next steps read
       # libscfa_client.so, libdxcompiler.so, the scfa folder, scfa-lua.nx2 and scfa-ui.nx2: what the app packages.
       - name: Build
         shell: bash # stops at a command that fails before a pipe, too
         run: |
           mkdir -p build/android-arm64-release/red
           cmake --build --preset android-arm64-release --target scfa_client |& tee build/android-arm64-release/red/build.txt
+      - uses: $/.github/actions/keep-android-build-cache
+        with:
+          ndk: ${{ steps.needs.outputs.android-ndk }}
+          shipped: ${{ steps.form.outputs.shipped }}
+          scfa-matched: ${{ steps.scfa-cache.outputs.scfa-matched }}
+      - if: steps.form.outputs.shipped == 'true'
+        uses: $/.github/actions/keep-compiled-code
+        with:
+          job: android
       # Gradle's downloads (the wrapper's Gradle, the plugins and libraries): without them every run asks Maven Central
       # for all of them, which answers 429 Too Many Requests often enough to fail the job. Master pushes save them.
       # Gradle itself has an entry of its own, and never one of another gradle-wrapper.properties: the wrapper compares the
@@ -114,6 +151,13 @@ jobs:
           done < build/libraries
           "$tools/llvm-nm" -D --defined-only build/apk/lib/arm64-v8a/libscfa_client.so | grep ' SDL_main$' > /dev/null \
             || { echo "::error::libscfa_client.so does not export SDL_main"; exit 1; }
+          # Java looks up our functions by name too. Only the form that people get hides one that lacks JNIEXPORT.
+          for library in build/apk/lib/arm64-v8a/libscfa_*.so; do "$tools/llvm-nm" -D --defined-only "$library"; done \
+            | grep -oE 'Java_[A-Za-z0-9_]+$' | sort -u > build/exported
+          grep -rhoE '\bJava_[A-Za-z0-9_]+' src | sort -u > build/called
+          test -s build/called
+          hidden=$(comm -13 build/exported build/called)
+          test -z "$hidden" || { echo "::error::none of our libraries exports ${hidden//$'\n'/, }"; exit 1; }
       - if: steps.gradle-itself.outputs.cache-hit != 'true'
         uses: $/.github/actions/save-cache
         with:
@@ -124,7 +168,8 @@ jobs:
         with:
           path: ~/.gradle/caches
           key: gradle-caches-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/gradle.properties') }}
-      - uses: $/.github/actions/client-size
+      - if: steps.form.outputs.shipped == 'true' # the plain form has another size
+        uses: $/.github/actions/client-size
         with:
           name: android-arm64
           files: android/app/build/outputs/apk/release/app-release.apk,build/android-arm64-release/libscfa_client.so
@@ -140,4 +185,4 @@ jobs:
         with:
           build: build/android-arm64-release
           name: android-client
-          again: cmake --preset android-arm64-release -DSCFA_POSIX_CLIENT=ON -DSCFA_UI_TEXTURES=ON && cmake --build --preset android-arm64-release --target scfa_client && (cd android && ./gradlew assembleRelease testReleaseUnitTest)
+          again: cmake --preset ${{ steps.form.outputs.shipped == 'false' && 'android-arm64-release-plain -B build/android-arm64-release' || 'android-arm64-release' }} -DSCFA_POSIX_CLIENT=ON && cmake --build --preset android-arm64-release --target scfa_client && (cd android && ./gradlew assembleRelease testReleaseUnitTest)

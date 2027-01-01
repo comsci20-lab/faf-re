@@ -2,8 +2,10 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "CD3DPrimBatcher.h"
 
+#include "moho/render/HeadDraws.h"
 #include "moho/render/d3d/PrimClip.h"
 #include "moho/render/font/MsdfTextGpuRenderer.h"
+#include "scfa/gal/DrawStatistics.h"
 #include "scfa/gal/RenderProfiler.h"
 
 #include <algorithm>
@@ -37,8 +39,10 @@
 
 namespace moho
 {
-  // Added in our engine implementation: small uncompressed pictures (the interface's SVG art) share one 32-bit atlas
-  // instead of each binding a sheet of its own, which ended the batch at every picture.
+  /**
+   * Added in our engine implementation: small uncompressed pictures (the interface's SVG art) share one 32-bit atlas
+   * instead of each binding a sheet of its own, which ended the batch at every picture.
+   */
   bool ren_UiRgbaAtlas = true;
 
   namespace
@@ -107,14 +111,18 @@ namespace
   constexpr std::uint32_t kRectEdgeSubdivisionCount = 10u;
   constexpr float kRectEdgeSubdivisionStep = 1.0f / 10.0f;
   constexpr float kRectTerrainBias = 0.1f;
-  // FAF FA-Binary-Patches (hooks/HDraw.cpp): 48 segments instead of the shipped
-  // 20, and the angle step 2*pi/48.
+  /**
+   * FAF FA-Binary-Patches (hooks/HDraw.cpp): 48 segments instead of the shipped
+   * 20, and the angle step 2*pi/48.
+   */
   constexpr std::uint32_t kOvalSegmentCount = moho::kDrawOvalSegmentCount;
   constexpr float kOvalAngleStep = 0.1308996939f;
-  // FAF FA-Binary-Patches (section/DrawCircleSetColor.cpp, hooks/HDraw.cpp): the colour and the
-  // band half width became the globals CIRCLE_COLOR and THICKNESS, which UI_DrawCircle
-  // overwrites. These are the globals' initial values; UI_DrawCircle changes them through
-  // DRAW_SetCircleStyle, and the build-assist circle draws with whatever it set last.
+  /**
+   * FAF FA-Binary-Patches (section/DrawCircleSetColor.cpp, hooks/HDraw.cpp): the colour and the
+   * band half width became the globals CIRCLE_COLOR and THICKNESS, which UI_DrawCircle
+   * overwrites. These are the globals' initial values; UI_DrawCircle changes them through
+   * DRAW_SetCircleStyle, and the build-assist circle draws with whatever it set last.
+   */
   constexpr std::uint32_t kOvalBandColor = 0xFF00D800u;
   constexpr float kOvalBandHalfWidth = 0.1f;
   std::uint32_t sCircleBandColor = kOvalBandColor;
@@ -222,7 +230,9 @@ namespace moho
     runtime->mPrimitives.reserve(kPrimQueueCapacity);
   }
 
-  /** Destroys the three vertex sheets and the index sheet through their typed `Destroy` virtuals. */
+  /**
+   * Destroys the three vertex sheets and the index sheet through their typed `Destroy` virtuals.
+   */
   CD3DPrimBatcher::~CD3DPrimBatcher()
   {
     for (CD3DVertexSheet* const sheet : mVertexSheets) {
@@ -310,27 +320,6 @@ namespace moho
     runtime->mProjectionMatrix = camera.projection;
     runtime->mResetComposite = 1;
   }
-
-  /*
-   * Empties one `shared_ptr<CD3DBatchTexture>` lane in place and drops one strong owner reference from the detached
-   * control block.
-   *
-   * It is `reset()`, not `~shared_ptr()`: it *stores* null into `px` and `pn.pi_`
-   * before touching the counters, which is boost 1.34.1's
-   * `this_type().swap(*this)`. The release path is `sp_counted_base::release()`
-   * with `weak_release()` inlined into it.
-   *
-   * Callers call `handle.reset()`.
-   */
-
-  /*
-   * Empties one `shared_ptr<CD3DDynamicTextureSheet>` lane in place and drops one strong owner reference from the
-   * detached control block.
-   *
-   * The same as the batch-texture reset above, one per lane. Both are `handle.reset()` here.
-   *
-   * Callers call `handle.reset()`.
-   */
 
   bool CD3DPrimBatcher::UseRgbaAtlas(
     const std::shared_ptr<CD3DBatchTexture>& texture
@@ -946,7 +935,21 @@ namespace moho
 
     std::int32_t primitiveType = static_cast<std::int32_t>(runtime->mMode);
     CD3DDevice* const device = D3D_GetDevice();
+    const std::uint32_t drawsBefore = scfa::gal::PendingDrawStatistics().drawCalls;
     (void)device->DrawTriangleList(&vertexSheetView, &indexSheetView, &primitiveType);
+    // Added in our engine implementation (ren_HdrBeginRect): the interface frames under the world say where they are.
+    if (HeadDraws& headDraws = HeadDraws::Get(); headDraws.Watching()) {
+      moho::math::Vector2i position{};
+      moho::math::Vector2i size{};
+      float nearest = 0.0f;
+      float farthest = 1.0f;
+      device->GetView(&position, &size, &nearest, &farthest);
+      const ScreenRect view{position.x, position.y, position.x + size.x, position.y + size.y};
+      headDraws.Note(
+        scfa::gal::PendingDrawStatistics().drawCalls - drawsBefore,
+        PointsCover(&runtime->mComposite.r[0].x, runtime->mVertices.data(), runtime->mVertices.size(), view)
+      );
+    }
 
     runtime->mVertices.clear();
     runtime->mPrimitives.clear();
@@ -1099,7 +1102,9 @@ namespace moho
     }
   }
 
-  /** Draws one filled oval band (48 quads with FAF's segment patch) from inner/outer axis pairs, in `color`. */
+  /**
+   * Draws one filled oval band (48 quads with FAF's segment patch) from inner/outer axis pairs, in `color`.
+   */
   void DRAW_Oval(
     CD3DPrimBatcher* const primBatcher,
     const Vector3f& center,
@@ -1163,7 +1168,9 @@ namespace moho
     sCircleBandColor = color;
   }
 
-  /** Draws a `2 * bandHalfWidth` wide ring of `radius` around `center` in the plane whose normal is `normal`. */
+  /**
+   * Draws a `2 * bandHalfWidth` wide ring of `radius` around `center` in the plane whose normal is `normal`.
+   */
   void DRAW_Circle(
     CD3DPrimBatcher* const primBatcher,
     const Vector3f& center,

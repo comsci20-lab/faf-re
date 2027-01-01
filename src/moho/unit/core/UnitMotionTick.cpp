@@ -1,7 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include <atomic>
+#include <cstddef>
 #include "moho/unit/core/UnitPrivate2.h"
+#include "moho/task/CTaskThread.h"
 #include "platform/NanSign.h"
 #include <utility>
 
@@ -110,6 +112,21 @@ moho::TConVar<bool> gTConVar_sim_EconomyEventHint(
   "list was last seen empty (same results).",
   &sim_EconomyEventHint
 );
+
+/**
+ * Added in our engine implementation (task_WalkAheadUnits): what nearly every tick reads besides the lines of its
+ * notes. Each entry stands for the whole line its member lies in.
+ */
+constinit const STaskWalkUnitLine moho::kTaskWalkUnitLines[8] = {
+  {0u, offsetof(Unit, ResourceConsumed) - offsetof(Unit, UnitMotion)},
+  {0u, offsetof(Unit, mUnitVarDat.mStunTicks) - offsetof(Unit, UnitMotion)},
+  {0u, offsetof(Unit, mUnitVarDat.mProduced) - offsetof(Unit, UnitMotion)},
+  {0u, offsetof(Unit, mUnitVarDat.mAttributes.productionPerSecondEnergy) - offsetof(Unit, UnitMotion)},
+  {0u, offsetof(Unit, GuardedUnitRef) - offsetof(Unit, UnitMotion)},
+  {1u, offsetof(CAniActor, mPoseWatched)},
+  {1u, offsetof(CAniActor, mPoseInBinaryLane)},
+  {1u, offsetof(CAniActor, mPoseSleepInputs) + sizeof(SPoseSleepInputs) - 1u},
+};
 #endif
 
 int Unit::MotionTick()
@@ -129,6 +146,15 @@ int Unit::MotionTick()
   if (sim_MotionLoadEarly && UnitMotion != nullptr) {
     UnitMotion->LoadForStep();
   }
+  // Added in our engine implementation (task_WalkAheadUnits): what this tick reads first of its own far lines, its
+  // actor and its motion. The walk also asks for the lines at kTaskWalkUnitLines from the first two.
+  const void* const notes[] = {
+    &UnitMotion,
+    AniActor,
+    UnitMotion,
+    UnitMotion != nullptr ? &UnitMotion->mVelocity : nullptr,
+  };
+  TaskWalkNoteMore(notes);
 #endif
 
   {
@@ -238,12 +264,15 @@ int Unit::MotionTick()
     HandleResourceManagement();
   }
 
-#if SCFA_ARCH_64BIT
-  const bool queueEmpty = CommandQueue == nullptr || !QueueMayHaveCommands() || CommandQueue->mCommandVec.empty();
+  // Changed in our engine implementation: the queue's own line is read only for the few units whose answer counts.
+  const auto queueEmpty = [this]() {
+#if SCFA_ARCH_64BIT // sim_QueueHint
+    return CommandQueue == nullptr || !QueueMayHaveCommands() || CommandQueue->mCommandVec.empty();
 #else
-  const bool queueEmpty = CommandQueue == nullptr || CommandQueue->mCommandVec.empty();
+    return CommandQueue == nullptr || CommandQueue->mCommandVec.empty();
 #endif
-  if (mIsNotPod && queueEmpty) {
+  };
+  if (mIsNotPod && queueEmpty()) {
     EntitySetTemplate<Unit> selectedUnits{};
     (void)selectedUnits.Add(this);
     SSTICommandIssueData commandData(EUnitCommandType::UNITCOMMAND_AssistCommander);
@@ -383,8 +412,7 @@ VTransform Unit::GetBoneLocalTransform(
 }
 
 /**
- * Returns true when both units are not attacking and share the same non-null
- * formation-layer pointer.
+ * Returns true when both units are not attacking and share a formation.
  */
 bool Unit::IsSameFormationLayerWith(
   const Unit* const other
@@ -398,7 +426,7 @@ bool Unit::IsSameFormationLayerWith(
     return false;
   }
 
-  return mInfoCache.mFormationLayer != nullptr && mInfoCache.mFormationLayer == other->mInfoCache.mFormationLayer;
+  return mInfoCache.HasFormation() && mInfoCache.FormationKey() == other->mInfoCache.FormationKey();
 }
 
 /**
@@ -567,7 +595,10 @@ bool Unit::CanBuildFromCell(
   }
   const float dx = toX - from.x;
   const float dz = toZ - from.z;
-  const int steps = static_cast<int>(std::ceil(std::max(platform::Abs(dx), platform::Abs(dz))));
+  const int steps = fa::CeilToIntX87(std::max(platform::Abs(dx), platform::Abs(dz)));
+  if (steps < 0) { // further than an int counts, so the way leaves the map
+    return false;
+  }
   for (int step = 1; step <= steps; ++step) {
     const float along = static_cast<float>(step) / static_cast<float>(steps);
     const SOCellPos on{

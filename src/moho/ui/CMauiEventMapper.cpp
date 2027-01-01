@@ -7,8 +7,10 @@
 namespace
 {
 
-  /// The control under the mouse as of the last mouse event, rebound on every
-  /// MET_MouseEnter / MET_MouseExit in `func_OnMouseMove`.
+  /**
+   * The control under the mouse as of the last mouse event, rebound on every
+   * MET_MouseEnter / MET_MouseExit in `func_OnMouseMove`.
+   */
   moho::WeakPtr<moho::CMauiControl> gMouseOverControl{};
 } // namespace
 
@@ -19,7 +21,7 @@ moho::CMauiEventMapper::~CMauiEventMapper()
 {
   gMouseOverControl.ResetFromObject(nullptr);
   // The in-game launcher's switch to a game's lobby (CUIManager:: SetNewLuaState destroys the frames) does that when
-  // the mouse stays still after Create game.
+  // the mouse stays still after Host game.
   if (sMouseCaptureOwner == this) {
     if (sMouseIsCaptured != 0) {
       (void)::ReleaseCapture();
@@ -211,7 +213,8 @@ void moho::CMauiEventMapper::OnMouseMove(
 
       moho::IMauiDragger* const activeDragger = func_GetCurrentDraggerFromMouseMoveLane();
       if (activeDragger != nullptr && buttonSelector == sCurrentDraggerKeycode) {
-        activeDragger->DragRelease(&eventPayload);
+        const moho::SMauiEventData released = moho::UI_EventForDrag(eventPayload);
+        activeDragger->DragRelease(&released);
         func_PostDragger(nullptr, nullptr, &eventPayload);
       } else if (trackedControl != nullptr) {
         trackedControl->PostEvent(eventPayload);
@@ -225,7 +228,8 @@ void moho::CMauiEventMapper::OnMouseMove(
 
       moho::IMauiDragger* const activeDragger = func_GetCurrentDraggerFromMouseMoveLane();
       if (activeDragger != nullptr) {
-        activeDragger->DragMove(&eventPayload);
+        const moho::SMauiEventData moved = moho::UI_EventForDrag(eventPayload);
+        activeDragger->DragMove(&moved);
         return;
       }
       if (sMouseIsCaptured != 0) {

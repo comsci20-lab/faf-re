@@ -24,6 +24,7 @@
 #include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/unit/core/IUnit.h"
 #include "moho/unit/core/Unit.h"
+#include "moho/unit/UnitTickStamps.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 #include "scfa/core/utils/Logging.h"
 #include "moho/math/Vector3f.h"
@@ -155,10 +156,35 @@ SteeringParams::SteeringParams(
   mRotateOnSpotThreshold = physics.RotateOnSpotThreshold;
 }
 
+SteeringParams::SteeringParams(
+  const RUnitBlueprintPhysics& physics,
+  const float turnMult,
+  const moho::math::Vector3f& sourcePosition,
+  const moho::math::Vector3f& destinationPosition,
+  const moho::math::Vector3f& forwardVector
+) noexcept
+  : SteeringParams(nullptr, sourcePosition, destinationPosition, forwardVector, 0.0f, true)
+{
+  mTurnRate = (physics.TurnRate * turnMult) * kDegreesToSteeringRadiansPerTick;
+  mTurnFacingRate = (physics.TurnFacingRate * turnMult) * kDegreesToSteeringRadiansPerTick;
+}
+
 namespace moho
 {
   SteeringParams BuildSteeringParamsFromTransform(
     Unit* const unit,
+    const VTransform& transform,
+    const moho::math::Vector3f& destination
+  ) noexcept
+  {
+    return BuildSteeringParamsFromTransform(
+      unit->GetBlueprint()->Physics, std::as_const(*unit).GetAttributes().turnMult, transform, destination
+    );
+  }
+
+  SteeringParams BuildSteeringParamsFromTransform(
+    const RUnitBlueprintPhysics& physics,
+    const float turnMult,
     const VTransform& transform,
     const moho::math::Vector3f& destination
   ) noexcept
@@ -174,7 +200,7 @@ namespace moho
     source.y = 0.0f;
     source.z = transform.pos_.z;
 
-    return SteeringParams(unit, source, destination, forward, 0.0f, true);
+    return SteeringParams(physics, turnMult, source, destination, forward);
   }
 } // namespace moho
 
@@ -342,28 +368,20 @@ namespace
 
 namespace
 {
-  // singleton (self-registering via `__xc_a`; see the class Doxygen above for
-  // the real-ctor/atexit-target/dead-writer evidence).
   /**
-   * A separate `scfa::SerSaveLoadHelper<moho::ECollisionType>` writer -- the same dead
-   * sibling-writer pattern documented for other enums on the `PrimitiveSerHelper` template
-   * (see `Reflection.h`). It is the canonical template alias, whose own destructor covers
-   * the unlink.
+   * Registers itself at start-up, and the template's own destructor takes it out of its list.
    */
   scfa::PrimitiveSerHelper<moho::ECollisionType, int> gECollisionTypePrimitiveSerializer;
 
-  // singleton (self-registering via `__xc_a`; see CAiPathSpline.h for the
-  // real-ctor/atexit-target/dead-writer evidence).
   /**
-   * A third writer for the same global's storage address -- the same dead sibling-writer
-   * pattern documented for `EAlliance`/`ELayer`/`EVisibilityMode`/`ESquadClass`/`EThreatType`/
-   * `ESiloType` on the `PrimitiveSerHelper` template itself (see `Reflection.h`). It is the
-   * canonical template alias, whose own destructor covers the unlink.
+   * Registers itself at start-up, and the template's own destructor takes it out of its list.
    */
   scfa::PrimitiveSerHelper<moho::EPathPointState, int> gEPathPointStatePrimitiveSerializer;
 
-  // Constructing it runs MSVC's compiler-generated dynamic initializer for this
-  // global (__xc_a-reachable).
+  /**
+   * Constructing it runs MSVC's compiler-generated dynamic initializer for this
+   * global (__xc_a-reachable).
+   */
   moho::CPathPointSerializer gCPathPointSerializer;
 
   scfa::RType* gFastVectorCPathPointType = nullptr;
@@ -695,6 +713,7 @@ int CAiPathSpline::Update(
   const int updateMode
 )
 {
+  UNIT_NoteOwnInput(*unit); // its motion points to the nodes, and new ones come to the same place
   ResetNodesToInline();
   nodes.Clear();
   mPathType = static_cast<EPathType>(updateMode);
@@ -955,6 +974,7 @@ void CAiPathSpline::Generate(
     return;
   }
 
+  UNIT_NoteOwnInput(*unit); // as in `Update`
   ResetNodesToInline();
   mPathType = static_cast<EPathType>(pathType);
   mCurrentNodeIndex = 0;
@@ -1471,7 +1491,9 @@ const scfa::RIndexed* FastVectorCPathPointTypeInfo::IsIndexed() const
   return this;
 }
 
-/** Records the element byte-size (16 = `sizeof(scfa::fastvector< moho::CPathPoint>)`), version 1. */
+/**
+ * Records the element byte-size (16 = `sizeof(scfa::fastvector< moho::CPathPoint>)`), version 1.
+ */
 void FastVectorCPathPointTypeInfo::Init()
 {
   size_ = sizeof(scfa::core::FastVectorInline<moho::CPathPoint>);
@@ -1627,11 +1649,13 @@ void moho::register_FastVectorCPathPointType()
 
 namespace
 {
-  // `ECollisionTypePrimitiveSerializer`, `SCollisionInfoSerializer`,
-  // `EPathPointStatePrimitiveSerializer`, and `CPathPointSerializer` are now
-  // genuine namespace-scope globals (declared above), so their constructors
-  // already run unconditionally at static-init time; this bootstrap no
-  // longer needs to force them.
+  /**
+   * `ECollisionTypePrimitiveSerializer`, `SCollisionInfoSerializer`,
+   * `EPathPointStatePrimitiveSerializer`, and `CPathPointSerializer` are now
+   * genuine namespace-scope globals (declared above), so their constructors
+   * already run unconditionally at static-init time; this bootstrap no
+   * longer needs to force them.
+   */
   struct CPathPointReflectionBootstrap
   {
     CPathPointReflectionBootstrap()

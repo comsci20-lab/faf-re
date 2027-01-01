@@ -47,7 +47,9 @@ namespace
     return writes;
   }
 
-  /** A cache that grows at every check for `checks` checks. */
+  /**
+   * A cache that grows at every check for `checks` checks.
+   */
   [[nodiscard]] std::vector<std::size_t> Growing(
     const std::size_t checks
   )

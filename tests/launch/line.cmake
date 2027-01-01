@@ -38,7 +38,7 @@ set(LINES
   "build dev game" "build dev game --target+linux-x64 -DONE=1" "test dev server" "test dev server --target+linux-x64 -R+lua"
   "test release replays 28013263" "play release game" "play release --target+linux-x64 /windowed 1920 1080"
   "debug debug" "debug debug /log a" "perf" "perf /nosound" "package" "package game --target+linux-x64 -DONE=1" "check" "check test"
-  "clean" "clean all" "format" "health" "path" "profile" "update" "update engine" "help" "help test")
+  "clean" "clean all" "format" "health" "path" "profile" "update" "update engine" "help" "help test" "play dev server")
 get_property(every GLOBAL PROPERTY SCFA_FLAGS_every)
 set(count 0)
 set(wrong "")

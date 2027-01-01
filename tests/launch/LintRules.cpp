@@ -91,7 +91,9 @@ namespace
     ExpectEveryWordCounts(kNeeds);
   }
 
-  /** What a settings file switches off for all files, beyond what was decided. */
+  /**
+   * What a settings file switches off for all files, beyond what was decided.
+   */
   Breaches ChecksThatAreOffEverywhere(
     const Texts& texts
   )
@@ -164,7 +166,9 @@ namespace
     );
   }
 
-  /** Checks that are switched off at one place without a word why. */
+  /**
+   * Checks that are switched off at one place without a word why.
+   */
   Breaches ChecksThatAreOffWithoutAReason(
     const Texts& texts
   )
@@ -223,7 +227,9 @@ namespace
     );
   }
 
-  /** Programs that are fetched without a digest, so that somebody else decides what runs here. */
+  /**
+   * Programs that are fetched without a digest, so that somebody else decides what runs here.
+   */
   Breaches ProgramsWithoutADigest(
     const Texts& texts
   )
@@ -324,7 +330,9 @@ namespace
     );
   }
 
-  /** What would let the workflow look at other files than `check` does. */
+  /**
+   * What would let the workflow look at other files than `check` does.
+   */
   Breaches SecondLists(
     const Texts& texts
   )

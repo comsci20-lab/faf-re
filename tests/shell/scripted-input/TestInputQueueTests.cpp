@@ -2,6 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "platform/sdl/TestInputQueue.h"
 
+#include "platform/sdl/EventQueue.h"
+
 #include <algorithm>
 #include <initializer_list>
 #include <SDL3/SDL_init.h>
@@ -27,6 +29,28 @@ namespace
       SDL_Quit();
     }
   };
+
+  /**
+   * The mark that SDL puts behind the events of a round is no event (issue #1413).
+   */
+  TEST_F(
+    TestInputQueueTests,
+    AQueueWithOnlySdlsOwnMarkHoldsNothing
+  )
+  {
+    SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+    EXPECT_FALSE(platform::window::sdl::QueueHoldsEvents());
+    SDL_Event move{};
+    move.type = SDL_EVENT_MOUSE_MOTION;
+    ASSERT_TRUE(SDL_PushEvent(&move));
+    EXPECT_TRUE(platform::window::sdl::QueueHoldsEvents());
+    SDL_Event taken{};
+    ASSERT_TRUE(SDL_PollEvent(&taken));
+    EXPECT_EQ(taken.type, SDL_EVENT_MOUSE_MOTION);
+    EXPECT_FALSE(platform::window::sdl::QueueHoldsEvents());
+    EXPECT_TRUE(SDL_HasEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST))
+      << "SDL counts its mark: QueueHoldsEvents is not needed";
+  }
 
   TEST_F(
     TestInputQueueTests,

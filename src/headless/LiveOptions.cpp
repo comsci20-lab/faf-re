@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "headless/LiveOptions.h"
+#include "platform/NumberText.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -88,6 +89,7 @@ namespace scfa::headless
     (void)ReadTextOption(args, "--live-signal-dir", live.signalDir);
     (void)ReadTextOption(args, "--live-bind", live.bindAddress);
     (void)ReadTextOption(args, "--live-tunnel", live.tunnel);
+    live.ownLinks = args("--live-own-links", 0, nullptr);
     (void)ReadTextOption(args, "--live-ice-servers", live.iceServersPath);
     live.forceRelay = args("--live-relay", 0, nullptr);
     ReadSeconds(args, "--live-connect-seconds", live.connectSeconds);
@@ -97,6 +99,7 @@ namespace scfa::headless
     (void)ReadTextOption(args, "--link-log", live.linkLogPath);
     (void)ReadNumberOption(args, "--stop-beat", live.stopBeat, bad);
     (void)ReadTextOption(args, "--record", live.recordPath);
+    (void)ReadTextOption(args, "--record-seal", live.recordSeal);
     (void)ReadTextOption(args, "--live-carried-orders", live.carriedOrdersPath);
     (void)ReadNumberOption(args, "--live-quit-beat", live.quitBeat, bad);
     (void)ReadNumberOption(args, "--live-beat-work-ms", live.beatWorkMs, bad);
@@ -104,6 +107,11 @@ namespace scfa::headless
     (void)ReadNumberOption(args, "--live-alter-state-beat", live.alterStateBeat, bad);
     (void)ReadTextOption(args, "--live-host-listen", live.hostListen);
     live.ownSeat = args("--live-own-seat", 0, nullptr);
+    (void)ReadNumberOption(args, "--live-window", live.window, bad);
+    (void)ReadTextOption(args, "--live-window-start", live.windowStart);
+    if (live.window != 0 && (!live.ownSeat || live.windowStart.empty())) {
+      return std::unexpected("--live-window needs --live-own-seat and --live-window-start");
+    }
     ReadSeconds(args, "--live-wait-players", live.waitPlayersSeconds);
     // The own seat's player is a game window that joins at --live-host-listen and gives the orders itself.
     if (live.ownSeat && live.hostListen.empty()) {
@@ -118,7 +126,7 @@ namespace scfa::headless
     (void)ReadTextOption(args, "--live-host-digests", live.hostDigests);
     live.hostBeatClock = args("--live-host-beat-clock", 0, nullptr);
     if (std::vector<std::string> leave; args("--live-carried-leave", 2, &leave) && leave.size() == 2) {
-      live.carriedLeaveUid = std::atoi(leave[0].c_str());
+      live.carriedLeaveUid = platform::ReadInt(leave[0].c_str());
       live.carriedLeaveBeat = std::atoi(leave[1].c_str());
     }
     ReadSeconds(args, "--live-carried-gone-seconds", live.carriedGoneSeconds);

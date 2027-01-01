@@ -33,7 +33,9 @@ namespace
   constexpr const char* kFacts = "facts.txt";
   constexpr const char* kAllowed = "allowed.txt";
 
-  /** Files in memory. The text of an object is a line "<symbol> <function>" for each call in it. */
+  /**
+   * Files in memory. The text of an object is a line "<symbol> <function>" for each call in it.
+   */
   class MemorySystem final : public scfa::gates::System
   {
   public:
@@ -147,7 +149,9 @@ namespace
     }
   };
 
-  /** A build of three objects that passes: a.o calls nothing, b.o a function that is allowed, c.o nothing of math. */
+  /**
+   * A build of three objects that passes: a.o calls nothing, b.o a function that is allowed, c.o nothing of math.
+   */
   class MathGate : public testing::Test
   {
   protected:
@@ -169,7 +173,9 @@ namespace
     {
       return scfa::gates::math::Check(system, question);
     }
-    /** What a check looks at, sorted, after which nothing is counted yet. */
+    /**
+     * What a check looks at, sorted, after which nothing is counted yet.
+     */
     Words LooksAt()
     {
       system.looked.clear();
@@ -219,7 +225,9 @@ namespace
     EXPECT_EQ(answer.refused, Words{"sin moho::Unit::Turn(float)    (a.o)"});
   }
 
-  // As a cache or a copy can put an object back: nothing but its bytes says that it is another one.
+  /**
+   * As a cache or a copy can put an object back: nothing but its bytes says that it is another one.
+   */
   TEST_F(
     MathGate,
     SeesOtherBytesOfTheSameSize
@@ -298,7 +306,9 @@ namespace
     EXPECT_EQ(LooksAt(), Words{});
   }
 
-  // Its library has no sinf, and the headers call sin for it.
+  /**
+   * Its library has no sinf, and the headers call sin for it.
+   */
   TEST_F(
     MathGate,
     WindowsOnX86HasTheFunctionsForDoublesAlone
@@ -486,7 +496,9 @@ namespace
     }
   }
 
-  // As the tools of Apple print an object: sections with a segment, '_' before each name, labels of the assembler.
+  /**
+   * As the tools of Apple print an object: sections with a segment, '_' before each name, labels of the assembler.
+   */
   TEST(
     MathCalls,
     OfAMachOObject
@@ -518,7 +530,9 @@ namespace
     );
   }
 
-  // As the tools print an object of Windows: a section for each function, and '_' before a name of C on x86.
+  /**
+   * As the tools print an object of Windows: a section for each function, and '_' before a name of C on x86.
+   */
   TEST(
     MathCalls,
     OfAWindowsObject
@@ -553,7 +567,9 @@ namespace
     );
   }
 
-  // The compiler writes beside the code how often a recorded game called each function. That is no address in data.
+  /**
+   * The compiler writes beside the code how often a recorded game called each function. That is no address in data.
+   */
   TEST(
     MathCalls,
     OfAnElfObjectWithAProfile
@@ -591,6 +607,9 @@ namespace
       {"src/moho/sim/Sim.cpp", "#include \"../math/x87/common/A.h\"\r\n", true},
       {"src/moho/sim/Sim.cpp", "#include \"legacy/math/X87MathSoft.h\"\n", true},
       {"src/legacy/math/X87Math.h", "#include \"legacy/math/X87MathSoft.h\"\n", false},
+      {"src/moho/sim/Sim.cpp", "#include \"legacy/math/X87Fma.h\"\n", true},
+      {"src/legacy/math/X87Math.cpp", "#include \"legacy/math/X87Fma.h\"\n", false},
+      {"src/legacy/math/x87/X87SoftFma.cpp", "#include \"legacy/math/X87Fma.h\"\n", false},
       {"src/moho/sim/Sim.cpp", "#include \"legacy/math/X87Routines.h\"\n", true},
       {"src/legacy/math/X87Math.cpp", "#include \"legacy/math/X87Routines.h\"\n", false},
       {"src/moho/sim/Sim.cpp", "#include \"legacy/math/x87/X87SoftTrig.cpp\"\n", true},

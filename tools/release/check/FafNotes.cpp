@@ -73,7 +73,9 @@ namespace scfa::release::notes
       lines.emplace_back();
     }
 
-    /** The notes of each of <titles> that has some, by what <title_of> says of a note's commit. */
+    /**
+     * The notes of each of <titles> that has some, by what <title_of> says of a note's commit.
+     */
     void AddSections(
       Words& lines,
       const Words& titles,
@@ -94,7 +96,9 @@ namespace scfa::release::notes
       }
     }
 
-    /** <text> without its comments, `<!-- ... -->`. */
+    /**
+     * <text> without its comments, `<!-- ... -->`.
+     */
     std::string WithoutComments(
       std::string text
     )

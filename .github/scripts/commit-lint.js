@@ -13,7 +13,9 @@
 //   node .github/scripts/commit-lint.js --file .git/COMMIT_EDITMSG   (a commit-msg hook)
 //   node .github/scripts/commit-lint.js --range origin/master..HEAD
 
-/** @type {Record<string, string>} */
+/**
+ * @type {Record<string, string>}
+ */
 const TYPES = {
   feat: 'new behaviour or feature',
   fix: 'bug fix, including code brought back in line with the original binary',
@@ -43,9 +45,13 @@ const AI_COAUTHOR =
 const GENERATED_WITH = /^\W*generated (with|by)\b/im;
 
 // Titles that git or GitHub write for you.
-/** @param {string} header */
+/**
+ * @param {string} header
+ */
 const isMergeTitle = (header) => /^Merge (branch|pull request|remote-tracking branch|tag|commit) /.test(header);
-/** @param {string} header */
+/**
+ * @param {string} header
+ */
 const isGitRevertTitle = (header) => /^Revert ".+"$/.test(header);
 
 /**
@@ -67,7 +73,9 @@ function lintBody(message) {
 function lintMessage(message, { isTitle = false } = {}) {
   const lines = String(message ?? '').replace(/\r\n/g, '\n').split('\n');
   const header = lines[0].trim();
-  /** @type {string[]} */
+  /**
+   * @type {string[]}
+   */
   const problems = [];
 
   if (header === '') return ['the title is empty'];
@@ -140,10 +148,14 @@ function report(core, failures, checked) {
   );
 }
 
-/** @param {string | undefined} message */
+/**
+ * @param {string | undefined} message
+ */
 const firstLine = (message) => String(message ?? '').split('\n')[0];
 
-/** @param {Run<PullRequestContext>} run */
+/**
+ * @param {Run<PullRequestContext>} run
+ */
 async function onPullRequest({ github, context, core }) {
   const { repo } = context;
   const number = context.payload.pull_request.number;
@@ -167,7 +179,9 @@ async function onPullRequest({ github, context, core }) {
   report(core, failures, checked);
 }
 
-/** @param {Run<PushContext>} run */
+/**
+ * @param {Run<PushContext>} run
+ */
 async function onPush({ github, context, core }) {
   const { repo } = context;
   const { before, after } = context.payload;
@@ -188,7 +202,9 @@ async function onPush({ github, context, core }) {
   report(core, failures, checked);
 }
 
-/** @param {Run<PushContext | PullRequestContext>} run */
+/**
+ * @param {Run<PushContext | PullRequestContext>} run
+ */
 async function run({ github, context, core }) {
   if (context.eventName === 'push') {
     await onPush({ github, context, core });
@@ -203,7 +219,9 @@ if (require.main === module) {
   const fs = require('fs');
   const { execFileSync } = require('child_process');
   const args = process.argv.slice(2);
-  /** @type {{ what: string, text: string, isTitle?: boolean }[]} */
+  /**
+   * @type {{ what: string, text: string, isTitle?: boolean }[]}
+   */
   let messages;
   if (args[0] === '--file') {
     // A commit-msg hook: drop git's comment lines first.

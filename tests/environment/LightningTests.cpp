@@ -30,7 +30,9 @@ namespace
     return {256.0f, 256.0f, zoom, 512.0f, 512.0f};
   }
 
-  /** Runs a storm and gathers its strikes by seed. */
+  /**
+   * Runs a storm and gathers its strikes by seed.
+   */
   struct Sky
   {
     Storm storm;

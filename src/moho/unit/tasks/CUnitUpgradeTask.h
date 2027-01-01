@@ -64,8 +64,10 @@ namespace moho
 
     int Execute() override;
 
-    /// Added in our engine implementation: the part of the step that sets the unit to the one it becomes;
-    /// returns the frames to wait, 0 to go on in the same step.
+    /**
+     * Added in our engine implementation: the part of the step that sets the unit to the one it becomes;
+     * returns the frames to wait, 0 to go on in the same step.
+     */
     [[nodiscard]] int BeginBuild(Unit& newUnit);
 
     /**

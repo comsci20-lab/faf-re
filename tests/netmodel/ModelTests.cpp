@@ -233,7 +233,9 @@ namespace
     EXPECT_LT(worst, 3600.0);
   }
 
-  /** A run of `carrier` on a link that loses 3 % in runs of two. */
+  /**
+   * A run of `carrier` on a link that loses 3 % in runs of two.
+   */
   JsonNode LossyRun(
     const std::string& carrier,
     const std::string& more
@@ -244,8 +246,10 @@ namespace
     );
   }
 
-  // The figures of docs/measurements rest on the model, so a change that moves these has to say so there. They are what
-  // the program gave when the documents were written.
+  /**
+   * The figures of docs/measurements rest on the model, so a change that moves these has to say so there. They are what
+   * the program gave when the documents were written.
+   */
   TEST(
     NetModel,
     PredictsWhatItPredictedForTheDocuments

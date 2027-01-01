@@ -85,8 +85,10 @@ namespace
     }
   }
 
-  // `base` is a water2.fx (stock or already filtered); the reflection patch must add the scene additions in the right
-  // places, once.
+  /**
+   * `base` is a water2.fx (stock or already filtered); the reflection patch must add the scene additions in the right
+   * places, once.
+   */
   void TestReflectionPatch(
     const std::string& base,
     const char* const label
@@ -179,8 +181,10 @@ namespace
     TestReflectionPatch(text, "filtered");
   }
 
-  // The detailed water (water_hd.fx's WaterHdPS): the same filter through its own lookups. The excerpt has the
-  // anchor lines in their places.
+  /**
+   * The detailed water (water_hd.fx's WaterHdPS): the same filter through its own lookups. The excerpt has the
+   * anchor lines in their places.
+   */
   const char* const kDetailExcerpt =
     "float4 WaterHdPS(VS_OUTPUT inV) : COLOR\n"
     "{\n"
@@ -222,7 +226,9 @@ namespace
     CHECK(again == text);
   }
 
-  // The detailed water takes the reflections and the shade of units where its anchors are, and keeps the rest.
+  /**
+   * The detailed water takes the reflections and the shade of units where its anchors are, and keeps the rest.
+   */
   const char* const kDetailReflectionExcerpt =
     "float4 WaterHdPS(VS_OUTPUT inV) : COLOR\n"
     "{\n"

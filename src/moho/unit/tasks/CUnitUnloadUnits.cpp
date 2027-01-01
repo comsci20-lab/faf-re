@@ -449,6 +449,8 @@ namespace moho
 
 namespace
 {
-  // singleton.
+  /**
+   * singleton.
+   */
   moho::CUnitUnloadUnitsSerializer gCUnitUnloadUnitsSerializer;
 } // namespace

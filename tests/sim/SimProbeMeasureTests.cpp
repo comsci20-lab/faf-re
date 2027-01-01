@@ -21,7 +21,9 @@ namespace
   constexpr double kTrend1 = 0.993; // SimProbeMeasure.cpp, HALVES_TREND in probe.py
   constexpr double kTrend2 = 1.176;
 
-  /** A step's regular beats: `first` ms in its first half, `second` in the other. */
+  /**
+   * A step's regular beats: `first` ms in its first half, `second` in the other.
+   */
   SProbeStepResult Step(
     const int step,
     const double first,

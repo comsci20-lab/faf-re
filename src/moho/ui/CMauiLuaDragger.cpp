@@ -365,8 +365,10 @@ void func_OnCommandDragEnd(
   );
 }
 
-// EVT_MOUSE_EVENTS is the thirteen mouse rows, all bound to
-// OnMouseMove, in the order that macro lists them.
+/**
+ * EVT_MOUSE_EVENTS is the thirteen mouse rows, all bound to
+ * OnMouseMove, in the order that macro lists them.
+ */
 BEGIN_EVENT_TABLE(
   moho::CMauiEventMapper,
   ShellEvtHandler

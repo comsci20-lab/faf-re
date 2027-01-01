@@ -28,8 +28,10 @@ namespace
   std::once_flag gSignalsRead;
   std::mutex gLoadMutex;
 
-  // A compiler and utils object per thread, as on Windows: one object must not be used by two
-  // threads at once, separate ones compile in parallel.
+  /**
+   * A compiler and utils object per thread, as on Windows: one object must not be used by two
+   * threads at once, separate ones compile in parallel.
+   */
   struct ThreadDxc
   {
     CComPtr<IDxcUtils> utils;

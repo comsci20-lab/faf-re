@@ -22,6 +22,7 @@
 #include "moho/sim/SimDriver.h"
 #include "moho/unit/core/Unit.h"
 #include "remote/CommandRecords.h"
+#include "remote/ViewCheck.h"
 #include "remote/VisibilityOracle.h"
 #include "remote/wire/BitStream.h"
 #include "remote/wire/LuaSyncLane.h"
@@ -42,7 +43,9 @@ namespace scfa::headless
       return std::chrono::duration<double, std::milli>(to - from).count();
     }
 
-    /** "mean m p50 a p95 b p99 c max d <unit>" of `values` (sorted in place). */
+    /**
+     * "mean m p50 a p95 b p99 c max d <unit>" of `values` (sorted in place).
+     */
     [[nodiscard]] std::string Distribution(
       std::vector<double>& values,
       const char* const unit
@@ -296,7 +299,9 @@ namespace scfa::headless
 
   namespace
   {
-    /** FNV-1a over a lane's bytes: the same on every machine for the same bytes. */
+    /**
+     * FNV-1a over a lane's bytes: the same on every machine for the same bytes.
+     */
     [[nodiscard]] std::uint64_t LaneHash(
       const std::span<const std::uint8_t> bytes
     ) noexcept
@@ -337,8 +342,8 @@ namespace scfa::headless
       return false;
     }
     std::println(file, "beat,army,lane,bytes,hash");
-    static constexpr std::array<const char*, 9> kLaneNames{
-      "frame", "armies", "grids", "lua", "team", "poses", "commands", "effects", "prints"
+    static constexpr std::array<const char*, 11> kLaneNames{
+      "frame", "armies", "grids", "lua", "team", "poses", "commands", "effects", "prints", "check", "tables"
     };
     std::vector<std::size_t> next(mLaneDigests.size(), 0u);
     for (bool any = true; any;) {
@@ -473,6 +478,13 @@ namespace scfa::headless
       if (lanes.commands != nullptr) {
         note(6, std::span<const std::uint8_t>(lanes.commands->data(), lanes.commands->size()));
       }
+      if (lanes.check) {
+        // What the client's second host would send it of this beat, `ViewCheck`.
+        note(9, remote::EncodeViewCheck({ViewBeat(), remote::SFrameHashes{lanes.frameHash, lanes.teamHash}}));
+      }
+      entry.bytes[10] = mTableDigests[army].first;
+      entry.hash[10] = mTableDigests[army].second;
+      mTableDigests[army] = {};
       mLaneDigests[army].push_back(entry);
     }
     if (lanes.poses != nullptr && army < mPoseLaneBytes.size()) {
@@ -703,6 +715,10 @@ namespace scfa::headless
   {
     mTableBytes.fetch_add(record.Bytes().size(), std::memory_order_relaxed);
     mTableRecords.fetch_add(1u, std::memory_order_relaxed);
+    if (army < mTableDigests.size()) {
+      const std::span<const std::uint8_t> bytes(record.Bytes().data(), record.Bytes().size());
+      mTableDigests[army] = {static_cast<std::uint32_t>(bytes.size()), LaneHash(bytes)};
+    }
     if (mPoseDump && static_cast<std::int32_t>(army) == mPoseDump->Army()) {
       // Plan WP8.5: the pose dump's client takes the record with its next view (the names its tracks use).
       mPoseDumpTables.emplace_back(record.Bytes().begin(), record.Bytes().end());
@@ -720,6 +736,7 @@ namespace scfa::headless
     }
     if (!mLaneDigestPath.empty() && mLaneDigests.size() < static_cast<std::size_t>(ArmyCount())) {
       mLaneDigests.resize(static_cast<std::size_t>(ArmyCount())); // likewise
+      mTableDigests.resize(mLaneDigests.size());
     }
     if (CommandRecordsOn() && mCommandClients.size() < static_cast<std::size_t>(ArmyCount())) {
       mCommandClients = std::vector<SCommandClient>(static_cast<std::size_t>(ArmyCount())); // likewise

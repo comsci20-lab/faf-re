@@ -157,12 +157,9 @@ function SecondKeys(map, taken)
     return second, without
 end
 
---- Of two keys of one action, the one that a player is shown: what every keyboard has goes first, then the shorter name,
---- then the alphabet, so that it is the same each time.
+--- Whether of two keys set for one action a player is shown `key` first: what every keyboard has goes first, then the
+--- shorter name, then the alphabet, so that it is the same each time.
 function IsBetter(key, other)
-    if not other then
-        return true
-    end
     local here, there = IsPresent(key), IsPresent(other)
     if here ~= there then
         return here

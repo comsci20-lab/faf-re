@@ -42,7 +42,9 @@ namespace scfa::gal::effects
     ComPtr<IDxcCompiler3> dxc;
   };
 #else
-  // DxcGlue holds the library; this only marks that it loaded.
+  /**
+   * DxcGlue holds the library; this only marks that it loaded.
+   */
   struct ShaderCompiler::Library
   {};
 #endif
@@ -273,6 +275,8 @@ namespace scfa::gal::effects
       rayProfile = profile;
       rayProfile.replace(rayProfile.size() - 1U, 1U, L"5");
       profile = rayProfile.c_str();
+    } else if (entry.stage == ShaderStage::Vertex && hlsl.contains("SV_ShadingRate")) {
+      profile = L"vs_6_4"; // ren_ParticleCoarse: the first model whose vertex shaders give a shading rate
     }
     std::vector<std::wstring> arguments{
       L"-E",
@@ -354,8 +358,10 @@ namespace scfa::gal::effects
     return result;
   }
 
-  // DXIL reflection is the Direct3D 12 backend's; the Linux client compiles SPIR-V, whose
-  // reflection is SpirvReflect. The answers are the ones for an unreadable reflection.
+  /**
+   * DXIL reflection is the Direct3D 12 backend's; the Linux client compiles SPIR-V, whose
+   * reflection is SpirvReflect. The answers are the ones for an unreadable reflection.
+   */
   std::uint64_t ShaderCompiler::ReflectTextureSlots(
     const std::vector<std::uint8_t>& dxil
   ) const

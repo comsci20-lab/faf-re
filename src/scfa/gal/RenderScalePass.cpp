@@ -15,8 +15,10 @@ namespace scfa::gal
 {
   namespace
   {
-    // gal render target format 2: B8G8R8A8, the back buffer's format (CD3DDevice's head targets use it too). Depth:
-    // format 3 (D24S8).
+    /**
+     * gal render target format 2: B8G8R8A8, the back buffer's format (CD3DDevice's head targets use it too). Depth:
+     * format 3 (D24S8).
+     */
     constexpr std::uint32_t kColorFormat = 2U;
     constexpr std::uint32_t kDepthFormat = 3U;
 
@@ -41,23 +43,48 @@ namespace scfa::gal
     return instance;
   }
 
-  void RenderScalePass::ReleaseTargets()
+  void RenderScalePass::ReleaseTargets(
+    const std::uint32_t head
+  )
   {
-    for (HeadTargets& targets : mHeads) {
-      targets = {};
+    if (head < std::size(mHeads)) {
+      mHeads[head] = {};
     }
   }
 
   void RenderScalePass::Release()
   {
-    ReleaseTargets();
+    for (HeadTargets& targets : mHeads) {
+      targets = {};
+    }
     mUpscale.reset();
+    mShrink.reset();
     mSharpen.reset();
     mFast.reset();
     mFastTried = false;
+    mShrinkTried = false;
     mDevice = nullptr;
     mFailed = false;
     mLoggedRefusal = false;
+  }
+
+  std::shared_ptr<GpuProgram> RenderScalePass::MakeProgram(
+    Device& device,
+    const char* const name,
+    const char* const pixelEntry
+  )
+  {
+    const std::string source = RenderScaleSource();
+    GpuProgramDesc desc;
+    desc.name = name;
+    desc.source = source.c_str();
+    desc.sourceBytes = source.size();
+    desc.vertexEntry = "ScaleVS";
+    desc.pixelEntry = pixelEntry;
+    desc.sampler = GpuSampler::PointClamp;
+    desc.blend = GpuBlend::Opaque;
+    desc.colorWriteMask = 0x0FU; // alpha too: the world's glow, which bloom reads from the finished frame
+    return device.CreateGpuProgram(desc);
   }
 
   bool RenderScalePass::EnsureProgram(
@@ -71,21 +98,8 @@ namespace scfa::gal
     if (mUpscale != nullptr && mSharpen != nullptr) {
       return true;
     }
-    const std::string source = RenderScaleSource();
-    const auto make = [&](const char* const name, const char* const pixelEntry) {
-      GpuProgramDesc desc;
-      desc.name = name;
-      desc.source = source.c_str();
-      desc.sourceBytes = source.size();
-      desc.vertexEntry = "ScaleVS";
-      desc.pixelEntry = pixelEntry;
-      desc.sampler = GpuSampler::PointClamp;
-      desc.blend = GpuBlend::Opaque;
-      desc.colorWriteMask = 0x0FU; // alpha too: the world's glow, which bloom reads from the finished frame
-      return device.CreateGpuProgram(desc);
-    };
-    mUpscale = make("RenderScaleUpscale", "UpscalePS");
-    mSharpen = make("RenderScaleSharpen", "SharpenPS");
+    mUpscale = MakeProgram(device, "RenderScaleUpscale", "UpscalePS");
+    mSharpen = MakeProgram(device, "RenderScaleSharpen", "SharpenPS");
     if (mUpscale == nullptr || mSharpen == nullptr) {
       mUpscale.reset();
       mSharpen.reset();
@@ -94,6 +108,20 @@ namespace scfa::gal
       return false;
     }
     return true;
+  }
+
+  bool RenderScalePass::EnsureShrink(
+    Device& device
+  )
+  {
+    if (!mShrinkTried) {
+      mShrinkTried = true;
+      mShrink = MakeProgram(device, "RenderScaleShrink", "ShrinkPS");
+      if (!mShrink) {
+        scfa::Warnf("Render scale: no program for a world larger than the window, it is drawn at full size");
+      }
+    }
+    return mShrink != nullptr;
   }
 
   bool RenderScalePass::PrepareFastScale(
@@ -120,7 +148,7 @@ namespace scfa::gal
       desc.colorWriteMask = 0x0FU; // as above
       mFast = device.CreateGpuProgram(desc);
       if (!mFast) {
-        scfa::Warnf("Render scale: no program for Fast scaling, the usual passes stay");
+        scfa::Warnf("Render scale: no program for Fast enlarging, the usual passes stay");
       }
     }
     return mFast != nullptr;
@@ -146,7 +174,7 @@ namespace scfa::gal
       }
       return false;
     }
-    if (!EnsureProgram(device)) {
+    if (!EnsureProgram(device) || (factor > 1.0f && !EnsureShrink(device))) {
       return false;
     }
     mHead = head;
@@ -239,8 +267,9 @@ namespace scfa::gal
       return false;
     }
     const std::shared_ptr<RenderTarget> back = headContext->surface;
-    const bool useFast = fast && mFast != nullptr;
-    const bool sharpen = !useFast && sharpness > 0.001f;
+    const bool shrink = source.width > dest.width || source.height > dest.height;
+    const bool useFast = fast && mFast != nullptr && !shrink;
+    const bool sharpen = !useFast && !shrink && sharpness > 0.001f;
 
     OutputContext saved;
     device.GetContext(&saved);
@@ -294,7 +323,8 @@ namespace scfa::gal
       device.DrawGpuProgram(call);
     };
 
-    draw(useFast ? mFast.get() : mUpscale.get(), twoPasses ? targets.middle : back, targets.color.get());
+    GpuProgram* const first = useFast ? mFast.get() : (shrink ? mShrink.get() : mUpscale.get());
+    draw(first, twoPasses ? targets.middle : back, targets.color.get());
     if (twoPasses) {
       draw(mSharpen.get(), back, targets.middle.get());
     }

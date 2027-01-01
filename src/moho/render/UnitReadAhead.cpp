@@ -40,9 +40,13 @@ namespace moho
 
     using Clock = std::chrono::steady_clock;
 
-    /** How long an order's files are kept for a unit that hasn't come yet. */
+    /**
+     * How long an order's files are kept for a unit that hasn't come yet.
+     */
     constexpr std::chrono::seconds kKept{120};
-    /** Kinds kept at once; the oldest goes first. A kind's textures are about 4 MB. */
+    /**
+     * Kinds kept at once; the oldest goes first. A kind's textures are about 4 MB.
+     */
     constexpr std::size_t kMostKinds = SCFA_ARCH_64BIT ? 48U : 12U;
 
     struct File
@@ -62,7 +66,9 @@ namespace moho
       bool done = false;
     };
 
-    /** Never freed: its resources may not outlive the managers that go before the statics; Clear empties it. */
+    /**
+     * Never freed: its resources may not outlive the managers that go before the statics; Clear empties it.
+     */
     std::vector<Kind>& Kinds()
     {
       static std::vector<Kind>* const kinds = new std::vector<Kind>();
@@ -90,7 +96,9 @@ namespace moho
       kind.files.push_back(std::move(file));
     }
 
-    /** Whether `file` took this frame's turn. */
+    /**
+     * Whether `file` took this frame's turn.
+     */
     [[nodiscard]] bool Finish(
       File& file
     )

@@ -38,8 +38,10 @@ namespace moho
 {
   namespace
   {
-    // Round a skirt-rect (Rect2f) outward by 1 into an ogrid cell rect:
-    // floor(low-1) / ceil(high+1).
+    /**
+     * Round a skirt-rect (Rect2f) outward by 1 into an ogrid cell rect:
+     * floor(low-1) / ceil(high+1).
+     */
     [[nodiscard]] scfa::Rect2i SkirtRectToCellRect(
       const scfa::Rect2f& skirt
     ) noexcept
@@ -52,7 +54,9 @@ namespace moho
       return out;
     }
 
-    // Footprint cell rect centered on `posXZ`.
+    /**
+     * Footprint cell rect centered on `posXZ`.
+     */
     [[nodiscard]] scfa::Rect2i FootprintCellRect(
       const RUnitBlueprint& blueprint,
       const SCoordsVec2& posXZ

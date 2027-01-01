@@ -48,7 +48,9 @@ namespace scfa::probe
 {
   namespace
   {
-    /** The engine's common services, as the server starts them (its `CServerApp`). */
+    /**
+     * The engine's common services, as the server starts them (its `CServerApp`).
+     */
     class CProbeApp final : public moho::IWinApp
     {
     public:
@@ -227,7 +229,7 @@ namespace scfa::probe
     if (auto loaded = scfa::headless::LoadSessionScenario(sessionInfo, gameData); !loaded) {
       return loaded;
     }
-    moho::SCFA_BeginSession(false);
+    moho::SCFA_BeginSession(sessionInfo);
     mState->sessionState.reset(gameData.mState);
     mState->rules.reset(gameData.mGameRules);
     mState->map.reset(gameData.mWldMap);

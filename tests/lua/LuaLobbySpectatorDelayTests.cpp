@@ -46,7 +46,9 @@ namespace
       LuaLobbyHookFixture::TearDown();
     }
 
-    /** scfa-re's options, as the engine appends them to FAF's. */
+    /**
+     * scfa-re's options, as the engine appends them to FAF's.
+     */
     void LoadOptions()
     {
       std::ifstream in(std::string(SCFA_HOOK_LUA_DIR) + "/ui/lobby/lobbyoptions.lua", std::ios::binary);
@@ -114,15 +116,38 @@ namespace
       for _, option in globalOpts do
         if not Keyed(option.label) or not Keyed(option.help) then return false end
         local minutes = option.key == 'ScfaWeatherMinutes' or option.key == 'ScfaDayMinutes'
+        local wait = option.key == 'ScfaRejoinWait' -- in seconds, and "Off" is no number of minutes
         for _, value in option.values do
           if minutes then
             if value.text ~= 'de ' .. value.key or string.sub(value.help, 1, 3) ~= 'de ' then return false end
+          elseif wait and value.key ~= '0' then
+            if value.text ~= 'de ' .. tonumber(value.key) / 60 or string.sub(value.help, 1, 3) ~= 'de ' then return false end
           elseif not Keyed(value.text) or not Keyed(value.help) then
             return false
           end
         end
       end
-      return table.getn(globalOpts) == 8
+      return table.getn(globalOpts) == 10
+    )"));
+    // A key stands for one text: FAF's own table of strings goes by the key alone.
+    EXPECT_TRUE(Bool(R"(
+      local texts, one = {}, true
+      local function Note(text)
+        local _, _, key, english = string.find(text, '^<LOC ([%w_]+)>(.*)$')
+        if key then
+          one = one and (texts[key] or english) == english
+          texts[key] = english
+        end
+      end
+      for _, option in globalOpts do
+        Note(option.label)
+        Note(option.help)
+        for _, value in option.values do
+          Note(value.text)
+          Note(value.help)
+        end
+      end
+      return one
     )"));
     // The minutes are named again for every lobby.
     Run("ScfaSpectatorDelayOption(true) value = globalOpts[OptionAt()].values[2]");

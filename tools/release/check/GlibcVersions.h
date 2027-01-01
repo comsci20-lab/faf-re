@@ -15,7 +15,9 @@
  */
 namespace scfa::release::glibc
 {
-  /** What a file needs. */
+  /**
+   * What a file needs.
+   */
   struct Answer
   {
     Words weakened;     ///< the needs that are weak now, "<library> <version>"
@@ -23,6 +25,8 @@ namespace scfa::release::glibc
     std::string newest; ///< the newest of the others, "" without any
   };
 
-  /** Looks at a file for x86-64 or arm64; with <weaken> its needs newer than <allowed> are made weak in <bytes>. */
+  /**
+   * Looks at a file for x86-64 or arm64; with <weaken> its needs newer than <allowed> are made weak in <bytes>.
+   */
   [[nodiscard]] Answer Look(std::string& bytes, const std::string& allowed, bool weaken);
 } // namespace scfa::release::glibc

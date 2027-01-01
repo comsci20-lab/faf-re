@@ -328,7 +328,9 @@ namespace moho
 
 namespace
 {
-  // singleton.
+  /**
+   * singleton.
+   */
   moho::CUnitFormAndMoveTaskSerializer gCUnitFormAndMoveTaskSerializer;
 } // namespace
 

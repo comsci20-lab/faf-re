@@ -59,8 +59,10 @@ namespace moho::lights
       return model::Power(intensity, radius);
     }
 
-    // 0..1 envelope: linear fade-in over `inTicks` after birth, full during the life, linear fade-out over `outTicks`
-    // after it.
+    /**
+     * 0..1 envelope: linear fade-in over `inTicks` after birth, full during the life, linear fade-out over `outTicks`
+     * after it.
+     */
     float Envelope(
       const float age,
       const float life,

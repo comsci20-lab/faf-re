@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/lua/ScrLuaUserData.h"
 #include <utility>
+#include "legacy/math/X87Math.h"
 #include "moho/sim/CCommandLuaFunctionRegistrations.h"
 
 #include <algorithm>
@@ -127,8 +128,10 @@ namespace
   constexpr const char* kIssueDestroySelfHelpText = "IssueDestroySelf";
   constexpr const char* kIssueUpgradeHelpText = "IssueUpgrade";
   constexpr const char* kIssueBuildFactoryHelpText = "IssueBuildFactory";
-  // Used by the build-count argument parser shared by IssueBuildFactory (and
-  // sibling Lua build callbacks).
+  /**
+   * Used by the build-count argument parser shared by IssueBuildFactory (and
+   * sibling Lua build callbacks).
+   */
   constexpr const char* kLuaInvalidCountWarning = "Invalid count in %s; wanted a number but found a %s";
   constexpr const char* kIssueMoveOffFactoryInvalidTargetError =
     "IssueMoveOffFactory: The given target point is invalid.";
@@ -256,7 +259,7 @@ namespace
       LuaPlus::LuaStackObject::TypeError(&countObject, "integer");
     }
 
-    return static_cast<int>(lua_tonumber(rawState, countObject.m_stackIndex));
+    return fa::TruncateToInt(lua_tonumber(rawState, countObject.m_stackIndex));
   }
 
   /**
@@ -379,7 +382,9 @@ namespace
     commandIssueData.unk4C = 1.0f;
   }
 
-  /// Added in our engine implementation: the order without a formation that `commandType` is with one.
+  /**
+   * Added in our engine implementation: the order without a formation that `commandType` is with one.
+   */
   [[nodiscard]] moho::EUnitCommandType PlainCommandType(
     const moho::EUnitCommandType commandType
   )
@@ -700,7 +705,9 @@ namespace moho
    */
   int cfunc_IssueTransportUnloadSpecificL(LuaPlus::LuaState* state);
 
-  // Shared Sim.cpp helper as UNIT_IssueCommand.
+  /**
+   * Shared Sim.cpp helper as UNIT_IssueCommand.
+   */
   [[nodiscard]] CUnitCommand* IssueCommandToSelectedUnits(
     Sim* sim,
     EntitySetTemplate<Unit>& selectedUnits,
@@ -2623,6 +2630,7 @@ namespace moho
     for (int cellIndex = 1; cellIndex <= cellCount; ++cellIndex) {
       lua_rawgeti(rawState, cellListArg.m_stackIndex, cellIndex);
       const LuaPlus::LuaObject cellObject(LuaPlus::LuaStackObject(cellListArg.m_state, lua_gettop(rawState)));
+      lua_settop(rawState, -2); // a long list would run past the end of the Lua stack
 
       if (!cellObject.IsTable() || cellObject.GetCount() != 2) {
         if (cellObject.IsTable()) {
@@ -2856,7 +2864,9 @@ namespace moho
     return cfunc_IssueScriptL(moho::SCR_ResolveBindingState(luaContext));
   }
 
-  /** Parses `(unitList, scriptObject)`, gathers live units from the Lua table. */
+  /**
+   * Parses `(unitList, scriptObject)`, gathers live units from the Lua table.
+   */
   int cfunc_IssueScriptL(
     LuaPlus::LuaState* const state
   )
@@ -3134,7 +3144,9 @@ namespace moho
     return cfunc_IssueUpgradeL(moho::SCR_ResolveBindingState(luaContext));
   }
 
-  /** Parses `(unitList, upgradeBlueprintId)`, resolves the destination `RUnitBlueprint*` for the upgrade target. */
+  /**
+   * Parses `(unitList, upgradeBlueprintId)`, resolves the destination `RUnitBlueprint*` for the upgrade target.
+   */
   int cfunc_IssueUpgradeL(
     LuaPlus::LuaState* const state
   )
@@ -3209,6 +3221,9 @@ namespace moho
     const int repeatCount = ResolveBuildCountArgument(state, countArg, kIssueBuildFactoryHelpText);
     if (repeatCount <= 0) {
       return 0;
+    }
+    if (repeatCount > kMaxBuildOrdersPerCall) {
+      LuaPlus::LuaState::Error(state, "Invalid count in %s; %d is too many", kIssueBuildFactoryHelpText, repeatCount);
     }
 
     EntitySetTemplate<Unit> selectedUnits(units);

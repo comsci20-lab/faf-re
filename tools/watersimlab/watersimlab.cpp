@@ -99,8 +99,10 @@ namespace
     return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sz;
   }
 
-  // The ground of a synthetic map relative to the sea level, world units (positive is land). `s` is the signed distance
-  // from the coast, positive in the water.
+  /**
+   * The ground of a synthetic map relative to the sea level, world units (positive is land). `s` is the signed distance
+   * from the coast, positive in the water.
+   */
   float GroundAt(
     const std::string& terrain,
     const float x,

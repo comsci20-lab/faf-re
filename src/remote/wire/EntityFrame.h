@@ -48,7 +48,9 @@ namespace scfa::remote::wire
     [[nodiscard]] bool operator==(const SUnitStat& other) const noexcept = default;
   };
 
-  /** A category set (`EntityCategorySet`): the bits over the rules' category universe. */
+  /**
+   * A category set (`EntityCategorySet`): the bits over the rules' category universe.
+   */
   struct SCategoryBits
   {
     static constexpr std::size_t kMaxWords = 256;
@@ -59,12 +61,18 @@ namespace scfa::remote::wire
     [[nodiscard]] bool operator==(const SCategoryBits& other) const noexcept = default;
   };
 
-  /** A category set on the wire: its first word index, then its words. */
+  /**
+   * A category set on the wire: its first word index, then its words.
+   */
   void WriteCategoryBits(BitWriter& writer, const SCategoryBits& bits);
-  /** False, with the reader failed, for more than `SCategoryBits::kMaxWords` words or a short stream. */
+  /**
+   * False, with the reader failed, for more than `SCategoryBits::kMaxWords` words or a short stream.
+   */
   [[nodiscard]] bool ReadCategoryBits(BitReader& reader, SCategoryBits& bits);
 
-  /** One weapon's UI facts (`UnitWeaponInfo`): target categories, layer, ranges, range rings. */
+  /**
+   * One weapon's UI facts (`UnitWeaponInfo`): target categories, layer, ranges, range rings.
+   */
   struct SUnitWeapon
   {
     SCategoryBits targets;
@@ -79,7 +87,9 @@ namespace scfa::remote::wire
     [[nodiscard]] bool operator==(const SUnitWeapon& other) const noexcept;
   };
 
-  /** `UnitAttributes` as the UI and the command logic read them. */
+  /**
+   * `UnitAttributes` as the UI and the command logic read them.
+   */
   struct SUnitAttributes
   {
     std::uint32_t blueprint = 0xFFFFFFFFu; // blueprints ordinal
@@ -96,7 +106,9 @@ namespace scfa::remote::wire
     [[nodiscard]] bool operator==(const SUnitAttributes& other) const noexcept;
   };
 
-  /** The rest of a unit's variable data (`SSTIUnitVariableData`) and its update's recon flags. */
+  /**
+   * The rest of a unit's variable data (`SSTIUnitVariableData`) and its update's recon flags.
+   */
   struct SUnitDetail
   {
     static constexpr std::size_t kMaxQueue = 512;
@@ -124,7 +136,9 @@ namespace scfa::remote::wire
     [[nodiscard]] bool operator==(const SUnitDetail& other) const noexcept;
   };
 
-  /** A unit's own state, beyond what every entity has. Exact floats (the UI shows them). */
+  /**
+   * A unit's own state, beyond what every entity has. Exact floats (the UI shows them).
+   */
   struct SUnitFields
   {
     static constexpr std::size_t kMaxStats = 256;
@@ -167,7 +181,9 @@ namespace scfa::remote::wire
     [[nodiscard]] bool operator==(const SAppearance& other) const noexcept;
   };
 
-  /** One entity's state in a view frame. Floats the UI shows as numbers are exact. */
+  /**
+   * One entity's state in a view frame. Floats the UI shows as numbers are exact.
+   */
   struct SEntityRecord
   {
     std::uint32_t id = 0;
@@ -207,7 +223,9 @@ namespace scfa::remote::wire
     std::array<std::int32_t, 3> velocity{};
     std::int32_t verticalAcceleration = 0;
     std::uint32_t anchorBeat = 0;
-    /** Ground following (WP7.8): the height is the terrain's under the predicted x and z. */
+    /**
+     * Ground following (WP7.8): the height is the terrain's under the predicted x and z.
+     */
     bool followsGround = false;
     std::uint32_t orientation = 0; // yawOnly ? QuantizeYaw : PackQuaternion
     bool yawOnly = false;          // a rotation about the vertical axis only
@@ -298,7 +316,9 @@ namespace scfa::remote::wire
    */
   [[nodiscard]] std::uint32_t CreationFields(const SEntityRecord& record) noexcept;
 
-  /** The fields in which two records of one entity differ. */
+  /**
+   * The fields in which two records of one entity differ.
+   */
   [[nodiscard]] std::uint32_t ChangedFields(const SEntityRecord& before, const SEntityRecord& after) noexcept;
 
   struct SViewFrame
@@ -320,7 +340,9 @@ namespace scfa::remote::wire
 
   inline constexpr std::uint32_t kNoBaseline = 0xFFFFFFFFu;
 
-  /** What turns one frame into the next: what the encoder sends and the client applies. */
+  /**
+   * What turns one frame into the next: what the encoder sends and the client applies.
+   */
   struct SFrameDelta
   {
     std::vector<std::uint32_t> removed; // ascending
@@ -333,19 +355,27 @@ namespace scfa::remote::wire
     std::vector<SChange> changed; // ascending ids
   };
 
-  /** `baseline` null: everything in `frame` is created. Both frames must be well formed. */
+  /**
+   * `baseline` null: everything in `frame` is created. Both frames must be well formed.
+   */
   [[nodiscard]] SFrameDelta ComputeFrameDelta(const SViewFrame* baseline, const SViewFrame& frame);
 
-  /** The terrain a ground-following record stands on: each end samples its own height field. */
+  /**
+   * The terrain a ground-following record stands on: each end samples its own height field.
+   */
   class IGroundHeight
   {
   public:
     virtual ~IGroundHeight() = default;
-    /** World height at world (x, z). */
+    /**
+     * World height at world (x, z).
+     */
     [[nodiscard]] virtual float HeightAt(float x, float z) const noexcept = 0;
   };
 
-  /** What both ends agree on at connect (the map size fixes the position quantiser). */
+  /**
+   * What both ends agree on at connect (the map size fixes the position quantiser).
+   */
   struct SFrameCodec
   {
     SPositionQuantizer position = SPositionQuantizer::ForMap(1024.0f, 1024.0f);
@@ -355,7 +385,9 @@ namespace scfa::remote::wire
      * client shows `PredictPosition`. Without it both are zero and not sent.
      */
     bool deadReckoning = false;
-    /** Fraction bits of a velocity and an acceleration (0: whole steps per beat). */
+    /**
+     * Fraction bits of a velocity and an acceleration (0: whole steps per beat).
+     */
     std::uint32_t velocityFractionBits = 0;
     /**
      * Orientation reckoning (WP7.8): a yaw-only orientation travels with its anchor beat and a
@@ -370,7 +402,9 @@ namespace scfa::remote::wire
     const IGroundHeight* ground = nullptr;
   };
 
-  /** How the server fits the motion it sends (the client only predicts). */
+  /**
+   * How the server fits the motion it sends (the client only predicts).
+   */
   struct SReckoningScheme
   {
     std::uint32_t tolerance = 4; // quantiser steps the prediction may be off before a re-anchor
@@ -385,14 +419,20 @@ namespace scfa::remote::wire
      * predicted yaw or a held quaternion, before it is sent again. 0: every change is sent.
      */
     std::uint32_t orientationTolerance = 0;
-    /** With ground following: a position on the terrain is sent as following it. */
+    /**
+     * With ground following: a position on the terrain is sent as following it.
+     */
     bool followGround = false;
   };
 
-  /** Beats of position history `ApplyDeadReckoning` can use (a window of 8 and its start). */
+  /**
+   * Beats of position history `ApplyDeadReckoning` can use (a window of 8 and its start).
+   */
   inline constexpr std::size_t kReckoningHistory = 9;
 
-  /** Where the client shows a dead-reckoned record at `beat`: whole steps, rounded, clamped to the axes. */
+  /**
+   * Where the client shows a dead-reckoned record at `beat`: whole steps, rounded, clamped to the axes.
+   */
   [[nodiscard]] QuantizedPosition
   PredictPosition(const SEntityRecord& record, std::uint32_t beat, const SFrameCodec& codec) noexcept;
 
@@ -408,7 +448,9 @@ namespace scfa::remote::wire
     const SFrameCodec& codec
   ) noexcept;
 
-  /** The yaw the client shows for a reckoned yaw-only record at `beat` (1/65536 turns). */
+  /**
+   * The yaw the client shows for a reckoned yaw-only record at `beat` (1/65536 turns).
+   */
   [[nodiscard]] std::uint32_t
   PredictYaw(const SEntityRecord& record, std::uint32_t beat, const SFrameCodec& codec) noexcept;
 
@@ -438,7 +480,9 @@ namespace scfa::remote::wire
     CClientTables* tables = nullptr
   );
 
-  /** One changed record for `EncodeFrameChanges`: which fields, and the record before and after. */
+  /**
+   * One changed record for `EncodeFrameChanges`: which fields, and the record before and after.
+   */
   struct SFrameChange
   {
     std::uint32_t fields;
@@ -510,7 +554,9 @@ namespace scfa::remote::wire
     std::uint32_t mRecentCount = 0;
   };
 
-  /** The baseline a frame on the wire was encoded against (`kNoBaseline` for a full frame). */
+  /**
+   * The baseline a frame on the wire was encoded against (`kNoBaseline` for a full frame).
+   */
   [[nodiscard]] std::uint32_t PeekFrameBaseline(std::span<const std::uint8_t> bytes) noexcept;
 
   /**

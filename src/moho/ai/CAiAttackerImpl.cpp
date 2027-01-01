@@ -714,11 +714,69 @@ bool moho::AI_TestForTerrainBlockage(
   return false;
 }
 
+bool moho::sim_TargetRayLast = true;
+moho::TConVar<bool> gTConVar_sim_TargetRayLast(
+  "sim_TargetRayLast",
+  "A weapon that looks for a target tests its line of fire against the ground only for a unit it would take, and looks "
+  "a unit's blip up only within range (same targets).",
+  &moho::sim_TargetRayLast
+);
+
+bool moho::sim_TargetRayLastCheck = false;
+moho::TConVar<bool> gTConVar_sim_TargetRayLastCheck(
+  "sim_TargetRayLastCheck",
+  "With sim_TargetRayLast, also choose every target the plain way and log a TARGETRAY mismatch when they differ (slow; "
+  "for tests).",
+  &moho::sim_TargetRayLastCheck
+);
+
 /**
  * Scores candidate enemy entities in `entities` and returns the highest
  * priority/closest eligible target for `weapon`.
  */
 Entity* CAiAttackerImpl::FindBestEnemy(
+  UnitWeapon* const weapon,
+  scfa::core::FastVectorN<WeakPtr<Entity>, 20>* const entities,
+  const float range,
+  const bool use3DDistance
+)
+{
+  if (!sim_TargetRayLast) {
+    return FindBestEnemyBy<false>(weapon, entities, range, use3DDistance);
+  }
+  if (sim_TargetRayLastCheck && mUnit != nullptr && mUnit->SimulationRef != nullptr) {
+    // A unit on the seabed draws a random target point, so the second search starts from the first one's random state,
+    // has to leave the same one behind, and the game goes on with the first one's.
+    static std::uint64_t sCompared = 0u;
+    CRandomStream& random = *mUnit->SimulationRef->mRngState;
+    const CRandomStream before = random;
+    Entity* const best = FindBestEnemyBy<true>(weapon, entities, range, use3DDistance);
+    const CRandomStream after = random;
+    random = before;
+    const Entity* const plain = FindBestEnemyBy<false>(weapon, entities, range, use3DDistance);
+    const bool sameDraws = random.twister.k == after.twister.k &&
+      std::memcmp(random.twister.state, after.twister.state, sizeof(after.twister.state)) == 0;
+    random = after;
+    if (plain != best || !sameDraws) {
+      scfa::Warnf(
+        "TARGETRAY mismatch: unit 0x%08x takes 0x%08x, the plain way 0x%08x, %s random draws",
+        static_cast<std::uint32_t>(mUnit->id_),
+        best != nullptr ? static_cast<std::uint32_t>(best->id_) : 0u,
+        plain != nullptr ? static_cast<std::uint32_t>(plain->id_) : 0u,
+        sameDraws ? "the same" : "other"
+      );
+    }
+    ++sCompared;
+    if ((sCompared & (sCompared - 1u)) == 0u) { // each time the count doubles
+      scfa::Logf("TARGETRAY compared %llu choices\n", static_cast<unsigned long long>(sCompared));
+    }
+    return best;
+  }
+  return FindBestEnemyBy<true>(weapon, entities, range, use3DDistance);
+}
+
+template <bool kRayLast>
+Entity* CAiAttackerImpl::FindBestEnemyBy(
   UnitWeapon* const weapon,
   scfa::core::FastVectorN<WeakPtr<Entity>, 20>* const entities,
   const float range,
@@ -760,6 +818,14 @@ Entity* CAiAttackerImpl::FindBestEnemy(
       continue;
     }
 
+    const moho::math::Vector3f candidatePosition = candidate->mVarDat.mCurTransform.pos_;
+    const float xDistance = unitPosition.x - candidatePosition.x;
+    const float zDistance = unitPosition.z - candidatePosition.z;
+    float distanceSq = (xDistance * xDistance) + (zDistance * zDistance);
+    if (kRayLast && distanceSq > maxRangeSq) {
+      continue;
+    }
+
     ReconBlip* reconBlip = candidate->IsReconBlip();
     if (reconBlip == nullptr) {
       Unit* const candidateUnit = candidate->IsUnit();
@@ -774,11 +840,7 @@ Entity* CAiAttackerImpl::FindBestEnemy(
       continue;
     }
 
-    const moho::math::Vector3f candidatePosition = candidate->mVarDat.mCurTransform.pos_;
-    const float xDistance = unitPosition.x - candidatePosition.x;
-    const float zDistance = unitPosition.z - candidatePosition.z;
-    float distanceSq = (xDistance * xDistance) + (zDistance * zDistance);
-    if (distanceSq > maxRangeSq) {
+    if (!kRayLast && distanceSq > maxRangeSq) {
       continue;
     }
 
@@ -853,10 +915,14 @@ Entity* CAiAttackerImpl::FindBestEnemy(
       continue;
     }
 
-    if (
-      tryTerrainBlockage && weapon->mWeaponBlueprint != nullptr &&
-      moho::AI_TestForTerrainBlockage(unit, candidatePosition, weapon->mWeaponBlueprint->BallisticArc)
-    ) {
+    // Changed in our engine implementation (sim_TargetRayLast): the test reads only the ground, and a candidate leaves
+    // no trace before it becomes the best, so the walk over the ground waits for that place below. The random draw for
+    // a target point on the seabed, in WeaponCanAttackEntityTarget, stays before it, for the same candidates.
+    bool testRay = tryTerrainBlockage && weapon->mWeaponBlueprint != nullptr;
+    const auto rayBlocked = [&]() {
+      return moho::AI_TestForTerrainBlockage(unit, candidatePosition, weapon->mWeaponBlueprint->BallisticArc);
+    };
+    if (!kRayLast && testRay && rayBlocked()) {
       continue;
     }
 
@@ -929,6 +995,12 @@ Entity* CAiAttackerImpl::FindBestEnemy(
       }
 
       if (shouldSetBest) {
+        if (kRayLast && testRay) {
+          if (rayBlocked()) {
+            break;
+          }
+          testRay = false;
+        }
         bestDistance = usedDistance;
         bestEntity = candidate;
         bestSolution = solutionStatus;
@@ -1179,7 +1251,9 @@ namespace moho
 
 namespace
 {
-  /// Whether a reclaim or capture command in `commands` targets `target` (or, through a blip, its source).
+  /**
+   * Whether a reclaim or capture command in `commands` targets `target` (or, through a blip, its source).
+   */
   [[nodiscard]] bool QueuedCommandExemptsTarget(
     const fa::vector<WeakPtr<CUnitCommand>>& commands,
     const Entity* const target
@@ -1925,6 +1999,7 @@ int moho::cfunc_CAiAttackerImplIsWithinAttackRangeL(
     if (lua_type(rawState, 2) != LUA_TNUMBER) {
       LuaPlus::LuaStackObject::TypeError(&weaponIndexObject, "integer");
     }
+    // Not fa::TruncateToInt: the original's 0x80000000 for NaN is no weapon and ends the game; here it is weapon 0.
     const int weaponIndex = static_cast<int>(lua_tonumber(rawState, 2));
     UnitWeapon* const weapon = attacker->GetWeapon(weaponIndex);
     if (!weapon) {

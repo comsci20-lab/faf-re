@@ -65,6 +65,18 @@
             android:layout_weight="1" />
 
         <Button
+            android:id="@+id/folder_dialog_secondary"
+            style="@style/Setup.Button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:minHeight="36dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
+        <Button
             android:id="@+id/folder_dialog_primary"
             style="@style/Setup.Button.Primary"
             android:layout_width="wrap_content"

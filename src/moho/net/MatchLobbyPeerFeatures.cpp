@@ -29,20 +29,25 @@
 #include "NetConVars.h"
 #include "SPeer.h"
 #include "SessionSave.h"
+#include "platform/NumberText.h"
 
 using namespace moho;
 using namespace scfa::remote::net;
 
 namespace
 {
-  // First payload byte of `LOBMSG_PeerFeatures`; 0 is the announcement.
+  /**
+   * First payload byte of `LOBMSG_PeerFeatures`; 0 is the announcement.
+   */
   constexpr std::uint8_t kKindChallenge = 1;
   constexpr std::uint8_t kKindProof = 2;
 
   constexpr std::size_t kChallengeBytes = 1u + sizeof(StyleChallenge);
   constexpr std::size_t kProofBytes = 1u + sizeof(StyleColor) + sizeof(StyleSignature);
 
-  // Checks every style. The matching private key is not in this repository.
+  /**
+   * Checks every style. The matching private key is not in this repository.
+   */
   constexpr StylePublicKey kStylePublicKey = {
     0xa4, 0x97, 0xd0, 0xa2, 0x6d, 0xc4, 0xbb, 0x65, 0x84, 0xa9, 0xbe, 0x14, 0xb2, 0x95, 0x61, 0xf0,
     0x40, 0x01, 0x85, 0x39, 0xaa, 0x5c, 0x26, 0xb3, 0x54, 0xe2, 0x2c, 0xc8, 0x66, 0xfd, 0xad, 0x58,
@@ -93,7 +98,9 @@ namespace
     return text;
   }
 
-  // /peerstylekey <file>, otherwise peer_style.key beside the exe (on a Mac, beside its app bundle).
+  /**
+   * /peerstylekey <file>, otherwise peer_style.key beside the exe (on a Mac, beside its app bundle).
+   */
   [[nodiscard]] std::filesystem::path KeyFilePath()
   {
     fa::vector<fa::string> args;
@@ -114,11 +121,15 @@ namespace
     return program.parent_path() / L"peer_style.key";
   }
 
-  // The lobby the wrapped SetSlotInfo below asks. One exists at a time; a rehost
-  // installs the next one before the old one goes.
+  /**
+   * The lobby the wrapped SetSlotInfo below asks. One exists at a time; a rehost
+   * installs the next one before the old one goes.
+   */
   const CMatchLobbyPeerFeatures* sSlotStyles = nullptr;
 
-  // The lobby a multiplayer save is passed through (SessionSave.cpp, issue #576), as sSlotStyles.
+  /**
+   * The lobby a multiplayer save is passed through (SessionSave.cpp, issue #576), as sSlotStyles.
+   */
   const CMatchLobby* sSaveLobby = nullptr;
 
   bool SendSavePayload(
@@ -169,8 +180,10 @@ namespace
     lua_gettable(state, table);
   }
 
-  // Pushes the lobby script's module table, or returns false with nothing pushed.
-  // Looked up, not imported: autolobby games never load that script.
+  /**
+   * Pushes the lobby script's module table, or returns false with nothing pushed.
+   * Looked up, not imported: autolobby games never load that script.
+   */
   [[nodiscard]] bool PushLobbyModule(
     lua_State* const state
   )
@@ -189,12 +202,16 @@ namespace
     return true;
   }
 
-  // How many wrappers deep the search below follows. Each wrapper keeps the function it
-  // wraps as an upvalue: this wrapper, the engine's own lobby hook, a UI mod or two.
+  /**
+   * How many wrappers deep the search below follows. Each wrapper keeps the function it
+   * wraps as an upvalue: this wrapper, the engine's own lobby hook, a UI mod or two.
+   */
   constexpr int kWrapperDepth = 4;
 
-  // Pushes the upvalue called `name` of the function at the absolute or upvalue index `function`, or of a function it
-  // holds as an upvalue, `depth` levels down. False with nothing pushed if not found.
+  /**
+   * Pushes the upvalue called `name` of the function at the absolute or upvalue index `function`, or of a function it
+   * holds as an upvalue, `depth` levels down. False with nothing pushed if not found.
+   */
   [[nodiscard]] bool PushUpvalueNamed(
     lua_State* const state,
     const int function,
@@ -225,8 +242,10 @@ namespace
     }
   }
 
-  // Pushes the script's file-local GUI, an upvalue of its SetSlotInfo, which is found under whatever wraps it (the
-  // function at the absolute or upvalue index `function`). False with nothing pushed if not found.
+  /**
+   * Pushes the script's file-local GUI, an upvalue of its SetSlotInfo, which is found under whatever wraps it (the
+   * function at the absolute or upvalue index `function`). False with nothing pushed if not found.
+   */
   [[nodiscard]] bool PushLobbyGui(
     lua_State* const state,
     const int function
@@ -235,7 +254,9 @@ namespace
     return PushUpvalueNamed(state, function, "GUI", kWrapperDepth);
   }
 
-  // GUI.slots[slot].name:SetTitleTextColor(style). A failure costs the colour only.
+  /**
+   * GUI.slots[slot].name:SetTitleTextColor(style). A failure costs the colour only.
+   */
   void PaintSlot(
     lua_State* const state,
     const int function,
@@ -273,8 +294,10 @@ namespace
     lua_settop(state, top);
   }
 
-  // Stands in for the lobby script's SetSlotInfo(slotNum, playerInfo): the script's function is upvalue 1. It sets the
-  // name's colour by the slot's state, so a style goes on after it, over the host, player and local colours.
+  /**
+   * Stands in for the lobby script's SetSlotInfo(slotNum, playerInfo): the script's function is upvalue 1. It sets the
+   * name's colour by the slot's state, so a style goes on after it, over the host, player and local colours.
+   */
   int SetSlotInfoWithStyle(
     lua_State* const state
   )
@@ -297,7 +320,7 @@ namespace
     }
     PushField(state, 2, "OwnerID");
     const char* const owner = lua_tostring(state, -1);
-    const std::string style = owner != nullptr ? sSlotStyles->StyleOf(std::atoi(owner)) : std::string{};
+    const std::string style = owner != nullptr ? sSlotStyles->StyleOf(platform::ReadInt(owner)) : std::string{};
     lua_pop(state, 1);
     if (!style.empty()) {
       PaintSlot(state, lua_upvalueindex(1), lua_tonumber(state, 1), style);

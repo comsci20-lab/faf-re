@@ -43,8 +43,10 @@ public:
   }
 };
 
-// A window of its own on the desktop: the window system (platform/Window.h) makes its native
-// window, hidden until Show, and reports its moves, sizes and state back.
+/**
+ * A window of its own on the desktop: the window system (platform/Window.h) makes its native
+ * window, hidden until Show, and reports its moves, sizes and state back.
+ */
 class ShellTopLevelWindow : public ShellWindow
 {
 public:
@@ -86,8 +88,10 @@ public:
     return m_title;
   }
 
-  // An item the engine added to the window's system menu was chosen
-  // (platform::window::AddSystemMenuItem), as WM_SYSCOMMAND reached the window library's frames.
+  /**
+   * An item the engine added to the window's system menu was chosen
+   * (platform::window::AddSystemMenuItem), as WM_SYSCOMMAND reached the window library's frames.
+   */
   virtual void OnSystemCommand(
     const int command
   )
@@ -95,7 +99,9 @@ public:
     (void)command;
   }
 
-  // What the window system reports (Shell.cpp's event delivery).
+  /**
+   * What the window system reports (Shell.cpp's event delivery).
+   */
   void NoteMaximized(
     const bool maximized
   )
@@ -129,7 +135,9 @@ public:
   {
     SetSize(width, height);
   }
-  // The window gets the style's border and resize border, as the window library restyled the frame.
+  /**
+   * The window gets the style's border and resize border, as the window library restyled the frame.
+   */
   void SetWindowStyleFlag(long style);
   long GetWindowStyleFlag() const
   {
@@ -161,7 +169,9 @@ public:
   )
     : ShellTopLevelWindow(parent, id, title, pos, size, style, name)
   {}
-  // The name as a String, as WWinManagedFrame passes it (the window keeps no name).
+  /**
+   * The name as a String, as WWinManagedFrame passes it (the window keeps no name).
+   */
   ShellFrame(
     ShellWindow* const parent,
     const ShellWindowID id,

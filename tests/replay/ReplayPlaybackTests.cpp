@@ -11,7 +11,7 @@
 //   SCFA_REPLAY_REJOIN the rejoin rehearsal on the first replay, `source:army:beat` (default 0:0:1500)
 //
 // A SCFA_COVERAGE build's headless writes its own counters (LLVM_PROFILE_FILE), so these games count in
-// tools/coverage/report.sh.
+// tools/coverage/Report.cmake.
 
 #include "platform/PlatformDefines.h"
 #include "platform/EnvNames.h"
@@ -151,7 +151,9 @@ namespace
     std::filesystem::path init;
   };
 
-  /** The replays SCFA_REPLAY_IDS names, with their init files; empty without SCFA_REPLAY_DATA. */
+  /**
+   * The replays SCFA_REPLAY_IDS names, with their init files; empty without SCFA_REPLAY_DATA.
+   */
   std::vector<SReplay> Replays()
   {
     std::vector<SReplay> replays;
@@ -195,7 +197,9 @@ namespace
     return run;
   }
 
-  /** Every recorded checksum matched, nothing crashed, and the playback reached the game-over beat. */
+  /**
+   * Every recorded checksum matched, nothing crashed, and the playback reached the game-over beat.
+   */
   void ExpectMatchedToTheEnd(
     const SRun& run
   )
@@ -224,9 +228,11 @@ TEST(
   }
 }
 
-// The replay viewer's rewind (docs/playing/REPLAY_VIEWER.md): the first replay played with a keyframe every 300 beats
-// and moved through SCFA_REPLAY_SEEK (default 3000,900,6000: a jump back, then forward past several keyframes). Each
-// move restarts from a keyframe, and the recorded checksums after it still have to match.
+/**
+ * The replay viewer's rewind (docs/playing/REPLAY_VIEWER.md): the first replay played with a keyframe every 300 beats
+ * and moved through SCFA_REPLAY_SEEK (default 3000,900,6000: a jump back, then forward past several keyframes). Each
+ * move restarts from a keyframe, and the recorded checksums after it still have to match.
+ */
 TEST(
   ReplayPlayback,
   KeyframeSeeksKeepTheChecksums
@@ -256,9 +262,11 @@ TEST(
   std::filesystem::remove_all(keyframes, ignored);
 }
 
-// The rehearsal of a rejoin (issue #275, CRejoinFeed): the first replay played as one command source of a live game,
-// every other client fed from the recording, and this client's own driver issuing its beats after the handover beat.
-// The recorded checksums have to match through the handover to the end.
+/**
+ * The rehearsal of a rejoin (issue #275, CRejoinFeed): the first replay played as one command source of a live game,
+ * every other client fed from the recording, and this client's own driver issuing its beats after the handover beat.
+ * The recorded checksums have to match through the handover to the end.
+ */
 TEST(
   ReplayPlayback,
   RejoinRehearsalKeepsTheChecksums
@@ -284,11 +292,13 @@ TEST(
   ExpectMatchedToTheEnd(run);
 }
 
-// The unit zoo (tests/replay/zoo/lua/simInit.lua): a hook folder appended to FAF's /lua/simInit.lua that, on top of
-// the first replay, spawns every unit blueprint for the first two armies wave by wave, calls every getter of the
-// sim's Lua objects, and drives building, factories, upgrades, transports, missiles, reclaim, repair, capture and an
-// AI platoon. The zoo changes the game, so the recorded checksums no longer apply (headless exits 1 for them); the
-// run has to reach the zoo's last step without a crash and play to the end.
+/**
+ * The unit zoo (tests/replay/zoo/lua/simInit.lua): a hook folder appended to FAF's /lua/simInit.lua that, on top of
+ * the first replay, spawns every unit blueprint for the first two armies wave by wave, calls every getter of the
+ * sim's Lua objects, and drives building, factories, upgrades, transports, missiles, reclaim, repair, capture and an
+ * AI platoon. The zoo changes the game, so the recorded checksums no longer apply (headless exits 1 for them); the
+ * run has to reach the zoo's last step without a crash and play to the end.
+ */
 TEST(
   ReplayPlayback,
   UnitZooRunsEveryUnitAndCall
@@ -360,9 +370,11 @@ TEST(
   EXPECT_GT(compared, 100) << golden.string();
 }
 
-// A rejoin from a save (issue #275: a client that lost a heavy game loads one instead of running from beat 0): the
-// first replay saved every 3000 beats, then played again from the beat-3000 save as command source 0, its own
-// driver issuing beats after 4500. The recorded checksums after the save have to match.
+/**
+ * A rejoin from a save (issue #275: a client that lost a heavy game loads one instead of running from beat 0): the
+ * first replay saved every 3000 beats, then played again from the beat-3000 save as command source 0, its own
+ * driver issuing beats after 4500. The recorded checksums after the save have to match.
+ */
 TEST(
   ReplayPlayback,
   RejoinFromAKeyframeKeepsTheChecksums
@@ -395,10 +407,12 @@ TEST(
   std::filesystem::remove_all(keyframes, ignored);
 }
 
-// The analysis modes (docs/reference/SWITCHES.md, headless --help) on the first replay, all in one run: the sim builds
-// army 0's view and moves it to army 1 at beat 3000, as a player's client does, keeps what only a client reads, and
-// writes the checksum digests, the published state, the Sync keys, the sync lanes, the bones, the blueprint order, the
-// Lua pairs order and every file it touched. None of that may change the recorded checksums, and every file is written.
+/**
+ * The analysis modes (docs/reference/SWITCHES.md, headless --help) on the first replay, all in one run: the sim builds
+ * army 0's view and moves it to army 1 at beat 3000, as a player's client does, keeps what only a client reads, and
+ * writes the checksum digests, the published state, the Sync keys, the sync lanes, the bones, the blueprint order, the
+ * Lua pairs order and every file it touched. None of that may change the recorded checksums, and every file is written.
+ */
 TEST(
   ReplayPlayback,
   AnalysisModesWriteTheirFilesAndKeepTheChecksums
@@ -500,7 +514,9 @@ TEST(
 
 namespace
 {
-  /** The first replay played once with one server check; its summary must hold every `expected` text. */
+  /**
+   * The first replay played once with one server check; its summary must hold every `expected` text.
+   */
   void ExpectServerCheck(
     const std::string& tag,
     const std::string& arguments,
@@ -547,8 +563,10 @@ TEST(
   EXPECT_NE(run.output.find("differences=0"), std::string::npos) << run.output;
 }
 
-// Every command through the game server's seats, one per command source, each decoded and marshalled again as a
-// client sends it.
+/**
+ * Every command through the game server's seats, one per command source, each decoded and marshalled again as a
+ * client sends it.
+ */
 TEST(
   ReplayPlaybackServer,
   SeatsCarryEveryCommandUnchanged
@@ -557,8 +575,10 @@ TEST(
   ExpectServerCheck("seats", " --seats --command-check", {"command check:", " 0 differing, 0 not marshalled again"});
 }
 
-// The visibility oracle for army 0 against what the sim publishes, every entity and beat, and the spatial oracle
-// against brute force.
+/**
+ * The visibility oracle for army 0 against what the sim publishes, every entity and beat, and the spatial oracle
+ * against brute force.
+ */
 TEST(
   ReplayPlaybackServer,
   VisibilityOracleAgreesWithTheSim
@@ -569,7 +589,9 @@ TEST(
   );
 }
 
-// The sync walk's change set against its packet, every beat.
+/**
+ * The sync walk's change set against its packet, every beat.
+ */
 TEST(
   ReplayPlaybackServer,
   ChangeSetCoversEveryPacketEntry
@@ -578,8 +600,10 @@ TEST(
   ExpectServerCheck("changeset", " --changeset-check", {"change-set check:", "(0 failures)"});
 }
 
-// Every army's view frame encoded and decoded again, with per-view ids, every command sent back through the view ids,
-// and the spy checking that no frame names what its client does not hold.
+/**
+ * Every army's view frame encoded and decoded again, with per-view ids, every command sent back through the view ids,
+ * and the spy checking that no frame names what its client does not hold.
+ */
 TEST(
   ReplayPlaybackServer,
   ViewFramesRoundTrip
@@ -596,8 +620,10 @@ TEST(
   );
 }
 
-// The view frames over a simulated channel that loses 5 % of them and acknowledges 3 beats late, as a real link does:
-// each frame is encoded against the newest acknowledged one and must decode exactly (CClientFrameWindow).
+/**
+ * The view frames over a simulated channel that loses 5 % of them and acknowledges 3 beats late, as a real link does:
+ * each frame is encoded against the newest acknowledged one and must decode exactly (CClientFrameWindow).
+ */
 TEST(
   ReplayPlaybackServer,
   ViewFramesSurviveALossyLateAckChannel
@@ -610,8 +636,10 @@ TEST(
   );
 }
 
-// Every packet through the wire format and the game client's rebuild of it (remote/client), with dead reckoning in
-// 1/64-unit steps: what the client builds must be what the sim published.
+/**
+ * Every packet through the wire format and the game client's rebuild of it (remote/client), with dead reckoning in
+ * 1/64-unit steps: what the client builds must be what the sim published.
+ */
 TEST(
   ReplayPlaybackServer,
   LoopbackClientRebuildsEveryPacket
@@ -629,9 +657,11 @@ TEST(
   );
 }
 
-// The server's view work as a bench: every view's kept frame against one built whole, the Lua lane routed (view 0
-// moved to army 1 at beat 2000, view 1 resynced as after a reconnect at 3000, each view's Sync written), the session
-// tables and pose lane, two pipeline threads and team views.
+/**
+ * The server's view work as a bench: every view's kept frame against one built whole, the Lua lane routed (view 0
+ * moved to army 1 at beat 2000, view 1 resynced as after a reconnect at 3000, each view's Sync written), the session
+ * tables and pose lane, two pipeline threads and team views.
+ */
 TEST(
   ReplayPlaybackServer,
   ViewBenchFramesMatchWholeFrames
@@ -646,8 +676,10 @@ TEST(
   );
 }
 
-// Army 0's packet digests twice: rebuilt from the sync walk's change set (unfocused) and the sim's own packet (focused
-// on army 0). The server's rebuild must be byte for byte what the sim sends.
+/**
+ * Army 0's packet digests twice: rebuilt from the sync walk's change set (unfocused) and the sim's own packet (focused
+ * on army 0). The server's rebuild must be byte for byte what the sim sends.
+ */
 TEST(
   ReplayPlaybackServer,
   ChangeSetRebuildsTheSimsOwnPacket
@@ -708,7 +740,9 @@ TEST(
   EXPECT_GT(std::filesystem::file_size(entries, ignored), 0u);
 }
 
-// The wire format's entities lane run on every beat beside the sim.
+/**
+ * The wire format's entities lane run on every beat beside the sim.
+ */
 TEST(
   ReplayPlaybackServer,
   WireStatsRunOnEveryBeat
@@ -722,10 +756,12 @@ TEST(
 }
 #endif
 
-// The checks above can fail: with /desynctestbeat this client alone nudges one unit's health at beat 1500
-// (sim_DesyncTestNudgeBeat, docs/reference/SWITCHES.md "Desync recorder"), so the recorded checksums stop matching from
-// there. Headless must report the mismatch with exit code 1, and /desyncdump must write the desync dump for
-// beat 1500 next to the log.
+/**
+ * The checks above can fail: with /desynctestbeat this client alone nudges one unit's health at beat 1500
+ * (sim_DesyncTestNudgeBeat, docs/reference/SWITCHES.md "Desync recorder"), so the recorded checksums stop matching from
+ * there. Headless must report the mismatch with exit code 1, and /desyncdump must write the desync dump for
+ * beat 1500 next to the log.
+ */
 TEST(
   ReplayPlayback,
   DeliberateDesyncIsCaughtAndDumped

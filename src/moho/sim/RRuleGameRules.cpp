@@ -23,20 +23,21 @@
 #include <utility>
 
 #include <cfloat>
+#include <system_error>
 
 #include "legacy/thread/Mutex.h"
 #include "../resource/RResId.h"
 #include "scfa/core/utils/Global.h"
 #include "moho/lua/ScriptChunkCache.h"
 #include "moho/misc/CZipFile.h"
-#include "platform/X87Precision.h"
+#include "platform/SimulationThread.h"
 #include "scfa/core/algorithms/MD5.h"
 #include "legacy/containers/Vector.h"
 #include "scfa/core/containers/String.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/reflection/Reflection.h"
 #include "scfa/core/time/Timer.h"
 #include "scfa/core/utils/Logging.h"
-#include "legacy/containers/Tree.h"
 #include "lua/LuaError.h"
 #include "lua/LuaObject.h"
 #include "moho/entity/EntityCategoryLookupResolver.h"
@@ -61,6 +62,7 @@
 #include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/sim/BlueprintLoaderContext.h"
 #include "moho/sim/CBackgroundTaskControl.h"
+#include "moho/sim/SimWorkerPool.h"
 #include "lua/LuaCrashDump.h"
 
 namespace moho
@@ -106,9 +108,13 @@ namespace moho
     &rule_ReleaseScriptBlueprints
   );
 
-  /// The rules whose Lua blueprints the session loader frees (RULE_DeferScriptBlueprintRelease).
+  /**
+   * The rules whose Lua blueprints the session loader frees (RULE_DeferScriptBlueprintRelease).
+   */
   std::atomic<const RRuleGameRules*> gLoaderReleasesBlueprints{nullptr};
-  /// For those rules: how many of the session and the sim still have to copy the blueprints (2, 1, 0).
+  /**
+   * For those rules: how many of the session and the sim still have to copy the blueprints (2, 1, 0).
+   */
   std::atomic<int> gDeferredCopiesPending{0};
 
   /**
@@ -137,13 +143,6 @@ namespace moho
     , sourcePath(path)
     , reserved28(0u)
   {}
-
-  namespace
-  {
-
-    using BlueprintMapHeadAllocator = RRuleGameRulesBlueprintNode* (*)();
-
-  } // namespace
 
   // EntityCategoryLookupTable used to own a hand-rolled RB-tree reimplementation here
   // (a deleted overlay/ CategoryLookupMap, a per-TU duplicate of the exact same
@@ -649,8 +648,10 @@ namespace moho
    */
   namespace
   {
-    /// Added in our engine implementation: changes whenever a rules object is built or destroyed (see
-    /// BlueprintNameCache).
+    /**
+     * Added in our engine implementation: changes whenever a rules object is built or destroyed (see
+     * BlueprintNameCache).
+     */
     std::atomic<std::uint64_t> gRulesGeneration{0u};
 
     /**
@@ -661,13 +662,17 @@ namespace moho
     struct KeptRules
     {
       std::mutex lock;
-      /// Also read without the lock, by the Lua-blueprint release checks.
+      /**
+       * Also read without the lock, by the Lua-blueprint release checks.
+       */
       std::atomic<bool> enabled{false};
       RRuleGameRules* kept = nullptr;
       fa::string keptMods;
       const RRuleGameRules* lent = nullptr;
       fa::string lentMods;
-      /// RULE_PrepareKept: a thread building rules ahead of the first session; `ready` when it ends.
+      /**
+       * RULE_PrepareKept: a thread building rules ahead of the first session; `ready` when it ends.
+       */
       bool preparing = false;
       std::condition_variable ready;
       std::thread prepareThread;
@@ -680,7 +685,9 @@ namespace moho
       return *kept;
     }
 
-    /// Waits for a RULE_PrepareKept thread, if one runs, and joins it.
+    /**
+     * Waits for a RULE_PrepareKept thread, if one runs, and joins it.
+     */
     void FinishPreparing()
     {
       KeptRules& state = Kept();
@@ -706,7 +713,9 @@ namespace moho
       return gRuleKeepScriptBlueprints || Kept().enabled.load(std::memory_order_relaxed);
     }
 
-    /// Rules being destroyed are no longer lent (a cancelled load deletes them without a session).
+    /**
+     * Rules being destroyed are no longer lent (a cancelled load deletes them without a session).
+     */
     void RULE_ForgetLent(
       const RRuleGameRules* const rules
     )
@@ -817,6 +826,8 @@ namespace moho
     CBackgroundTaskControl* const initHandler
   )
   {
+    // Added in our engine implementation: the simulation reads them, so a script here may not go on without memory.
+    const scfa::RefusalEndsGame refusals;
     auto* const storage = static_cast<RRuleGameRulesImpl*>(::operator new(sizeof(RRuleGameRulesImpl)));
 
     return new (storage) RRuleGameRulesImpl(activeMods, initHandler);
@@ -1012,38 +1023,44 @@ namespace moho
       return;
     }
     state.preparing = true;
-    state.prepareThread = std::thread([gameMods] {
-      scfa::SetThreadName(0xFFFFFFFFu, "Rules ahead");
-      platform::SetX87PrecisionControl(_PC_24); // as the loader thread that builds them otherwise
-      const auto start = std::chrono::steady_clock::now();
-      RRuleGameRules* built = nullptr;
-      try {
-        const ScriptChunkCacheBatch scriptChunks;
-        const CZipFileReadScope archives;
-        built = RRuleGameRules::Create(gameMods, nullptr);
-      } catch (const std::exception& error) {
-        scfa::Warnf("RULE: building the rules ahead failed: %s", error.what());
-      }
-      KeptRules& kept = Kept();
-      RRuleGameRules* dropped = nullptr;
-      {
-        const std::lock_guard<std::mutex> done(kept.lock);
-        if (built != nullptr && kept.enabled && kept.kept == nullptr) {
-          kept.kept = built;
-          kept.keptMods = gameMods;
-        } else {
-          dropped = built;
+    try {
+      CheckWorkerStartLimit(0u);
+      state.prepareThread = std::thread([gameMods] {
+        scfa::SetThreadName(0xFFFFFFFFu, "Rules ahead");
+        platform::SetUpSimulationThread(); // as the loader thread that builds them otherwise
+        const auto start = std::chrono::steady_clock::now();
+        RRuleGameRules* built = nullptr;
+        try {
+          const ScriptChunkCacheBatch scriptChunks;
+          const CZipFileReadScope archives;
+          built = RRuleGameRules::Create(gameMods, nullptr);
+        } catch (const std::exception& error) {
+          scfa::Warnf("RULE: building the rules ahead failed: %s", error.what());
         }
-        kept.preparing = false;
-      }
-      kept.ready.notify_all();
-      scfa::Logf(
-        "RULE: rules built ahead in %.2f s%s",
-        std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(),
-        dropped != nullptr ? " (not kept)" : ""
-      );
-      delete dropped;
-    });
+        KeptRules& kept = Kept();
+        RRuleGameRules* dropped = nullptr;
+        {
+          const std::lock_guard<std::mutex> done(kept.lock);
+          if (built != nullptr && kept.enabled && kept.kept == nullptr) {
+            kept.kept = built;
+            kept.keptMods = gameMods;
+          } else {
+            dropped = built;
+          }
+          kept.preparing = false;
+        }
+        kept.ready.notify_all();
+        scfa::Logf(
+          "RULE: rules built ahead in %.2f s%s",
+          std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(),
+          dropped != nullptr ? " (not kept)" : ""
+        );
+        delete dropped;
+      });
+    } catch (const std::system_error& error) { // the load builds them itself
+      state.preparing = false;
+      scfa::Warnf("RULE: no thread to build the rules ahead: %s", error.what());
+    }
   }
 
   void RULE_FinishPreparingKept()
@@ -1440,7 +1457,9 @@ namespace moho
   // `RRuleGameRulesImpl::GetEntityCategory` lives in
   // moho/entity/EntityCategoryLookupResolver.cpp with its lookup cache.
 
-  /** VTable slot: 23 Thin virtual wrapper. */
+  /**
+   * VTable slot: 23 Thin virtual wrapper.
+   */
   EntityCategorySet RRuleGameRulesImpl::ParseEntityCategory(
     const char* categoryExpression
   ) const

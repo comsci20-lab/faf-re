@@ -14,9 +14,13 @@ namespace scfa::remote::net
 {
   namespace
   {
-    // Larger than any datagram either end sends: a bigger one is cut, and then fails its checks.
+    /**
+     * Larger than any datagram either end sends: a bigger one is cut, and then fails its checks.
+     */
     constexpr std::size_t kReceiveBuffer = 2048;
-    // In one pass, so a flood can't keep the channels from being served.
+    /**
+     * In one pass, so a flood can't keep the channels from being served.
+     */
     constexpr int kMaxDatagramsPerPump = 4096;
   } // namespace
 
@@ -684,6 +688,9 @@ namespace scfa::remote::net
       return;
     }
     mServer = server;
+    // The pump thread may hold a time read before this one: from here on the link's clock is no older than the window's
+    // start, or the window would count as over at once.
+    mLastPumpUs = std::max(mLastPumpUs, nowUs);
     // The window to get a session back runs from the first loss, so going from one silent server to another and
     // back ends as a lost link. Without a window the link keeps trying, as it does for one server.
     if (mReconnectWindowUs != 0u && mReconnectSinceUs == 0u) {
@@ -763,6 +770,7 @@ namespace scfa::remote::net
     // With the pump thread, a caller's time may be from before the thread's last pass (read before a long decode):
     // the channel's clock never goes back, or a silence would look as long as the clock is big.
     const std::uint64_t nowUs = std::max(askedUs, mLastPumpUs);
+    mPumpGapUs = nowUs - mLastPumpUs;
     mLastPumpUs = nowUs;
     // Issue #529, tests only: the held channel datagrams whose delay is over (SetTestDelay).
     while (!mTestHeld.empty() && mTestHeld.begin()->first <= nowUs) {
@@ -972,7 +980,7 @@ namespace scfa::remote::net
         mCompression.decompressorBytes = mDecompressor->MemoryBytes();
         out.swap(mPacked);
       }
-      mReady.emplace_back(std::move(out), nowUs);
+      mReady.push_back(SReady{std::move(out), nowUs, mPumpGapUs, mReconnects});
       out = {};
     }
   }
@@ -983,6 +991,24 @@ namespace scfa::remote::net
   )
   {
     const std::scoped_lock lock(mLock);
+    return SendReliableLocked(data, size);
+  }
+
+  bool CClientLink::SendReliableIn(
+    const std::uint32_t session,
+    const void* const data,
+    const std::size_t size
+  )
+  {
+    const std::scoped_lock lock(mLock);
+    return mChannel && session == mReconnects && SendReliableLocked(data, size);
+  }
+
+  bool CClientLink::SendReliableLocked(
+    const void* const data,
+    const std::size_t size
+  )
+  {
     if (mChannel) {
       const bool sent = mChannel->SendReliable(data, size);
       mReliableSends += sent ? 1u : 0u;
@@ -1015,8 +1041,10 @@ namespace scfa::remote::net
     if (mReady.empty()) {
       return false;
     }
-    out = std::move(mReady.front().first);
-    mLastReadyUs = mReady.front().second;
+    out = std::move(mReady.front().message);
+    mLastReadyUs = mReady.front().atUs;
+    mLastReadyGapUs = mReady.front().gapUs;
+    mLastReadySession = mReady.front().session;
     mReady.pop_front();
     return true;
   }

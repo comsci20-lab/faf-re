@@ -15,7 +15,9 @@
 
 namespace scfa::remote::client
 {
-  // PredictRoute.cpp's cap values are the sim's.
+  /**
+   * PredictRoute.cpp's cap values are the sim's.
+   */
   static_assert(std::to_underlying(moho::EOccupancyCaps::OC_LAND) == 0x1u);
   static_assert(std::to_underlying(moho::EOccupancyCaps::OC_SEABED) == 0x2u);
   static_assert(std::to_underlying(moho::EOccupancyCaps::OC_SUB) == 0x4u);
@@ -30,7 +32,9 @@ namespace scfa::remote::client
     constexpr std::size_t kMostSearched = 24000;
     constexpr std::size_t kLeastSearched = 64;
 
-    /** The footprint the sim uses for an entity: its alternate one while either flag says so (Entity::GetFootprint). */
+    /**
+     * The footprint the sim uses for an entity: its alternate one while either flag says so (Entity::GetFootprint).
+     */
     [[nodiscard]] const moho::SFootprint& ActiveFootprint(
       const moho::REntityBlueprint& blueprint,
       const moho::SSTIEntityVariableData* const data

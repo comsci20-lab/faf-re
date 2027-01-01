@@ -31,7 +31,9 @@ using Microsoft::WRL::ComPtr;
 
 namespace
 {
-  // Odd sizes: the last blocks of a coarse grid are cut by the view's edge.
+  /**
+   * Odd sizes: the last blocks of a coarse grid are cut by the view's edge.
+   */
   constexpr int kWidth = 641;
   constexpr int kHeight = 363;
   constexpr int kLeft = 5; // the view's place in the target
@@ -56,7 +58,9 @@ namespace
     Box{{487.0f, 0.0f, 510.0f}, {487.2f, 8.0f, 510.2f}},
   };
 
-  /** The ground's height: flat, or hills up to `hills` high drawn as two triangles a world unit, as the terrain is. */
+  /**
+   * The ground's height: flat, or hills up to `hills` high drawn as two triangles a world unit, as the terrain is.
+   */
   [[nodiscard]] float GroundAt(
     const float hills,
     const float x,
@@ -79,7 +83,9 @@ namespace
                  : a + v * (corner(i, j + 1.0f) - a) + u * (d - corner(i, j + 1.0f));
   }
 
-  /** Where the ray from `from` along `to` first meets the ground or a box: its length in `to`, 0 the sky. */
+  /**
+   * Where the ray from `from` along `to` first meets the ground or a box: its length in `to`, 0 the sky.
+   */
   [[nodiscard]] float Meet(
     const Point& from,
     const float hills,
@@ -113,7 +119,9 @@ namespace
     return nearest < 1.0e29f ? nearest : 0.0f;
   }
 
-  /** The light at a place: units take none away, the ground loses up to 0.6 of it over two units around the hull. */
+  /**
+   * The light at a place: units take none away, the ground loses up to 0.6 of it over two units around the hull.
+   */
   [[nodiscard]] float LightAt(
     const Point& at
   )
@@ -126,7 +134,9 @@ namespace
     return 0.4f + 0.6f * std::min(std::sqrt(dx * dx + dz * dz) / 2.0f, 1.0f);
   }
 
-  // LightAt, for the shader.
+  /**
+   * LightAt, for the shader.
+   */
   constexpr char kLight[] = R"hlsl(
 float TracedOcclusion(float3 center, float3 normal, float spin, float distance)
 {
@@ -141,7 +151,9 @@ float TracedOcclusion(float3 center, float3 normal, float spin, float distance)
 }
 )hlsl";
 
-  // cbuffer AoConstants, as AmbientOcclusionRenderer.cpp fills it.
+  /**
+   * cbuffer AoConstants, as AmbientOcclusionRenderer.cpp fills it.
+   */
   struct Constants
   {
     float inverseViewProjection[16]{};
@@ -181,7 +193,9 @@ float TracedOcclusion(float3 center, float3 normal, float spin, float distance)
     int top = kTop;
   };
 
-  /** The boxes on ground with `hills`, seen from `distance` times the usual one. */
+  /**
+   * The boxes on ground with `hills`, seen from `distance` times the usual one.
+   */
   [[nodiscard]] Scene MakeScene(
     const float hills = 0.0f,
     const float distance = 1.0f,
@@ -343,8 +357,10 @@ float TracedOcclusion(float3 center, float3 normal, float spin, float distance)
       return programs.compute != nullptr && programs.vertex != nullptr && programs.pixel != nullptr;
     }
 
-    /** The light the pass gives each pixel of the view, a point every `step` pixels at (`placeX`, `placeY`) of its
-     * block. */
+    /**
+     * The light the pass gives each pixel of the view, a point every `step` pixels at (`placeX`, `placeY`) of its
+     * block.
+     */
     [[nodiscard]] std::vector<float> Draw(
       const Scene& scene,
       const std::uint32_t step,
@@ -520,7 +536,9 @@ float TracedOcclusion(float3 center, float3 normal, float spin, float distance)
     return errors;
   }
 
-  /** How much the light varies over the view, as a standard deviation. */
+  /**
+   * How much the light varies over the view, as a standard deviation.
+   */
   [[nodiscard]] double Spread(
     const Scene& scene,
     const std::vector<float>& light
@@ -582,7 +600,9 @@ TEST(
   }
 }
 
-// ren_AoReadOnce, and the sun's reach looked up only where something occludes (ren_RayRoofs).
+/**
+ * ren_AoReadOnce, and the sun's reach looked up only where something occludes (ren_RayRoofs).
+ */
 TEST(
   RayPointsFilter,
   GivesTheSameLightWithoutTheReadsLeftOut
@@ -613,8 +633,10 @@ TEST(
   }
 }
 
-// The kernel that reads the screen's depth: the blur whose pixels share their reads gives the same light, at the view's
-// odd right and lower edges too.
+/**
+ * The kernel that reads the screen's depth: the blur whose pixels share their reads gives the same light, at the view's
+ * odd right and lower edges too.
+ */
 TEST(
   StandardOcclusion,
   GivesTheSameLightWithTheBlurInBlocks
@@ -648,8 +670,10 @@ TEST(
   }
 }
 
-// The same with GTAO's result handed over: at full size every pixel takes its own value of it, at half size the terms
-// do.
+/**
+ * The same with GTAO's result handed over: at full size every pixel takes its own value of it, at half size the terms
+ * do.
+ */
 TEST(
   StandardOcclusion,
   GivesTheSameLightWithTheBlurInBlocksOverGtao

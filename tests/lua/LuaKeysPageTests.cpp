@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
-// The dialog that asks for a key on a touch screen, which has no keyboard
-// (data/scfa/modules/lua/ui/launcher/keyspage.lua).
+// The key bindings page (data/scfa/modules/lua/ui/launcher/keyspage.lua): the keys that its rows show, and the dialog
+// that asks for a key, also on a touch screen, which has no keyboard.
 
 #include <string>
 #include <gtest/gtest.h>
@@ -54,6 +54,11 @@ namespace
             GetKeyCodeLookup = function() return codes end,
             GetKeyMappingDetails = function() return { M = { id = 'move', name = 'Move' } } end,
             GetShiftAction = Noop, SaveUserKeyMap = Noop,
+            GetKeyActions = function() return { land = { category = 'none' }, move = { category = 'none' },
+              stop = { category = 'none' } } end,
+            GetActionName = function(action) return action end,
+            GetDefaultKeyMapName = function() return 'defaultKeyMap.lua' end,
+            GetKeysByAction = function() return { land = { 'F1', 'Alt-1' }, move = { 'M' } } end,
             SetUserKeyMapping = function(key, old, action) bound[key] = action end,
           },
           ['/scfa/modules/lua/ui/core/ui.lua'] = { Dialog = function(root, spec)
@@ -72,6 +77,10 @@ namespace
         local options = Any()
         Page.Build({ root = {} }, {}, options)
         page = options.keysView
+        options.search.edit.GetText = function() return filter or '' end
+        modules['/lua/keymap/keycategories.lua'] = { keyCategoryOrder = { 'none' }, keyCategories = { none = 'None' } }
+        function LOC(text) return text end
+        ReadRows = page.Refresh
         page.Refresh = function() end
         function Ask(onTouch)
           touch, shown, clash, ready = onTouch, nil, nil, nil
@@ -155,5 +164,32 @@ namespace
     EXPECT_TRUE(Bool("return next(choices) == nil"));
     Run("newest:HandleEvent({ Type = 'KeyDown', RawKeyCode = 81, Modifiers = { Ctrl = true } })");
     EXPECT_EQ(Str("return shown"), "Ctrl-Q");
+  }
+
+  /**
+   * A row says the key that is set, and after it the one that works beside it.
+   */
+  TEST_F(
+    LuaKeysPage,
+    ARowShowsTheKeyThatIsSetFirst
+  )
+  {
+    Run("ReadRows(page) rows = {} for _, row in page.rows do rows[row.action] = row end");
+    EXPECT_EQ(Str("return rows.land.keyText"), "F1, Alt-1");
+    EXPECT_EQ(Str("return rows.land.binding"), "F1");
+    EXPECT_EQ(Str("return rows.move.keyText"), "M");
+    EXPECT_TRUE(Bool("return rows.stop.keyText == '' and rows.stop.binding == nil"));
+    // The search finds it by either key.
+    for (const char* const key : {"f1", "alt-1"}) {
+      Run("filter = '" + std::string(key) + "' ReadRows(page)");
+      EXPECT_TRUE(Bool("return table.getn(page.rows) == 1 and page.rows[1].action == 'land'")) << key;
+    }
+    // The dialog starts from the key that it replaces.
+    Run(R"LUA(
+      touch = false
+      page:AskKey(rows.land)
+      for _, child in asked.children do if child.id == 'key' then start = child.text end end
+    )LUA");
+    EXPECT_EQ(Str("return start"), "F1");
   }
 } // namespace

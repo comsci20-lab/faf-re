@@ -2,7 +2,7 @@
 
 # Lua: `ScfaUi_` functions
 
-15 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
+16 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
 
 ## ScfaUi_Backdrop
 
@@ -12,7 +12,7 @@ boolean ScfaUi_Backdrop( table areas )
 
 *Interface · since 2026.12.005 · [source](../../../src/moho/ui/UiArtLua.cpp)*
 
-The glass panels whose world is drawn blurred, each { left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft } in screen pixels, and the control of each, whose transitions the blur follows; returns whether the last frame drew a world behind the interface.
+The glass panels whose world is drawn blurred, each { left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft, gentle } in screen pixels (gentle 1: a weaker blur, for all of them), and the control of each, whose transitions the blur follows; returns whether the last frame drew a world behind the interface.
 
 **Arguments**
 
@@ -238,6 +238,20 @@ Whether ui_QuietFrames leaves out calls now; wake = true counts a change only Lu
 **Returns**
 
 1. `boolean`: whether `ui_QuietFrames` is on
+
+## ScfaUi_SetIcons
+
+```lua
+ScfaUi_SetIcons( table icons )
+```
+
+*Interface · since 2026.12.007 · [source](../../../src/moho/ui/UiArtLua.cpp)*
+
+The launcher's icons, SVG elements by name, for Bitmap:SetPicture('icon_<name>').
+
+**Arguments**
+
+1. `table` **icons**
 
 ## ScfaUi_ShapesActive
 

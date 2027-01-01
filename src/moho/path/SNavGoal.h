@@ -68,7 +68,7 @@ namespace moho
   /**
    * Added in our engine implementation: whether `test` takes one of the cells on the edge of the goal's first rectangle
    * (bounds inclusive), asked column by column until one does. The cells inside cost nothing, however large the goal
-   * is.
+   * is. `test` tells cells apart by their low 16 bits only, so past 65536 cells a side has no new ones.
    */
   template <class Test>
   [[nodiscard]] bool AnyGoalEdgeCell(
@@ -76,10 +76,15 @@ namespace moho
     Test&& test
   )
   {
-    for (std::int32_t x = goal.minX; x <= goal.maxX; ++x) {
-      const bool wholeColumn = x == goal.minX || x == goal.maxX;
-      for (std::int32_t z = goal.minZ; z <= goal.maxZ; z = wholeColumn || z == goal.maxZ ? z + 1 : goal.maxZ) {
-        if (test(x, z)) {
+    constexpr std::int64_t kSideCells = 1 << 16;
+    const std::int64_t minX = goal.minX;
+    const std::int64_t minZ = goal.minZ;
+    const std::int64_t maxX = goal.maxX;
+    const std::int64_t maxZ = goal.maxZ;
+    for (std::int64_t x = minX; x <= maxX; x = x - minX == kSideCells && x < maxX ? maxX : x + 1) {
+      const bool wholeColumn = x == minX || x == maxX;
+      for (std::int64_t z = minZ; z <= maxZ; z = z == maxZ || (wholeColumn && z - minZ < kSideCells) ? z + 1 : maxZ) {
+        if (test(static_cast<std::int32_t>(x), static_cast<std::int32_t>(z))) {
           return true;
         }
       }

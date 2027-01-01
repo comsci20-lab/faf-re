@@ -6,8 +6,8 @@ inputs:
   commit:
     description: Takes the version from this commit, as .github/actions/tools does
     default: ""
-  packages:
-    description: More packages of Python, as in .github/actions/python
+  more:
+    description: More tools of cmake/settings/tools.cmake to install, such as "ccache"
     default: ""
 outputs:
   android-ndk:
@@ -20,9 +20,8 @@ runs:
       uses: $/.github/actions/tools
       with:
         commit: ${{ inputs.commit }}
+        more: ${{ inputs.more }}
     - uses: $/.github/actions/python
-      with:
-        packages: ${{ inputs.packages }}
     - shell: bash
       env:
         NDK_VERSION: ${{ steps.tools.outputs.android-ndk }}

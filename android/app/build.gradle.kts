@@ -25,12 +25,14 @@ fun git(vararg args: String): String =
         workingDir = repoRoot
     }.standardOutput.asText.get().trim()
 
-// The NDK that the engine was built with: AGP strips the libraries with its llvm-strip, and the app takes its libc++.
-val engineNdk: File = File(
+// A value of the engine's build.
+fun engineCache(name: String): String =
     scfaBuildDir.resolve("CMakeCache.txt").takeIf { it.isFile }
-        ?.useLines { lines -> lines.firstOrNull { it.startsWith("SCFA_ANDROID_NDK:") } }?.substringAfter("=")
-        ?: throw GradleException("$scfaBuildDir names no NDK: build the engine first (scfa package)")
-)
+        ?.useLines { lines -> lines.firstOrNull { it.startsWith("$name:") } }?.substringAfter("=")
+        ?: throw GradleException("$scfaBuildDir names no $name: build the engine first (scfa package)")
+
+// The NDK that the engine was built with: AGP strips the libraries with its llvm-strip, and the app takes its libc++.
+val engineNdk: File = File(engineCache("SCFA_ANDROID_NDK"))
 val engineNdkRevision: String = engineNdk.resolve("source.properties").useLines { lines ->
     lines.first { it.startsWith("Pkg.Revision") }.substringAfter("=").trim()
 }
@@ -102,13 +104,14 @@ android {
 val mapJava = layout.buildDirectory.dir("mapJava/$scfaAbi")
 val ndk = androidComponents.sdkComponents.ndkDirectory
 val prepareMapJava by tasks.registering(Exec::class) {
-    val script = rootDir.resolve("map_java.py")
+    val script = repoRoot.resolve("cmake/ScfaMapJava.cmake")
     inputs.file(script)
     inputs.file(repoRoot.resolve("cmake/settings/tools.cmake")) // names the archives
     inputs.property("abi", scfaAbi)
     inputs.property("ndk", engineNdkRevision)
     outputs.dir(mapJava)
-    commandLine(if (File.separator == "\\") "python" else "python3", script, scfaAbi, mapJava.get().asFile)
+    commandLine(engineCache("CMAKE_COMMAND"), "-DABI=$scfaAbi", "-DFOLDER=${mapJava.get().asFile.invariantSeparatorsPath}",
+        "-P", script)
 }
 
 dependencies {
@@ -117,7 +120,7 @@ dependencies {
 }
 
 val scfaNativeFiles = listOf("libscfa_client.so", "libdxcompiler.so", "libscfa_import.so")
-val scfaEngineFiles = listOf("scfa", "scfa-lua.nx2")
+val scfaEngineFiles = listOf("scfa", "scfa-lua.nx2", "scfa-ui.nx2")
 
 fun requireBuilt(files: List<String>) {
     for (name in files) {
@@ -152,9 +155,7 @@ val stageScfaAssets by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("scfaAssets/engine"))
     from(scfaBuildDir.resolve("scfa")) { into("scfa") }
     from(scfaBuildDir.resolve("scfa-lua.nx2"))
-    // The remastered interface's textures and the launcher's Exo 2 faces (cmake/ScfaUiTextures.cmake), which the app
-    // draws its interface with; the engine's build makes the archive when it can, and without it the app still runs.
-    from(scfaBuildDir) { include("scfa-ui.nx2") }
+    from(scfaBuildDir.resolve("scfa-ui.nx2")) // the interface's typeface and logo (cmake/ScfaUiArchive.cmake)
     doFirst { requireBuilt(scfaEngineFiles) }
 }
 

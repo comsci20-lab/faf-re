@@ -136,8 +136,7 @@ SCFA_LEAN_OP(
     ReportMissingUpvalue(*cl, pc - 1, true);
     SCFA_LEAN_NEXT();
   }
-  *cl->upvals[upIndex]->v = *ra;
-  LuaGcBarrierValue(L, valtogco(cl->upvals[upIndex]), *ra); // Added in our engine implementation
+  LuaSetUpvalue(L, cl->upvals[upIndex], *ra);
 }
 SCFA_LEAN_NEXT();
 SCFA_LEAN_END
@@ -513,7 +512,7 @@ SCFA_LEAN_ALSO(
     L->stack_last - L->top > leanProto->maxstacksize
   ) {
     // luaD_precall's Lua branch when it needs no varargs, no larger call-info array and no
-    // larger stack: the same frame, the same cleared registers, the same invocation count.
+    // larger stack: the same frame, the same cleared registers.
     // Nothing here can read the caller's savedpc, which is set below as after luaD_precall.
     CallInfo* const ci = ++L->ci;
     ci->base = ra + 1;
@@ -526,11 +525,8 @@ SCFA_LEAN_ALSO(
     ci->reserved0 = 0;
     ci->reserved1 = 0;
     ci->reserved2 = 0;
-    for (StkId slot = L->top; slot < ci->top; ++slot) {
-      slot->tt = LUA_TNIL;
-    }
+    LuaClearSlots(L->top, ci->top);
     L->top = ci->top;
-    reinterpret_cast<std::uint32_t&>(leanProto->reserved8) += 1u;
   }
 #if !defined(TRACY_ENABLE)
   else if (
@@ -538,7 +534,7 @@ SCFA_LEAN_ALSO(
     L->stack_last - L->top > kLeanMinCStackSlots
   ) {
     // luaD_precall's C branch when it needs no larger call-info array or stack: the same frame,
-    // call hook, invocation count, call gate and C-function hook, then the call.
+    // call hook, call gate and C-function hook, then the call.
     SCFA_LEAN_SAVEPC();
     if (moho::lua_LeanInterpreterCheck) {
       LuaLeanCheckFrame(L->ci, "call");
@@ -558,23 +554,26 @@ SCFA_LEAN_ALSO(
       luaD_callhook(L, LUA_HOOKCALL, -1);
     }
     Closure* const closure = static_cast<Closure*>(L->base[-1].value.p);
-    std::uint32_t& invocationsLow = reinterpret_cast<std::uint32_t&>(closure->c.upvalue_m1[0].tt);
-    std::uint32_t& invocationsHigh = reinterpret_cast<std::uint32_t&>(closure->c.upvalue_m1[0].value.b);
-    const std::uint32_t previousLow = invocationsLow++;
-    if (invocationsLow < previousLow) {
-      ++invocationsHigh;
-    }
-    RunLuaCallGate(closure->c.f);
-    if (const LuaCFunctionCallHook hook = gLuaCFunctionCallHook; hook != nullptr) {
-      hook(closure->c.f);
+    LuaBeforeCCall(closure->c.f);
+    if constexpr (kWatched) {
+      lua::script_watch::InEngineFunction(true);
     }
     const int produced = closure->c.f(L);
+    if constexpr (kWatched) {
+      lua::script_watch::InEngineFunction(false);
+    }
     firstResult = L->top - produced;
   }
 #endif
   else {
     SCFA_LEAN_SAVEPC();
+    if constexpr (kWatched) {
+      lua::script_watch::InEngineFunction(ra->tt == LUA_CFUNCTION);
+    }
     firstResult = luaD_precall(L, ra);
+    if constexpr (kWatched) {
+      lua::script_watch::InEngineFunction(false);
+    }
   }
   if (firstResult == nullptr) { // a Lua function: run it here
     if (LuaGetOpcode(i) == kOpCall) {
@@ -770,6 +769,12 @@ SCFA_LEAN_ALSO(
 
   SCFA_LEAN_SAVEPC();
   const int batchBase = bc & ~static_cast<int>(kLuaFieldsPerFlushM1);
+  if (n > 0 && batchBase + n <= table->sizearray && moho::lua_QuickTables) {
+    LuaTableWritten(table);
+    LuaGcBarrierTable(L, table);
+    std::copy_n(ra + 1, n, table->array + batchBase);
+    n = 0;
+  }
   for (; n > 0; --n) {
     *luaH_setnum(L, table, batchBase + n) = ra[n];
     LuaTableWritten(table);      // lua_GcCleanLists
@@ -802,7 +807,8 @@ SCFA_LEAN_OP(
   for (int up = 0; up < nups; ++up, ++pc) {
     const int index = LuaGetArgB(*pc);
     closure->l.upvals[up] = (LuaGetOpcode(*pc) == kOpGetUpval) ? cl->upvals[index] : luaF_findupval(L, base + index);
-    LuaGcBarrierObject(L, valtogco(closure), valtogco(closure->l.upvals[up])); // Added in our engine implementation
+    // Added in our engine implementation
+    LuaGcBarrierNewFunction(L, valtogco(closure), valtogco(closure->l.upvals[up]));
   }
 
   ra->tt = static_cast<int>(closure->l.tt);

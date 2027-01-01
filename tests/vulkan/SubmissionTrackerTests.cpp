@@ -34,7 +34,9 @@ namespace
     Signalled
   };
 
-  /** What the driver holds and what it was asked. */
+  /**
+   * What the driver holds and what it was asked.
+   */
   struct Driver
   {
     std::uintptr_t made = 0U;
@@ -150,7 +152,9 @@ namespace
       ASSERT_EQ(tracker.Create(kDevice, withFences), VK_SUCCESS);
     }
 
-    /** One more submission, which signals kPresent. */
+    /**
+     * One more submission, which signals kPresent.
+     */
     VkResult Submit()
     {
       VkSemaphoreSubmitInfo present{};

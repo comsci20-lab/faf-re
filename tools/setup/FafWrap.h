@@ -20,10 +20,14 @@
 
 namespace scfa::fafwrap
 {
-  /** Names an engine exe to start in place of the one beside the wrapper (tests, a build of one's own). */
+  /**
+   * Names an engine exe to start in place of the one beside the wrapper (tests, a build of one's own).
+   */
   inline constexpr char kEngineEnv[] = "SCFA_FAF_WRAP_ENGINE";
 
-  /** What an engine's version resource says (src/moho/app/MohoVersion.rc). */
+  /**
+   * What an engine's version resource says (src/moho/app/MohoVersion.rc).
+   */
   struct EngineFacts
   {
     std::string mods;      ///< ScfaLegacyGpgNet: the featured mods it takes from the client, comma-separated
@@ -31,10 +35,14 @@ namespace scfa::fafwrap
     int latestVersion = 0; ///< FafGameVersion: the newest one whose engine patches it has
   };
 
-  /** Reads an engine's facts; nothing when the file has none. */
+  /**
+   * Reads an engine's facts; nothing when the file has none.
+   */
   using ReadEngine = std::function<std::optional<EngineFacts>(const std::filesystem::path& engine)>;
 
-  /** What the wrapper starts. */
+  /**
+   * What the wrapper starts.
+   */
   struct Plan
   {
     std::filesystem::path exe;
@@ -56,6 +64,8 @@ namespace scfa::fafwrap
    */
   [[nodiscard]] std::string ModOfInit(const std::filesystem::path& init, std::string_view mods);
 
-  /** The arguments for the log, without what names a player: the country, the clan and the replay's file or address. */
+  /**
+   * The arguments for the log, without what names a player: the country, the clan and the replay's file or address.
+   */
   [[nodiscard]] std::string LogArgs(const std::vector<std::string>& args);
 } // namespace scfa::fafwrap

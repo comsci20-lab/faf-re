@@ -1,6 +1,6 @@
 """lobby.py: the lobby's sim-speed prediction (issue #779, sections 2 and 7.2) and the reference file it reads.
 
-usage: lobby.py mkref <results dir>... --out data/scfa/simspeed/reference.txt [--count N] [--replays DIR]
+usage: lobby.py mkref <results dir>... --out data/scfa/simspeed/reference.txt [--count N]
        lobby.py check <reference.txt> <curve.json>... [--players N] [--ai] [--size 1024]
 
 A results dir is one Replay parity job's results (tools/replays with perf and load_trace): probe/<n>.lt
@@ -25,9 +25,6 @@ import sys
 
 import simspeed as m
 from probe import PcCurve, build_curve, merge_curves, read_run
-
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "replay-parity"))
-import replayfile
 
 FIRST_DIGIT = 36  # '$': the ratio's two characters per beat, base 90
 DIGITS = 90
@@ -344,20 +341,6 @@ def reference_of(series, pc):
     )
 
 
-def add_armies(series, replays):
-    """The header's army counts for a series recorded without them, from its file in `replays`. False without one."""
-    if "armies" in series.game:
-        return True
-    found = glob.glob(os.path.join(replays, "*%s.*" % series.id)) if replays else []
-    if not found:
-        return False
-    with open(found[0], "rb") as f:
-        raw = f.read()
-    counts = replayfile.army_counts(replayfile.decode_fafreplay(raw)[1] if raw[:1] == b"{" else raw)
-    series.game.update(counts)
-    return bool(counts)
-
-
 def sample(refs, count):
     """`count` of the references, by a hash of their id: a fixed draw that looks at nothing about the games. Keeping
     the games with the most units instead made the lobby promise slowdowns too often (issue #779)."""
@@ -382,8 +365,8 @@ def mkref(args):
             if not played_whole(row):
                 skipped.append((s.id, "the replay stopped before its end"))
                 continue
-            if not add_armies(s, args.replays):
-                skipped.append((s.id, "no army counts: give its replay with --replays"))
+            if "armies" not in s.game:
+                skipped.append((s.id, "no army counts"))
                 continue
             r = reference_of(s, pc)
             if r is None:
@@ -487,7 +470,6 @@ def main():
     a.add_argument("results", nargs="+")
     a.add_argument("--out", required=True)
     a.add_argument("--count", type=int, default=65, help="this many games, drawn by a hash of the id; 0 for all")
-    a.add_argument("--replays", help="the replay files, for series recorded without their army counts")
     a.add_argument("--note")
     b = sub.add_parser("check")
     b.add_argument("reference")

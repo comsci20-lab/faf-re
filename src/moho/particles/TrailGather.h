@@ -8,7 +8,9 @@
 
 namespace moho
 {
-  // The live segments of one trail buffer: the first, and how many.
+  /**
+   * The live segments of one trail buffer: the first, and how many.
+   */
   struct TrailRun
   {
     std::uint32_t first = 0U;

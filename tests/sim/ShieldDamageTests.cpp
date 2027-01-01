@@ -23,7 +23,9 @@
 
 namespace
 {
-  /// What the script of a shield does when a damage asks it.
+  /**
+   * What the script of a shield does when a damage asks it.
+   */
   struct Script
   {
     std::string name;
@@ -70,7 +72,9 @@ namespace
       std::destroy_at(&mSim->mShields);
     }
 
-    /// A shield of radius 5 with its middle at `x`, in no list yet.
+    /**
+     * A shield of radius 5 with its middle at `x`, in no list yet.
+     */
     moho::Shield* Make(
       const std::string& name,
       const float x,
@@ -93,7 +97,9 @@ namespace
       return mMade.back().shield.get();
     }
 
-    /// The same, in the sim's list.
+    /**
+     * The same, in the sim's list.
+     */
     moho::Shield* Add(
       const std::string& name,
       const float x,
@@ -105,7 +111,9 @@ namespace
       return shield;
     }
 
-    /// The shields that take a part of the damage, in order.
+    /**
+     * The shields that take a part of the damage, in order.
+     */
     std::vector<moho::Shield*> Hit()
     {
       fa::list<moho::SShieldDamageEntry> absorbing;

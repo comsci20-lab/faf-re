@@ -14,7 +14,9 @@ namespace scfa::remote::net
   {
     constexpr std::string_view kEnd = "end";
 
-    /** The lines before the "end" line; none when there is no such line. */
+    /**
+     * The lines before the "end" line; none when there is no such line.
+     */
     [[nodiscard]] std::optional<std::vector<std::string_view>> WholeLines(
       std::string_view text
     )
@@ -35,7 +37,9 @@ namespace scfa::remote::net
       return std::nullopt;
     }
 
-    /** "word rest" split at its first space; the rest is empty without one. */
+    /**
+     * "word rest" split at its first space; the rest is empty without one.
+     */
     [[nodiscard]] std::pair<std::string_view, std::string_view> SplitWord(
       const std::string_view line
     )

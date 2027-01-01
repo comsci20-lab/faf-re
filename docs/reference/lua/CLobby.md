@@ -2,7 +2,7 @@
 
 # Lua: CLobby
 
-3 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
+4 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
 
 ## CLobby:FetchFromPeer
 
@@ -65,3 +65,17 @@ Turns the mode on or off for this lobby, as the game option Carried Players does
 **Arguments**
 
 1. `boolean` **on**: true: the fastest PCs simulate when a player's PC would slow the game down
+
+## CLobby:SetOwnPrograms
+
+```lua
+CLobby:SetOwnPrograms( on )
+```
+
+*Interface · since 2026.12.007 · [source](../../../src/moho/net/MatchLobbyCarry.cpp)*
+
+The lobby host's choice of a game that every PC simulates in a program of its own.
+
+**Arguments**
+
+1. **on**

@@ -19,10 +19,14 @@ namespace moho::water
     static constexpr int kSide = 128; // tiles across the window
     static constexpr int kUnits = 4;  // world units across a tile
 
-    /** One bit a tile of the wrapped window, as SimCS reads them: row by row, four words to a row. */
+    /**
+     * One bit a tile of the wrapped window, as SimCS reads them: row by row, four words to a row.
+     */
     using Bits = std::array<std::uint32_t, kSide * kSide / 32>;
 
-    /** Forgets what the buffers hold: they are new, or something wrote them in another way. */
+    /**
+     * Forgets what the buffers hold: they are new, or something wrote them in another way.
+     */
     void Reset()
     {
       mTiles.fill(Tile{});
@@ -31,7 +35,9 @@ namespace moho::water
       mPlain = {};
     }
 
-    /** Whether `bits` names every tile. */
+    /**
+     * Whether `bits` names every tile.
+     */
     [[nodiscard]] static bool All(
       const Bits& bits
     )
@@ -41,7 +47,9 @@ namespace moho::water
       });
     }
 
-    /** Whether buffer `source` holds land and nothing else. */
+    /**
+     * Whether buffer `source` holds land and nothing else.
+     */
     [[nodiscard]] bool AllLand(
       const std::uint32_t source
     ) const
@@ -76,13 +84,17 @@ namespace moho::water
       return skip;
     }
 
-    /** The picture was drawn in another way. */
+    /**
+     * The picture was drawn in another way.
+     */
     void ResetPicture()
     {
       mPlain = {};
     }
 
-    /** Looks every tile up again: the heights or the water level changed. */
+    /**
+     * Looks every tile up again: the heights or the water level changed.
+     */
     template <class RawAt>
     void Rebuild(
       const RawAt& rawAt,
@@ -166,8 +178,10 @@ namespace moho::water
       return ((tile % kSide) + kSide) % kSide;
     }
 
-    // Whether all height samples the cells of a tile lie between are above the water, by more than the shader's
-    // blending can lose.
+    /**
+     * Whether all height samples the cells of a tile lie between are above the water, by more than the shader's
+     * blending can lose.
+     */
     template <class RawAt>
     [[nodiscard]] static bool IsDry(
       const RawAt& rawAt,

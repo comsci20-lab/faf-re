@@ -57,7 +57,9 @@ Writes the plan and, for GitHub Actions, `matrix` (the shards) and `shards` to G
       Option{"--out", Option::Takes::Word, false, "the plan; needed without --reach"},
     };
 
-    /** The generator of Python's `random` (MT19937), seeded as `random.Random(<whole number>)` seeds it. */
+    /**
+     * The generator of Python's `random` (MT19937), seeded as `random.Random(<whole number>)` seeds it.
+     */
     class PythonRandom
     {
     public:
@@ -94,7 +96,9 @@ Writes the plan and, for GitHub Actions, `matrix` (the shards) and `shards` to G
         state_[0] = 0x80000000u;
       }
 
-      /** One of 0 to <count> - 1. */
+      /**
+       * One of 0 to <count> - 1.
+       */
       std::uint32_t Below(
         std::uint32_t count
       )
@@ -131,7 +135,9 @@ Writes the plan and, for GitHub Actions, `matrix` (the shards) and `shards` to G
       std::uint32_t at_ = kSize;
     };
 
-    /** The ids in a text file, one a line; # begins a comment. */
+    /**
+     * The ids in a text file, one a line; # begins a comment.
+     */
     std::vector<long long> ReadIds(
       const fs::path& path
     )

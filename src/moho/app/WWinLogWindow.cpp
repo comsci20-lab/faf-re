@@ -8,6 +8,7 @@
 #include <cmath>
 #include <ctime>
 #include <filesystem>
+#include <optional>
 #include <format>
 #include <fstream>
 #include <iterator>
@@ -20,6 +21,7 @@
 #include "imgui.h"
 #include "moho/app/WindowPlace.h"
 #include "moho/ui/UiRuntimeTypes.h"
+#include "platform/LocalTime.h"
 #include "platform/Window.h"
 #include "update/Utf8Path.h"
 
@@ -65,8 +67,10 @@ namespace
   constexpr std::int32_t kLogWindowDefaultWidth = 640;
   constexpr std::int32_t kLogWindowDefaultHeight = 480;
 
-  // The colour each category's lines are written in; the replayed context lines use the Info colour. Info was black on
-  // the rich edit's white; the window is dark now, so Info is light grey.
+  /**
+   * The colour each category's lines are written in; the replayed context lines use the Info colour. Info was black on
+   * the rich edit's white; the window is dark now, so Info is light grey.
+   */
   [[nodiscard]] ImVec4 TextColourForCategory(
     const std::uint32_t category,
     const bool lightTheme
@@ -120,21 +124,14 @@ namespace
 
   [[nodiscard]] moho::LogTimestamp CurrentLocalTimestamp() noexcept
   {
-    const std::time_t now = std::time(nullptr);
-    std::tm localTm{};
-#if SCFA_PLATFORM_WINDOWS
-    if (localtime_s(&localTm, &now) != 0) {
+    const std::optional<std::tm> local = platform::LocalTime(std::time(nullptr));
+    if (!local) {
       return {};
     }
-#else
-    if (localtime_r(&now, &localTm) == nullptr) {
-      return {};
-    }
-#endif
     return moho::LogTimestamp{
-      static_cast<std::uint8_t>(localTm.tm_hour),
-      static_cast<std::uint8_t>(localTm.tm_min),
-      static_cast<std::uint8_t>(localTm.tm_sec),
+      static_cast<std::uint8_t>(local->tm_hour),
+      static_cast<std::uint8_t>(local->tm_min),
+      static_cast<std::uint8_t>(local->tm_sec),
       true,
     };
   }
@@ -243,13 +240,14 @@ void moho::WWinLogTextBuilder::WriteUtf8Text(
 }
 
 /**
- * Emits one decoded wide code-point.
+ * Emits one code point that was read from UTF-8.
  */
 void moho::WWinLogTextBuilder::WriteDecodedCodePoint(
-  const wchar_t codePoint
+  const char32_t codePoint
 )
 {
-  WriteCodePoint(codePoint);
+  const scfa::CodePointUnits<wchar_t> units{codePoint};
+  WriteWideText(std::wstring(units.data, units.count));
 }
 
 /**
@@ -672,7 +670,7 @@ std::wstring moho::WWinLogWindow::BuildFormattedCommittedLineText(
   const std::size_t continuationIndent =
     mBufferedLines.size() * kReplayIndentWidth + timestampWidth + severityPrefix.size();
   bool continuationLine = false;
-  wchar_t decodedCodePoint = 0;
+  char32_t decodedCodePoint = 0;
   const char* cursor = scfa::STR_DecodeUtf8Char(line.text.c_str(), decodedCodePoint);
   while (decodedCodePoint != 0) {
     if (continuationLine) {
@@ -681,7 +679,7 @@ std::wstring moho::WWinLogWindow::BuildFormattedCommittedLineText(
     }
 
     lineBuilder.WriteDecodedCodePoint(decodedCodePoint);
-    if (decodedCodePoint == L'\n') {
+    if (decodedCodePoint == U'\n') {
       continuationLine = true;
     }
 

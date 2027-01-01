@@ -13,6 +13,7 @@
 #include "CommandRecorderD3D12.h"
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/backends/dxgi/DxgiSwapChain.h"
+#include "scfa/gal/DisplayPace.h"
 #include "scfa/gal/FramePacing.h"
 
 namespace scfa::gal
@@ -31,7 +32,9 @@ namespace scfa::gal::d3d12
       std::string text;
     };
 
-    /** Adds a monitor the picture reaches into: its rectangle, refresh rate and whether the picture covers it. */
+    /**
+     * Adds a monitor the picture reaches into: its rectangle, refresh rate and whether the picture covers it.
+     */
     BOOL CALLBACK DescribeMonitor(
       const HMONITOR monitor,
       HDC,
@@ -128,6 +131,7 @@ namespace scfa::gal::d3d12
       }
       mCurrent = nullptr;
       mLastWaitEnd = 0.0;
+      mShownAfter.clear();
       mCalibratedFrame = 0U;
       mDescribed = nullptr;
       mEnabled = true;
@@ -221,12 +225,81 @@ namespace scfa::gal::d3d12
       mCurrent->statisticsResult = result;
       mCurrent->statistics = statistics;
       static_cast<void>(swapChain->Get()->GetLastPresentCount(&mCurrent->lastPresent));
+      if (SUCCEEDED(result)) {
+        NoteShown(statistics);
+      }
       LogSwapChainFacts(*swapChain, vsync);
     }
     if (panelOpen && result == S_OK) {
       return {statistics.PresentCount, statistics.PresentRefreshCount};
     }
     return {};
+  }
+
+  void FramePacingLog::NoteDisplayWaitBegin() noexcept
+  {
+    mDisplayWaitBegin = Now();
+  }
+
+  void FramePacingLog::NoteDisplayWaitEnd() noexcept
+  {
+    if (mCurrent != nullptr) {
+      mCurrent->moments.displayWait += Now() - mDisplayWaitBegin;
+    }
+  }
+
+  void FramePacingLog::NoteEarlyCardWait(
+    const std::chrono::steady_clock::duration waited
+  ) noexcept
+  {
+    if (mCurrent != nullptr) {
+      mCurrent->moments.earlyCardWait += std::chrono::duration<double, std::milli>(waited).count();
+    }
+  }
+
+  void FramePacingLog::NoteDrawn(
+    const std::chrono::steady_clock::time_point inputTaken
+  ) noexcept
+  {
+    if (mCurrent != nullptr) {
+      const std::chrono::duration<double, std::milli> since = std::chrono::steady_clock::now() - inputTaken;
+      mCurrent->inputTaken = Now() - since.count();
+    }
+  }
+
+  void FramePacingLog::NoteShown(
+    const DXGI_FRAME_STATISTICS& statistics
+  )
+  {
+    for (Record& record : mRecords) {
+      if (
+        record.inputTaken == 0.0 || record.shown || record.lastPresent == 0U ||
+        record.lastPresent != statistics.PresentCount
+      ) {
+        continue;
+      }
+      record.shown = true;
+      // The time belongs to the newest refresh, which can come after the one that took the picture.
+      const double since = static_cast<double>(statistics.SyncRefreshCount - statistics.PresentRefreshCount);
+      mShownAfter.push_back(
+        static_cast<double>(statistics.SyncQPCTime.QuadPart) * mTicksToMs - since * gShownScene.refreshMs -
+        record.inputTaken
+      );
+    }
+    // Windows tells of every picture, or, for a window that it shows without composing it, of about one a second.
+    if (++mPresentsAsked >= kShownTimes && !mShownAfter.empty()) {
+      mPresentsAsked = 0U;
+      std::sort(mShownAfter.begin(), mShownAfter.end());
+      scfa::Logf(
+        "D3D12: a picture reached the display %.1f ms after the mouse messages it shows (middle of %zu; 99 %% within "
+        "%.1f, longest %.1f)",
+        mShownAfter[mShownAfter.size() / 2U],
+        mShownAfter.size(),
+        mShownAfter[mShownAfter.size() * 99U / 100U],
+        mShownAfter.back()
+      );
+      mShownAfter.clear();
+    }
   }
 
   void FramePacingLog::NoteWaitBegin(
@@ -419,7 +492,7 @@ namespace scfa::gal::d3d12
       desc.BufferDesc.Height,
       dxgi::SwapModelName(swapChain.Model()),
       desc.BufferCount,
-      (desc.Flags & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT) != 0U ? "waited for" : "not set (3)",
+      swapChain.HasDisplaySignal() ? "waited for" : "not set (3)",
       swapChain.AllowsTearing() && !swapChain.TearingDisabled() ? "allowed" : "off",
       vsync ? 1U : 0U,
       swapChain.ModeName(),

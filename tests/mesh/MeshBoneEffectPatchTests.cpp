@@ -30,7 +30,9 @@ namespace
     return n;
   }
 
-  // The parts of mesh.fx the patch looks at, with the same text.
+  /**
+   * The parts of mesh.fx the patch looks at, with the same text.
+   */
   const char* kMinimal = R"FX(
 #define BONE_MAXIMUM            80
 typedef uint4 anim_t;

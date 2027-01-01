@@ -16,7 +16,9 @@ namespace scfa::remote
 {
   namespace
   {
-    // Each refused op is logged this many times per seat, as a player can send them at will.
+    /**
+     * Each refused op is logged this many times per seat, as a player can send them at will.
+     */
     constexpr std::uint64_t kRefusalsLoggedPerOp = 3u;
   } // namespace
 

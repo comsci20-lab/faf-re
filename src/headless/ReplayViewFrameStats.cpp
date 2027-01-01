@@ -21,11 +21,15 @@ namespace scfa::headless
 {
   namespace
   {
-    /** The fields a record names other entities in (the spy's reference check). */
+    /**
+     * The fields a record names other entities in (the spy's reference check).
+     */
     constexpr const char* kSpyFields[7] =
       {"attachment parent", "attachment", "creator", "selection inheritor", "focus", "guarded unit", "target blip"};
 
-    /** The codec `--wire-stats` uses: positions over the map, no dead reckoning. */
+    /**
+     * The codec `--wire-stats` uses: positions over the map, no dead reckoning.
+     */
     [[nodiscard]] remote::wire::SFrameCodec MakeCodec(
       const float mapSizeX,
       const float mapSizeZ
@@ -477,6 +481,10 @@ namespace scfa::headless
     };
 
     // Every record must be one the oracle lets this view have.
+    if (mSpyProps.size() <= army) {
+      mSpyProps.resize(army + 1u);
+    }
+    CSpyHeldProps& props = mSpyProps[army];
     std::unordered_set<std::uint32_t> ids;
     ids.reserve(held.entities.size());
     for (const remote::wire::SEntityRecord& record : held.entities) {
@@ -496,11 +504,15 @@ namespace scfa::headless
       }
       if (entity == nullptr) {
         ++mSpyOrphans;
+        if ((simId >> 28u) == 2u && !props.MayHoldGone(simId)) {
+          ++mSpyOutside;
+          ++mSpyOutsideKinds[2];
+          example("prop gone from the sim, new to the view", record.id, simId);
+        }
         continue;
       }
-      if (
-        !remote::ResolveViewVisibility(sim, viewArmy, *entity).published || !remote::CanViewSee(sim, viewArmy, *entity)
-      ) {
+      const remote::SEntityFacts facts = remote::ReadEntityFacts(*entity);
+      if (!props.MayHold(simId, facts, remote::CanViewSee(sim, viewArmy, facts))) {
         ++mSpyOutside;
         ++mSpyOutsideKinds[simId >> 28u];
         example("record outside the view", record.id, simId);
@@ -526,6 +538,8 @@ namespace scfa::headless
         }
       }
     }
+
+    props.EndBeat();
 
     // Every entity a record names must be one the client holds.
     const auto reference = [&](const std::size_t field, const std::uint32_t owner, const std::uint32_t named) {

@@ -334,7 +334,9 @@ namespace scfa::gal
     return start[index];
   }
 
-  /** Appends one head descriptor to the retained head vector — a single `mHeads.insert(end, 1, head)`. */
+  /**
+   * Appends one head descriptor to the retained head vector — a single `mHeads.insert(end, 1, head)`.
+   */
   void DeviceContext::AddHead(
     const Head& head
   )
@@ -397,6 +399,15 @@ namespace scfa::gal
     return {};
   }
 
+  std::shared_ptr<RenderTarget> Device::CreateWritableTarget(
+    std::uint32_t,
+    std::uint32_t,
+    GpuTargetFormat
+  )
+  {
+    return {};
+  }
+
   void Device::DrawGpuProgram(
     const GpuDrawCall&
   )
@@ -404,6 +415,24 @@ namespace scfa::gal
 
   void Device::DispatchGpuProgram(
     const GpuDispatch&
+  )
+  {}
+
+  std::uint32_t Device::GetShadingRateTile() const
+  {
+    return 0U;
+  }
+
+  void Device::SetShadingRates(
+    GpuBuffer*,
+    std::uint32_t,
+    std::uint32_t,
+    std::uint32_t
+  )
+  {}
+
+  void Device::SetCoarseShading(
+    CoarseShading
   )
   {}
 
@@ -448,7 +477,13 @@ namespace scfa::gal
   )
   {}
   void Device::CopyWrittenOnly(
-    VertexBuffer&
+    VertexBuffer&,
+    bool
+  )
+  {}
+  void Device::SetEffectTextureList(
+    const std::shared_ptr<Texture>*,
+    std::uint32_t
   )
   {}
   void Device::PrepareToRead(
@@ -464,6 +499,12 @@ namespace scfa::gal
   )
   {
     return false;
+  }
+  bool Device::SamplesDepth(
+    const std::shared_ptr<DepthStencilTarget>& depth
+  ) const
+  {
+    return SamplesBoundDepth() && depth != nullptr && depth->GetContext()->field0x10_;
   }
   bool Device::CopyDepthStencil(
     DepthStencilTarget&,

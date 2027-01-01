@@ -89,7 +89,9 @@ namespace
     }
   }
 
-  // Render resolution's Default is stored and set as -1, which RenderScale.h draws at DefaultRenderShare.
+  /**
+   * 3D resolution's Default is stored and set as -1, which RenderScale.h draws at DefaultRenderShare.
+   */
   TEST(
     VisualPresetRegistry,
     ANewProfileOnAComputerSetsTheDefaultRenderResolution
@@ -106,13 +108,103 @@ namespace
 #endif
   }
 
-  // A key no state has would quietly leave the registered default, on a Low device the unlimited one.
+  /**
+   * Each percentage of 3D resolution is stored as itself and sets that share, above 100 % too.
+   */
+  TEST(
+    VisualPresetRegistry,
+    ThreeDResolutionGoesFromAThirdToTwice
+  )
+  {
+    const moho::render::Feature* const feature = FindFeature("render_scale");
+    ASSERT_NE(feature, nullptr);
+    float lowest = 100.0f;
+    float highest = 0.0f;
+    for (const moho::render::FeatureState& state : feature->states) {
+      const float percent = std::stof(state.key);
+      if (percent <= 0.0f) {
+        continue; // Default and Adaptive
+      }
+      EXPECT_NEAR(std::stof(state.value), percent / 100.0f, 0.001f) << state.text;
+      EXPECT_EQ(state.text, state.key + "%");
+      lowest = std::min(lowest, percent);
+      highest = std::max(highest, percent);
+    }
+    EXPECT_EQ(lowest, 33.0f);
+    EXPECT_EQ(highest, 200.0f);
+  }
+
+  /**
+   * Adaptive is one state of 3D resolution. What it holds and how far up it goes are the two rows under it, which offer
+   * no state that would turn it off.
+   */
+  TEST(
+    VisualPresetRegistry,
+    AdaptiveHoldsAFrameRateUpToAHighestResolution
+  )
+  {
+    const moho::render::Feature* const scale = FindFeature("render_scale");
+    const moho::render::Feature* const target = FindFeature("render_scale_fps");
+    const moho::render::Feature* const highest = FindFeature("render_scale_highest");
+    ASSERT_TRUE(scale != nullptr && target != nullptr && highest != nullptr);
+    EXPECT_EQ(scale->states.front().text, "Adaptive");
+    EXPECT_EQ(scale->states.front().key, "0"); // what a profile's Automatic was
+    EXPECT_EQ(target->after, "render_scale");
+    EXPECT_EQ(highest->after, "render_scale_fps");
+    EXPECT_EQ(target->states[static_cast<std::size_t>(target->defaultLevel)].key, "60");
+    for (const moho::render::FeatureState& state : target->states) {
+      EXPECT_GE(std::stof(state.value), 30.0f) << state.text;
+    }
+    ASSERT_LT(static_cast<std::size_t>(highest->defaultLevel), highest->states.size());
+    for (const moho::render::FeatureState& state : highest->states) {
+      EXPECT_NEAR(std::stof(state.value), std::stof(state.key) / 100.0f, 0.001f) << state.text;
+      EXPECT_TRUE(state.key == "0" || std::stof(state.value) >= 1.0f) << state.text;
+    }
+    for (const moho::render::Feature* const row : {target, highest}) {
+      EXPECT_FALSE(Supported(*row, Api::D3D11)) << row->key; // Adaptive is Default there
+      EXPECT_TRUE(Supported(*row, Api::D3D12) && Supported(*row, Api::Vulkan)) << row->key;
+    }
+  }
+
+  /**
+   * Issue #1113: "resolution", "size" and "frame rate" each stand for one thing, and no title says "scale".
+   */
+  TEST(
+    OptionNames,
+    EveryFeatureSaysWhatItChanges
+  )
+  {
+    using moho::render::Quantity;
+    using moho::render::TitleFault;
+    EXPECT_GT(moho::render::Features().size(), 30U);
+    for (const moho::render::Feature& feature : moho::render::Features()) {
+      EXPECT_EQ(TitleFault(feature.title, feature.quantity), "") << feature.key << ": " << feature.title;
+    }
+    EXPECT_EQ(FindFeature("render_scale")->quantity, Quantity::Resolution);
+    EXPECT_EQ(FindFeature("render_scale_fps")->quantity, Quantity::FrameRate);
+    EXPECT_EQ(FindFeature("render_scale_highest")->quantity, Quantity::Resolution);
+    EXPECT_EQ(FindFeature("fps_limit")->quantity, Quantity::FrameRate);
+
+    EXPECT_NE(TitleFault("UI scale", Quantity::Size), "");
+    EXPECT_NE(TitleFault("Fast scaling", Quantity::Other), "");
+    EXPECT_NE(TitleFault("Render scale", Quantity::Resolution), "");
+    EXPECT_NE(TitleFault("3D resolution", Quantity::Size), "");
+    EXPECT_NE(TitleFault("3D resolution", Quantity::Other), "");
+    EXPECT_NE(TitleFault("Interface size", Quantity::Resolution), "");
+    EXPECT_NE(TitleFault("Interface resolution and size", Quantity::Resolution), "") << "two settings in one";
+    EXPECT_NE(TitleFault("Smoothness", Quantity::FrameRate), "");
+    EXPECT_EQ(TitleFault("Grayscale", Quantity::Other), "") << "another word";
+  }
+
+  /**
+   * A key no state has would quietly leave the registered default, on a Low device the unlimited one.
+   */
   TEST(
     VisualPresetRegistry,
     EveryClassStartsOnAStateTheFeatureHas
   )
   {
-    for (const char* const key : {"render_scale", "fps_limit"}) {
+    for (const char* const key : {"render_scale", "render_scale_highest", "fps_limit"}) {
       const moho::render::Feature* const feature = FindFeature(key);
       ASSERT_NE(feature, nullptr) << key;
       const std::string& registered = feature->states[static_cast<std::size_t>(feature->defaultLevel)].key;
@@ -215,7 +307,9 @@ namespace
     EXPECT_EQ(occlusion->after, hills->key);
   }
 
-  // The exposure row is the player's own: it starts at the map's brightness, and no preset moves it.
+  /**
+   * The exposure row is the player's own: it starts at the map's brightness, and no preset moves it.
+   */
   TEST(
     VisualPresetRegistry,
     TheExposureRowStartsAtNormalAndNoPresetSetsIt
@@ -253,8 +347,10 @@ namespace
     EXPECT_TRUE(Supported(*waterSim, Api::Vulkan));
   }
 
-  // Medium, what a phone starts on, may use Fast scaling: a pass of the preset that rules it out costs a phone much of
-  // its frame rate, as the colour grade did for a while.
+  /**
+   * Medium, what a phone starts on, may use Fast enlarging: a pass of the preset that rules it out costs a phone much
+   * of its frame rate, as the colour grade did for a while.
+   */
   TEST(
     VisualPresetRegistry,
     MediumLeavesFastScalingOn

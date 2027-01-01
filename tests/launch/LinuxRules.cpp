@@ -157,7 +157,9 @@ namespace
     ExpectEveryWordCounts(kNeeds);
   }
 
-  /** The first call of apt before the key ring of a former run is gone. */
+  /**
+   * The first call of apt before the key ring of a former run is gone.
+   */
   Breaches FormerKeysInUse(
     const Texts& texts
   )
@@ -202,7 +204,9 @@ namespace
 
   constexpr const char* kWorkflow = ".github/workflows/linux-client.yml";
 
-  /** Folders of tools/ whose files the Linux build reads, and whose change starts no Linux workflow. */
+  /**
+   * Folders of tools/ whose files the Linux build reads, and whose change starts no Linux workflow.
+   */
   Breaches ToolsThatStartNoBuild(
     const Texts& texts
   )

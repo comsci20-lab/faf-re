@@ -18,7 +18,9 @@ namespace scfa
   class LogTextQueue
   {
   public:
-    /** Returns how much text waits now. */
+    /**
+     * Returns how much text waits now.
+     */
     std::size_t Append(
       const std::string_view text
     )
@@ -28,7 +30,9 @@ namespace scfa
       return mPending.size();
     }
 
-    /** Hands all waiting text to `write`, once and in one piece; no call when none waits. */
+    /**
+     * Hands all waiting text to `write`, once and in one piece; no call when none waits.
+     */
     template <typename Write>
     void WriteOut(
       Write&& write
@@ -45,7 +49,9 @@ namespace scfa
       }
     }
 
-    /** `WriteOut` for the crash path: skipped when another thread has a lock, and neither takes nor frees memory. */
+    /**
+     * `WriteOut` for the crash path: skipped when another thread has a lock, and neither takes nor frees memory.
+     */
     template <typename Write>
     void TryWriteOut(
       Write&& write
@@ -66,7 +72,9 @@ namespace scfa
     }
 
   private:
-    // Both at once are taken in this order only.
+    /**
+     * Both at once are taken in this order only.
+     */
     std::mutex mWriteLock;
     mutable std::mutex mTextLock; // mPending
     std::string mPending;

@@ -13,6 +13,7 @@ body:
         **Where the files are**
         - The game log: in the FAF client's main menu, **Show log folder**. The log is `game_<number>.log` for a game and `replay_<number>.log` for a replay. In a game you started without the FAF client it is `main_x64.log`, in the folder `logs` of FAF's data folder.
         - The crash report, `scfa_crash_<date>.txt`: beside the game's exe. For the FAF client that is the folder `bin` under **Show data folder** in the main menu.
+        - The freeze report, `scfa_freeze_<date>.txt`: in the same folder. The game writes it when its window stops responding for 10 seconds in a match on Windows, so wait that long before you end the game.
   - type: dropdown
     id: kind
     attributes:
@@ -74,6 +75,6 @@ body:
     id: files
     attributes:
       label: Other files
-      description: "After a crash: the newest `scfa_crash_<date>.txt`. Keep the `.dmp` file of the same name, but don't attach it: it is a copy of the game's memory, and we ask for it if we need it. After a desync: `desync_<replay ID>_….zip` from the log folder, if there is one. For a visual problem: a screenshot or a video."
+      description: "After a crash: the newest `scfa_crash_<date>.txt`. Keep the `.dmp` file of the same name, but don't attach it: it is a copy of the game's memory, and we ask for it if we need it. After a freeze: the newest `scfa_freeze_<date>.txt`. After a desync: `desync_<replay ID>_….zip` from the log folder, if there is one. For a visual problem: a screenshot or a video."
     validations:
       required: false

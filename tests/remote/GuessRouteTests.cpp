@@ -157,7 +157,9 @@ TEST(
   EXPECT_TRUE(shore.Stands(0x00100099u, 56.0f, 20.0f)) << "a unit the client doesn't hold";
 }
 
-// A structure is in the way at the unit's origin cell: a unit two cells wide standing around x has it at x - 1.
+/**
+ * A structure is in the way at the unit's origin cell: a unit two cells wide standing around x has it at x - 1.
+ */
 TEST(
   GuessRoute,
   AUnitHasNoRoomOnAStructureOfItsLayer
@@ -180,7 +182,9 @@ TEST(
   EXPECT_FALSE(shore.Stands(kSub, 12.0f, 40.0f)) << "surfaced it doesn't fit there";
 }
 
-// A ship sent far inland on a long coast: the search gives up on the way, and the server's ship may go another one.
+/**
+ * A ship sent far inland on a long coast: the search gives up on the way, and the server's ship may go another one.
+ */
 TEST(
   GuessRoute,
   AWayThatDoesNotReachThePointIsUnsure
@@ -199,7 +203,9 @@ TEST(
   EXPECT_EQ(sent(256u, 20.0f), (std::pair{std::optional{ERouteResult::Straight}, false}));
 }
 
-// A large army sent far off: each unit's search alone takes milliseconds, and all of them run on the click.
+/**
+ * A large army sent far off: each unit's search alone takes milliseconds, and all of them run on the click.
+ */
 TEST(
   GuessRoute,
   AnArmysSearchesAreCutShortAfterTheFirstFew
@@ -223,7 +229,9 @@ TEST(
   EXPECT_EQ(searchedOut(shore.beat + 1u), first) << "the next view's orders are searched again";
 }
 
-// The structures are taken again only every ten views: with a large army that is the check's cost.
+/**
+ * The structures are taken again only every ten views: with a large army that is the check's cost.
+ */
 TEST(
   GuessRoute,
   AStructureGoneOrNewIsNoticedWithinTenViews

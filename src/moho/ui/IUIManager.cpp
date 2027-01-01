@@ -436,6 +436,53 @@ void moho::UI_NoteServerGameQuiet(
   }
 }
 
+void moho::UI_NoteServerGameLost(
+  const char* const why,
+  const bool wayBack
+)
+{
+  CUIManager* const manager = g_UIManager;
+  LuaPlus::LuaState* const state = manager != nullptr ? manager->mLuaState : nullptr;
+  if (state == nullptr) {
+    return;
+  }
+  try {
+    const LuaPlus::LuaObject uiMainModule = SCR_Import(state, "/lua/ui/uimain.lua");
+    const LuaPlus::LuaObject callback = uiMainModule["OnServerGameLost"];
+    if (!callback.IsFunction()) {
+      return;
+    }
+    LuaPlus::LuaFunction<void> function(callback);
+    function(why, wayBack);
+  } catch (const fa::runtime_error& error) {
+    scfa::Warnf("Error running '/lua/ui/uimain.lua:OnServerGameLost': %s", error.what());
+  }
+}
+
+void moho::UI_NoteServerPlayerAway(
+  const char* const name,
+  const char* const what,
+  const int seconds
+)
+{
+  CUIManager* const manager = g_UIManager;
+  LuaPlus::LuaState* const state = manager != nullptr ? manager->mLuaState : nullptr;
+  if (state == nullptr) {
+    return;
+  }
+  try {
+    const LuaPlus::LuaObject uiMainModule = SCR_Import(state, "/lua/ui/uimain.lua");
+    const LuaPlus::LuaObject callback = uiMainModule["OnServerPlayerAway"];
+    if (!callback.IsFunction()) {
+      return;
+    }
+    LuaPlus::LuaFunction<void> function(callback);
+    function(name, what, seconds);
+  } catch (const fa::runtime_error& error) {
+    scfa::Warnf("Error running '/lua/ui/uimain.lua:OnServerPlayerAway': %s", error.what());
+  }
+}
+
 void moho::UI_NoteServerFocusRefused(
   const int askedArmy,
   const int keptArmy
@@ -456,6 +503,29 @@ void moho::UI_NoteServerFocusRefused(
     function(askedArmy + 1, keptArmy + 1);
   } catch (const fa::runtime_error& error) {
     scfa::Warnf("Error running '/lua/ui/uimain.lua:OnServerFocusRefused': %s", error.what());
+  }
+}
+
+void moho::UI_NoteServerHostsDiffer(
+  const char* const host,
+  const char* const other
+)
+{
+  CUIManager* const manager = g_UIManager;
+  LuaPlus::LuaState* const state = manager != nullptr ? manager->mLuaState : nullptr;
+  if (state == nullptr) {
+    return;
+  }
+  try {
+    const LuaPlus::LuaObject uiMainModule = SCR_Import(state, "/lua/ui/uimain.lua");
+    const LuaPlus::LuaObject callback = uiMainModule["OnServerHostsDiffer"];
+    if (!callback.IsFunction()) {
+      return;
+    }
+    LuaPlus::LuaFunction<void> function(callback);
+    function(host, other);
+  } catch (const fa::runtime_error& error) {
+    scfa::Warnf("Error running '/lua/ui/uimain.lua:OnServerHostsDiffer': %s", error.what());
   }
 }
 
@@ -658,5 +728,25 @@ void moho::UI_UpdateRejoinScreen(
     updateRejoinScreenFn(stage, progress);
   } catch (const fa::runtime_error& error) {
     scfa::Warnf("Error running '/lua/ui/uimain.lua:UpdateRejoinScreen': %s", error.what());
+  }
+}
+
+void moho::UI_UpdateLeavingScreen(
+  const float seconds
+)
+{
+  CUIManager* const manager = g_UIManager;
+  LuaPlus::LuaState* const state = manager != nullptr ? manager->mLuaState : nullptr;
+  if (state == nullptr) {
+    return;
+  }
+
+  try {
+    const LuaPlus::LuaObject module = SCR_Import(state, "/scfa/modules/lua/ui/game/leaving.lua");
+    const LuaPlus::LuaObject updateObj = module["Update"];
+    LuaPlus::LuaFunction<void> update(updateObj);
+    update(seconds);
+  } catch (const fa::runtime_error& error) {
+    scfa::Warnf("Error running '/scfa/modules/lua/ui/game/leaving.lua:Update': %s", error.what());
   }
 }

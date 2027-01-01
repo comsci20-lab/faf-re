@@ -23,7 +23,7 @@ on:
         default: '["linux-x64", "windows-x64", "windows-x64-noserver", "windows-x86"]'
       flags:
         description: Engine flag sets, each played on every replay and build (JSON list of {name, simworkers, args})
-        default: '[{"name": "w1", "simworkers": 1, "args": ""}, {"name": "w8", "simworkers": 8, "args": ""}]'
+        default: '[{"name": "w1", "simworkers": 1, "args": ""}, {"name": "w8", "simworkers": 8, "args": ""}, {"name": "w8-ahead", "simworkers": 8, "args": "/con sim_UnitTicksAheadMin=1;sim_ReconTickAheadMin=1"}]'
 
 # Nothing in this workflow writes to the repository, and nothing it runs from the pull request
 # gets a token that could.
@@ -41,7 +41,11 @@ env:
   # play the same replays on one platform, so the server's code compiled in is shown to change no game (plan WP16.2,
   # I1).
   DEFAULT_PLATFORMS: '["linux-x64", "windows-x64", "windows-x64-noserver", "windows-x86"]'
-  DEFAULT_FLAGS: '[{"name": "w1", "simworkers": 1, "args": ""}, {"name": "w8", "simworkers": 8, "args": ""}]'
+  # w8-ahead works out the ticks of units ahead from the first one that moves (sim_UnitTicksAheadMin) and compares units
+  # for the vision update from the first one on (sim_ReconTickAheadMin): by default these start at 384 and 256 units,
+  # more than most games of the core set reach, so nothing else here would notice a change that breaks them. The 32-bit
+  # build has neither and plays the same as in w8.
+  DEFAULT_FLAGS: '[{"name": "w1", "simworkers": 1, "args": ""}, {"name": "w8", "simworkers": 8, "args": ""}, {"name": "w8-ahead", "simworkers": 8, "args": "/con sim_UnitTicksAheadMin=1;sim_ReconTickAheadMin=1"}]'
   # The spy (dedicated-server plan WPR.52): every replay played on linux-x64 with one sim worker also goes through the
   # view bench with Lua routing and the spy (`scfa_replays shard --spy-check`), which fails a replay whose routed Sync reaches a
   # player it shouldn't. Routing is the sim's Lua, the same on every build, so one build and flag set checks every
@@ -118,14 +122,14 @@ jobs:
           build/replays-tool/scfa_replays plan --corpus "tools/parity-data/corpus/$GAME_VERSION.tsv.gz" --index cache/index
           --set core --slots 1 --budget-minutes 90 --out plan.json
       # The Sync routing policy is reviewed per FAF release (plan WPR.5, WPR.52): a game version without its policy
-      # file and review report (tools/sync-routing/policy/<version>.tsv, .review.txt, from policy_gen.py generate on
-      # that version's replays) is one nobody checked the routing of, so the check stops here until it is done.
+      # file and review report (tools/sync-routing/policy/<version>.tsv, .review.txt, from
+      # scfa_replays sync-rules generate on that version's replays) is one nobody checked the routing of, so the check stops here until it is done.
       - env:
           GAME_VERSION: ${{ steps.own.outputs.faf-game }}
         run: |
           for f in tools/sync-routing/policy/$GAME_VERSION.tsv tools/sync-routing/policy/$GAME_VERSION.review.txt; do
             if [ ! -f "$f" ]; then
-              echo "::error::$f is missing: the Sync routing policy of game version $GAME_VERSION was not reviewed (tools/sync-routing/policy_gen.py generate)"
+              echo "::error::$f is missing: the Sync routing policy of game version $GAME_VERSION was not reviewed (scfa_replays sync-rules generate, tools/replays/README.md)"
               exit 1
             fi
           done

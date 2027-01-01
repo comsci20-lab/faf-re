@@ -51,17 +51,29 @@ do
         return mappings
     end
 
-    --- FAF's: action to key, for what is shown to the player. Of two keys it is the one that every keyboard has.
-    function GetKeyLookup()
-        local map, lookup = GetCurrentKeyMap(), {}
+    --- Action to all keys that it answers to: the stored ones, the best first, then its second key.
+    function GetKeysByAction()
+        local map, keys = GetCurrentKeyMap(), {}
         for key, action in map do
-            if Small.IsBetter(key, lookup[action]) then
-                lookup[action] = key
-            end
+            keys[action] = keys[action] or {}
+            table.insert(keys[action], key)
+        end
+        for _, list in keys do
+            table.sort(list, Small.IsBetter)
         end
         local second = GetSecondKeys()
         for place, key in second do
-            lookup[map[key]] = place
+            table.insert(keys[map[key]], place)
+        end
+        return keys
+    end
+
+    --- FAF's: action to key, for what is shown to the player. Always a stored key: a second key in the place of the one
+    --- that the player has just set looks as if the game had changed it.
+    function GetKeyLookup()
+        local lookup = {}
+        for action, keys in GetKeysByAction() do
+            lookup[action] = keys[1]
         end
         return lookup
     end

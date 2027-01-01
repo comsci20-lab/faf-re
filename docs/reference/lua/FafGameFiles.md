@@ -27,7 +27,7 @@ bool, string FafGameFiles_InstallMod( string mod )
 
 *Interface · since 2026.12.006 · [source](../../../src/moho/app/LauncherUpdates.cpp)*
 
-Downloads and installs an add-on featured mod's latest files alongside the loaded FAF game files (FafGameFiles_State).
+Downloads and installs a featured mod's latest files alongside the loaded FAF game files (FafGameFiles_State).
 
 **Arguments**
 

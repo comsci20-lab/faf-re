@@ -37,7 +37,9 @@ namespace
     return 0x30000000u | (army << 20u) | serial;
   }
 
-  /** The view id the client gets `simId` under. */
+  /**
+   * The view id the client gets `simId` under.
+   */
   std::uint32_t ViewId(
     CViewIdMap& map,
     const std::uint32_t simId

@@ -17,11 +17,17 @@ namespace scfa::online
   class FafSocial
   {
   public:
-    /** Takes the lists of a `social` message; one that it leaves out stays as it was. */
+    /**
+     * Takes the lists of a `social` message; one that it leaves out stays as it was.
+     */
     void Read(const JsonNode& message);
-    /** The player with that id becomes a friend, and no foe any more, or is a friend no longer. */
+    /**
+     * The player with that id becomes a friend, and no foe any more, or is a friend no longer.
+     */
     void SetFriend(const std::string& id, bool on);
-    /** The player with that id becomes a foe, and no friend any more, or is a foe no longer. */
+    /**
+     * The player with that id becomes a foe, and no friend any more, or is a foe no longer.
+     */
     void SetFoe(const std::string& id, bool on);
 
     [[nodiscard]] const std::set<std::string>& Friends() const noexcept
@@ -32,7 +38,9 @@ namespace scfa::online
     {
       return mFoes;
     }
-    /** Another number after each change, for what keeps a copy of who is a friend: the launcher's list of games. */
+    /**
+     * Another number after each change, for what keeps a copy of who is a friend: the launcher's list of games.
+     */
     [[nodiscard]] std::uint64_t Revision() const noexcept
     {
       return mRevision;

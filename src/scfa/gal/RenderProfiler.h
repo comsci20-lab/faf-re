@@ -21,19 +21,24 @@
 
 #include "scfa/gal/DrawStatistics.h"
 #include "scfa/gal/FrameCounters.h"
+#include "scfa/gal/PassTimes.h"
 
 namespace scfa::gal
 {
   class RenderProfiler
   {
   public:
-    // Room for every pass and scope a game opens (more than 128 region and 64 counter names by 2026-12-24) with
-    // headroom; a name past the limit is added to the last slot, which makes that slot's numbers wrong.
+    /**
+     * Room for every pass and scope a game opens (more than 128 region and 64 counter names by 2026-12-24) with
+     * headroom; a name past the limit is added to the last slot, which makes that slot's numbers wrong.
+     */
     static constexpr std::uint32_t kMaxRegions = 256U;
     static constexpr std::uint32_t kMaxCounters = 128U;
     static constexpr std::uint32_t kMaxReportHooks = 4U;
 
-    /** True when SCFA_GPU_PROFILE is set (read once). */
+    /**
+     * True when SCFA_GPU_PROFILE is set (read once).
+     */
     [[nodiscard]] static bool Enabled() noexcept
     {
       static const bool sEnabled = ReadInterval() > 0;
@@ -42,11 +47,15 @@ namespace scfa::gal
 
     [[nodiscard]] static RenderProfiler& Get() noexcept;
 
-    /** The profiler's clock, for callers that keep their own totals (see `AddReportHook`). */
+    /**
+     * The profiler's clock, for callers that keep their own totals (see `AddReportHook`).
+     */
     [[nodiscard]] static std::int64_t NowTicks() noexcept;
     [[nodiscard]] static double TicksToMilliseconds(std::int64_t ticks) noexcept;
 
-    /** The region index for `name` (a string literal), registered on first use. */
+    /**
+     * The region index for `name` (a string literal), registered on first use.
+     */
     [[nodiscard]] std::uint32_t Region(const char* name) noexcept;
 
     /**
@@ -56,9 +65,13 @@ namespace scfa::gal
     void BeginRegion(std::uint32_t region, bool measureGpu = true) noexcept;
     void EndRegion(std::uint32_t region, bool measureGpu = true) noexcept;
 
-    /** The counter index for `name` (a string literal), registered on first use. */
+    /**
+     * The counter index for `name` (a string literal), registered on first use.
+     */
     [[nodiscard]] std::uint32_t Counter(const char* name) noexcept;
-    /** Adds to a counter; the log gives each counter's total per frame. */
+    /**
+     * Adds to a counter; the log gives each counter's total per frame.
+     */
     void AddCount(
       const std::uint32_t counter,
       const std::uint64_t amount
@@ -74,7 +87,9 @@ namespace scfa::gal
     using ReportHook = void (*)(double frames);
     void AddReportHook(ReportHook hook) noexcept;
 
-    /** Backends report resolved GPU times here, possibly frames later. */
+    /**
+     * Backends report resolved GPU times here, possibly frames later.
+     */
     void AddGpuTime(std::uint32_t region, double milliseconds) noexcept;
     /**
      * Pixel-shader invocations and rasterised primitives of one region call
@@ -82,18 +97,26 @@ namespace scfa::gal
      */
     void
     AddGpuPipelineStatistics(std::uint32_t region, std::uint64_t pixelInvocations, std::uint64_t primitives) noexcept;
-    /** SCFA_GPU_PROFILE_PIXELS=1: backends also count pixels and primitives per region (read once). */
+    /**
+     * SCFA_GPU_PROFILE_PIXELS=1: backends also count pixels and primitives per region (read once).
+     */
     [[nodiscard]] static bool PixelStatisticsEnabled() noexcept;
-    /** GPU time of one whole frame (first command to Present), possibly frames later. */
+    /**
+     * GPU time of one whole frame (first command to Present), possibly frames later.
+     */
     void AddGpuFrameTime(double milliseconds) noexcept;
 
-    /** Added in our engine implementation: the frame being made applies one more sim beat (CWldSession::DoBeat). */
+    /**
+     * Added in our engine implementation: the frame being made applies one more sim beat (CWldSession::DoBeat).
+     */
     void NoteBeat() noexcept
     {
       ++mFrameBeats;
     }
 
-    /** One frame ended: `frame` is its draw statistics. Logs every interval. */
+    /**
+     * One frame ended: `frame` is its draw statistics. Logs every interval.
+     */
     void EndFrame(const DrawStatistics& frame) noexcept;
 
     /**
@@ -128,6 +151,7 @@ namespace scfa::gal
       double gpuMilliseconds = 0.0;
       double maxGpuMilliseconds = 0.0; // the slowest single sample of the interval
       std::uint32_t gpuSamples = 0U;
+      PassTimes gpuFrameTimes; // the interval's frames, for the middle one
       // Draw calls and upload bytes submitted inside the region (outermost call only).
       std::uint32_t drawsAtStart = 0U;
       std::uint64_t uploadAtStart = 0U;
@@ -136,7 +160,9 @@ namespace scfa::gal
       std::uint64_t pixels = 0U;
       std::uint64_t primitives = 0U;
       std::uint32_t statisticsSamples = 0U;
-      // CPU-only regions (CpuProfileScope): the slowest call of the interval.
+      /**
+       * CPU-only regions (CpuProfileScope): the slowest call of the interval.
+       */
       bool cpuOnly = false;
       std::int64_t maxCallTicks = 0;
     };
@@ -156,6 +182,7 @@ namespace scfa::gal
     std::uint32_t mFrames = 0U;
     double mGpuFrameMilliseconds = 0.0;
     std::uint32_t mGpuFrames = 0U;
+    std::uint32_t mGpuFramesSeen = 0U; // never starts over: tells the frame a pass was timed in
     std::uint64_t mUploadBytes = 0U;
     std::uint64_t mStateChanges = 0U;
     std::uint64_t mDrawCalls = 0U;
@@ -207,7 +234,9 @@ namespace scfa::gal
     std::uint32_t mRegion = kNoRegion;
   };
 
-  /** Brackets one render pass (see `RenderProfiler`). `name` must be a string literal. */
+  /**
+   * Brackets one render pass (see `RenderProfiler`). `name` must be a string literal.
+   */
   class RenderProfileScope
   {
   public:

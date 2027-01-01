@@ -38,7 +38,11 @@ if [ ! -s "$unpack/scfa-re.png" ]; then
   failed=1
 fi
 if [ ! -s "$unpack/scfa-ui.nx2" ]; then
-  echo "check-package: FAILED: scfa-ui.nx2, the interface's textures, is missing" >&2
+  echo "check-package: FAILED: scfa-ui.nx2, the interface's typeface and logo, is missing" >&2
+  failed=1
+fi
+if ! grep -qxE '[0-9]+ [0-9]+' "$unpack/faf-game-versions"; then
+  echo "check-package: FAILED: faf-game-versions, by which FAF's client starts the engine, is not two numbers" >&2
   failed=1
 fi
 for image in "${images[@]}"; do

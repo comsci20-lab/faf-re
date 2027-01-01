@@ -39,7 +39,9 @@ namespace scfa::editor
       );
     }
 
-    /** Windows 11's caption glyphs, drawn with lines one pixel wide at 10 px, scaled with the UI. */
+    /**
+     * Windows 11's caption glyphs, drawn with lines one pixel wide at 10 px, scaled with the UI.
+     */
     void DrawCaptionGlyph(
       ImDrawList* const dl,
       const EdHit which,

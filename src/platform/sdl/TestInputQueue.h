@@ -28,13 +28,17 @@ namespace platform::window::sdl
     Uint32 firstRejectedType = 0;
     Uint64 lastIssuedTimestamp = 0;
 
-    /** A new script may start while the last release is still queued. */
+    /**
+     * A new script may start while the last release is still queued.
+     */
     void Reset() noexcept
     {
       *this = {.lastIssuedTimestamp = lastIssuedTimestamp};
     }
 
-    /** Every automatic stamp follows earlier presses, even when SDL's clock has not advanced. */
+    /**
+     * Every automatic stamp follows earlier presses, even when SDL's clock has not advanced.
+     */
     [[nodiscard]] Uint64 NextTimestamp() const noexcept
     {
       const Uint64 next = lastIssuedTimestamp + (lastIssuedTimestamp != std::numeric_limits<Uint64>::max());
@@ -74,7 +78,9 @@ namespace platform::window::sdl
       return false;
     }
 
-    /** @brief Compare the scripted fields before and after SDL callbacks, excluding padding. */
+    /**
+     * @brief Compare the scripted fields before and after SDL callbacks, excluding padding.
+     */
     [[nodiscard]] static bool MatchesSubmission(
       const SDL_Event& requested,
       const SDL_Event& actual
@@ -120,9 +126,11 @@ namespace platform::window::sdl
     }
 
   private:
-    // SDL transfers a temporary string to the first event that queues its address in a string field.
-    // A filter or watch on this thread can insert that owner before ours. Keep the owner and
-    // independently stored strings, even with equal contents.
+    /**
+     * SDL transfers a temporary string to the first event that queues its address in a string field.
+     * A filter or watch on this thread can insert that owner before ours. Keep the owner and
+     * independently stored strings, even with equal contents.
+     */
     [[nodiscard]] static bool KeepFirstTextOwner(
       const char* text
     )
@@ -160,9 +168,11 @@ namespace platform::window::sdl
       return owners.count == 1;
     }
 
-    // The pinned SDL calls its filter and watches in registration order before it appends.
-    // A callback can append a verbatim copy first. Stamp only our own pointer after those
-    // callbacks. Later copies follow it. A successful press never scans the queue.
+    /**
+     * The pinned SDL calls its filter and watches in registration order before it appends.
+     * A callback can append a verbatim copy first. Stamp only our own pointer after those
+     * callbacks. Later copies follow it. A successful press never scans the queue.
+     */
     struct PressStamp
     {
       SDL_Event* event;

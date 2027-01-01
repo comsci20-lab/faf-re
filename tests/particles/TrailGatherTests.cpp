@@ -16,7 +16,9 @@ namespace
   using moho::TrailRun;
   constexpr std::uint32_t kEmpty = ~0U;
 
-  // Segment `at` of buffer `buffer` as one number.
+  /**
+   * Segment `at` of buffer `buffer` as one number.
+   */
   [[nodiscard]] std::uint32_t Segment(
     const std::size_t buffer,
     const std::uint32_t at

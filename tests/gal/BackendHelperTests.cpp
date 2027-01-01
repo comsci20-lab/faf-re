@@ -43,7 +43,9 @@ namespace backend = scfa::gal::backend;
 
 namespace
 {
-  /** Sets an environment variable for one test and restores it afterwards. */
+  /**
+   * Sets an environment variable for one test and restores it afterwards.
+   */
   class ScopedEnvironment
   {
   public:

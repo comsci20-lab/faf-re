@@ -44,7 +44,9 @@ namespace
     return std::fabs(a - b) <= eps;
   }
 
-  // A CreateLightParticle flash: constant size, no motion.
+  /**
+   * A CreateLightParticle flash: constant size, no motion.
+   */
   Emission Flash(
     const float size,
     const float birth = 0.0f,
@@ -60,7 +62,9 @@ namespace
     return e;
   }
 
-  // sizes taken from the calibration table in LightModel.h
+  /**
+   * sizes taken from the calibration table in LightModel.h
+   */
   constexpr float kNukeSize = 300.0f;
   constexpr float kT3Size = 20.0f;
   constexpr float kT2Size = 5.0f;

@@ -15,7 +15,9 @@ using platform::shell::QuitAnswer;
 using platform::shell::QuitBy;
 using platform::shell::QuitByReason;
 
-// Cmd+Q, Quit in the Dock, Alt+F4, the window's button and a taskbar's Close, minimized or not.
+/**
+ * Cmd+Q, Quit in the Dock, Alt+F4, the window's button and a taskbar's Close, minimized or not.
+ */
 TEST(
   QuitRequest,
   APlayerIsAskedInEveryMatch
@@ -28,7 +30,9 @@ TEST(
   }
 }
 
-// A logout, a shutdown or a signal gets no question, whatever the game does.
+/**
+ * A logout, a shutdown or a signal gets no question, whatever the game does.
+ */
 TEST(
   QuitRequest,
   TheSystemIsNeverAskedBack
@@ -50,7 +54,9 @@ TEST(
   EXPECT_EQ(AnswerQuit(QuitBy::Program, false, true), QuitAnswer::End);
 }
 
-// As before: the menu's own question, which nobody would see in a minimized window.
+/**
+ * As before: the menu's own question, which nobody would see in a minimized window.
+ */
 TEST(
   QuitRequest,
   OutsideAMatchAWindowAsksWhenItIsSeen

@@ -30,18 +30,26 @@
 
 namespace moho
 {
-  // Defined with `ISSUE_Command` (UserCommandIssue.cpp); `T* const` parameters, see CWldSessionCommands.cpp.
+  /**
+   * Defined with `ISSUE_Command` (UserCommandIssue.cpp); `T* const` parameters, see CWldSessionCommands.cpp.
+   */
   [[nodiscard]] std::uint32_t*
   AllocatePackedCommandIdFromManager(CommandManager* const commandManager, std::uint32_t* const outCommandId) noexcept;
 
   namespace
   {
-    /// A planned factory and a new unit with its blueprint are the same structure within this distance
-    /// (x, z). The sim builds at the order's position, so they meet exactly; the slack covers float noise.
+    /**
+     * A planned factory and a new unit with its blueprint are the same structure within this distance
+     * (x, z). The sim builds at the order's position, so they meet exactly; the slack covers float noise.
+     */
     constexpr float kNewUnitMatchDistance = 2.0f;
-    /// Two build orders of one blueprint within this distance (x, z) are for the same factory.
+    /**
+     * Two build orders of one blueprint within this distance (x, z) are for the same factory.
+     */
     constexpr float kSameSiteDistance = 1.0f;
-    /// Beats in a row a builder's command may be missing from its queue before the builder is dropped.
+    /**
+     * Beats in a row a builder's command may be missing from its queue before the builder is dropped.
+     */
     constexpr std::uint8_t kBuilderGraceBeats = 3;
 
     [[nodiscard]] float GroundDistanceSq(
@@ -62,7 +70,9 @@ namespace moho
       return Vector3f{pos.x, pos.y, pos.z};
     }
 
-    /// Half the footprint (x, z) of a planned factory: its skirt, or a T1 factory's when the blueprint has none.
+    /**
+     * Half the footprint (x, z) of a planned factory: its skirt, or a T1 factory's when the blueprint has none.
+     */
     void FootprintHalfSize(
       const REntityBlueprint* const bp,
       float& halfX,
@@ -105,7 +115,9 @@ namespace moho
         EntityCategory::HasBlueprint(bp, structures);
     }
 
-    /// Whether a unit of the focus army with blueprint `bp` already stands at `pos`.
+    /**
+     * Whether a unit of the focus army with blueprint `bp` already stands at `pos`.
+     */
     [[nodiscard]] bool OwnUnitStandsAt(
       CWldSession& session,
       const REntityBlueprint* const bp,
@@ -128,7 +140,9 @@ namespace moho
       return false;
     }
 
-    /// Puts `replacement` (or nothing) in `from`'s place in the selection, when `from` is selected.
+    /**
+     * Puts `replacement` (or nothing) in `from`'s place in the selection, when `from` is selected.
+     */
     void ReplaceInSelection(
       CWldSession& session,
       UserUnit* const from,
@@ -146,8 +160,10 @@ namespace moho
       session.SetSelection(selection);
     }
 
-    /// Puts a planned factory's client-only unit at the proxy's spot: its transforms, and bounds of the
-    /// blueprint's skirt so the world view can hover it.
+    /**
+     * Puts a planned factory's client-only unit at the proxy's spot: its transforms, and bounds of the
+     * blueprint's skirt so the world view can hover it.
+     */
     void PlaceProxyUnit(
       UserUnit& unit,
       const PlannedUnitProxy& proxy
@@ -171,8 +187,10 @@ namespace moho
       unit.mSpatialDbEntry.UpdateBounds(bounds);
     }
 
-    /// The client-only unit that shows a planned factory: zero health and progress, no strategic icon,
-    /// placed by `PlaceProxyUnit`.
+    /**
+     * The client-only unit that shows a planned factory: zero health and progress, no strategic icon,
+     * placed by `PlaceProxyUnit`.
+     */
     [[nodiscard]] UserUnit* CreateProxyUnit(
       CWldSession& session,
       const PlannedUnitProxy& proxy
@@ -219,7 +237,9 @@ namespace moho
       return unit;
     }
 
-    /// Deletes one rally-line helper and returns its id to the command id pool and out of the client-only set.
+    /**
+     * Deletes one rally-line helper and returns its id to the command id pool and out of the client-only set.
+     */
     void DeleteRallyHelper(
       CWldSession* const session,
       RallyPointOrder& order
@@ -237,8 +257,10 @@ namespace moho
       order.helperId = 0;
     }
 
-    /// Deletes the rally-line helpers the proxy owns. Without a session (its end) only the ids are released:
-    /// the session deletes its helpers itself, and the next one hands the same ids out again.
+    /**
+     * Deletes the rally-line helpers the proxy owns. Without a session (its end) only the ids are released:
+     * the session deletes its helpers itself, and the next one hands the same ids out again.
+     */
     void DeleteRallyHelpers(
       CWldSession* const session,
       PlannedUnitProxy& proxy

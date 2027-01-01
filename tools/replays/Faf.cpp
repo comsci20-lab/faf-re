@@ -17,7 +17,9 @@ namespace scfa::replays
 {
   namespace
   {
-    // FAF refuses a program that doesn't say who it is.
+    /**
+     * FAF refuses a program that doesn't say who it is.
+     */
     constexpr const char* kUserAgent = "scfa-re-parity-data/1.0 (+https://github.com/Draiget/scfa-re)";
     constexpr int kAttempts = 3;
 
@@ -40,7 +42,9 @@ namespace scfa::replays
 
   // ---- Downloads ----
 
-  // Many folders of maps have a blank in their name.
+  /**
+   * Many folders of maps have a blank in their name.
+   */
   std::string Quoted(
     std::string_view text,
     std::string_view safe

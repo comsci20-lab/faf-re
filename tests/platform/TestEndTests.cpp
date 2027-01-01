@@ -28,7 +28,9 @@ namespace
     std::string text;
   };
 
-  /// Starts this program through scfa_test_end; `how` is what its first planted test does.
+  /**
+   * Starts this program through scfa_test_end; `how` is what its first planted test does.
+   */
   Ended Planted(
     const std::string& how,
     const std::string& program = gSelf

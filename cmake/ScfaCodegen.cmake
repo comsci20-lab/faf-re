@@ -21,8 +21,8 @@
 #
 #  - Undefined behaviour MSVC does not exploit stays unexploited: no type-based alias analysis, wrapping signed overflow,
 #    null checks kept, no forward-progress assumption for loops, and no "unreachable" after a missing return. A float
-#    outside the range of its integer gives the nearest integer and NaN gives 0, on every system. MSVC's code gives
-#    0x80000000 there: https://github.com/Draiget/scfa-re/issues/958 is about the places where that matters.
+#    outside the range of its integer gives the nearest integer and NaN gives 0, on every system. The original's code gives
+#    0x80000000 there (cvttss2si), so code that must match it calls fa::TruncateToInt.
 
 add_library(scfa_codegen INTERFACE)
 

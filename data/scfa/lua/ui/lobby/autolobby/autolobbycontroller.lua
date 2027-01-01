@@ -95,7 +95,7 @@ do
 end
 
 -- Carried players (issue #722, docs/network/CARRIED_PLAYERS_LOBBY.md): a matchmaker game has no player who sets options,
--- so the match's own game option ScfaCarriedPlayers, "On", turns the mode on. FAF's controller puts the game options of
+-- so the match's own game option ScfaCarriedPlayers, "On", turns the mode on, and ScfaOwnPrograms Crash Protection. FAF's controller puts the game options of
 -- the command line into GameOptions, and the host's hold for every player. The host's game tells the engine as it starts
 -- hosting, and every player's screen says who simulates and who is carried by whom, or, with the mode on, why every PC
 -- simulates. FAF's controller launches five seconds after every player is ready, so the line is there before the start.
@@ -119,6 +119,9 @@ do
         -- Not in a game on a server, which simulates itself.
         if Callable(self.SetCarriedPlayers) and not rawget(_G, 'ServerLobbySession') then
             self:SetCarriedPlayers(self.GameOptions.ScfaCarriedPlayers == 'On')
+            if Callable(self.SetOwnPrograms) then -- Crash Protection
+                self:SetOwnPrograms(self.GameOptions.ScfaOwnPrograms == 'On')
+            end
         end
     end
 

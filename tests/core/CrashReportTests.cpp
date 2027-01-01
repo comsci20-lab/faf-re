@@ -14,6 +14,7 @@
 
 #include "platform/PlatformDefines.h"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -27,8 +28,12 @@
 #include <thread>
 #include <gtest/gtest.h>
 
+#include "CommitLimit.h"
 #include "lua/LuaObject.h"
+#include "lua/LuaPrimitives.h"
+#include "scfa/core/diagnostics/CrashHooks.h"
 #include "scfa/core/diagnostics/CrashReport.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/utils/BackgroundLogFile.h"
 #include "scfa/core/utils/Global.h"
 
@@ -40,11 +45,11 @@
 #include <cstdlib>
 #include <dlfcn.h>
 #include <sys/resource.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include "platform/posix/KeptSignalHandlers.h"
 #include "platform/posix/SystemPosix.h"
-#include "scfa/core/diagnostics/CrashHooks.h"
 #endif
 
 // Counts what a thread takes from glibc's heap: the program's own malloc is the one the C library calls too. The
@@ -104,8 +109,10 @@ void free(
 
 namespace
 {
-  /// What the die handler saw, from both threads: a report is written for every assertion that fails while none is
-  /// being written.
+  /**
+   * What the die handler saw, from both threads: a report is written for every assertion that fails while none is
+   * being written.
+   */
   struct DieHandlerLog
   {
     std::atomic<int> calls = 0;
@@ -122,19 +129,25 @@ namespace
   DieHandlerLog gDieLog{};
   thread_local bool tInSection = false;
 
-  /// The fatal report the asserting section starts on another thread, and its result (read after the join).
+  /**
+   * The fatal report the asserting section starts on another thread, and its result (read after the join).
+   */
   const scfa::diag::CrashReportContext* gFatalCrash = nullptr;
   std::thread gFatalThread;
   bool gFatalWritten = false;
   std::string gFatalReportPath;
   std::string gAssertReportPath; // seen inside the assertion's report, while it holds the writer
 
-  /// The crash that section starts on a third thread while the fatal report is being written, and how long that report
-  /// was when the crash had its answer: the process ends then.
+  /**
+   * The crash that section starts on a third thread while the fatal report is being written, and how long that report
+   * was when the crash had its answer: the process ends then.
+   */
   std::thread gSecondCrash;
   std::uintmax_t gReportAtSecondCrash = 0;
 
-  /// The game's die handler, minus the dialog: the report for the message.
+  /**
+   * The game's die handler, minus the dialog: the report for the message.
+   */
   void WriteReportForDie(
     const char* const message
   )
@@ -156,9 +169,11 @@ namespace
     return std::filesystem::file_size(scfa::diag::CrashLatestReportPath(), ignored);
   }
 
-  /// A section whose writer fails an assertion, as engine code reached from a section can: that report is refused.
-  /// In the first report (the assertion's) it also starts the fatal report on another thread, which must wait, and in
-  /// the fatal one a second crash.
+  /**
+   * A section whose writer fails an assertion, as engine code reached from a section can: that report is refused.
+   * In the first report (the assertion's) it also starts the fatal report on another thread, which must wait, and in
+   * the fatal one a second crash.
+   */
   void AssertingSection(
     std::FILE* sink,
     const scfa::diag::CrashSectionInfo&
@@ -195,9 +210,10 @@ namespace
     return text.str();
   }
 
-#if SCFA_PLATFORM_POSIX
-  /// The game may lie beside this program, and so may its crash reports: afterwards they are as before, and those that
-  /// name this program are gone.
+  /**
+   * The game may lie beside this program, and so may its crash reports: afterwards they are as before, and those that
+   * name this program are gone.
+   */
   class OwnReports
   {
   public:
@@ -238,7 +254,7 @@ namespace
       const std::filesystem::path& report
     )
     {
-      return ReadAll(report.c_str()).contains("scfa_core_tests"); // in its exe line, or in its stack
+      return ReadAll(report.string().c_str()).contains("scfa_core_tests"); // in its exe line, or in its stack
     }
 
     static std::set<std::filesystem::path> Reports()
@@ -264,10 +280,11 @@ namespace
     std::set<std::filesystem::path> before_;
     std::filesystem::path aside_;
   };
-#endif
 
-  /// A failed assertion, a fatal report from another thread while the assertion's is written, then the paths:
-  /// returns the assertion's report path.
+  /**
+   * A failed assertion, a fatal report from another thread while the assertion's is written, then the paths:
+   * returns the assertion's report path.
+   */
   std::string ReportAnAssertionAndACrash(
     const scfa::diag::CrashReportContext& crash
   )
@@ -300,7 +317,9 @@ namespace
     return assertPath;
   }
 
-  /// After the fatal report, nothing writes another: a second fatal one, or an assertion.
+  /**
+   * After the fatal report, nothing writes another: a second fatal one, or an assertion.
+   */
   void ExpectWriterClosed(
     const scfa::diag::CrashReportContext& crash
   )
@@ -330,7 +349,9 @@ namespace
     std::println(sink, "late section text");
   }
 
-  /// A report as a failed assertion writes it: not fatal, so the writer takes the next one.
+  /**
+   * A report as a failed assertion writes it: not fatal, so the writer takes the next one.
+   */
   void WriteAssertionReport(
     const char* const message
   )
@@ -340,7 +361,9 @@ namespace
     EXPECT_TRUE(scfa::diag::WriteCrashReport(context));
   }
 
-  /// Takes the lock of the process heap and keeps it for a while.
+  /**
+   * Takes the lock of the process heap and keeps it for a while.
+   */
   void HoldHeapLock()
   {
     (void)::HeapLock(::GetProcessHeap());
@@ -365,8 +388,10 @@ namespace
     ::SetLastError(0);
   }
 
-  /// Ends the program when the report does not: no end of it after 60 s (loading this program's symbols alone takes up
-  /// to 15 s). No stdio and no allocation, as the report that hangs has stopped a thread that may hold their locks.
+  /**
+   * Ends the program when the report does not: no end of it after 60 s (loading this program's symbols alone takes up
+   * to 15 s). No stdio and no allocation, as the report that hangs has stopped a thread that may hold their locks.
+   */
   void EndAHangingReport(
     const HANDLE reported
   )
@@ -381,11 +406,286 @@ namespace
   }
 
 #endif
+  constexpr int kReported = 9;
+
+  /**
+   * The game's hooks and its die handler, without the window of the report.
+   */
+  void InstallAsTheGame()
+  {
+#if SCFA_PLATFORM_WINDOWS
+    (void)::SetEnvironmentVariableA("SCFA_MINIDUMP", "0");
+    scfa::diag::sCrashReportDialog = nullptr;
+#endif
+    scfa::diag::InstallCrtDiagnosticHooks();
+    (void)scfa::SetDieHandler([](const char* const message) {
+      scfa::diag::CrashReportContext context{};
+      context.reason = message;
+      scfa::diag::HandleFatalPath(context);
+      std::_Exit(kReported);
+    });
+    scfa::RefusalsEndTheProgram();
+  }
+
+  /**
+   * A way on which refused memory ends the game (issue #1415), and what the report says of it.
+   */
+  struct WayOut
+  {
+    const char* name;
+    void (*take)();
+    const char* reason;
+  };
+  constexpr WayOut kWaysOut[] = {
+    {"at the request itself",
+     [] {
+    try {
+      scfa::MemoryRefused::Throw(4321);
+    } catch (...) {}
+  },
+     "The system gave no memory: 4321 bytes were asked for"},
+    {"the main function",
+     [] {
+    try {
+      throw std::bad_alloc(); // of a library with a heap of its own
+    } catch (const std::bad_alloc& refusal) {
+      scfa::EndGameForRefusedMemory(refusal);
+    }
+  },
+     "The system gave no memory (how much was asked for is not known)"},
+    {"the border of the scripts",
+     [] {
+    const LuaPlus::LuaState vm(LuaPlus::LuaState::LIB_BASE);
+    lua_pushcclosure(vm.m_state, [](lua_State*) -> int {
+      throw std::bad_alloc();
+    }, 0);
+    (void)LuaCallProtected(vm.m_state, 0, 0);
+  },
+     "The system gave no memory (how much was asked for is not known)"},
+    {"with no memory for the report either",
+     [] {
+#if !__has_feature(address_sanitizer) && !__has_feature(thread_sanitizer)
+    const NoMemoryLeft none(sizeof(void*));
+    if (none.Holds()) {
+      for (int i = 0; i < 1'000'000; ++i) {
+        (void)::operator new(4096);
+      }
+    }
+#endif
+    scfa::MemoryRefused::Throw(4096); // macOS keeps to no limit, and a sanitizer needs memory of its own
+  },
+     "The system gave no memory: 4096 bytes were asked for"},
+    {"with none, in a function that promises no exception", []() noexcept {
+    const scfa::MayBeRefused without(scfa::RefusableRequest::LogLine); // so that the request itself ends nothing
+#if !__has_feature(address_sanitizer) && !__has_feature(thread_sanitizer)
+    const NoMemoryLeft none(sizeof(void*));
+    if (none.Holds()) {
+      for (int i = 0; i < 1'000'000; ++i) {
+        (void)::operator new(4096);
+      }
+    }
+#endif
+    scfa::MemoryRefused::Throw(4096);
+  }, "The system gave no memory"},
+  };
+
+  /**
+   * Whether the newest report gives `reason` for the end, in the line of its own, and no part of it is left out.
+   */
+  ::testing::AssertionResult ReportSays(
+    const std::string& reason
+  )
+  {
+    const std::string report = ReadAll(scfa::diag::CrashLatestReportPath());
+    constexpr const char* kLine = SCFA_PLATFORM_WINDOWS ? "Reason    : " : "\nreason: ";
+    return report.contains(kLine + reason) && !report.contains("is left out: there is no memory")
+      ? ::testing::AssertionSuccess()
+      : ::testing::AssertionFailure() << "the report: " << report;
+  }
 } // namespace
 
+/**
+ * As the game's exception filter does: it writes the report by itself, without any of the ways above.
+ */
+TEST(
+  CrashReportEndDeathTest,
+  AThreadWithoutMemoryDoesNotCutOffACrashsReport
+)
+{
+  GTEST_FLAG_SET(death_test_style, "threadsafe");
+  const OwnReports reports;
+  EXPECT_EXIT(
+    {
+      InstallAsTheGame();
+      (void)scfa::SetDieHandler([](const char*) {
+        std::_Exit(3);
+      });
+      if (!scfa::diag::WriteCrashReport({})) {
+        std::_Exit(4);
+      }
+      std::atomic<bool> asks{false};
+      std::thread([&asks] {
+        asks.store(true);
+        scfa::MemoryRefused::Throw(99);
+      }).detach();
+      while (!asks.load()) {
+        std::this_thread::yield();
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(300)); // the report's window is open meanwhile
+      std::_Exit(kReported);
+    },
+    ::testing::ExitedWithCode(kReported),
+    ""
+  );
+}
+
 #if SCFA_PLATFORM_WINDOWS
-// The report stops each other thread to read its stack. A stopped thread may hold a lock that the stack walk takes.
-// Stands before the fatal report of the next test, after which none is written.
+/**
+ * Refused memory that no handler gets to (issue #1415). The files that the ended program leaves go again.
+ */
+TEST(
+  CrashReportDeathTest,
+  TheReportNamesTheMemoryThatWasRefused
+)
+{
+  GTEST_FLAG_SET(death_test_style, "threadsafe");
+  const std::filesystem::path latest = scfa::diag::CrashLatestReportPath();
+  const auto files = [&latest] {
+    std::set<std::filesystem::path> found;
+    for (const auto& file : std::filesystem::directory_iterator(latest.parent_path())) {
+      if (file.path().filename().string().starts_with("scfa_crash")) {
+        found.insert(file.path());
+      }
+    }
+    return found;
+  };
+  const std::set<std::filesystem::path> before = files();
+  EXPECT_EXIT(
+    {
+      (void)::SetEnvironmentVariableA("SCFA_MINIDUMP", "0");
+      scfa::diag::sCrashReportDialog = nullptr;
+      scfa::diag::InstallCrtDiagnosticHooks();
+      []() noexcept {
+        scfa::MemoryRefused::Throw(4321);
+      }();
+    },
+    ::testing::ExitedWithCode(3), // abort's
+    ""
+  );
+  const std::string report = ReadAll(latest.string().c_str());
+  EXPECT_NE(report.find("Reason    : The system gave no memory"), std::string::npos) << report;
+  EXPECT_NE(report.find("4321 bytes were asked for"), std::string::npos) << report;
+  for (const WayOut& way : kWaysOut) {
+    std::error_code none;
+    std::filesystem::remove(latest, none);
+    EXPECT_DEATH( // std::terminate ends it with abort, the others with kReported
+      {
+        InstallAsTheGame();
+        way.take();
+      },
+      ""
+    ) << way.name;
+    EXPECT_TRUE(ReportSays(way.reason)) << way.name;
+  }
+  for (const std::filesystem::path& file : files()) {
+    if (!before.contains(file)) {
+      std::error_code ignored;
+      std::filesystem::remove(file, ignored);
+    }
+  }
+}
+
+/**
+ * Ends with kReported when the window after the report opens.
+ */
+#if !__has_feature(address_sanitizer) && !__has_feature(thread_sanitizer)
+[[noreturn]] static void CrashWithoutMemory()
+{
+  InstallAsTheGame();
+  (void)::SetEnvironmentVariableA("SCFA_MINIDUMP", "1");
+  scfa::diag::sCrashReportDialog = [](const char*) {
+    std::_Exit(kReported);
+  };
+  CONTEXT context{};
+  ::RtlCaptureContext(&context);
+  EXCEPTION_RECORD record{};
+  record.ExceptionCode = EXCEPTION_ACCESS_VIOLATION;
+  record.ExceptionAddress = reinterpret_cast<void*>(&ReadAll);
+  EXCEPTION_POINTERS pointers{&record, &context};
+  scfa::diag::CrashReportContext crash{};
+  crash.exceptionInfo = &pointers;
+  const NoMemoryLeft none(sizeof(void*));
+  if (none.Holds()) {
+    scfa::diag::HandleFatalPath(crash);
+  }
+  std::_Exit(4);
+}
+#endif
+
+/**
+ * A crash of its own in a program that has used up its memory. The stack comes without function names; the dump and the
+ * window follow the report.
+ */
+TEST(
+  CrashReportEndDeathTest,
+  ACrashWithoutMemoryHasItsStackAndGetsToTheWindow
+)
+{
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+  GTEST_SKIP() << "cannot work here: a sanitizer needs memory of its own for each block";
+#else
+  GTEST_FLAG_SET(death_test_style, "threadsafe");
+  const OwnReports reports;
+  EXPECT_EXIT(CrashWithoutMemory(), ::testing::ExitedWithCode(kReported), "");
+  const std::string report = ReadAll(scfa::diag::CrashLatestReportPath());
+  EXPECT_TRUE(report.contains("[fault]   #03 ")) << report;
+  EXPECT_FALSE(report.contains(".cpp:")) << "a name from the symbols, for which there was no memory: " << report;
+  EXPECT_TRUE(report.contains(" ntdll.dll")) << report;
+#endif
+}
+
+/**
+ * The list was cut off with the program's end: the system's snapshot of the modules needs memory.
+ */
+TEST(
+  CrashReport,
+  NamesTheModulesWithoutMemory
+)
+{
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+  GTEST_SKIP() << "cannot work here: a sanitizer needs memory of its own for each block";
+#else
+  std::FILE* const list = std::tmpfile();
+  ASSERT_NE(list, nullptr);
+  std::array<char, 4096> buffer{};
+  ASSERT_EQ(std::setvbuf(list, buffer.data(), _IOFBF, buffer.size()), 0);
+  bool held = false;
+  bool symbols = true;
+  {
+    const NoMemoryLeft none(sizeof(void*));
+    held = none.Holds();
+    symbols = scfa::diag::DiagSymbolsReady();
+    scfa::diag::WriteModuleList(list);
+  }
+  EXPECT_TRUE(held);
+  EXPECT_FALSE(symbols) << "the system's symbol library ends a program that has no memory for it";
+  EXPECT_TRUE(scfa::diag::DiagSymbolsReady()) << "with memory the stacks have names";
+  std::string text(64 * 1024, '\0');
+  std::rewind(list);
+  text.resize(std::fread(text.data(), 1, text.size(), list));
+  (void)std::fclose(list);
+
+  std::array<char, MAX_PATH> program{};
+  ASSERT_NE(::GetModuleFileNameA(nullptr, program.data(), MAX_PATH), 0U);
+  EXPECT_TRUE(text.contains(std::filesystem::path(program.data()).filename().string())) << text;
+  EXPECT_TRUE(text.contains("ntdll.dll")) << text;
+#endif
+}
+
+/**
+ * The report stops each other thread to read its stack. A stopped thread may hold a lock that the stack walk takes.
+ * Stands before the fatal report of the next test, after which none is written.
+ */
 TEST(
   CrashReport,
   EndsWhileAnotherThreadHoldsTheHeapLock
@@ -541,7 +841,9 @@ TEST(
 
 namespace
 {
-  /// A crash in a process of its own.
+  /**
+   * A crash in a process of its own.
+   */
   class CrashReportDeathTest : public ::testing::Test
   {
   protected:
@@ -551,7 +853,9 @@ namespace
       diagLogBefore_ = ReadAll(scfa::diag::DiagLogPath()).size();
     }
 
-    /** What the crash added to scfa_diag.log. */
+    /**
+     * What the crash added to scfa_diag.log.
+     */
     [[nodiscard]] std::string DiagLog() const
     {
       return ReadAll(scfa::diag::DiagLogPath()).substr(diagLogBefore_);
@@ -567,15 +871,19 @@ namespace
     std::size_t diagLogBefore_ = 0;
   };
 
-  /// Memory no one may touch, for a fault at a known address.
+  /**
+   * Memory no one may touch, for a fault at a known address.
+   */
   void* NoAccess()
   {
     return reinterpret_cast<void*>(0x1000);
   }
 
-  /// The fault has to come from this line. A volatile write is an atomic one here (-fms-volatile), which goes through
-  /// ThreadSanitizer's runtime even with no_sanitize("thread"): the fault came while the runtime held a lock that the
-  /// report's snprintf needs, and macOS ended the program for it.
+  /**
+   * The fault has to come from this line. A volatile write is an atomic one here (-fms-volatile), which goes through
+   * ThreadSanitizer's runtime even with no_sanitize("thread"): the fault came while the runtime held a lock that the
+   * report's snprintf needs, and macOS ended the program for it.
+   */
   [[clang::disable_sanitizer_instrumentation, gnu::noinline]] void WriteTo(
     void* const place
   )
@@ -585,8 +893,10 @@ namespace
 
   void* gFaultsAt = nullptr;
 
-  /// The system's own handler on a phone, which the engine's takes the place of: ends the process with 3 for a fault
-  /// with its address, 4 for an abort.
+  /**
+   * The system's own handler on a phone, which the engine's takes the place of: ends the process with 3 for a fault
+   * with its address, 4 for an abort.
+   */
   void SystemHandler(
     const int signalNumber,
     siginfo_t* const info,
@@ -626,8 +936,10 @@ namespace
 
   std::atomic<bool> gCrashNow{false};
 
-  /// A thread that crashes once CrashingThreadSection says so. Started before the first crash: a crash handler may not
-  /// start one.
+  /**
+   * A thread that crashes once CrashingThreadSection says so. Started before the first crash: a crash handler may not
+   * start one.
+   */
   void StartTheOtherThread()
   {
     std::thread([] {
@@ -638,7 +950,9 @@ namespace
     }).detach();
   }
 
-  /// Another thread crashes while the report is being written, which then goes on for a while.
+  /**
+   * Another thread crashes while the report is being written, which then goes on for a while.
+   */
   void CrashingThreadSection(
     std::FILE* const sink,
     const scfa::diag::CrashSectionInfo&
@@ -650,7 +964,9 @@ namespace
   }
 
 #if CORE_TESTS_COUNT_HEAP
-  /// Where the crash goes after the engine: ends the process with 0 when the engine's handler left the heap alone.
+  /**
+   * Where the crash goes after the engine: ends the process with 0 when the engine's handler left the heap alone.
+   */
   void EndWithTheHeapCalls(
     int,
     siginfo_t*,
@@ -690,7 +1006,29 @@ TEST_F(
   EXPECT_NE(Report().find("reason: SIGABRT"), std::string::npos) << Report();
 }
 
-// A crash that broke the heap ends in the report's writer too.
+/**
+ * What a compiler puts where the code may never come. On x86 the program would go on behind it.
+ */
+TEST_F(
+  CrashReportDeathTest,
+  ATrapIsACrash
+)
+{
+  EXPECT_EXIT(
+    {
+      scfa::diag::InstallCrtDiagnosticHooks();
+      __builtin_debugtrap();
+      ::_exit(0);
+    },
+    ::testing::KilledBySignal(SIGTRAP),
+    "FAF crashed; report: "
+  );
+  EXPECT_NE(Report().find("reason: SIGTRAP"), std::string::npos) << Report();
+}
+
+/**
+ * A crash that broke the heap ends in the report's writer too.
+ */
 TEST_F(
   CrashReportDeathTest,
   ACrashInTheReportLeavesTheReasonAndTheStack
@@ -708,6 +1046,64 @@ TEST_F(
   EXPECT_NE(DiagLog().find("crash: SIGSEGV"), std::string::npos) << DiagLog();
   EXPECT_NE(DiagLog().find("  #00 "), std::string::npos) << DiagLog();
   EXPECT_NE(Report().find("reason: SIGSEGV"), std::string::npos) << Report();
+}
+
+// Issue #1436: free() finds the damage while it holds the heap's lock, which it takes once a second thread has been
+// there. A handler that takes memory waits for itself then. The sanitizers find the second free before the heap does.
+#if !__has_feature(address_sanitizer) && !__has_feature(thread_sanitizer)
+TEST_F(
+  CrashReportDeathTest,
+  ABrokenHeapEndsTheProgramBeforeItsHooks
+)
+{
+  EXPECT_EXIT(
+    {
+      std::thread([] {}).join();
+      (void)::alarm(20); // stands still: ended by another signal, not by the time limit of the tests
+      void* volatile block = std::malloc(4096); // no small one, which each thread keeps for itself without the lock
+      std::free(block);
+      std::free(block);
+    },
+    [](const int status) { // macOS has its own for a broken heap
+    return WIFSIGNALED(status) && (WTERMSIG(status) == SIGABRT || WTERMSIG(status) == SIGTRAP);
+  },
+    "before the diagnostic hooks; stack:\n(.|\n)*0x"
+  );
+}
+#endif
+
+/**
+ * Refused memory that no handler gets to (issue #1415).
+ */
+TEST_F(
+  CrashReportDeathTest,
+  TheReportNamesTheMemoryThatWasRefused
+)
+{
+  EXPECT_EXIT(
+    {
+      scfa::diag::InstallCrtDiagnosticHooks();
+      []() noexcept {
+        scfa::MemoryRefused::Throw(4321);
+      }();
+    },
+    ::testing::KilledBySignal(SIGABRT),
+    ""
+  );
+  EXPECT_NE(Report().find("\nreason: The system gave no memory"), std::string::npos) << Report();
+  EXPECT_NE(Report().find("4321 bytes were asked for"), std::string::npos) << Report();
+  for (const WayOut& way : kWaysOut) {
+    std::error_code none;
+    std::filesystem::remove(scfa::diag::CrashLatestReportPath(), none);
+    EXPECT_DEATH( // std::terminate ends it with abort, the others with kReported
+      {
+        InstallAsTheGame();
+        way.take();
+      },
+      ""
+    ) << way.name;
+    EXPECT_TRUE(ReportSays(way.reason)) << way.name;
+  }
 }
 
 TEST_F(
@@ -729,7 +1125,9 @@ TEST_F(
   EXPECT_NE(Report().find("== Stack =="), std::string::npos) << Report();
 }
 
-// Whatever keeps the engine from opening the report's stream at the start.
+/**
+ * Whatever keeps the engine from opening the report's stream at the start.
+ */
 TEST_F(
   CrashReportDeathTest,
   AReportIsWrittenWithoutAStreamFromTheStart
@@ -749,8 +1147,10 @@ TEST_F(
 }
 
 #if CORE_TESTS_COUNT_HEAP
-// The crash may have broken the heap, or have stopped a thread that holds its lock: then a report that takes memory
-// hangs or ends early.
+/**
+ * The crash may have broken the heap, or have stopped a thread that holds its lock: then a report that takes memory
+ * hangs or ends early.
+ */
 TEST_F(
   CrashReportDeathTest,
   TheReportLeavesTheHeapAlone
@@ -799,8 +1199,10 @@ TEST_F(
 #endif
 
 #if SCFA_PLATFORM_POSIX
-// The shader compiler takes the crash signals at its first compile, long after the hooks were installed. A function of
-// the C library stands for its handler here.
+/**
+ * The shader compiler takes the crash signals at its first compile, long after the hooks were installed. A function of
+ * the C library stands for its handler here.
+ */
 TEST(
   KeptSignalHandlers,
   AreTakenBackFromTheLibraryThatTookThem
@@ -838,7 +1240,9 @@ TEST(
 }
 #endif
 
-// A file more in a signed Mac app breaks its signature.
+/**
+ * A file more in a signed Mac app breaks its signature.
+ */
 TEST(
   CrashReport,
   LiesBesideTheProgramButNotInAMacApp

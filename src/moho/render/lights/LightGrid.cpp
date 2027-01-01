@@ -43,8 +43,10 @@ namespace moho::lights
 
   namespace
   {
-    // The table texel of cell (cx, cz): x = first light list texel, y = light list texels, z = first occluder list
-    // texel, w = occluder list texels.
+    /**
+     * The table texel of cell (cx, cz): x = first light list texel, y = light list texels, z = first occluder list
+     * texel, w = occluder list texels.
+     */
     const float* TableTexel(
       const LightGridImage& image,
       const std::uint32_t cx,
@@ -58,7 +60,9 @@ namespace moho::lights
       return &image.grid[cell * 4u];
     }
 
-    // The entries of a list of `texels` texels at `first`, up to `capacity`; entries are index + 1, zero ends a list.
+    /**
+     * The entries of a list of `texels` texels at `first`, up to `capacity`; entries are index + 1, zero ends a list.
+     */
     std::uint32_t ReadList(
       const LightGridImage& image,
       const float first,
@@ -134,7 +138,9 @@ namespace moho::lights
         });
       }
 
-      /** Whether the ball of `radius` round `center` touches one of the lights. */
+      /**
+       * Whether the ball of `radius` round `center` touches one of the lights.
+       */
       [[nodiscard]] bool Touch(
         const float (&center)[3],
         const float radius

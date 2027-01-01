@@ -12,6 +12,7 @@
 #include <string_view>
 
 #include "moho/render/ExactNoise.h"
+#include "moho/render/WeatherSnowDrift.h"
 #include "moho/render/WeatherSnowTone.h"
 
 namespace moho
@@ -41,7 +42,9 @@ namespace moho
     "CameraPosition",
   };
 
-  /** The effect's text has every name the snow pass uses. */
+  /**
+   * The effect's text has every name the snow pass uses.
+   */
   [[nodiscard]] inline bool WeatherSnowFits(
     const std::string_view effect
   )
@@ -64,7 +67,7 @@ float4 WeatherSnowParams;
 // The hour's light against the map's own, a colour: the snow is a display colour and takes the day from it.
 float4 WeatherSnowTint = float4(1, 1, 1, 0);
 
-)FX" SCFA_EXACT_NOISE_HLSL R"FX(
+)FX" SCFA_EXACT_NOISE_HLSL SCFA_WEATHER_SNOW_DRIFT_HLSL R"FX(
 // A random number of a lattice point (whole numbers), 0..1.
 float WeatherHash(float2 c)
 {
@@ -79,26 +82,6 @@ float WeatherNoise(float2 p)
     float2 w = f * f * (3.0 - 2.0 * f);
     float4 h = ExactCorners(cell);
     return lerp(lerp(h.x, h.y, w.x), lerp(h.z, h.w, w.x), w.y);
-}
-
-// Gradient noise, about -1..1: a random slope at each lattice point, so it has no square cells to show. The slopes (x of
-// the four corners, then y) lie all round a square on its tip: as good as a circle here, without a sine.
-void WeatherGradients(float2 cell, out float4 gx, out float4 gy)
-{
-    float4 a = 4.0 * ExactCorners(cell) - 2.0;
-    gx = 1.0 - abs(a);
-    gy = max(1.0 - abs(a - 1.0), -2.0 - a);
-}
-
-float WeatherGradientNoise(float2 p)
-{
-    float2 cell = floor(p);
-    float2 f = p - cell;
-    float2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-    float4 gx, gy;
-    WeatherGradients(cell, gx, gy);
-    float4 g = gx * (f.x - float4(0, 1, 0, 1)) + gy * (f.y - float4(0, 0, 1, 1));
-    return lerp(lerp(g.x, g.y, u.x), lerp(g.z, g.w, u.x), u.y) * 1.715;
 }
 
 // WeatherGradientNoise with its slope (d/dp) worked out alongside, so the snow's normal needs one evaluation and not
@@ -211,10 +194,6 @@ float WeatherSnowSurface(float2 xz, float near, float grainScale, out float lump
     return WeatherSnowSurfaceD(xz, near, grainScale, lumps, unusedSlope);
 }
 
-// How far from the water the ground stays bare, and how far above it at most, world units.
-static const float WeatherSnowShoreWidth = 3.5;
-static const float WeatherSnowShoreBand = 1.2;
-
 // How much of the ground at p (x, height, z) with normal n lies under snow, for a snow amount (0..1); `ramp` is how
 // wide the edge on a slope is, `drift` the slow drift there (0..1, WeatherSnowDrift). Slopes lose it first; on level
 // ground it thins in patches from the first moment it melts (and gathers in them as it falls), sunlit ground before
@@ -226,22 +205,14 @@ float WeatherSnowCoverAt(float3 p, float3 n, float sunlit, float amount, float r
     float edge = lerp(1.12, 0.5, amount) + (drift - 0.5) * 0.18;
     float slopeRaw = (n.y - edge) / ramp;
     float tilt = sqrt(saturate(1.0 - n.y * n.y)) / max(n.y, 0.05);
-    float shore = saturate(1.0 - (p.y - WaterElevation - 0.05) / clamp(WeatherSnowShoreWidth * tilt, 0.2, WeatherSnowShoreBand));
-    float patchRaw = (drift * 0.85 + 0.3 - melt * 1.15 - sunlit * 0.12 * melt - shore * 1.3) / 0.2;
+    float patchRaw = WeatherSnowPatch(p.y - WaterElevation, clamp(WeatherSnowShoreWidth * tilt, 0.2, WeatherSnowShoreBand),
+                                      sunlit, melt, drift);
     float above = step(WaterElevation + 0.05, p.y);
     float cover = saturate(slopeRaw) * saturate(patchRaw) * above;
     // Bare ground just outside the edge: 1 at the edge, 0 a short way out. Any wider and it darkens spots where no snow
     // lies yet, which from far away look like smoke.
     fringe = saturate(1.0 + min(slopeRaw, patchRaw) * 4.0) * (1.0 - cover) * above * step(0.02, amount);
     return cover;
-}
-
-// Gradient noise, each octave turned against the map's grid, so melting leaves round patches and not cells.
-float WeatherSnowDrift(float2 xz)
-{
-    float2 a = float2(dot(xz, float2(0.8, 0.6)), dot(xz, float2(-0.6, 0.8)));
-    float2 b = float2(dot(xz, float2(0.28, -0.96)), dot(xz, float2(0.96, 0.28)));
-    return saturate(0.5 + 0.42 * WeatherGradientNoise(a / 26.0) + 0.22 * WeatherGradientNoise(b / 7.3 + 17.0));
 }
 
 float WeatherSnowCover(float3 p, float3 n, float sunlit, float amount, float ramp, out float drift, out float fringe)
@@ -419,6 +390,10 @@ technique TWeatherSnow
    * every noise at every pixel, as TWeatherSnow does.
    */
   inline constexpr char kWeatherSnowLeanSource[] = R"FX(
+// Where a colour is worked out for a block of 2x2 pixels (ren_WeatherSnowRate, SnowBlocks.h): how far the pixel whose
+// colour it is lies from the block's middle, in sides of the block.
+float4 WeatherSnowPlace = float4(0, 0, 0, 0);
+
 // How far from its block's middle a pixel may lie, world units squared, for the slow noises to be shared (the drift and
 // the swell), and for the ridges and lumps near the camera, times their strength: less where the glitter shows, whose
 // sharp points follow the smallest change of the normal.
@@ -466,6 +441,15 @@ float3 WeatherNoiseAt(float3 level, float3 bend, float2 d)
 
 float4 WeatherSnowLeanPS(VS_OUTPUT input) : COLOR
 {
+    // How many pixels this colour is for, across and down. For a block, everything is taken at the place of one of its
+    // pixels, on the same triangle: the shadow, the ground's normal and the noises are that pixel's own.
+    float2 side = max(abs(float2(ddx_fine(input.mPos.x), ddy_fine(input.mPos.y))), 1.0);
+    if (side.x > 1.5) {
+        float2 from = WeatherSnowPlace.xy;
+        input.mTexWT += from.x * ddx(input.mTexWT) + from.y * ddy(input.mTexWT);
+        input.mTexSS += from.x * ddx(input.mTexSS) + from.y * ddy(input.mTexSS);
+        input.mShadow += from.x * ddx(input.mShadow) + from.y * ddy(input.mShadow);
+    }
     float3 p = input.mTexWT.xzy;
     bool debugView = WeatherSnowParams.x > 0.5;
     float distanceToEye = distance(p, CameraPosition);
@@ -476,7 +460,7 @@ float4 WeatherSnowLeanPS(VS_OUTPUT input) : COLOR
     bool hasMap = WeatherSnowGround(p, input.mTexSS, near, ground, laid, mapped);
 
     // Every branch around a trade is taken by the whole block: it goes by what the block adds up to.
-    uint2 place = uint2(input.mPos.xy) & 1u;
+    uint2 place = uint2(input.mPos.xy / side) & 1u;
     float2 turn = QuadTurn(place);
     float2 middle = 0.25 * WeatherSnowBlockSum(float4(p.xz, 0, 0), turn).xy;
     float2 off = p.xz - middle;
@@ -624,7 +608,9 @@ technique TWeatherSnowLean
 }
 )FX";
 
-  /** TWeatherSnowLean on tessellated ground, after kWeatherSnowTessSource. */
+  /**
+   * TWeatherSnowLean on tessellated ground, after kWeatherSnowTessSource.
+   */
   inline constexpr char kWeatherSnowLeanTessSource[] = R"FX(
 technique TWeatherSnowLeanTess
 {
@@ -641,7 +627,9 @@ technique TWeatherSnowLeanTess
 }
 )FX";
 
-  /** What the snow's tessellated twin reads from terrain_tess.fx, which goes before it in the tessellated build. */
+  /**
+   * What the snow's tessellated twin reads from terrain_tess.fx, which goes before it in the tessellated build.
+   */
   inline constexpr std::string_view kWeatherSnowTessNeeds[] = {
     "struct TERRAIN_TESS_POINT",
     "TERRAIN_TESS_POINT TerrainTessVS(",
@@ -665,7 +653,9 @@ technique TWeatherSnowLeanTess
     "Stratum3NormalTile",
   };
 
-  /** `effect` (terrain.fx with terrain_tess.fx and the snow pass on its end) has every name the twin reads. */
+  /**
+   * `effect` (terrain.fx with terrain_tess.fx and the snow pass on its end) has every name the twin reads.
+   */
   [[nodiscard]] inline bool WeatherSnowTessFits(
     const std::string_view effect
   )
@@ -678,11 +668,13 @@ technique TWeatherSnowLeanTess
     return true;
   }
 
-  // Added in our engine implementation (ren_Weather with ren_TerrainTessellation, Direct3D 12 and Vulkan): the snow
-  // pass's tessellated twin, TWeatherSnowTess, drawn instead of TWeatherSnow while the terrain is tessellated. The
-  // domain shader raises the snow over the original ground by its depth (deeper in the drifts, filling the cracks the
-  // tessellated ground sinks into), and the pass writes depth: drawn after the units, the snow covers their feet where
-  // it lies deeper, and the ambient occlusion that follows sees its rims.
+  /**
+   * Added in our engine implementation (ren_Weather with ren_TerrainTessellation, Direct3D 12 and Vulkan): the snow
+   * pass's tessellated twin, TWeatherSnowTess, drawn instead of TWeatherSnow while the terrain is tessellated. The
+   * domain shader raises the snow over the original ground by its depth (deeper in the drifts, filling the cracks the
+   * tessellated ground sinks into), and the pass writes depth: drawn after the units, the snow covers their feet where
+   * it lies deeper, and the ambient occlusion that follows sees its rims.
+   */
   inline constexpr char kWeatherSnowTessSource[] = R"FX(
 // Snow depth, world units: the least over covered ground, the most in a full drift, and the lumps' share near the camera.
 static const float WeatherSnowTessThin = 0.04;

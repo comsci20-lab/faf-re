@@ -103,7 +103,8 @@ function Detach(control)
     end
 end
 
---- The parts for `panel` in faction `skin`'s light. `opts.wheel(event)` takes a mouse wheel turn that no area used.
+--- The parts for `panel` in faction `skin`'s light. `opts.wheel(event)` takes a mouse wheel turn that no area used;
+--- `opts.style` draws them in another look (launcher/menuglass.lua Style).
 -- Every place that takes the mouse, newest last, kept weakly (tests read where a window's buttons are; Areas()).
 local areas = setmetatable({}, { __mode = 'v' })
 
@@ -198,7 +199,10 @@ function Canvas(panel, skin, opts)
     local ox0, oy0 = origin[1] or 0, origin[2] or 0
     local depthBase = opts.depthBase or panel
     local hiddenBase = opts.hiddenBase or panel
-    local canvas = { panel = panel, skin = skin, T = Vector.Palette(skin) }
+    local style = opts.style
+    -- Box: a box's outline, corners and all; ground: the colour under what stands on the window's glass.
+    local canvas = { panel = panel, skin = skin, T = style and style.palette or Vector.Palette(skin),
+        Box = style and style.Box or Vector.Parts.Box, ground = style and style.ground or '04080a' }
     local OnWheel = function(event)
         return opts.wheel and opts.wheel(event) or false
     end
@@ -297,7 +301,8 @@ function Canvas(panel, skin, opts)
     -- A text whose baseline is at x, y; `align` 'middle' or 'end' puts its middle or end there. `face` true: bold;
     -- 'title': the game's own title face, which the design gives the title, the tabs and the buttons.
     local function Text(list, x, y, text, size, color, face, align, d)
-        local font = face == 'title' and TitleFont or LookFont(face) or (face and UIUtil.titleFont or UIUtil.bodyFont)
+        local font = style and style.fonts[face == 'title' and 'title' or face and 'bold' or 'body'] or
+            face == 'title' and TitleFont or LookFont(face) or (face and UIUtil.titleFont or UIUtil.bodyFont)
         -- the font's value, not the skin's lazy font: the canvas is drawn again on a look switch, and a linked text
         -- that is gone would stop the next skin change half way
         if type(font) ~= 'string' then
@@ -422,7 +427,8 @@ function Canvas(panel, skin, opts)
             local index = i
             local cx = tx0 + (i - 1) * tabw + tabw / 2
             local on = i == open
-            local t = Text(list, 0, y + 28, label, 19, on and 'ffffffff' or Argb(T.soft), 'title')
+            local t = Fit(Text(list, 0, y + 28, label, 19, on and 'ffffffff' or Argb(T.soft), 'title'),
+                tabw - (icons and icons[i] and 28 or 0) - 12)
             local px = Px()
             local lw = t.Width() / px + 28
             local ox = math.floor((cx - ox0 - lw / 2 + 28) * px)
@@ -839,6 +845,9 @@ function Canvas(panel, skin, opts)
 
     canvas.Depth, canvas.Pin, canvas.Picture, canvas.Solid = Depth, Pin, Picture, Solid
     canvas.Tabs, canvas.Button, canvas.Chip = Tabs, Button, Chip
+    if style then
+        canvas.Button = function(...) return style.Button(canvas, unpack(arg)) end
+    end
     canvas.Text, canvas.Area, canvas.Clear, canvas.Sign = Text, Area, Clear, SignAt
     canvas.Fit = Fit
     canvas.WidthChars = WidthChars

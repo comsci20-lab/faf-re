@@ -263,6 +263,22 @@ namespace scfa::online
     return same >= 2;
   }
 
+  std::vector<SStunAnswer> WithoutUnneededSpare(
+    std::vector<SStunAnswer> stun,
+    const std::string& spare
+  )
+  {
+    const auto others = std::ranges::count_if(stun, [&spare](const SStunAnswer& answer) {
+      return answer.answered && answer.server != spare;
+    });
+    if (others >= 2) {
+      std::erase_if(stun, [&spare](const SStunAnswer& answer) {
+        return answer.server == spare;
+      });
+    }
+    return stun;
+  }
+
   SHostReach WithMeeting(
     SHostReach reach,
     const std::vector<SStunAnswer>& stun

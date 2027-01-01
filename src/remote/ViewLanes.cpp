@@ -584,7 +584,6 @@ namespace scfa::remote
       return; // no client, or one that gets its view later
     }
     wire::CClientTables* const tables = ClientTables(army);
-    const bool check = ViewBeat() % kCheckEveryBeats == 0u;
     if (army >= static_cast<std::size_t>(ArmyCount())) {
       // A team's view: its frame, once, for its players' messages. Not the observer view's: whoever watches it has
       // tables of their own (`ClientTables`).
@@ -595,7 +594,11 @@ namespace scfa::remote
       if (!EncodeHeldFrame(view, client.teamFrame, tables)) {
         ++client.failures;
       }
-      client.teamHash = check ? HeldFrameHash(view, tables) : 0u;
+      // Any of its players whose frames are few enough together for a check finds the hash made.
+      client.teamHash.reset();
+      if (ChecksBeat(ViewBeat(), mCheckEvery, HeldCount(view))) {
+        client.teamHash = HeldFrameHash(view, tables);
+      }
       return;
     }
     bool ok = true;
@@ -748,12 +751,15 @@ namespace scfa::remote
       lanes.commands = &client.commandBytes;
       lanes.commandLane = &client.commandLane;
     }
-    // A whole view carries its check, so a client that asked for one knows at once that it holds the right frames.
-    lanes.check = check || fresh;
-    lanes.frameHash = lanes.check ? HeldFrameHash(view, tables) : 0u;
     // The team's frame goes once for all its players, except to one who holds none of it or watches everything.
+    const std::size_t teamSlot = TeamSlotOf(army);
+    const bool withTeam = teamSlot != army && !CutFromTeam(army);
+    lanes.teamEntities = withTeam ? HeldCount(static_cast<std::int32_t>(teamSlot)) : 0u;
+    // A whole view carries its check, so a client that asked for one knows at once that it holds the right frames.
+    lanes.check = fresh || ChecksBeat(ViewBeat(), mCheckEvery, HeldCount(view) + lanes.teamEntities);
+    lanes.frameHash = lanes.check ? HeldFrameHash(view, tables) : 0u;
     wire::BitWriter ownTeamFrame;
-    if (const std::size_t teamSlot = TeamSlotOf(army); teamSlot != army && !CutFromTeam(army)) {
+    if (withTeam) {
       const auto team = static_cast<std::int32_t>(teamSlot);
       const bool watches = IsObserverSlot(teamSlot);
       lanes.team = &mClients[teamSlot].teamFrame;
@@ -764,10 +770,10 @@ namespace scfa::remote
         }
         lanes.team = &ownTeamFrame;
       }
-      lanes.teamEntities = HeldCount(team);
-      // The team's view hashed itself only on a check's beat; between them a whole view hashes it here.
+      // A whole view between two checks, or one who watches everything, finds no hash of the team's.
       if (lanes.check) {
-        lanes.teamHash = check && !watches ? mClients[teamSlot].teamHash : HeldFrameHash(team, tables);
+        const std::optional<std::uint64_t>& made = mClients[teamSlot].teamHash;
+        lanes.teamHash = made && !watches ? *made : HeldFrameHash(team, tables);
       }
       client.bytes += static_cast<std::uint32_t>(lanes.team->Bytes().size());
     }

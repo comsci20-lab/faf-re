@@ -11,7 +11,9 @@ namespace platform::window::test::steps
   void RunMouse(InputState& script, Arguments words);
   [[nodiscard]] bool HasScriptCursor() noexcept;
   [[nodiscard]] bool AwaitButtonDispatch(InputState& script);
-  /** A native driver can retire our source between pumps even when no event reaches the queue. */
+  /**
+   * A native driver can retire our source between pumps even when no event reaches the queue.
+   */
   [[nodiscard]] bool CheckMouseOwnership(InputState& script);
   void ReleaseMouseButtons(InputState& script);
 } // namespace platform::window::test::steps

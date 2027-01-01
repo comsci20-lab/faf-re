@@ -12,28 +12,36 @@
 
 namespace moho
 {
-  /** A rectangle of the ground in world units. */
+  /**
+   * A rectangle of the ground in world units.
+   */
   struct GrassGround
   {
     double low[2]; // x, z
     double high[2];
   };
 
-  /** Cells from `first`, `count` across and down; none when either count is 0. */
+  /**
+   * Cells from `first`, `count` across and down; none when either count is 0.
+   */
   struct GrassCells
   {
     double first[2];
     std::uint32_t count[2];
   };
 
-  /** The ray from the eye through a point of the view (-1..1 across and up), not of length 1. */
+  /**
+   * The ray from the eye through a point of the view (-1..1 across and up), not of length 1.
+   */
   struct GrassRay
   {
     double x = 0.0;
     double y = 0.0;
     double z = 0.0;
 
-    /** `fromClip` takes clip space to the world with the eye at its origin, for row vectors, row by row. */
+    /**
+     * `fromClip` takes clip space to the world with the eye at its origin, for row vectors, row by row.
+     */
     GrassRay(
       const float* const fromClip,
       const double across,
@@ -123,7 +131,8 @@ namespace moho
     return ground;
   }
 
-  /** The cells, `size` wide, of the square of `side` cells from `first` that lie in `ground`, with one more round it.
+  /**
+   * The cells, `size` wide, of the square of `side` cells from `first` that lie in `ground`, with one more round it.
    */
   [[nodiscard]] inline GrassCells GrassCellsIn(
     const GrassGround& ground,
@@ -154,7 +163,9 @@ namespace moho
     float without[kBands][2]{};
   };
 
-  /** Nothing cut from a view of `width` by `height` pixels. */
+  /**
+   * Nothing cut from a view of `width` by `height` pixels.
+   */
   [[nodiscard]] constexpr GrassCarpetCut GrassCarpetWhole(
     const int width,
     const int height
@@ -236,7 +247,9 @@ namespace moho
     return cut;
   }
 
-  /** The rows of blocks of 2x2 pixels GrassCarpetPS reads for the first `rows` rows of pixels. */
+  /**
+   * The rows of blocks of 2x2 pixels GrassCarpetPS reads for the first `rows` rows of pixels.
+   */
   [[nodiscard]] constexpr int GrassCarpetBlockRows(
     const int rows,
     const int height

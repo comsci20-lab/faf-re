@@ -9,7 +9,9 @@ namespace platform::window::test::steps
 {
   struct InputState;
 
-  // SDL reports absolute mouse events under the global ID.
+  /**
+   * SDL reports absolute mouse events under the global ID.
+   */
   inline constexpr SDL_MouseID kAbsoluteMouseId = 0;
 
   struct MouseButtonReceipt
@@ -19,10 +21,14 @@ namespace platform::window::test::steps
     bool queued = false;
   };
 
-  /** The window owner sets focus and validates client coordinates before sending either kind of edge. */
+  /**
+   * The window owner sets focus and validates client coordinates before sending either kind of edge.
+   */
   [[nodiscard]] bool SendMotion(InputState& script, const SDL_MouseMotionEvent& motion);
   void SendButton(InputState& script, MouseButtonReceipt& receipt);
-  /** Disable only automatic capture. Refuses while any live window owns capture, whoever holds the mouse focus. */
+  /**
+   * Disable only automatic capture. Refuses while any live window owns capture, whoever holds the mouse focus.
+   */
   [[nodiscard]] bool PrepareMousePress(InputState& script);
   void EndMouseSubmission(InputState& script);
 } // namespace platform::window::test::steps

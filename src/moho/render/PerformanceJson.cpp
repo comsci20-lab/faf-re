@@ -199,11 +199,11 @@ namespace moho::perfpanel
            return Object({{"ageSeconds", Number(age)}, {"tickMs", Number(ms)}});
          })},
         {"players", List(players, [](const Player& player) {
-           const auto& [name, speed, here, ping, loss, relay, behind, resends] = player;
+           const auto& [name, speed, here, ping, loss, relay, steam, behind, resends] = player;
            return Object({{"name", name}, {"speedRatio", Number(speed)}, {"here", here},
                           {"pingMs", Number(ping, ping >= 0)}, {"lossPercent", Number(loss, loss >= 0)},
-                          {"relayed", relay}, {"stepsBehind", Number(behind)},
-                          {"resends", Number(resends)}});
+                          {"relayed", relay}, {"steam", steam},
+                          {"stepsBehind", Number(behind)}, {"resends", Number(resends)}});
          })},
         {"net", Network(net)}, {"kinds", List(kinds, [](const platform::processors::Kind& kind) {
            const auto& [name, members] = kind;

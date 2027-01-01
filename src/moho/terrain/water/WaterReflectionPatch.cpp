@@ -8,9 +8,11 @@
 
 #include "moho/render/ExactNoise.h"
 
-// The text of the water pixel shader's reflection, thickness, caustic, sheen and shadow additions
-// (docs/graphics/WATER_REFLECTIONS.md). Pure text in, text out; the engine side that fills the parameters is
-// WaterReflections.cpp.
+/**
+ * The text of the water pixel shader's reflection, thickness, caustic, sheen and shadow additions
+ * (docs/graphics/WATER_REFLECTIONS.md). Pure text in, text out; the engine side that fills the parameters is
+ * WaterReflections.cpp.
+ */
 namespace moho::water
 {
   namespace

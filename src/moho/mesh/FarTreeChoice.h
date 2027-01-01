@@ -6,14 +6,20 @@
 #include <limits>
 #include <string_view>
 
-/// Which trees stay in view past the distance their blueprint gives (ren_FarTrees). No graphics types, for the tests.
+/**
+ * Which trees stay in view past the distance their blueprint gives (ren_FarTrees). No graphics types, for the tests.
+ */
 namespace moho::fartrees
 {
-  /// A tree this many times wider on screen than the narrowest that is drawn is always drawn; narrower ones go one
-  /// after another.
+  /**
+   * A tree this many times wider on screen than the narrowest that is drawn is always drawn; narrower ones go one
+   * after another.
+   */
   inline constexpr float kBand = 3.0f;
 
-  /// Where a tree stands, for the choice of a frame.
+  /**
+   * Where a tree stands, for the choice of a frame.
+   */
   struct Place
   {
     float x = 0.0f;
@@ -23,7 +29,9 @@ namespace moho::fartrees
     float turn = 0.0f; ///< from `Turn`: how early in the band this tree goes
   };
 
-  /// The box around the places of a model's trees.
+  /**
+   * The box around the places of a model's trees.
+   */
   struct Around
   {
     static constexpr float kNone = std::numeric_limits<float>::max();
@@ -41,7 +49,9 @@ namespace moho::fartrees
       }
     }
 
-    /// The largest distance of any place in it: `x`, `y`, `z` and `w` are the plane that distances are measured from.
+    /**
+     * The largest distance of any place in it: `x`, `y`, `z` and `w` are the plane that distances are measured from.
+     */
     [[nodiscard]] float Farthest(
       const float x,
       const float y,
@@ -54,13 +64,19 @@ namespace moho::fartrees
     }
   };
 
-  /// Whether a model is a tree's: by the folder, which the game's and the maps' own trees share.
+  /**
+   * Whether a model is a tree's: by the folder, which the game's and the maps' own trees share.
+   */
   [[nodiscard]] bool IsTreeModel(std::string_view blueprintId) noexcept;
 
-  /// A tree's number from 0 to below 1, from its place alone, so that it leaves and comes back at the same zoom.
+  /**
+   * A tree's number from 0 to below 1, from its place alone, so that it leaves and comes back at the same zoom.
+   */
   [[nodiscard]] float Turn(float x, float z) noexcept;
 
-  /// Whether a tree `pixels` wide on screen is drawn when the narrowest has `least` pixels.
+  /**
+   * Whether a tree `pixels` wide on screen is drawn when the narrowest has `least` pixels.
+   */
   [[nodiscard]] constexpr bool WideEnough(
     const float pixels,
     const float turn,

@@ -32,10 +32,14 @@ namespace moho
 
     [[nodiscard]] bool IsActive();
 
-    /** Whether an entity's mesh is a wreck's, by its shader. */
+    /**
+     * Whether an entity's mesh is a wreck's, by its shader.
+     */
     [[nodiscard]] static bool IsWreck(const UserEntity& entity);
 
-    /** A wreck's mesh came (UserEntity::CreateMeshInstance) or goes; what is no wreck is left out. */
+    /**
+     * A wreck's mesh came (UserEntity::CreateMeshInstance) or goes; what is no wreck is left out.
+     */
     void Add(const UserEntity& entity, std::int32_t madeAt);
     void Remove(const UserEntity& entity);
 

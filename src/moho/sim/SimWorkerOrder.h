@@ -23,6 +23,8 @@ namespace moho
    * What it does not show:
    * - A phase that did not run in another order. `Report()` must have a line for it with `reordered` above 0: a phase
    *   that stayed serial (below its grain, nested, no workers) has no line at all, and `NOT COVERED` is as bad.
+   *   The jobs of a stream run in groups of several phases, counted for the phase of the group's first job; `moved`
+   *   counts, for each phase, its own jobs that changed places in any group and were not cancelled.
    * - An error that the comparison does not hold. Sim checksums and `--state-digests` have no client-only data (poses,
    *   effects, decals, short records), and the phases of the server's views run only with the view options of headless.
    * - All pieces run on the dispatching thread, where `IsSimWorkerThread()` is false. Code that only a worker runs (its
@@ -39,7 +41,9 @@ namespace moho
 
   namespace worker_order
   {
-    /// Where a dispatch's pieces ran: inside a `Run`, or as early or as late as an open dispatch allows.
+    /**
+     * Where a dispatch's pieces ran: inside a `Run`, or as early or as late as an open dispatch allows.
+     */
     enum class EPlace
     {
       Run,
@@ -47,7 +51,9 @@ namespace moho
       Late,
     };
 
-    /// Whether `value` runs the pieces of an open dispatch as early as it can.
+    /**
+     * Whether `value` runs the pieces of an open dispatch as early as it can.
+     */
     [[nodiscard]] constexpr bool RunsEarly(
       const int value
     ) noexcept
@@ -55,17 +61,31 @@ namespace moho
       return (value & 1) != 0;
     }
 
-    /// The order to run the next dispatch's `pieces` in, for `value` above 0; counts it for `phase`, its function.
+    /**
+     * The order to run the next dispatch's `pieces` in, for `value` above 0; counts it for `phase`, its function.
+     */
     [[nodiscard]] std::vector<std::size_t> NextOrder(int value, const void* phase, std::size_t pieces, EPlace place);
 
-    /// A piece of `phase`'s present dispatch was cancelled and did nothing: the dispatch counts as reordered only
-    /// while two of its pieces are left.
+    /**
+     * A piece of `phase`'s present dispatch was cancelled and did nothing: the dispatch counts as reordered only
+     * while two of its pieces are left.
+     */
     void NoteCancelled(const void* phase);
 
-    /// Every piece of `phase`'s present dispatch has run: one cancelled from here on ran by itself and is not counted.
+    /**
+     * The next job of a stream's reordered group is one of `phase`, `moved` when it runs in another job's place. The
+     * group's first job may be of another phase, which `NextOrder` counted it for.
+     */
+    void NoteJob(const void* phase, bool moved);
+
+    /**
+     * Every piece of `phase`'s present dispatch has run: one cancelled from here on ran by itself and is not counted.
+     */
     void EndDispatch(const void* phase);
 
-    /// One line per phase seen: how many dispatches had two or more pieces, and how many of them ran in another order.
+    /**
+     * One line per phase seen: how many dispatches had two or more pieces, and how many of them ran in another order.
+     */
     [[nodiscard]] std::string Report();
   } // namespace worker_order
 } // namespace moho

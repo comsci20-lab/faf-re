@@ -30,7 +30,7 @@
 - **Num** is the number pad.
 - **The function row has one rule:** Alt and the key that is below it on a large keyboard, as small keyboards do it with their Fn key.
 - **Keys that you have set stay yours,** and second keys come beside them. A key that you use for something else is yours alone: the action that would have had it there keeps its first key.
-- **The key settings show** the key that every keyboard has. Change it or clear it, and the first key goes with it.
+- **The key settings show** the key that is set, and the second key after it: `F1, Alt + 1`. Change or clear the key, and the second one goes with it.
 
 ## The editor
 
@@ -91,7 +91,7 @@ flowchart LR
   O[the player's own keys] --> M
   M --> S[GetSecondKeys: worked out, never stored]
   S --> I[GetKeyMappings: the game's input]
-  S --> L[GetKeyLookup: what the settings show]
+  S --> L[GetKeysByAction: what the settings show]
   M --> I
   M --> L
 ```
@@ -112,6 +112,7 @@ flowchart LR
 | Second keys are worked out at reading | they hold for a player's own keys, for a mod's and for presets that FAF adds; nothing old is left behind when a key changes | writing them into the presets: whoever had once changed a key would never get them |
 | A hook on FAF's file | it holds for each release of FAF | a whole replaced file, which counts for one release alone |
 | Both keys work all the time | a keyboard can go away in the middle of a game, when its battery is empty or its plug comes out. The one that is left serves at once, with nothing to detect or to load again | choosing the keys once at the start, by the keyboard that is there then |
+| What is shown is the key that is set, with the second key after it | whoever sets F1 and then reads Alt+1 alone takes it for a fault: the game seems to have changed the key | the second key alone, as it was up to version 2026.12.006 |
 | Alt for the function row | small keyboards teach the same with Fn | a free letter for each, which nobody would remember |
 
 ## Known holes

@@ -27,10 +27,14 @@ namespace scfa::gal
    */
   extern bool gCursorIconCache;
 
-  /** The width and height of the game's cursor pictures. */
+  /**
+   * The width and height of the game's cursor pictures.
+   */
   inline constexpr int kCursorImageSize = 32;
 
-  /** The largest pointer, which is the largest the Windows settings offer. */
+  /**
+   * The largest pointer, which is the largest the Windows settings offer.
+   */
   inline constexpr int kMaxCursorSize = 256;
 
   /**
@@ -39,7 +43,9 @@ namespace scfa::gal
    */
   extern int gCursorSize;
 
-  /** Added in our engine implementation: the pointer size of the Windows settings, 32 (the usual one) to 256. */
+  /**
+   * Added in our engine implementation: the pointer size of the Windows settings, 32 (the usual one) to 256.
+   */
   [[nodiscard]] int ReadSystemCursorSize() noexcept;
 
   /**
@@ -57,23 +63,33 @@ namespace scfa::gal
    */
   [[nodiscard]] int WantedCursorSize(float enlargement) noexcept;
 
-  /** Added in our engine implementation: enlarges a 32x32 B,G,R,A picture to `size`x`size`, blending between pixels. */
+  /**
+   * Added in our engine implementation: enlarges a 32x32 B,G,R,A picture to `size`x`size`, blending between pixels.
+   */
   void ScaleCursorPixels(const std::uint32_t* source, int size, std::uint32_t* destination) noexcept;
 
-  /** Added in our engine implementation: the signature of `::ShowCursor`, so tests can stand in for it. */
+  /**
+   * Added in our engine implementation: the signature of `::ShowCursor`, so tests can stand in for it.
+   */
   using ShowCursorFunction = int(WINAPI*)(BOOL show);
 
-  /** Added in our engine implementation: shows or hides the cursor in at most 16 calls, as a hook (Steam's overlay) may
-   * never let its count cross zero; a cursor already so leaves the count as it was. Returns the last count. */
+  /**
+   * Added in our engine implementation: shows or hides the cursor in at most 16 calls, as a hook (Steam's overlay) may
+   * never let its count cross zero; a cursor already so leaves the count as it was. Returns the last count.
+   */
   int ShowWindowsCursor(bool show, ShowCursorFunction showCursor = &::ShowCursor);
 
-  /** Added in our engine implementation: a colour cursor of `size`x`size` pixels from the cursor texture's 32x32. */
+  /**
+   * Added in our engine implementation: a colour cursor of `size`x`size` pixels from the cursor texture's 32x32.
+   */
   [[nodiscard]] HICON BuildCursorIcon(int hotspotX, int hotspotY, Texture& texture, bool rgbaSource, int size);
 
   class WindowsCursor
   {
   public:
-    /** True when the texture's locked bytes are R,G,B,A (else B,G,R,A, D3D9's order). */
+    /**
+     * True when the texture's locked bytes are R,G,B,A (else B,G,R,A, D3D9's order).
+     */
     using RgbaQuery = bool (*)(Texture& texture);
 
     explicit WindowsCursor(
@@ -91,7 +107,9 @@ namespace scfa::gal
     int ShowCursor(bool show);
 
   private:
-    /** One built icon of gCursorIconCache; `texture` expired = the texture is gone and `key` may name another. */
+    /**
+     * One built icon of gCursorIconCache; `texture` expired = the texture is gone and `key` may name another.
+     */
     struct CachedIcon
     {
       const Texture* key = nullptr;

@@ -97,7 +97,9 @@ namespace
     EXPECT_TRUE(Bool("return Sync.ScfaBenchmarkScene == nil"));
   }
 
-  // Anyone who hosts can set the game option, and any client can send the callback.
+  /**
+   * Anyone who hosts can set the game option, and any client can send the callback.
+   */
   TEST_F(
     LuaBenchmark,
     AGameWithAPlayerGetsNoUnits
@@ -111,7 +113,9 @@ namespace
     EXPECT_EQ(Num("return Standing()"), 0.0);
   }
 
-  // The count that goes to the result is of the units made, so a mod that takes one away shows.
+  /**
+   * The count that goes to the result is of the units made, so a mod that takes one away shows.
+   */
   TEST_F(
     LuaBenchmark,
     AMissingBlueprintIsNotCounted

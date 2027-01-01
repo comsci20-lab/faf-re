@@ -31,7 +31,9 @@ namespace moho
     return x % 2 == 0 && y % 2 == 0 && step > 0 && step % 2 == 0 && placeX % 2 == 0 && placeY % 2 == 0;
   }
 
-  /** Goes in front of a source that trades within a block. `turn` is QuadTurn of the pixel's place in its block. */
+  /**
+   * Goes in front of a source that trades within a block. `turn` is QuadTurn of the pixel's place in its block.
+   */
   inline constexpr char kQuadShareShaderHelpers[] = R"hlsl(
 // Which way a pixel's neighbours in its block lie: 1 for right and down, -1 for left and up.
 float2 QuadTurn(uint2 place)

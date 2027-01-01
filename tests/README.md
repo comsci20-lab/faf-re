@@ -77,9 +77,9 @@ scfa test coverage
 ```
 `tmp/coverage/folders.txt` lists covered lines per `src/` folder, `summary.txt` per file, and `html/` line by line. `llvm-cov` comes from the folder of the build's compiler, else from `PATH`; `LLVM_ROOT` names another LLVM.
 
-The renderers, UI and sound run only in the game client, so they count only when the instrumented client plays a game. No command builds that one: `cmake --build --preset windows-x64-coverage --target scfa_main`, after `scfa test coverage`. Run it with `LLVM_PROFILE_FILE=<folder>/%p-%m.profraw` and `/replay <file> /exitattick <tick>` (it quits cleanly there, which writes the counters), then add its counters to the report without running ctest again:
+The renderers, UI and sound run only in the game client, so they count only when the instrumented client plays a game. No command builds that one: `cmake --build --preset windows-x64-coverage --target scfa_main`, after `scfa test coverage`. Run it with `LLVM_PROFILE_FILE=<folder>/%p-%m.profraw` and `/replay <file> /exitattick <tick>` (it quits cleanly there, which writes the counters), then make the report again with its counters:
 ```bash
-SCFA_COVERAGE_EXTRA_RAW=<folder> SCFA_COVERAGE_SKIP_CTEST=1 tools/coverage/report.sh build/windows-x64-coverage tmp/coverage
+cmake -DBUILD=build/windows-x64-coverage -DEXTRA=<folder> -P tools/coverage/Report.cmake
 ```
 
 The client tour, `tools/coverage/tour`, drives the parts of the client a replay leaves alone. It is a hook folder that the engine appends to FAF's `/lua/ui/game/gamemain.lua`. An init file next to the client turns it on:

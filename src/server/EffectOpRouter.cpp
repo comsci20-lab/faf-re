@@ -94,6 +94,7 @@ namespace scfa::server
         SLive& live = mLive.try_emplace(op.id).first->second;
         live.entity = op.entity;
         live.entity2 = op.entity2;
+        live.landMovement = op.landMovement;
         live.positioned = op.op == EEffectOp::CreateEmitter;
         live.placed = op.op == EEffectOp::CreateEmitterAtBone || op.op == EEffectOp::CreateEmitterAtEntity;
         live.position = op.position;
@@ -207,9 +208,12 @@ namespace scfa::server
     const bool fresh,
     const Holds& holds,
     std::vector<std::uint8_t>& lane,
-    const ClientId& clientId
+    const ClientId& clientId,
+    std::vector<std::uint8_t>* movement
   )
   {
+    if (movement)
+      movement->clear();
     const std::uint32_t bit = view < 32u ? std::uint32_t{1} << view : 0u;
     if (fresh) {
       // Its client holds nothing: every name and every effect it gets goes again, under the numbers they had.
@@ -251,12 +255,13 @@ namespace scfa::server
     if (clientId) {
       toClient.entity = entityToClient;
     }
-    const auto take = [this, &toClient, &count](
+    const auto take = [this, &toClient, &count, movement](
                         const std::uint8_t* const bytes,
                         const std::size_t size,
                         const SEffectBeatName* const names,
                         const std::size_t nameCount,
-                        const std::uint32_t ops
+                        const std::uint32_t ops,
+                        bool landMovement = false
                       ) {
       if (!AppendForClient({bytes, size}, toClient, mOps)) {
         ++mUnreadable; // never as they are: they name things by the sim's numbers
@@ -265,6 +270,8 @@ namespace scfa::server
       for (std::size_t i = 0; i < nameCount; ++i) {
         mNames.Need(names[i]);
       }
+      if (movement && landMovement)
+        MarkLandMovement(*movement, count);
       count += ops;
     };
     // Its client holds the entities (as records of its frames, or another army's unit as a blip it draws).
@@ -296,7 +303,7 @@ namespace scfa::server
           : live->placed                   ? op.entity >= 0 && ((live->shown & bit) != 0u || holds(op.entity, true))
                                            : placeable(*live, op.entity, op.entity2);
         if (here) {
-          take(bytes, op.size, op.names.data(), op.nameCount, 1u);
+          take(bytes, op.size, op.names.data(), op.nameCount, 1u, op.landMovement);
           live->sent.fetch_or(bit, std::memory_order_relaxed);
           live->everSent.fetch_or(bit, std::memory_order_relaxed);
         } else {
@@ -336,7 +343,8 @@ namespace scfa::server
             live.bytes.size(),
             live.names.data(),
             live.nameCount,
-            static_cast<std::uint32_t>(live.parts.size())
+            static_cast<std::uint32_t>(live.parts.size()),
+            live.landMovement
           );
           live.sent.fetch_or(bit, std::memory_order_relaxed);
           live.everSent.fetch_or(bit, std::memory_order_relaxed);

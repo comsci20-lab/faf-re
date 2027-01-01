@@ -450,6 +450,7 @@ CAiPathFinder::~CAiPathFinder()
   // Added in our engine implementation (sim_ParallelPath): a search running ahead reads its finder until it ends,
   // so the finder is not freed before then. Outside the armies phase this returns at once.
   PATH_AheadFinderWrite(*this, true);
+  PATH_AheadFinderGone(*this);
   // The `IPathTraveler` node and the `Broadcaster` base unlink in their own
   // destructors. Only self-linking them here, as this body used to, left a
   // deleted path finder threaded on the path queue.
@@ -576,6 +577,34 @@ void CAiPathFinder::QueueSearch()
   } queuedAhead{*this};
   static_cast<PathQueue*>(mPathQueueProxy)->QueueTraveler(*this);
   mIsQueuedOnPathQueue = 1;
+  SetUpSearch();
+}
+
+void CAiPathFinder::CopySearchInputs(
+  const CAiPathFinder& other
+)
+{
+  mGoalBoundaryFits = other.mGoalBoundaryFits;
+  mUseGoalBoundaryProbe = other.mUseGoalBoundaryProbe;
+  mUnit = other.mUnit;
+  mFootprint = other.mFootprint;
+  mSim = other.mSim;
+  mOGrid = other.mOGrid;
+  mAnchorCell = other.mAnchorCell;
+  mGoal = other.mGoal;
+  mSearchType = other.mSearchType;
+  mHasOccupancyMask = other.mHasOccupancyMask;
+  mRecentSearchRects = other.mRecentSearchRects;
+  mUseWholeMap = other.mUseWholeMap;
+  mInsidePlayableRect = other.mInsidePlayableRect;
+  mMaxFootprintSpan = other.mMaxFootprintSpan;
+  mAltFootprint = other.mAltFootprint;
+  mPathLayerSelector = other.mPathLayerSelector;
+  mPathQueueProxy = other.mPathQueueProxy;
+}
+
+void CAiPathFinder::SetUpSearch()
+{
   mUseWholeMap = mUnit->ArmyRef->UseWholeMap() ? 1u : 0u;
   UpdatePlayableRectGate();
   mHasPathResult = 0;
@@ -719,7 +748,9 @@ bool CAiPathFinder::ShouldSearchRect(
   return SearchWantsRect(rect);
 }
 
-/** Added in our engine implementation (flow-field pathing, FlowField.h). */
+/**
+ * Added in our engine implementation (flow-field pathing, FlowField.h).
+ */
 bool CAiPathFinder::GetFlowFieldKey(
   SFlowFieldKey& outKey
 ) const
@@ -1019,8 +1050,10 @@ HPathCell CAiPathFinder::LastPathCell(
   };
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   preregister_RBroadcasterRType_NavPath_d4632f,
   preregister_RBroadcasterRType_NavPath

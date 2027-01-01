@@ -27,7 +27,9 @@ namespace scfa::remote::client
      * on for the whole grace it walked a second's way before the data took it back.
      */
     constexpr std::int32_t kApproachGraceBeats = 3;
-    /** An approach is predicted for a unit at least this far out of its reach (world units). */
+    /**
+     * An approach is predicted for a unit at least this far out of its reach (world units).
+     */
     constexpr float kApproachMargin = 1.0f;
     /**
      * A Stop needs no path search: the sim's tick after the beat it goes in runs it, and that tick's view shows the
@@ -37,7 +39,9 @@ namespace scfa::remote::client
      */
     constexpr std::int32_t kStopReactionBeats = 1;
     constexpr std::int32_t kStopFirstBrakeSteps = 2;
-    /** Steps `SteadyStep` takes the mean of, and how far apart two steps of a steady unit come off the wire. */
+    /**
+     * Steps `SteadyStep` takes the mean of, and how far apart two steps of a steady unit come off the wire.
+     */
     constexpr std::int32_t kSteadySteps = 4;
     constexpr float kSteadyStepSpread = 2.1f / 64.0f;
     /**
@@ -46,64 +50,106 @@ namespace scfa::remote::client
      */
     constexpr float kReactedStep = 0.2f;
     constexpr float kReactedTurnRadians = 10.0f * (std::numbers::pi_v<float> / 180.0f);
-    /** The same, for the first beat the change began at (FirstChangedStep). */
+    /**
+     * The same, for the first beat the change began at (FirstChangedStep).
+     */
     constexpr float kChangedStep = 0.05f;
     constexpr float kChangedTurnRadians = 2.0f * (std::numbers::pi_v<float> / 180.0f);
-    /** How many of the last orders ReactionBeats takes the median of. */
+    /**
+     * How many of the last orders ReactionBeats takes the median of.
+     */
     constexpr std::size_t kReactionWindow = 9;
-    /** A goal is dropped this long after it went in, or once the unit stands this close to it. */
+    /**
+     * A goal is dropped this long after it went in, or once the unit stands this close to it.
+     */
     constexpr std::int32_t kGoalLifeBeats = 300;
     constexpr float kArrived = 1.0f;
-    /** Most beats the prediction carries a unit on past the newest view. */
+    /**
+     * Most beats the prediction carries a unit on past the newest view.
+     */
     constexpr std::int32_t kMostPredictedBeats = 32;
-    // A hover aircraft's step into this many beats after an order goes in is the first the order shapes (measured on
-    // gunships): the second beat from rest, the next beat when it is flying already.
+    /**
+     * A hover aircraft's step into this many beats after an order goes in is the first the order shapes (measured on
+     * gunships): the second beat from rest, the next beat when it is flying already.
+     */
     constexpr std::int32_t kHoverReactionBeats = 2;
     constexpr std::int32_t kHoverUnderWayReactionBeats = 1;
-    // A Stop shapes the step into the beat after it goes in. It is led for `kHoverStopLedBeats`: what the aircraft does
-    // after braking (aircraft at rest drift apart) is the server's to show. The Stop's place stands for
-    // `kHoverStopBeats`, for the steps flown while the lead shrinks.
+    /**
+     * A Stop shapes the step into the beat after it goes in. It is led for `kHoverStopLedBeats`: what the aircraft does
+     * after braking (aircraft at rest drift apart) is the server's to show. The Stop's place stands for
+     * `kHoverStopBeats`, for the steps flown while the lead shrinks.
+     */
     constexpr std::int32_t kHoverStopReactionBeats = 1;
     constexpr std::int32_t kHoverStopLedBeats = 12;
     constexpr std::int32_t kHoverStopBeats = 32;
-    // A stopping aircraft flies at the place this many seconds of its flight ahead of where the Stop found it.
+    /**
+     * A stopping aircraft flies at the place this many seconds of its flight ahead of where the Stop found it.
+     */
     constexpr float kHoverStopAheadSeconds = 1.0f;
-    // Under way: flying at this share of its top speed or more. Slower, an aircraft given an order may be on the
-    // ground, taking off or drifting to its place at rest, where the sim holds it back for a second or more: its lead
-    // starts only once it is under way.
+    /**
+     * Under way: flying at this share of its top speed or more. Slower, an aircraft given an order may be on the
+     * ground, taking off or drifting to its place at rest, where the sim holds it back for a second or more: its lead
+     * starts only once it is under way.
+     */
     constexpr float kHoverSlowShare = 0.25f;
-    // Slower than this (world units a second) on an order the data has held for a second, it has arrived or stopped.
+    /**
+     * Slower than this (world units a second) on an order the data has held for a second, it has arrived or stopped.
+     */
     constexpr float kHoverSettledSpeed = 0.5f;
-    // How fast a hover aircraft's lead grows and shrinks, in beats a tick: its drawn pace changes by that share.
+    /**
+     * How fast a hover aircraft's lead grows and shrinks, in beats a tick: its drawn pace changes by that share.
+     */
     constexpr float kHoverLeadUp = 0.25f;
     constexpr float kHoverLeadDown = 0.25f;
-    // A change of lead that moves the drawn place less than this (world units) is made at once: an aircraft come to
-    // rest is back on the display's beat without the wait.
+    /**
+     * A change of lead that moves the drawn place less than this (world units) is made at once: an aircraft come to
+     * rest is back on the display's beat without the wait.
+     */
     constexpr float kHoverLeadFree = 0.05f;
-    // And turns it by less than this (radians): a unit turning on the spot was drawn turning back.
+    /**
+     * And turns it by less than this (radians): a unit turning on the spot was drawn turning back.
+     */
     constexpr float kLeadFreeTurn = 2.0f * (kPi / 180.0f);
-    // A correction still fading when the lead is back at 0 is let go below this (world units), and the aircraft is
-    // the data's again.
+    /**
+     * A correction still fading when the lead is back at 0 is let go below this (world units), and the aircraft is
+     * the data's again.
+     */
     constexpr float kHoverRestError = 0.01f;
-    // The place a group's aircraft flies at is read from this many of its steps (issue #1240): places come rounded, and
-    // fewer steps say too little about how it speeds up.
+    /**
+     * The place a group's aircraft flies at is read from this many of its steps (issue #1240): places come rounded, and
+     * fewer steps say too little about how it speeds up.
+     */
     constexpr std::int32_t kHoverSlotBeats = 4;
-    // The place stands still, so with a view missing from the last steps, steps up to this many beats older tell it
-    // too.
+    /**
+     * The place stands still, so with a view missing from the last steps, steps up to this many beats older tell it
+     * too.
+     */
     constexpr std::int32_t kHoverSlotOldBeats = 6;
-    // Wanting this share of its top speed or more, it may be further away than that speed tells: only the way is known.
+    /**
+     * Wanting this share of its top speed or more, it may be further away than that speed tells: only the way is known.
+     */
     constexpr float kHoverFullSpeedShare = 0.9f;
-    // Two readings this many beats apart name the same place when they are less than half the way flown between them
-    // apart, and this far (world units) for the rounding.
+    /**
+     * Two readings this many beats apart name the same place when they are less than half the way flown between them
+     * apart, and this far (world units) for the rounding.
+     */
     constexpr std::int32_t kHoverSlotCheckBeats = 5;
     constexpr float kHoverSlotSpread = 1.0f;
-    // Below this share of its top speed it is taken at its word: it moves too little to compare two readings.
+    /**
+     * Below this share of its top speed it is taken at its word: it moves too little to compare two readings.
+     */
     constexpr float kHoverLeastSpeedShare = 0.3f;
-    // How much of an aircraft's climb goes on from beat to beat.
+    /**
+     * How much of an aircraft's climb goes on from beat to beat.
+     */
     constexpr float kHoverClimbKept = 0.9f;
-    // An aircraft's speed is read over at most this many beats between two views that came.
+    /**
+     * An aircraft's speed is read over at most this many beats between two views that came.
+     */
     constexpr std::int32_t kHoverMostGap = 3;
-    /** World units between members of a group moved together, for the radius its shape is pulled into. */
+    /**
+     * World units between members of a group moved together, for the radius its shape is pulled into.
+     */
     constexpr float kGroupSpacing = 2.5f;
     /**
      * How much a correction may lengthen the step a display tick draws: this share of the prediction's own step, and
@@ -122,41 +168,65 @@ namespace scfa::remote::client
     constexpr float kStepFloorShare = 0.5f;
     constexpr float kFloorGoalSteps = 4.0f;
     constexpr float kLeastFlooredStep = 0.01f;
-    // Issue #795: a drawn step at least this share of the unit's full-speed step turns its drawn facing with it.
+    /**
+     * Issue #795: a drawn step at least this share of the unit's full-speed step turns its drawn facing with it.
+     */
     constexpr float kFacingStepShare = 0.3f;
-    // Issue #795: the most a drawn step on the move may point off the drawn facing (radians, 10 degrees), unless the
-    // prediction's own step points further off its own facing; the server's units keep within 5 while they turn.
+    /**
+     * Issue #795: the most a drawn step on the move may point off the drawn facing (radians, 10 degrees), unless the
+     * prediction's own step points further off its own facing; the server's units keep within 5 while they turn.
+     */
     constexpr float kMostSlide = 0.1745329f;
-    // How much faster than the prediction turns a unit its drawn facing may turn to catch up, as a share of its turn
-    // rate.
+    /**
+     * How much faster than the prediction turns a unit its drawn facing may turn to catch up, as a share of its turn
+     * rate.
+     */
     constexpr float kFacingCatchUp = 0.5f;
-    // Ahead of a prediction that turns its way by up to this many beats of its turn it waits for it: turning back, it
-    // turned on again a tick later. (One that only drifts, by what the wire rounds, is no turn: under this share of the
-    // turn rate.)
+    /**
+     * Ahead of a prediction that turns its way by up to this many beats of its turn it waits for it: turning back, it
+     * turned on again a tick later. (One that only drifts, by what the wire rounds, is no turn: under this share of the
+     * turn rate.)
+     */
     constexpr float kFacingWaits = 4.0f;
     constexpr float kFacingDrift = 0.05f;
-    // It is turning when a beat turns it by more than this share of its turn rate.
+    /**
+     * It is turning when a beat turns it by more than this share of its turn rate.
+     */
     constexpr float kNoseTurns = 0.25f;
-    // Issue #795: what a held step leaves in the correction stays within this many seconds of the unit's full-speed
-    // travel; the rest of the step is drawn as it comes (a unit pushed far off, a correction it would take long to turn
-    // to).
+    /**
+     * Issue #795: what a held step leaves in the correction stays within this many seconds of the unit's full-speed
+     * travel; the rest of the step is drawn as it comes (a unit pushed far off, a correction it would take long to turn
+     * to).
+     */
     constexpr float kMostHeldSeconds = 1.0f;
-    // Issue #795: a unit this close to a corner of the server's route steers at the next one.
+    /**
+     * Issue #795: a unit this close to a corner of the server's route steers at the next one.
+     */
     constexpr float kCornerReached = 1.5f;
-    // The most runs of beats without game time kept apart (pauses; older ones are only counted).
+    /**
+     * The most runs of beats without game time kept apart (pauses; older ones are only counted).
+     */
     constexpr std::size_t kMostStoodRuns = 64;
-    // A unit this close to the end of a route stands on it (a step along the route stops there).
+    /**
+     * A unit this close to the end of a route stands on it (a step along the route stops there).
+     */
     constexpr float kRouteEndReached = 0.05f;
-    // Variant A (`perUnitLead`): per-unit lead ramp rates (beats/tick) and free-snap deltas (world units).
+    /**
+     * Variant A (`perUnitLead`): per-unit lead ramp rates (beats/tick) and free-snap deltas (world units).
+     */
     constexpr float kUnitLeadDown = 0.25f;
     constexpr float kUnitLeadUp = 0.5f;
     constexpr float kUnitLeadFree = 0.05f;
     constexpr float kFreshStandingFree = 0.25f;
     constexpr float kStandingStepShare = 0.25f;
-    // Minimum window after a Move goes in before a single neighbor bump (`reactionSeen`) can collapse `freshMove`.
+    /**
+     * Minimum window after a Move goes in before a single neighbor bump (`reactionSeen`) can collapse `freshMove`.
+     */
     constexpr std::int32_t kMinFreshBeats = 3;
 
-    // Matches `CAiPathSpline.cpp`: land steering allows `max(TurnRate * dt, speedPerTick / TurnRadius)` rad/tick.
+    /**
+     * Matches `CAiPathSpline.cpp`: land steering allows `max(TurnRate * dt, speedPerTick / TurnRadius)` rad/tick.
+     */
     [[nodiscard]] float EffectiveTurnLimit(
       const SPredictMotion& motion,
       const float speedPerTick,
@@ -167,72 +237,110 @@ namespace scfa::remote::client
       const float radiusLimit = motion.turnRadius > 0.0f ? speedPerTick / motion.turnRadius : 0.0f;
       return std::max(rateLimit, radiusLimit);
     }
-    // Variant C (`adaptiveCrowdHorizon`): uniform grid cell size, contact/approach radii, and hysteresis hold ticks.
+    /**
+     * Variant C (`adaptiveCrowdHorizon`): uniform grid cell size, contact/approach radii, and hysteresis hold ticks.
+     */
     constexpr float kCrowdCellSize = 6.0f;
     constexpr float kCrowdCloseDist = 2.5f;
     constexpr float kCrowdTightDist = 3.5f;
     constexpr float kCrowdScanDist = 6.0f;
     constexpr float kCrowdClosingSpeed = 0.05f; // world units per beat
     constexpr std::int32_t kCrowdHoldTicks = 5;
-    // Variant E (`strictStepFloor`): cos(15 deg) alignment threshold and minimum speed share for cruising floor.
+    /**
+     * Variant E (`strictStepFloor`): cos(15 deg) alignment threshold and minimum speed share for cruising floor.
+     */
     constexpr float kStrictFloorCos = 0.9659258f;
     constexpr float kStrictFloorSpeedShare = 0.5f;
-    // A point further round than this from the unit's facing is behind it (the sim's cosine of -0.5).
+    /**
+     * A point further round than this from the unit's facing is behind it (the sim's cosine of -0.5).
+     */
     constexpr float kBackUpAngle = kPi * 2.0f / 3.0f;
-    // The server's steering is followed in the data (FollowSteering) until the unit steps this share of its full-speed
-    // step elsewhere for that many beats in a row.
+    /**
+     * The server's steering is followed in the data (FollowSteering) until the unit steps this share of its full-speed
+     * step elsewhere for that many beats in a row.
+     */
     constexpr float kSteeringMiss = 0.5f;
     constexpr std::int32_t kSteeringMisses = 3;
-    // The simulation starts a ground or naval unit on an order this many beats after the order went in, or later.
+    /**
+     * The simulation starts a ground or naval unit on an order this many beats after the order went in, or later.
+     */
     constexpr std::int32_t kLeastSteeredReaction = 2;
-    // A steered unit's correction moves it by at most this share of the step the prediction takes, so it is never drawn
-    // backwards or pushed aside. One going slower, or at rest, settles by `kSettlingShare` of what is left a beat: by
-    // no less than `kSettlingStep` world units and no more than `kMostSettlingStep` of a full step.
+    /**
+     * A steered unit's correction moves it by at most this share of the step the prediction takes, so it is never drawn
+     * backwards or pushed aside. One going slower, or at rest, settles by `kSettlingShare` of what is left a beat: by
+     * no less than `kSettlingStep` world units and no more than `kMostSettlingStep` of a full step.
+     */
     constexpr float kSteeredCorrection = 1.0f;
     constexpr float kSettlingStep = 0.02f;
     constexpr float kSettlingShare = 0.1f;
     constexpr float kMostSettlingStep = 0.5f;
-    // A unit on the move that is drawn to the side of its place steers back to it: at a point this many world units
-    // ahead of its place, by this angle (radians) at most.
+    /**
+     * A unit on the move that is drawn to the side of its place steers back to it: at a point this many world units
+     * ahead of its place, by this angle (radians) at most.
+     */
     constexpr float kSteersBackAhead = 3.0f;
     constexpr float kSteersBackMost = 0.7f;
-    // A steered unit is handed over to the views once the prediction was wrong for this many beats in a row, by more
-    // than this many of the unit's full steps: something else moves it (others in its way, a path the client doesn't
-    // know). It is taken back after this many beats within `kForetoldRight` steps.
+    /**
+     * A steered unit is handed over to the views once the prediction was wrong for this many beats in a row, by more
+     * than this many of the unit's full steps: something else moves it (others in its way, a path the client doesn't
+     * know). It is taken back after this many beats within `kForetoldRight` steps.
+     */
     constexpr std::int32_t kHandOverBeats = 2;
     constexpr float kForetoldWrong = 1.25f;
     constexpr std::int32_t kTakeBackBeats = 5;
     constexpr float kForetoldRight = 0.5f;
-    // A tick that moves the beat shown on by a beat, and by this much more or less, is its lead changing.
+    /**
+     * A tick that moves the beat shown on by a beat, and by this much more or less, is its lead changing.
+     */
     constexpr float kMostPaceChange = 0.5f;
-    // The step drawn changes by no more a tick than the prediction's own does there and this share of a full step: a
-    // prediction that turned out to go another way is left in an arc, not in a step back.
+    /**
+     * The step drawn changes by no more a tick than the prediction's own does there and this share of a full step: a
+     * prediction that turned out to go another way is left in an arc, not in a step back.
+     */
     constexpr float kMostVelocityChange = 0.1f;
-    // It is drawn no faster than this many times its top speed: a correction and a growing lead together made it dash.
+    /**
+     * It is drawn no faster than this many times its top speed: a correction and a growing lead together made it dash.
+     */
     constexpr float kMostDrawnPace = 1.6f;
-    // A unit whose way the client can't work out past its start (a group's place in its formation, a patrol, what an
-    // attack-move meets, a point it passes) is led only until the views show it acting on the order. Its lead then goes
-    // by this many beats a tick: it is drawn going on at half its pace or more, never back.
+    /**
+     * A unit whose way the client can't work out past its start (a group's place in its formation, a patrol, what an
+     * attack-move meets, a point it passes) is led only until the views show it acting on the order. Its lead then goes
+     * by this many beats a tick: it is drawn going on at half its pace or more, never back.
+     */
     constexpr float kBridgeDown = 0.5f;
-    // The same of a unit on its way with no order of the client's left: slow enough not to be seen as a slower unit.
+    /**
+     * The same of a unit on its way with no order of the client's left: slow enough not to be seen as a slower unit.
+     */
     constexpr float kNoOrderDown = 0.1f;
-    // It is led for no longer than this many beats past the server's reaction, and not at all while it is drawn this
-    // far (world units) off its place already: an order the server is slow to act on drew it away further each click.
+    /**
+     * It is led for no longer than this many beats past the server's reaction, and not at all while it is drawn this
+     * far (world units) off its place already: an order the server is slow to act on drew it away further each click.
+     */
     constexpr std::int32_t kLedPastReaction = 2;
     constexpr float kTooFarOffToLead = 0.5f;
-    // With such an order's point this far off its nose or more (degrees), which way it turns round is a guess too: it
-    // is left to the views, and so it is for a unit under way sent off alone: the simulation's place and heading for it
-    // are not the client's to the last degree. From earlier on where more is guessed: one standing in a crowd often
-    // sets off late, and between buildings the side hangs on the gap the server takes.
+    /**
+     * With such an order's point this far off its nose or more (degrees), which way it turns round is a guess too: it
+     * is left to the views, and so it is for a unit under way sent off alone: the simulation's place and heading for it
+     * are not the client's to the last degree. From earlier on where more is guessed: one standing in a crowd often
+     * sets off late, and between buildings the side hangs on the gap the server takes.
+     */
     constexpr float kAsternDegrees = 177.0f;
     constexpr float kAsternUnsureDegrees = 150.0f;
-    // The server's navigator is done with a route once the unit stands in its end's cell: half a cell to each side.
+    /**
+     * The server's navigator is done with a route once the unit stands in its end's cell: half a cell to each side.
+     */
     constexpr float kEndCell = 0.5f;
-    // A step in the data no longer than this (world units) is a unit at rest.
+    /**
+     * A step in the data no longer than this (world units) is a unit at rest.
+     */
     constexpr float kRestingStep = 0.01f;
-    // A unit going slower than it is steered by this share of its full-speed step is held back by something.
+    /**
+     * A unit going slower than it is steered by this share of its full-speed step is held back by something.
+     */
     constexpr float kHeldBack = 0.05f;
-    // The most corners of a route kept (as many as the path lane carries).
+    /**
+     * The most corners of a route kept (as many as the path lane carries).
+     */
     constexpr std::size_t kMostRouteCorners = 16;
 
     struct SQuat
@@ -292,7 +400,9 @@ namespace scfa::remote::client
       return {q.w / length, q.x / length, q.y / length, q.z / length};
     }
 
-    /** `q` scaled towards no rotation: `fraction` 1 keeps it, 0 is none (normalised linear blend, short way). */
+    /**
+     * `q` scaled towards no rotation: `fraction` 1 keeps it, 0 is none (normalised linear blend, short way).
+     */
     [[nodiscard]] SQuat Fade(
       const SQuat& q,
       const float fraction
@@ -304,7 +414,9 @@ namespace scfa::remote::client
       );
     }
 
-    /** A turn of `radians` about the world's up axis. */
+    /**
+     * A turn of `radians` about the world's up axis.
+     */
     [[nodiscard]] SQuat AboutUp(
       const float radians
     ) noexcept
@@ -312,7 +424,9 @@ namespace scfa::remote::client
       return {std::cos(radians * 0.5f), 0.0f, std::sin(radians * 0.5f), 0.0f};
     }
 
-    /** The heading of the transform's forward (+z) axis on the ground, radians from +z towards +x. */
+    /**
+     * The heading of the transform's forward (+z) axis on the ground, radians from +z towards +x.
+     */
     [[nodiscard]] float YawOf(
       const SQuat& q
     ) noexcept
@@ -399,7 +513,9 @@ namespace scfa::remote::client
       return best;
     }
 
-    /** Where the prediction stands in its walk: place, speed (per second), facing and heading (radians). */
+    /**
+     * Where the prediction stands in its walk: place, speed (per second), facing and heading (radians).
+     */
     struct SWalk
     {
       float x = 0.0f;
@@ -409,7 +525,9 @@ namespace scfa::remote::client
       float heading = 0.0f;
     };
 
-    /** How far it is from (x, z) to corner `at` of a route and from there to its end. */
+    /**
+     * How far it is from (x, z) to corner `at` of a route and from there to its end.
+     */
     [[nodiscard]] float RouteLeft(
       const std::span<const std::array<float, 2>> along,
       const std::size_t at,
@@ -1108,6 +1226,16 @@ namespace scfa::remote::client
     }
   }
 
+  void COwnUnitPredictor::OnCommandsSentAgain(
+    const std::size_t count
+  )
+  {
+    // What they do to the units is known already: only their answers are to pair up.
+    for (std::size_t index = 0; index < count; ++index) {
+      mPending.push_front(SPending{});
+    }
+  }
+
   void COwnUnitPredictor::BeginDisplay(
     const std::int32_t displayBeat,
     const std::int32_t leadBeats,
@@ -1358,18 +1486,47 @@ namespace scfa::remote::client
     SetQuat(unit.eq, Normalized(Multiply(QuatOf(shown), Conjugate(QuatOf(raw)))));
   }
 
+  namespace
+  {
+    /**
+     * The prediction can ease a stationary unit to a new position or pull a
+     * moving one back. Compare the drawn displacement with the drive step
+     * evaluated against the same history. Never pass those positions to FX.
+     */
+    struct SDriveStep
+    {
+      float x = 0.f, z = 0.f;
+      bool snap = false;
+
+      bool Correction(
+        float dx,
+        float dz,
+        float fullStep
+      ) const
+      {
+        // A discontinuity can itself be extrapolated for a frame.
+        const float reach = .16f + 1.8f * fullStep;
+        return snap || (fullStep > 0.f && x * x + z * z > reach * reach) ||
+          (dx * dx + dz * dz > 1e-6f && (x * x + z * z <= 1e-6f || dx * x + dz * z <= 0.f));
+      }
+    };
+  } // namespace
+
   bool COwnUnitPredictor::Display(
     const std::uint32_t id,
     SSynthTransform& last,
     SSynthTransform& cur
   )
   {
+    SDriveStep drive;
+    mDisplayCorrection = false;
     const auto found = mUnits.find(id);
     if (found == mUnits.end()) {
       return false;
     }
     SUnit& unit = found->second;
     if (!unit.motion.leads || !mConfig.enabled) {
+      mDisplayCorrection = unit.shown;
       unit.shown = false; // shown with everything else from here on
       return false;
     }
@@ -1463,6 +1620,7 @@ namespace scfa::remote::client
       const bool gotAgain =
         usePerUnit ? RawBetween(unit, unit.rawBeat, unit.rawFrac, again) : Raw(unit, unit.rawBeat, again);
       if (gotAgain) {
+        drive = {raw.px - again.px, raw.pz - again.pz};
         const float dx = unit.rawAt.px - again.px;
         const float dy = unit.rawAt.py - again.py;
         const float dz = unit.rawAt.pz - again.pz;
@@ -1481,6 +1639,8 @@ namespace scfa::remote::client
       if (!usePerUnit && beat != unit.rawBeat + 1) {
         SSynthTransform next;
         if (Raw(unit, unit.rawBeat + 1, next)) {
+          if (gotAgain)
+            drive = {next.px - again.px, next.pz - again.pz};
           unit.ex += next.px - raw.px;
           unit.ey += next.py - raw.py;
           unit.ez += next.pz - raw.pz;
@@ -1489,6 +1649,7 @@ namespace scfa::remote::client
       }
       const float error = std::sqrt(unit.ex * unit.ex + unit.ey * unit.ey + unit.ez * unit.ez);
       if (error > mConfig.snapDistance) {
+        drive.snap = true;
         ++mStats.snaps;
         unit.ex = unit.ey = unit.ez = 0.0f;
         unit.eq = SSynthTransform{};
@@ -1601,6 +1762,8 @@ namespace scfa::remote::client
     last = unit.shown ? unit.shownAt : shown;
     unit.stepX = shown.px - last.px;
     unit.stepZ = shown.pz - last.pz;
+    mDisplayCorrection =
+      !unit.shown || drive.Correction(unit.stepX, unit.stepZ, unit.motion.maxSpeed * mConfig.beatSeconds);
     cur = shown;
     unit.shown = true;
     unit.shownAt = shown;
@@ -3217,6 +3380,7 @@ namespace scfa::remote::client
     SSynthTransform& cur
   )
   {
+    SDriveStep drive;
     if (!mAdvanced || (mHeld && unit.lead > 0.0f)) {
       if (!unit.shown) {
         return false;
@@ -3293,8 +3457,10 @@ namespace scfa::remote::client
       unit.ez += dz;
       const float stepX = next.px - again.px;
       const float stepZ = next.pz - again.pz;
+      drive = {stepX, stepZ};
       const float error = std::sqrt(unit.ex * unit.ex + unit.ey * unit.ey + unit.ez * unit.ez);
       if (error > mConfig.snapDistance) {
+        drive.snap = true;
         ++mStats.snaps;
         unit.ex = unit.ey = unit.ez = 0.0f;
       } else {
@@ -3363,6 +3529,8 @@ namespace scfa::remote::client
     last = unit.shown ? unit.shownAt : shown;
     unit.stepX = shown.px - last.px;
     unit.stepZ = shown.pz - last.pz;
+    mDisplayCorrection =
+      !unit.shown || drive.Correction(unit.stepX, unit.stepZ, unit.motion.maxSpeed * mConfig.beatSeconds);
     cur = shown;
     unit.shown = true;
     unit.shownAt = shown;
@@ -3419,6 +3587,7 @@ namespace scfa::remote::client
     SSynthTransform& cur
   )
   {
+    SDriveStep drive;
     // Held as every led unit is through beats without game time, while it is shown ahead; shown on the display's beat
     // it stands with the data.
     if (!mAdvanced || (mHeld && unit.lead > 0.0f)) {
@@ -3456,6 +3625,7 @@ namespace scfa::remote::client
       SSynthTransform again;
       const float lastWhole = std::floor(unit.lead);
       if (RawBetween(unit, unit.rawBeat, unit.lead - lastWhole, again)) {
+        drive = {raw.px - again.px, raw.pz - again.pz};
         const float dx = unit.rawAt.px - again.px;
         const float dy = unit.rawAt.py - again.py;
         const float dz = unit.rawAt.pz - again.pz;
@@ -3471,6 +3641,7 @@ namespace scfa::remote::client
       }
       const float error = std::sqrt(unit.ex * unit.ex + unit.ey * unit.ey + unit.ez * unit.ez);
       if (error > mConfig.snapDistance) {
+        drive.snap = true;
         ++mStats.snaps;
         unit.ex = unit.ey = unit.ez = 0.0f;
       } else {
@@ -3489,6 +3660,8 @@ namespace scfa::remote::client
     last = unit.shown ? unit.shownAt : AuthAt(unit, mLowestDisplay - 1, dataBefore) ? dataBefore : shown;
     unit.stepX = shown.px - last.px;
     unit.stepZ = shown.pz - last.pz;
+    mDisplayCorrection =
+      !unit.shown || drive.Correction(unit.stepX, unit.stepZ, unit.motion.maxSpeed * mConfig.beatSeconds);
     cur = shown;
     unit.shown = true;
     unit.shownAt = shown;

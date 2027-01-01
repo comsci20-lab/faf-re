@@ -19,9 +19,13 @@ namespace scfa::online
 {
   namespace
   {
-    /** The most that an answer to prepare-download may hold: a line for each of a few files. */
+    /**
+     * The most that an answer to prepare-download may hold: a line for each of a few files.
+     */
     constexpr std::size_t kMostAnswer = 1024 * 1024;
-    /** How long that answer may take from its first byte to its last. */
+    /**
+     * How long that answer may take from its first byte to its last.
+     */
     constexpr std::chrono::seconds kAnswerTime{10};
 
     std::string Lower(
@@ -35,7 +39,9 @@ namespace scfa::online
       return lower;
     }
 
-    /** An IPv4 address in dots as OwnNetwork has it. */
+    /**
+     * An IPv4 address in dots as OwnNetwork has it.
+     */
     std::optional<std::uint32_t> Bits(
       const std::string_view address
     )
@@ -61,7 +67,9 @@ namespace scfa::online
       return at == end ? std::optional(bits) : std::nullopt;
     }
 
-    /** Whether the leading `prefix` bits are the same. */
+    /**
+     * Whether the leading `prefix` bits are the same.
+     */
     bool Shares(
       const std::uint32_t a,
       const std::uint32_t b,
@@ -90,7 +98,9 @@ namespace scfa::online
       });
     }
 
-    /** OwnNetworks, asked again after ten seconds: the lobby asks all the time, and a Wi-Fi may come up. */
+    /**
+     * OwnNetworks, asked again after ten seconds: the lobby asks all the time, and a Wi-Fi may come up.
+     */
     std::vector<OwnNetwork> KnownNetworks()
     {
       static std::mutex guard;
@@ -105,7 +115,9 @@ namespace scfa::online
       return known;
     }
 
-    /** A name one file or folder may have on every system: Windows reads some as a device or drops their end. */
+    /**
+     * A name one file or folder may have on every system: Windows reads some as a device or drops their end.
+     */
     bool SafePart(
       const std::string_view part
     )

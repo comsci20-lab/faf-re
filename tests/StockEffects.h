@@ -15,11 +15,15 @@
 
 namespace stock_effects
 {
-  /// What a program that is no GoogleTest one returns when it was asked for the checks and has no files (ctest's
-  /// SKIP_RETURN_CODE).
+  /**
+   * What a program that is no GoogleTest one returns when it was asked for the checks and has no files (ctest's
+   * SKIP_RETURN_CODE).
+   */
   inline constexpr int kSkipped = 77;
 
-  /// Why a test is skipped, for GTEST_SKIP.
+  /**
+   * Why a test is skipped, for GTEST_SKIP.
+   */
   inline constexpr const char* kNoFolder = "SCFA_STOCK_FX_DIR names no folder with the game's effect files";
 
   /**

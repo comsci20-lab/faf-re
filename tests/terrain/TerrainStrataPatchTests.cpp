@@ -37,7 +37,9 @@ namespace
     return n;
   }
 
-  // Two layers and the ones that are always read, as terrain.fx has them.
+  /**
+   * Two layers and the ones that are always read, as terrain.fx has them.
+   */
   const std::string kColour = R"(float4 TerrainPS( VS_OUTPUT inV, uniform bool inShadows ) : COLOR
 {
     // sample all the textures; stratum0Albedo is one of them

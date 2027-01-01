@@ -41,7 +41,9 @@ namespace scfa::replays
       return home;
     }
 
-    /** What the options change before the command does something. */
+    /**
+     * What the options change before the command does something.
+     */
     void Obey(
       const Home& home,
       const Options& options
@@ -61,7 +63,9 @@ namespace scfa::replays
       }
     }
 
-    /** The words in front of the options. */
+    /**
+     * The words in front of the options.
+     */
     Words TakeNames(
       Words& words
     )
@@ -410,7 +414,9 @@ namespace scfa::replays
 
     // ---- The console ----
 
-    /** The runner of the console, in a thread of its own. */
+    /**
+     * The runner of the console, in a thread of its own.
+     */
     class OwnRunner
     {
     public:
@@ -465,7 +471,9 @@ namespace scfa::replays
       std::fflush(stdout);
     }
 
-    /** What the key does, in words for the screen. */
+    /**
+     * What the key does, in words for the screen.
+     */
     std::string Press(
       char key,
       const Home& home,

@@ -16,9 +16,12 @@ namespace
   constexpr const char* kPreprocess = "cmake/ScfaPreprocess.sh";
   constexpr const char* kPosix = "cmake/ScfaPosix.cmake";
   constexpr const char* kWindows = "cmake/ScfaCompilerCacheWindows.cmake";
+  constexpr const char* kHeaders = "cmake/ScfaPrecompiledHeaders.cmake";
 
-  // What decides which object is taken. One row for each setting, option and check, so that a failure says what it is
-  // for. https://ccache.dev/manual/latest.html#_configuration_options
+  /**
+   * What decides which object is taken. One row for each setting, option and check, so that a failure says what it is
+   * for. https://ccache.dev/manual/latest.html#_configuration_options
+   */
   const std::vector<Need> kNeeds{
     // ---- ccache's settings ----
     {kCache,
@@ -266,7 +269,8 @@ namespace
      "set",
      {"CMAKE_DISABLE_PRECOMPILE_HEADERS", "ON"},
      "nobody compares what is in a precompiled header, and it would be made for nothing: ScfaCompile.sh gives the "
-     "compiler the whole text"},
+     "compiler the whole text. On Windows cmake/ScfaPrecompiledHeaders.cmake turns the engine's own on again, which "
+     "ScfaCompile.h compares"},
     {kPreprocess,
      "",
      "sh",
@@ -293,6 +297,21 @@ namespace
      {"*0-9a-f*", "${#digest}"},
      "an empty answer, or a message in its place, would be the same digest for every source"},
     // ---- Windows: the program ScfaCompile.cpp, whose rules CompileProgramTests.cpp asks ----
+    {kWindows,
+     "",
+     "set",
+     {"SCFA_PCH_WITH_CACHE", "ON"},
+     "each source of the engine would take twice as long to compile"},
+    {kHeaders,
+     "scfa_precompile",
+     "set_property",
+     {"DISABLE_PRECOMPILE_HEADERS", "OFF"},
+     "the header would be off for the engine too, and each of its sources would take twice as long to compile"},
+    {kHeaders,
+     "scfa_precompile",
+     "set",
+     {"_before", "<"},
+     "the text of the precompiled header would name the folder of the checkout, and another one would find no object"},
     {kCache,
      "",
      "set",
@@ -363,7 +382,9 @@ namespace
     ExpectEveryWordCounts(kNeeds);
   }
 
-  /** Each setting has one value: ccache takes the last one, so a second one would undo the first. */
+  /**
+   * Each setting has one value: ccache takes the last one, so a second one would undo the first.
+   */
   Breaches SettingsThatUndoAnother(
     const Texts& texts
   )
@@ -434,7 +455,9 @@ namespace
     plant("sloppiness=time_macros", "\"sloppiness=time_macros,locale\"", "locale");
   }
 
-  /** Every script that runs in a compile is one of the files that ccache compares. */
+  /**
+   * Every script that runs in a compile is one of the files that ccache compares.
+   */
   Breaches ScriptsThatDoNotCount(
     const Texts& texts
   )
@@ -559,7 +582,9 @@ namespace
     ExpectEachIsFound({kNevers[4]}, "cmake/settings/tools.cmake");
   }
 
-  /** The cache is on before the first target: a target takes the launchers that are there when it is made. */
+  /**
+   * The cache is on before the first target: a target takes the launchers that are there when it is made.
+   */
   Breaches TargetsBeforeTheCache(
     const Texts& texts
   )
@@ -606,7 +631,9 @@ namespace
 
   // ---- Which builds use it ----
 
-  /** On in every preset of the launch commands, off in every other: those make the builds that others get. */
+  /**
+   * On in every preset of the launch commands, off in every other: those make the builds that others get.
+   */
   Breaches PresetsWithTheWrongCache(
     const Texts& texts
   )
@@ -668,7 +695,9 @@ namespace
     plant(record, "\"SCFA_COMPILER_CACHE\": \"ON\", " + record, "has the compiler cache on");
   }
 
-  /** No workflow, and no script that makes a release, uses the cache or a preset that has it. */
+  /**
+   * No workflow, and no script that makes a release, uses the cache or a preset that has it.
+   */
   Breaches ReleasesFromTheCache(
     const Texts& texts
   )
@@ -731,7 +760,9 @@ namespace
     }
   }
 
-  /** Off unless a preset asks for it. */
+  /**
+   * Off unless a preset asks for it.
+   */
   Breaches DefaultOfTheCache(
     const Texts& texts
   )
@@ -770,7 +801,9 @@ namespace
 
   // ---- The sources ----
 
-  /** A definition that holds a folder of the checkout makes another object of every source that gets it. */
+  /**
+   * A definition that holds a folder of the checkout makes another object of every source that gets it.
+   */
   Breaches DefinitionsWithAFolder(
     const Texts& texts
   )
@@ -868,7 +901,9 @@ namespace
          "(docs/reference/SWITCHES.md, \"A file that is saved during a compile\").";
   }
 
-  /** The command that compiles <source> in this build, from the compiler on, without the object and the source last. */
+  /**
+   * The command that compiles <source> in this build, from the compiler on, without the object and the source last.
+   */
   std::string CompileCommand(
     const std::string& source
   )
@@ -900,8 +935,10 @@ namespace
     return "";
   }
 
-  // Whoever changes how the cache compiles sees here, on each system and in each way to build, whether an object of
-  // the text is still the one of the files.
+  /**
+   * Whoever changes how the cache compiles sees here, on each system and in each way to build, whether an object of
+   * the text is still the one of the files.
+   */
   TEST(
     CompilerCacheRules,
     TheObjectOfTheTextIsTheOneOfTheFiles
@@ -914,12 +951,13 @@ namespace
       std::future<std::string> got;
     };
     const char* const small = "src/moho/math/Vector3f.cpp";
+    const char* const assembly = "src/moho/math/MathReflection.cpp"; // a header of it has a line of inline assembly
     std::vector<Case> cases;
     for (const char* const source :
          {"src/scfa/core/algorithms/Cluster.cpp",
           "src/legacy/math/Libm.cpp",
           "src/moho/task/CTaskThread.cpp",
-          "src/moho/math/MathReflection.cpp",
+          assembly,
           "dependencies/zlib/adler32.c"}) {
       cases.push_back({source, "", {}});
     }
@@ -936,7 +974,10 @@ namespace
       const std::string counters =
         command.contains(" -fcoverage-mapping ") ? "-fno-coverage-mapping -fno-profile-instr-generate " : "";
       const std::string options = counters + "-frewrite-includes -fdebug-default-version=4 -gno-record-command-line " +
-        (one.options.empty() ? "" : "-fno-sanitize=all " + one.options);
+        (one.options.empty() ? "" : "-fno-sanitize=all " + one.options) +
+        // What a build that optimizes at its link keeps is no machine code yet. It holds the place of the assembly in
+        // the text, for messages about it, and no text gives that again. So this source is compared as machine code.
+        (one.source == assembly && command.contains(" -flto") ? " -fno-lto -fno-whole-program-vtables" : "");
       command.replace(command.find("%options%"), 9, options);
       const std::string script = (kSource / "tests/launch/same-object.sh").generic_string();
       const std::string run = "cd \"" SCFA_TEST_BUILD "\" && SCFA_COMPILE_FILES=\"" SCFA_TEST_COMPILE_FILES "\" sh \"" +

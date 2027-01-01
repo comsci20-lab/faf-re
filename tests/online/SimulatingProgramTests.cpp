@@ -43,7 +43,9 @@ namespace
     return spec;
   }
 
-  /** The value that follows `option` in `args`, or "<none>". */
+  /**
+   * The value that follows `option` in `args`, or "<none>".
+   */
   std::string After(
     const std::vector<std::string>& args,
     const std::string& option
@@ -96,6 +98,10 @@ TEST(
   spec.recording = "gpgnet://127.0.0.1:15000/4242/Player.SCFAreplay";
   const std::vector<std::string> args = scfa::online::SimulatingProgramArgs(spec);
   EXPECT_EQ(After(args, "--record"), spec.recording);
+  EXPECT_FALSE(Has(args, "--record-seal")); // Save Replay has nothing to copy there
+  spec.recording = "replays/LastGame.SCFAReplay";
+  spec.recordingSeal = "out/replay.seal";
+  EXPECT_EQ(After(scfa::online::SimulatingProgramArgs(spec), "--record-seal"), spec.recordingSeal);
   // Its log and output stay in its own folder.
   EXPECT_EQ(After(args, "/log"), scfa::online::SimulatingProgramLog(Spec()));
 }
@@ -120,6 +126,26 @@ TEST(
   EXPECT_EQ(std::ranges::find(own, std::string("--live-tunnel")), own.end());
   spec.tunnel = "127.0.0.1:50123";
   EXPECT_EQ(After(scfa::online::SimulatingProgramArgs(spec), "--live-tunnel"), "127.0.0.1:50123");
+}
+
+TEST(
+  SimulatingProgram,
+  ItMakesLinksOfItsOwnBesideTheGamesWhenTold
+)
+{
+  SimulatingProgramSpec spec = Spec();
+  spec.tunnel = "127.0.0.1:50123";
+  const std::vector<std::string> without = scfa::online::SimulatingProgramArgs(spec);
+  for (const char* const option : {"--live-own-links", "--live-ice-servers", "--live-relay"}) {
+    EXPECT_EQ(std::ranges::find(without, std::string(option)), without.end()) << option;
+  }
+  spec.ownLinks = true;
+  spec.iceServersFile = "out/ice.json";
+  spec.forceRelay = true;
+  const std::vector<std::string> args = scfa::online::SimulatingProgramArgs(spec);
+  EXPECT_NE(std::ranges::find(args, std::string("--live-own-links")), args.end());
+  EXPECT_NE(std::ranges::find(args, std::string("--live-relay")), args.end());
+  EXPECT_EQ(After(args, "--live-ice-servers"), "out/ice.json");
 }
 
 TEST(

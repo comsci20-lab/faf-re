@@ -36,6 +36,7 @@ namespace
     EXPECT_FALSE(Types(SHELL_KEY_INSERT, false));
     EXPECT_TRUE(Types(0x416, true));  // Cyrillic
     EXPECT_TRUE(Types(0x4E2D, true)); // Chinese
+    EXPECT_TRUE(Types(0x1F600, true)); // an emoji
     EXPECT_TRUE(Types('a', true));
   }
 
@@ -58,6 +59,6 @@ namespace
     EXPECT_FALSE(Types(SHELL_KEY_BACK, true));
     EXPECT_FALSE(Types(SHELL_KEY_RETURN, true));
     EXPECT_FALSE(Types(0x7F, true));
-    EXPECT_FALSE(Types(0x1F600, true)); // past what one event's letter can carry
+    EXPECT_FALSE(Types(0x110000, true)); // no character
   }
 } // namespace

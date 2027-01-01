@@ -4,6 +4,7 @@
 // Linux and on macOS.
 
 #include "platform/posix/SystemPosix.h"
+#include "platform/posix/ThreadList.h"
 
 #if SCFA_PLATFORM_POSIX
 
@@ -17,6 +18,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <expected>
 #include <fstream>
 #include <functional>
 #include <mutex>
@@ -32,7 +34,6 @@
 #include <unistd.h>
 
 #if SCFA_PLATFORM_LINUX // /proc, malloc_usable_size, sched_*affinity, gettid, prctl
-#include <dirent.h>
 #include <malloc.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
@@ -58,9 +59,11 @@ extern "C" char __executable_start; // the GNU linkers' symbol for the image's f
 #endif
 
 #if SCFA_PLATFORM_MACOS // NSFileManager's trashItem
-// The Objective-C runtime, for the one call in MoveToSystemTrash. Its own headers cannot be included: their BOOL is a
-// bool, and that of our <Windows.h>, which each file of the engine gets (platform/PosixCompat.h), an int.
-// https://developer.apple.com/documentation/objectivec/objective-c_runtime
+/**
+ * The Objective-C runtime, for the one call in MoveToSystemTrash. Its own headers cannot be included: their BOOL is a
+ * bool, and that of our <Windows.h>, which each file of the engine gets (platform/PosixCompat.h), an int.
+ * https://developer.apple.com/documentation/objectivec/objective-c_runtime
+ */
 extern "C" {
 void* objc_getClass(const char* name);
 void* sel_registerName(const char* name);
@@ -77,7 +80,9 @@ namespace platform::posix
 #if SCFA_PLATFORM_LINUX // the /proc file system and the Linux scheduler calls
   namespace
   {
-    /// A CPU list file ("0-3,8-11") as a mask; nothing when it can't be read.
+    /**
+     * A CPU list file ("0-3,8-11") as a mask; nothing when it can't be read.
+     */
     [[nodiscard]] std::optional<std::uint64_t> ReadCpuList(
       const char* const path
     )
@@ -112,7 +117,9 @@ namespace platform::posix
       return mask;
     }
 
-    /// A CPU list file as a mask; 0 when it can't be read.
+    /**
+     * A CPU list file as a mask; 0 when it can't be read.
+     */
     [[nodiscard]] std::uint64_t ReadCpuListFile(
       const char* const path
     )
@@ -166,6 +173,40 @@ namespace platform::posix
     }
 
     /**
+     * The set of a thread, or the system's errno when it could not be read (`ESRCH` when it has ended).
+     */
+    [[nodiscard]] std::expected<cpu_set_t, int> ReadSetOfThread(
+      const pid_t thread
+    ) noexcept
+    {
+      cpu_set_t set;
+      CPU_ZERO(&set);
+      if (::sched_getaffinity(thread, sizeof(set), &set) != 0) {
+        return std::unexpected(errno == 0 ? EIO : errno);
+      }
+      return set;
+    }
+
+    /**
+     * Gives a thread a set, or the system's errno when it refused it (`ESRCH` when it has ended).
+     */
+    [[nodiscard]] std::expected<void, int> GiveSetToThread(
+      const pid_t thread,
+      const cpu_set_t& set
+    ) noexcept
+    {
+      if (::sched_setaffinity(thread, sizeof(set), &set) != 0) {
+        return std::unexpected(errno == 0 ? EIO : errno);
+      }
+      return {};
+    }
+
+    /**
+     * Rounds of giving the process's set to every thread in one SetProcessCpuMask call, all rounds together.
+     */
+    constexpr std::size_t kThreadAssignmentRounds = 1000;
+
+    /**
      * The process's CPU set, which Linux doesn't have: it keeps one for each thread, and a thread starts with a copy
      * of its creator's.
      */
@@ -174,7 +215,7 @@ namespace platform::posix
       std::mutex mutex;                      ///< held while threads are given a set, the process's or their own
       cpu_set_t recorded = SetOfThread(0);   ///< what the process started with or SetProcessCpuMask gave it
       std::atomic<std::uint32_t> begun{1};   ///< counts the times someone began to give it to every thread
-      std::atomic<std::uint32_t> given{1};   ///< counts the times every thread had it
+      std::atomic<std::uint32_t> given{1};   ///< the number in `begun` of the last time every thread had it
       std::atomic<std::uint32_t> eachOwn{0}; ///< `given` when SetThreadsCpuMasks last gave threads sets of their own
     };
 
@@ -183,10 +224,14 @@ namespace platform::posix
       static ProcessSet* const process = new ProcessSet(); // never deleted: threads outlive static teardown
       return *process;
     }
-    // Read before main starts, when the only thread has the process's set.
+    /**
+     * Read before main starts, when the only thread has the process's set.
+     */
     [[maybe_unused]] const bool sProcessSetRead = (static_cast<void>(Process()), true);
 
-    /// `ProcessSet::given` when the calling thread was last given a set of its own; the process's next set ends it.
+    /**
+     * `ProcessSet::given` when the calling thread was last given a set of its own; the process's next set ends it.
+     */
     thread_local std::uint32_t tOwnSet = 0;
 
     /**
@@ -204,24 +249,6 @@ namespace platform::posix
       return process.recorded;
     }
 
-    /**
-     * The ids of the process's threads.
-     */
-    [[nodiscard]] std::vector<pid_t> ThreadIds()
-    {
-      std::vector<pid_t> ids;
-      DIR* const threads = ::opendir("/proc/self/task");
-      if (threads == nullptr) {
-        return ids;
-      }
-      while (const dirent* const entry = ::readdir(threads)) {
-        if (const pid_t thread = std::atoi(entry->d_name); thread != 0) { // 0: "." and ".."
-          ids.push_back(thread);
-        }
-      }
-      (void)::closedir(threads);
-      return ids;
-    }
   } // namespace
 
   std::uint32_t CurrentThreadId() noexcept
@@ -305,25 +332,37 @@ namespace platform::posix
       return false;
     }
     // What the kernel kept: a CPU outside the container's set drops out.
-    process.recorded = SetOfThread(0);
+    const auto recorded = ReadSetOfThread(0);
+    if (!recorded) {
+      errno = EAGAIN; // the process has a set, but which one could not be read
+      return false;
+    }
+    process.recorded = *recorded;
     process.begun.fetch_add(1, std::memory_order_seq_cst);
     // From here a thread that starts takes the new set itself, and waits for the lock before it runs (TakeProcessCpus).
-    // Only a thread that a shared library started does not, so the list is read until it has no thread that was not
-    // given the set. Each is given it once: the kernel may keep less of it for one.
-    std::vector<pid_t> done;
-    for (bool found = true; found;) {
-      found = false;
-      for (const pid_t thread : ThreadIds()) {
-        const cpu_set_t has = SetOfThread(thread);
-        if (CPU_EQUAL(&has, &process.recorded) || std::ranges::find(done, thread) != done.end()) {
-          continue;
-        }
-        (void)GiveSet(thread, process.recorded); // refused for a thread that has just ended
-        done.push_back(thread);
-        found = true;
-      }
+    // Only a thread that a shared library started does not, so the set is given round by round until two rounds
+    // in a row whose lists were whole gave nothing (GiveSetToAllThreads).
+    const auto same = [](const cpu_set_t& first, const cpu_set_t& second) noexcept {
+      return CPU_EQUAL(&first, &second) != 0;
+    };
+    const auto within = [](const cpu_set_t& set, const cpu_set_t& target) noexcept {
+      cpu_set_t both;
+      CPU_AND(&both, &set, &target);
+      return CPU_EQUAL(&both, &set) != 0;
+    };
+    const auto outcome = GiveSetToAllThreads<pid_t>(ProcessThreadCount, [] {
+      return ReadProcessThreadIds();
+    }, ReadSetOfThread, GiveSetToThread, same, within, process.recorded, kThreadAssignmentRounds);
+    if (!outcome) {
+      // A living thread's refusal keeps its error; a giving that stayed unproven is EAGAIN, and the same call
+      // again is right then. `given` counts only a giving that held for every thread: counted up here, a
+      // thread started later would keep its creator's set instead of taking `recorded` (TakeProcessCpus), and
+      // a thread with CPUs of its own would pass them for the process's (CurrentProcessSet).
+      errno = outcome.error().threadRefused ? outcome.error().error : EAGAIN;
+      return false;
     }
-    process.given.fetch_add(1, std::memory_order_release);
+    // The number of this giving, also after failed ones: a thread started from now on has nothing to take.
+    process.given.store(process.begun.load(std::memory_order_relaxed), std::memory_order_release);
     return true;
   }
 
@@ -373,12 +412,20 @@ namespace platform::posix
   )
   {
     std::vector<std::pair<pid_t, cpu_set_t>> sets; // asked for before the lock, which no caller's code runs under
-    for (const pid_t thread : ThreadIds()) {
-      sets.emplace_back(thread, SetOf(maskOf(static_cast<std::uint32_t>(thread))));
+    // One plain reading: a thread missing here gets its set at the next call, a second later.
+    const auto listed = platform::posix::ReadProcessThreadIds();
+    if (listed) {
+      for (const pid_t thread : *listed) {
+        sets.emplace_back(thread, SetOf(maskOf(static_cast<std::uint32_t>(thread))));
+      }
     }
     ProcessSet& process = Process();
     const std::lock_guard<std::mutex> lock(process.mutex);
-    process.eachOwn.store(process.given.load(std::memory_order_relaxed), std::memory_order_release);
+    // Not stored when no list could be read: nothing was given, and `CurrentProcessSet` would then report
+    // the recorded set for a thread whose own set it should return.
+    if (listed) {
+      process.eachOwn.store(process.given.load(std::memory_order_relaxed), std::memory_order_release);
+    }
     for (const auto& [thread, set] : sets) {
       (void)GiveSet(thread, set); // refused for one that has just ended
     }
@@ -546,19 +593,24 @@ namespace platform::posix
     return environ;
   }
 
-  void ExitWithParent(
+  std::error_code ExitWithParent(
     const int parent
   ) noexcept
   {
-    (void)::prctl(PR_SET_PDEATHSIG, SIGKILL);
+    if (::prctl(PR_SET_PDEATHSIG, SIGKILL) != 0) {
+      return {errno, std::generic_category()};
+    }
     if (::getppid() != parent) {
       ::_exit(0); // the parent ended before the signal was armed
     }
+    return {};
   }
 #elif SCFA_PLATFORM_MACOS // Mach threads and VM regions, dyld, the malloc zone, BSD mount table
   namespace
   {
-    /// A mask of the first `count` CPUs.
+    /**
+     * A mask of the first `count` CPUs.
+     */
     [[nodiscard]] constexpr std::uint64_t FirstCpus(
       const unsigned count
     ) noexcept
@@ -566,7 +618,9 @@ namespace platform::posix
       return count >= 64 ? ~0ull : (1ull << count) - 1;
     }
 
-    /// The number of logical CPUs.
+    /**
+     * The number of logical CPUs.
+     */
     [[nodiscard]] unsigned LogicalCpus() noexcept
     {
       int count = 0;
@@ -577,17 +631,23 @@ namespace platform::posix
       return static_cast<unsigned>(count);
     }
 
-    /// What SetProcessCpuMask and SetThreadCpuMask were last given (macOS has no affinity to apply).
+    /**
+     * What SetProcessCpuMask and SetThreadCpuMask were last given (macOS has no affinity to apply).
+     */
     std::atomic<std::uint64_t> sProcessMask{0};
     thread_local std::uint64_t tThreadMask = 0;
 
-    /// Every CPU, read at every call.
+    /**
+     * Every CPU, read at every call.
+     */
     [[nodiscard]] std::uint64_t OnlineCpuMask() noexcept
     {
       return FirstCpus(LogicalCpus());
     }
 
-    /// The CPUs of `online` the process was given, or all of them.
+    /**
+     * The CPUs of `online` the process was given, or all of them.
+     */
     [[nodiscard]] std::uint64_t ProcessCpuMask(
       const std::uint64_t online
     ) noexcept
@@ -808,26 +868,49 @@ namespace platform::posix
     return *::_NSGetEnviron();
   }
 
-  void ExitWithParent(
+  std::error_code ExitWithParent(
     const int parent
   ) noexcept
   {
+    return ExitWithParent(
+      parent,
+      [](pthread_t* const thread, const pthread_attr_t* const how, void* (*const run)(void*), void* const with) {
+      return ::pthread_create(thread, how, run, with);
+    }
+    );
+  }
+
+  std::error_code ExitWithParent(
+    const int parent,
+    int (*const startThread)(pthread_t*, const pthread_attr_t*, void* (*)(void*), void*)
+  ) noexcept
+  {
     const int queue = ::kqueue();
+    if (queue < 0) {
+      return {errno, std::generic_category()};
+    }
     struct kevent watch{};
     EV_SET(&watch, static_cast<uintptr_t>(parent), EVFILT_PROC, EV_ADD | EV_ONESHOT, NOTE_EXIT, 0, nullptr);
+    int refused = ::kevent(queue, &watch, 1, nullptr, 0, nullptr) == 0 ? 0 : errno;
     // ESRCH: the parent is gone already. Checked after arming, so an exit between the two isn't missed.
-    if (queue < 0 || ::kevent(queue, &watch, 1, nullptr, 0, nullptr) != 0 || ::getppid() != parent) {
+    if (refused == ESRCH || ::getppid() != parent) {
       ::_exit(0);
     }
     pthread_t watcher{};
-    if (::pthread_create(&watcher, nullptr, [](void* const context) -> void* {
-      struct kevent fired{};
-      while (::kevent(static_cast<int>(reinterpret_cast<std::intptr_t>(context)), nullptr, 0, &fired, 1, nullptr) < 0) {
-      }
-      ::_exit(0);
-    }, reinterpret_cast<void*>(static_cast<std::intptr_t>(queue))) == 0) {
-      (void)::pthread_detach(watcher);
+    if (refused == 0) {
+      refused = startThread(&watcher, nullptr, [](void* const context) -> void* {
+        struct kevent fired{};
+        while (::kevent(static_cast<int>(reinterpret_cast<std::intptr_t>(context)), nullptr, 0, &fired, 1, nullptr) <
+               0) {}
+        ::_exit(0);
+      }, reinterpret_cast<void*>(static_cast<std::intptr_t>(queue)));
     }
+    if (refused != 0) {
+      (void)::close(queue);
+      return {refused, std::generic_category()};
+    }
+    (void)::pthread_detach(watcher);
+    return {};
   }
 
   std::string MoveToSystemTrash(
@@ -864,7 +947,9 @@ namespace platform::posix
 
   namespace
   {
-    /// The calling thread's name, kept here as Linux cuts one after 15 characters.
+    /**
+     * The calling thread's name, kept here as Linux cuts one after 15 characters.
+     */
     thread_local char tThreadName[64] = "";
   } // namespace
 
@@ -951,7 +1036,9 @@ namespace platform::posix
 
   namespace
   {
-    // What a child of StartBehind ends with when its program did not start, as a shell's 126 and 127.
+    /**
+     * What a child of StartBehind ends with when its program did not start, as a shell's 126 and 127.
+     */
     constexpr int kNotLowered = 125;
     constexpr int kNoFolder = 126;
     constexpr int kNoProgram = 127;

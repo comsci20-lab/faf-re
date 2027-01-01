@@ -50,6 +50,12 @@ cbuffer BounceConstants : register(b0)
     float4 MeshRoofs;
     float4 MeshRoofsSize;
 #endif
+#ifdef SCFA_RAY_ROOFS_CLOSER
+    float4 GroundRoofsCloser; // the same with cells half as wide, for a second look
+    float4 GroundRoofsCloserSize;
+    float4 MeshRoofsCloser;
+    float4 MeshRoofsCloserSize;
+#endif
 };
 
 #ifdef SCFA_RAY_POINTS
@@ -296,11 +302,11 @@ void BounceCS(uint3 id : SV_DispatchThreadID)
     for (int ray = 0; ray < count; ++ray) {
         const float3 way = BounceDirection(ray, count, tangent, bitangent, normal, spin);
         const float past = Params2.x / max(way.y, 0.2) + 0.05;
-        if (!RayMissesRoofs(center + normal * lift, way, 0.01, Params.x, MeshRoofs, MeshRoofsSize)) {
+        if (!RAY_MISSES_ROOFS(center + normal * lift, way, 0.01, Params.x, Mesh)) {
             toMeshes |= 1u << ray;
         }
         if (past < Params.x) {
-            if (!RayMissesRoofs(center + normal * lift, way, past, Params.x, GroundRoofs, GroundRoofsSize)) {
+            if (!RAY_MISSES_ROOFS(center + normal * lift, way, past, Params.x, Ground)) {
                 toGround |= 1u << ray;
             }
         }

@@ -11,6 +11,9 @@ import android.os.Environment;
 import android.os.ParcelFileDescriptor;
 import android.os.StatFs;
 import android.provider.DocumentsContract;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.StructStat;
 import android.text.format.Formatter;
 import android.util.Log;
 
@@ -35,6 +38,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -55,11 +59,17 @@ import java.util.zip.ZipFile;
  * names.
  */
 final class GameFiles {
-    /** Forged Alliance's folders the game reads (FAF's init_faf.lua mounts them from fa_path); its bin is Windows'. */
+    /**
+     * Forged Alliance's folders the game reads (FAF's init_faf.lua mounts them from fa_path); its bin is Windows'.
+     */
     private static final String[] FA_FOLDERS = {"gamedata", "fonts", "sounds", "movies", "maps"};
-    /** The room a copy leaves free on the device. */
+    /**
+     * The room a copy leaves free on the device.
+     */
     private static final long ROOM_KEPT = 256L * 1024 * 1024;
-    /** How far below the chosen folder Forged Alliance's is looked for, and at most how many folders are listed. */
+    /**
+     * How far below the chosen folder Forged Alliance's is looked for, and at most how many folders are listed.
+     */
     private static final int SEARCH_DEPTH = 3;
     private static final int SEARCH_FOLDERS = 2000;
     private static final int MAX_SCAN_DEPTH = 16;
@@ -69,9 +79,12 @@ final class GameFiles {
     private static final String KEY_HOME_PATH = "home_path";
     private static final String KEY_VERIFY_HOME = "verify_home";
     private static final String KEY_VERIFY_TIME = "verify_time";
+    private static final String KEY_VERIFY_FA_TIME = "verify_fa_time";
+    private static final String KEY_VERIFY_FAF_TIME = "verify_faf_time";
     private static final String KEY_VERIFY_FA_ISSUES = "verify_fa_issues";
     private static final String KEY_VERIFY_FAF_ISSUES = "verify_faf_issues";
     private static final String KEY_VERIFY_BROKEN = "verify_broken";
+    private static final String REPAIR_MARKER = ".steam_repair";
     private static final Pattern FA_PATH_LINE = Pattern.compile("(?m)^(fa_path\\s*=\\s*)\"((?:\\\\.|[^\"\\\\])*)\"");
 
     // How unpackArchive ended: FaUnpack::End's numbers (src/update/FaArchive.h).
@@ -91,9 +104,13 @@ final class GameFiles {
 
     private static final String TAG = "scfa";
 
-    /** How a copy ended: OK, or why not. */
+    /**
+     * How a copy ended: OK, or why not.
+     */
     static final class Result {
-        /** GONE: a failure because the computer no longer answers, so another try would only wait as long again. */
+        /**
+         * GONE: a failure because the computer no longer answers, so another try would only wait as long again.
+         */
         enum Status { OK, NOT_GAME_FOLDER, ENCRYPTED, NO_ROOM, FAILED, GONE, CANCELLED }
 
         final Status status;
@@ -131,7 +148,9 @@ final class GameFiles {
         }
     }
 
-    /** The outcome of a full integrity verification across installed game archives (optionally against a PC offer). */
+    /**
+     * The outcome of a full integrity verification across installed game archives (optionally against a PC offer).
+     */
     static final class VerifyResult {
         final boolean cancelled;
         final int archivesChecked;
@@ -187,18 +206,24 @@ final class GameFiles {
         }
     }
 
-    /** Whether `path`, as a verification names it (its folder first), is one of `kind`'s files. */
+    /**
+     * Whether `path`, as a verification names it (its folder first), is one of `kind`'s files.
+     */
     private static boolean isOf(Kind kind, String path) {
         return kind == Kind.FA ? path.startsWith("fa/")
             : path.startsWith(FAF_DIR + "/") || path.startsWith(LEGACY_FAF_DIR + "/");
     }
 
-    /** Whether a verification found `path` of FAF's data folder damaged. */
+    /**
+     * Whether a verification found `path` of FAF's data folder damaged.
+     */
     static boolean isBrokenFaf(Set<String> broken, String path) {
         return broken != null && (broken.contains(FAF_DIR + "/" + path) || broken.contains(LEGACY_FAF_DIR + "/" + path));
     }
 
-    /** A copy's or a download's progress, from 0 to `total` bytes (-1: the total isn't known). */
+    /**
+     * A copy's or a download's progress, from 0 to `total` bytes (-1: the total isn't known).
+     */
     interface Progress {
         void copied(long bytes, long total);
 
@@ -247,7 +272,9 @@ final class GameFiles {
         return custom != null ? new File(custom) : defaultHome(context);
     }
 
-    /** Free bytes on the filesystem backing `folder` (walking up until an existing parent is found), or -1. */
+    /**
+     * Free bytes on the filesystem backing `folder` (walking up until an existing parent is found), or -1.
+     */
     static long availableBytes(File folder) {
         File dir = folder;
         while (dir != null && !dir.exists()) {
@@ -312,7 +339,9 @@ final class GameFiles {
 
     enum FolderState { MISSING_OR_EMPTY, HAS_GAME_FILES, NON_EMPTY_OTHER }
 
-    /** Inspects whether a directory is missing/empty, holds FA/FAF game files, or contains unrelated entries. */
+    /**
+     * Inspects whether a directory is missing/empty, holds FA/FAF game files, or contains unrelated entries.
+     */
     static FolderState inspectFolder(File dir) {
         if (dir == null || !dir.isDirectory()) {
             return FolderState.MISSING_OR_EMPTY;
@@ -331,7 +360,9 @@ final class GameFiles {
         return FolderState.NON_EMPTY_OTHER;
     }
 
-    /** Extracts and unescapes the `fa_path = "..."` value from `fa_path.lua`, or null if absent. */
+    /**
+     * Extracts and unescapes the `fa_path = "..."` value from `fa_path.lua`, or null if absent.
+     */
     static String parseFaPath(String content) {
         if (content == null) {
             return null;
@@ -369,7 +400,9 @@ final class GameFiles {
         return matcher.replaceFirst(Matcher.quoteReplacement(replacement));
     }
 
-    /** Returns `faf/` unless only a legacy unmigrated `.faforever/` folder exists in `home`. */
+    /**
+     * Returns `faf/` unless only a legacy unmigrated `.faforever/` folder exists in `home`.
+     */
     static File fafDirForHome(File home) {
         File modern = new File(home, FAF_DIR);
         File legacy = new File(home, LEGACY_FAF_DIR);
@@ -416,7 +449,9 @@ final class GameFiles {
         return migrated;
     }
 
-    /** Updates `fa_path.lua` if it does not point at this home's `fa/` folder (for example after moving to a shared folder). */
+    /**
+     * Updates `fa_path.lua` if it does not point at this home's `fa/` folder (for example after moving to a shared folder).
+     */
     static boolean repairFaPathIfNeeded(File home) {
         File actualFa = new File(home, "fa");
         File faPathFile = new File(fafDirForHome(home), "fa_path.lua");
@@ -451,17 +486,23 @@ final class GameFiles {
         return kind == Kind.FA ? fa(context) : faf(context);
     }
 
-    /** The folder an import into `folder` fills. */
+    /**
+     * The folder an import into `folder` fills.
+     */
     static File part(File folder) {
         return new File(folder.getPath() + ".part");
     }
 
-    /** The folder an import that is all in goes into `folder` from (put). */
+    /**
+     * The folder an import that is all in goes into `folder` from (put).
+     */
     private static File whole(File folder) {
         return new File(folder.getPath() + ".whole");
     }
 
-    /** The program path the game names: no file is there, its folder holds the engine's own files. */
+    /**
+     * The program path the game names: no file is there, its folder holds the engine's own files.
+     */
     static File program(Context context) {
         return new File(new File(context.getFilesDir(), "engine"), "ForgedAlliance");
     }
@@ -470,15 +511,38 @@ final class GameFiles {
         return new File(new File(faf(context), "bin"), "init_faf.lua");
     }
 
+    static boolean hasFaFiles(File homeDir) {
+        return homeDir != null && new File(new File(homeDir, "fa"), "gamedata").isDirectory();
+    }
+
+    static File repairMarker(File faFolder) {
+        return new File(faFolder, REPAIR_MARKER);
+    }
+
+    static boolean hasUnfinishedFaRepair(File faFolder) {
+        return faFolder != null && repairMarker(faFolder).exists();
+    }
+
+    static boolean hasUnfinishedFaRepair(Context context) {
+        return storageAccessible(context) && hasUnfinishedFaRepair(fa(context));
+    }
+
+    static boolean faReady(File faFolder) {
+        return faFolder != null
+            && !whole(faFolder).exists()
+            && !hasUnfinishedFaRepair(faFolder)
+            && new File(faFolder, "gamedata").isDirectory();
+    }
+
     static boolean ready(Context context, Kind kind) {
         if (!storageAccessible(context)) {
             return false;
         }
-        if (whole(folder(context, kind)).exists()) {
-            return false; // old and new files are mixed until the last one is in place (finish)
-        }
         if (kind == Kind.FA) {
-            return new File(fa(context), "gamedata").isDirectory();
+            return faReady(fa(context));
+        }
+        if (whole(faf(context)).exists()) {
+            return false; // old and new files are mixed until the last one is in place (finish)
         }
         return initFile(context).isFile() && new File(faf(context), "fa_path.lua").isFile();
     }
@@ -524,18 +588,34 @@ final class GameFiles {
             return; // no import to finish
         }
         makeFolder(folder);
+        Set<String> replaced = new HashSet<>();
         for (File file : files) {
             if (file.getName().startsWith(".")) {
                 continue; // the import's own note of what it was filled from
             }
+            replaced.add(file.getName().toLowerCase(Locale.ROOT));
             File place = new File(folder, file.getName());
             deleteTree(place);
             rename(file, place);
         }
+        if (replacedAllFaFolders(replaced)) {
+            repairMarker(folder).delete();
+        }
         deleteTree(whole);
     }
 
-    /** Removes what imports that were stopped left, once the player goes on with the files that are there. */
+    private static boolean replacedAllFaFolders(Set<String> replaced) {
+        for (String name : FA_FOLDERS) {
+            if (!replaced.contains(name)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Removes what imports that were stopped left, once the player goes on with the files that are there.
+     */
     static void deleteParts(Context context) {
         synchronized (IMPORT) {
             deleteParts(home(context));
@@ -613,7 +693,8 @@ final class GameFiles {
                 }
             }
 
-            boolean incremental = !hasPendingImport(fa) && new File(fa, "gamedata").isDirectory();
+            boolean incremental = !hasPendingImport(fa) && !hasUnfinishedFaRepair(fa)
+            && new File(fa, "gamedata").isDirectory();
             List<Entry> neededFiles = files;
             if (incremental) {
                 neededFiles = new ArrayList<>();
@@ -808,12 +889,17 @@ final class GameFiles {
         finish(folder);
     }
 
-    /** What the last verification found, less what imports have put right since. */
+    /**
+     * What the last verification found, less what imports have put right since.
+     */
     static final class LastVerify {
-        /** The issues of a kind whose files an import has changed since. */
+        /**
+         * The issues of a kind whose files an import has changed since.
+         */
         static final int UNKNOWN = -1;
 
-        final long timeMs;
+        final long faTimeMs;
+        final long fafTimeMs;
         final int faIssues;
         final int fafIssues;
         /**
@@ -824,17 +910,28 @@ final class GameFiles {
         final Set<String> broken;
 
         LastVerify(long timeMs, int faIssues, int fafIssues, Set<String> broken) {
-            this.timeMs = timeMs;
+            this(timeMs, timeMs, faIssues, fafIssues, broken);
+        }
+
+        LastVerify(long faTimeMs, long fafTimeMs, int faIssues, int fafIssues, Set<String> broken) {
+            this.faTimeMs = faTimeMs;
+            this.fafTimeMs = fafTimeMs;
             this.faIssues = faIssues;
             this.fafIssues = fafIssues;
             this.broken = broken;
+        }
+
+        long timeMs(Kind kind) {
+            return kind == Kind.FA ? faTimeMs : fafTimeMs;
         }
 
         int issues(Kind kind) {
             return kind == Kind.FA ? faIssues : fafIssues;
         }
 
-        /** What stays of it once an import of `kind` is in but for its files `leftOut`; null: nothing. */
+        /**
+         * What stays of it once an import of `kind` is in but for its files `leftOut`; null: nothing.
+         */
         LastVerify after(Kind kind, Collection<String> leftOut) {
             Set<String> still = new HashSet<>(leftOut);
             for (String path : broken) {
@@ -845,7 +942,21 @@ final class GameFiles {
             int issues = leftOut.isEmpty() ? UNKNOWN : leftOut.size();
             int fa = kind == Kind.FA ? issues : faIssues;
             int faf = kind == Kind.FAF ? issues : fafIssues;
-            return fa == UNKNOWN && faf == UNKNOWN ? null : new LastVerify(timeMs, fa, faf, still);
+            return fa == UNKNOWN && faf == UNKNOWN ? null : new LastVerify(faTimeMs, fafTimeMs, fa, faf, still);
+        }
+
+        LastVerify verified(Kind kind, long nowMs) {
+            Set<String> still = new HashSet<>();
+            for (String path : broken) {
+                if (!isOf(kind, path)) {
+                    still.add(path);
+                }
+            }
+            long faTime = kind == Kind.FA ? nowMs : faTimeMs;
+            long fafTime = kind == Kind.FAF ? nowMs : fafTimeMs;
+            int fa = kind == Kind.FA ? 0 : faIssues;
+            int faf = kind == Kind.FAF ? 0 : fafIssues;
+            return new LastVerify(faTime, fafTime, fa, faf, still);
         }
     }
 
@@ -858,16 +969,38 @@ final class GameFiles {
     }
 
     private static void save(Context context, LastVerify verify) {
+        long latest = Math.max(verify.faTimeMs, verify.fafTimeMs);
         context.getSharedPreferences(STORAGE_PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_VERIFY_HOME, home(context).getPath())
-            .putLong(KEY_VERIFY_TIME, verify.timeMs)
+            .putLong(KEY_VERIFY_TIME, latest)
+            .putLong(KEY_VERIFY_FA_TIME, verify.faTimeMs)
+            .putLong(KEY_VERIFY_FAF_TIME, verify.fafTimeMs)
             .putInt(KEY_VERIFY_FA_ISSUES, verify.faIssues)
             .putInt(KEY_VERIFY_FAF_ISSUES, verify.fafIssues)
             .putStringSet(KEY_VERIFY_BROKEN, verify.broken)
             .apply();
     }
 
-    /** An import of `kind` is in: what the last verification found wrong with it is put right, but for `leftOut`. */
+    /**
+     * Records that `kind` was verified with zero issues, keeping the other kind's verification state and timestamp.
+     */
+    static void verified(Context context, Kind kind) {
+        if (context == null) {
+            return;
+        }
+        LastVerify last = lastVerify(context);
+        long now = System.currentTimeMillis();
+        LastVerify updated = last != null
+            ? last.verified(kind, now)
+            : new LastVerify(kind == Kind.FA ? now : 0L, kind == Kind.FAF ? now : 0L,
+                kind == Kind.FA ? 0 : LastVerify.UNKNOWN, kind == Kind.FAF ? 0 : LastVerify.UNKNOWN,
+                Collections.emptySet());
+        save(context, updated);
+    }
+
+    /**
+     * An import of `kind` is in: what the last verification found wrong with it is put right, but for `leftOut`.
+     */
     static void imported(Context context, Kind kind, Collection<String> leftOut) {
         LastVerify last = lastVerify(context);
         if (last == null) { // a first install can leave files out too
@@ -882,7 +1015,9 @@ final class GameFiles {
         }
     }
 
-    /** The files the last verification found damaged and no import has replaced since. */
+    /**
+     * The files the last verification found damaged and no import has replaced since.
+     */
     static Set<String> brokenFiles(Context context) {
         LastVerify last = lastVerify(context);
         return last != null ? last.broken : Collections.emptySet();
@@ -898,7 +1033,10 @@ final class GameFiles {
         if (timeMs <= 0 || !home(context).getPath().equals(savedHome)) {
             return null;
         }
-        return new LastVerify(timeMs, prefs.getInt(KEY_VERIFY_FA_ISSUES, 0), prefs.getInt(KEY_VERIFY_FAF_ISSUES, 0),
+        long faTimeMs = prefs.contains(KEY_VERIFY_FA_TIME) ? prefs.getLong(KEY_VERIFY_FA_TIME, 0L) : timeMs;
+        long fafTimeMs = prefs.contains(KEY_VERIFY_FAF_TIME) ? prefs.getLong(KEY_VERIFY_FAF_TIME, 0L) : timeMs;
+        return new LastVerify(faTimeMs, fafTimeMs, prefs.getInt(KEY_VERIFY_FA_ISSUES, 0),
+            prefs.getInt(KEY_VERIFY_FAF_ISSUES, 0),
             new HashSet<>(prefs.getStringSet(KEY_VERIFY_BROKEN, Collections.emptySet())));
     }
 
@@ -909,6 +1047,8 @@ final class GameFiles {
         context.getSharedPreferences(STORAGE_PREFS, Context.MODE_PRIVATE).edit()
             .remove(KEY_VERIFY_HOME)
             .remove(KEY_VERIFY_TIME)
+            .remove(KEY_VERIFY_FA_TIME)
+            .remove(KEY_VERIFY_FAF_TIME)
             .remove(KEY_VERIFY_FA_ISSUES)
             .remove(KEY_VERIFY_FAF_ISSUES)
             .remove(KEY_VERIFY_BROKEN)
@@ -945,6 +1085,7 @@ final class GameFiles {
         List<ArchiveCheck> archivesToVerify = new ArrayList<>();
 
         File faDir = new File(home, "fa");
+        boolean faRepairUnfinished = hasUnfinishedFaRepair(faDir);
         File fafDir = fafDirForHome(home);
         String fafPrefix = fafDir.getName() + "/";
         boolean hasFaScdInOffer = false;
@@ -989,7 +1130,8 @@ final class GameFiles {
                     brokenPaths.add(displayPath);
                     repairBytes += Math.max(0L, shared.size);
                 }
-            } else if (!target.canRead() || (!isFafPackage && target.length() != shared.size)) {
+            } else if (!target.canRead() || (!isFafPackage && target.length() != shared.size)
+                || (faRepairUnfinished && shared.name.startsWith("fa/"))) {
                 brokenPaths.add(displayPath);
                 repairBytes += Math.max(0L, shared.size);
             } else if (isZipArchiveName(target.getName())) {
@@ -1105,12 +1247,16 @@ final class GameFiles {
         return expected > 0 ? expected : Math.max(archive.length(), 1L);
     }
 
-    /** Whether every file in `archive` reads back as it went in (CRC32); a cancelled check says yes. */
+    /**
+     * Whether every file in `archive` reads back as it went in (CRC32); a cancelled check says yes.
+     */
     static boolean isWholeArchive(File archive, AtomicBoolean cancelled) {
         return verifyZipArchiveCrc(archive, new byte[256 * 1024], new CRC32(), 0, 0, 0, 0, null, cancelled) >= 0;
     }
 
-    /** Returns total uncompressed bytes verified, or -1 if the archive is unreadable or fails CRC/size checks. */
+    /**
+     * Returns total uncompressed bytes verified, or -1 if the archive is unreadable or fails CRC/size checks.
+     */
     private static long verifyZipArchiveCrc(File archive, byte[] buffer, CRC32 crc, long doneStart, long totalBytes,
                                             int archiveIndex, int archiveCount, Progress progress,
                                             AtomicBoolean cancelled) {
@@ -1218,7 +1364,8 @@ final class GameFiles {
         if (!gamedata) {
             return null;
         }
-        boolean incremental = !hasPendingImport(fa) && new File(fa, "gamedata").isDirectory();
+        boolean incremental = !hasPendingImport(fa) && !hasUnfinishedFaRepair(fa)
+            && new File(fa, "gamedata").isDirectory();
         if (!incremental) {
             return new ReceivePlan(false, files);
         }
@@ -1312,6 +1459,194 @@ final class GameFiles {
     }
 
     /**
+     * What the player is asked before a download from Steam.
+     */
+    interface SteamSize {
+        /**
+         * Whether to download `bytes`, over a network that may cost by the amount when `metered`.
+         */
+        boolean agreed(long bytes, boolean metered);
+    }
+
+    /**
+     * The SOURCE of what Steam sent: its files are checked part by part, so any language's try goes on there.
+     */
+    private static final String STEAM = "steam";
+
+    /**
+     * Forged Alliance's files from Steam with the account that `steam` is signed in to: into a ".part" folder first,
+     * which a download that was stopped goes on from, put into place when everything is in. Asks for the size before,
+     * and again when the network turns `metered` meanwhile. `checking` tells how much of an earlier try was right.
+     */
+    static Result fromSteam(Context context, SteamDownload steam, String language, BooleanSupplier metered,
+                            SteamSize size, Progress checking, Progress progress, AtomicBoolean cancelled) {
+        if (!storageAccessible(context)) {
+            return Result.failed(context.getString(R.string.storage_permission_needed));
+        }
+        try {
+            int planned = steam.plan(language);
+            if (planned != SteamDownload.DONE) {
+                return steamFailed(context, steam, planned, cancelled);
+            }
+            makeFolder(home(context));
+            File fa = fa(context);
+            finishFolder(fa);
+            while (true) {
+                boolean paid = metered.getAsBoolean();
+                boolean goesOn = readTextOrEmpty(new File(part(fa), SOURCE)).equals(STEAM);
+                if (!size.agreed(leftFromSteam(steam.size(), goesOn ? stored(part(fa)) : 0), paid)) {
+                    return Result.of(Result.Status.CANCELLED);
+                }
+                File part = partFrom(context, STEAM);
+                long needed = Math.max(steam.size() - stored(part), 0);
+                long room = new StatFs(home(context).getPath()).getAvailableBytes() - ROOM_KEPT;
+                if (needed > room) {
+                    return Result.noRoom(needed - Math.max(room, 0));
+                }
+                boolean[] costsNow = {false};
+                int end = steam.download(part, ROOM_KEPT, (done, total, looking) -> {
+                    (looking ? checking : progress).copied(done, total);
+                    costsNow[0] = !paid && metered.getAsBoolean();
+                    return !cancelled.get() && !costsNow[0];
+                });
+                if (end == SteamDownload.DONE) {
+                    Result result = put(part, fa, cancelled);
+                    if (result.status == Result.Status.OK) {
+                        imported(context, Kind.FA, List.of());
+                    }
+                    return result;
+                }
+                if (cancelled.get() || !costsNow[0]) {
+                    return steamFailed(context, steam, end, cancelled);
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            return Result.failed(context.getString(R.string.download_failed, String.valueOf(e.getMessage())));
+        }
+    }
+
+    interface FaVerifier {
+        int verify(SteamDownload.Fetching watch);
+    }
+
+    /**
+     * Checks an already-installed Forged Alliance folder directly against Steam's manifest by SHA-1 and downloads only
+     * missing or corrupted chunks in place. Unrelated files (such as bin/ or fa_path.lua) are left untouched.
+     * Writes an unfinished-repair marker only once Steam finishes checking and is about to modify `fa/`, removing it
+     * only when Steam returns DONE.
+     */
+    static Result verifyFromSteam(Context context, SteamDownload steam, String language, BooleanSupplier metered,
+                                  SteamSize size, Progress checking, Progress progress, AtomicBoolean cancelled) {
+        if (!storageAccessible(context)) {
+            return Result.failed(context.getString(R.string.storage_permission_needed));
+        }
+        try {
+            int planned = steam.plan(language);
+            if (planned != SteamDownload.DONE) {
+                return steamFailed(context, steam, planned, cancelled);
+            }
+            File fa = fa(context);
+            while (true) {
+                boolean paid = metered.getAsBoolean();
+                if (!size.agreed(steam.size(), paid)) {
+                    return Result.of(Result.Status.CANCELLED);
+                }
+                boolean[] costsNow = {false};
+                IOException[] markerError = {null};
+                int end = runFaVerify(fa, watch -> steam.verify(fa, ROOM_KEPT, watch), (done, total, looking) -> {
+                    (looking ? checking : progress).copied(done, total);
+                    costsNow[0] = !paid && metered.getAsBoolean();
+                    return !cancelled.get() && !costsNow[0];
+                }, markerError);
+                if (markerError[0] != null) {
+                    throw markerError[0];
+                }
+                if (end == SteamDownload.DONE) {
+                    verified(context, Kind.FA);
+                    return Result.of(Result.Status.OK);
+                }
+                if (cancelled.get() || !costsNow[0]) {
+                    return steamFailed(context, steam, end, cancelled);
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            return Result.failed(context.getString(R.string.verify_failed, String.valueOf(e.getMessage())));
+        }
+    }
+
+    /**
+     * Runs an in-place Steam verification on `fa`. Writes `.steam_repair` only when Steam reports `looking == false`
+     * (right before modifying files) and returns false to abort if writing the marker fails; removes the marker only on
+     * DONE.
+     */
+    static int runFaVerify(File fa, FaVerifier verifier, SteamDownload.Fetching watch, IOException[] markerError) {
+        boolean[] marked = {hasUnfinishedFaRepair(fa)};
+        int end = verifier.verify((done, total, looking) -> {
+            if (!watch.fetched(done, total, looking)) {
+                return false;
+            }
+            if (!looking && !marked[0]) {
+                try {
+                    makeFolder(fa);
+                    writeText(repairMarker(fa), STEAM);
+                    marked[0] = true;
+                } catch (IOException e) {
+                    if (markerError != null && markerError.length > 0) {
+                        markerError[0] = e;
+                    }
+                    return false;
+                }
+            }
+            return true;
+        });
+        if (end == SteamDownload.DONE) {
+            repairMarker(fa).delete();
+        }
+        return end;
+    }
+
+    private static Result steamFailed(Context context, SteamDownload steam, int answer, AtomicBoolean cancelled) {
+        SteamDownload.Problem problem = SteamDownload.Problem.of(answer);
+        if (cancelled.get() || problem == SteamDownload.Problem.STOPPED) {
+            return Result.of(Result.Status.CANCELLED);
+        }
+        IOException why = steam.why();
+        Log.w(TAG, "the download from Steam: " + problem, why);
+        Logs.recordError(context, "GameFiles.fromSteam " + problem, why);
+        return Result.failed(context.getString(problem.text));
+    }
+
+    /**
+     * What the player is told is still to come of `size` bytes. A memory card's file system may give the files their
+     * whole room at the start, and then `stored` says nothing about what has come: all of it is named.
+     */
+    static long leftFromSteam(long size, long stored) {
+        return stored < size ? size - stored : size;
+    }
+
+    /**
+     * The bytes that the files below `folder` have on the device: a file from Steam has its whole length at once,
+     * and takes room as its parts come.
+     */
+    private static long stored(File folder) {
+        long bytes = 0;
+        File[] files = folder.listFiles();
+        for (File file : files != null ? files : new File[0]) {
+            if (file.isDirectory()) {
+                bytes += stored(file);
+                continue;
+            }
+            try {
+                StructStat stat = Os.stat(file.getPath());
+                bytes += Math.min(stat.st_size, stat.st_blocks * 512);
+            } catch (ErrnoException e) {
+                Log.w(TAG, "can't tell the size of " + file, e);
+            }
+        }
+        return bytes;
+    }
+
+    /**
      * Removes the archives among `files` that don't open from `part` and names them. Each has all of the computer's
      * bytes (PcShare.fetch), so the computer's own copy is damaged and another try would bring the same: they must not
      * hold up the others, whose paths go into `good`. The ones that replace `broken` files are read whole, as damage
@@ -1348,13 +1683,17 @@ final class GameFiles {
         }
     }
 
-    /** A path below one of the game's folders, as the share names it. */
+    /**
+     * A path below one of the game's folders, as the share names it.
+     */
     private static boolean isSafePath(String path) {
         String folder = path.substring(0, Math.max(path.indexOf('/'), 0));
         return staysInside(path) && isGameFolder(folder) && folder.equals(folder.toLowerCase(Locale.ROOT));
     }
 
-    /** Whether a path the share names stays in the folder it is for: no step out, no root, no backslash. */
+    /**
+     * Whether a path the share names stays in the folder it is for: no step out, no root, no backslash.
+     */
     private static boolean staysInside(String path) {
         if (path.contains("\\") || path.contains("\0")) {
             return false;
@@ -1444,17 +1783,27 @@ final class GameFiles {
         }
     }
 
-    /** How libscfa_import's unpacking ended (FaUnpack, src/update/FaArchive.h); the native side makes it. */
+    /**
+     * How libscfa_import's unpacking ended (FaUnpack, src/update/FaArchive.h); the native side makes it.
+     */
     static final class Unpacked {
         final int end;
-        /** UNPACK_DONE: the folder below the ".part" folder that holds the game's folders. */
+        /**
+         * UNPACK_DONE: the folder below the ".part" folder that holds the game's folders.
+         */
         final String folder;
-        /** UNPACK_NO_ROOM: the bytes still needed. */
+        /**
+         * UNPACK_NO_ROOM: the bytes still needed.
+         */
         final long bytes;
-        /** Why it failed, or for UNPACK_ENCRYPTED the file that needs a password. */
+        /**
+         * Why it failed, or for UNPACK_ENCRYPTED the file that needs a password.
+         */
         final String reason;
 
-        /** The texts come as UTF-8 bytes: a name from an archive needn't be the modified UTF-8 JNI's strings take. */
+        /**
+         * The texts come as UTF-8 bytes: a name from an archive needn't be the modified UTF-8 JNI's strings take.
+         */
         Unpacked(int end, byte[] folder, long bytes, byte[] reason) {
             this.end = end;
             this.folder = new String(folder, StandardCharsets.UTF_8);
@@ -1463,9 +1812,13 @@ final class GameFiles {
         }
     }
 
-    /** An unpacking's progress, which says whether it goes on. */
+    /**
+     * An unpacking's progress, which says whether it goes on.
+     */
     interface Unpacking {
-        /** The archive's bytes read so far; false stops the unpacking. */
+        /**
+         * The archive's bytes read so far; false stops the unpacking.
+         */
         boolean unpacked(long read);
     }
 
@@ -1475,15 +1828,21 @@ final class GameFiles {
      */
     private static native Unpacked unpackArchive(int fd, String part, long kept, Unpacking watch);
 
-    /** The ".part" folder's file naming what it was filled from. */
+    /**
+     * The ".part" folder's file naming what it was filled from.
+     */
     private static final String SOURCE = ".source";
 
-    /** The SOURCE of what a computer's share sent; `name` is the computer's. */
+    /**
+     * The SOURCE of what a computer's share sent; `name` is the computer's.
+     */
     private static String computer(String name) {
         return "computer " + name;
     }
 
-    /** The bytes of `files` that the computer still has to send: a try that was stopped left the others in `part`. */
+    /**
+     * The bytes of `files` that the computer still has to send: a try that was stopped left the others in `part`.
+     */
     static long toFetch(File part, String computer, List<PcShare.Shared> files) {
         boolean goesOn = readTextOrEmpty(new File(part, SOURCE)).equals(computer(computer));
         long left = 0;
@@ -1544,7 +1903,9 @@ final class GameFiles {
         return best;
     }
 
-    /** The .scd files among a gamedata folder's `entries`. */
+    /**
+     * The .scd files among a gamedata folder's `entries`.
+     */
     private static int gameData(List<Entry> entries) {
         int count = 0;
         for (Entry entry : entries) {
@@ -1578,7 +1939,9 @@ final class GameFiles {
         return "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
-    /** One document of the chosen tree, with its path under the target. */
+    /**
+     * One document of the chosen tree, with its path under the target.
+     */
     private static final class Entry {
         final String id;
         final String name;
@@ -1627,12 +1990,16 @@ final class GameFiles {
         return entries;
     }
 
-    /** Whether an earlier copy that was stopped got `file` in already. */
+    /**
+     * Whether an earlier copy that was stopped got `file` in already.
+     */
     private static boolean copied(File out, Entry file) {
         return out.isFile() && out.length() == file.size;
     }
 
-    /** The entry named `name` in any case (Windows' names), a folder or a file as asked. */
+    /**
+     * The entry named `name` in any case (Windows' names), a folder or a file as asked.
+     */
     private static Entry find(List<Entry> entries, String name, boolean folder) {
         for (Entry entry : entries) {
             if (entry.folder == folder && entry.name.equalsIgnoreCase(name)) {
@@ -1642,7 +2009,9 @@ final class GameFiles {
         return null;
     }
 
-    /** The files below `folder`, at any depth, under `path` (the folder's name in lower case). */
+    /**
+     * The files below `folder`, at any depth, under `path` (the folder's name in lower case).
+     */
     private static void collect(ContentResolver resolver, Uri tree, Entry folder, String path, List<Entry> files) throws IOException {
         for (Entry entry : children(resolver, tree, folder)) {
             String below = path + "/" + entry.name;
@@ -1731,7 +2100,9 @@ final class GameFiles {
         }
     }
 
-    /** The file's text, empty when there is no such file or it can't be read. */
+    /**
+     * The file's text, empty when there is no such file or it can't be read.
+     */
     static String readTextOrEmpty(File file) {
         try {
             return file.isFile() ? readText(file) : "";

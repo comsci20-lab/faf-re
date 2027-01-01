@@ -59,6 +59,28 @@ namespace
     EXPECT_EQ(cookies.Taken(0), 3);
   }
 
+  /**
+   * Issue #721: orders the old host answered and the new one didn't have go again, and are answered a second time.
+   */
+  TEST(
+    CommandCookies,
+    ASecondAnswerStandsForNoLaterCommand
+  )
+  {
+    CCommandCookies cookies;
+    cookies.Sent();
+    cookies.Sent();
+    cookies.Answered(10);
+    cookies.SentAgain(1u);
+    cookies.Sent();
+    cookies.Answered(20); // the first command, once more
+    EXPECT_EQ(cookies.Taken(30), 1);
+    cookies.Answered(31);
+    cookies.Answered(32);
+    EXPECT_EQ(cookies.Taken(32), 2);
+    EXPECT_EQ(cookies.Taken(33), 3);
+  }
+
   TEST(
     CommandCookies,
     AnAnswerNobodyWaitsForChangesNothing

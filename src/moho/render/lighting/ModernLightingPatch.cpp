@@ -10,8 +10,10 @@ namespace moho::lighting
 {
   namespace
   {
-    // What both effects share: the parameters, the colour conversions and the sun's response. The parameters are set
-    // every frame (ModernLighting.cpp BindFrame).
+    /**
+     * What both effects share: the parameters, the colour conversions and the sun's response. The parameters are set
+     * every frame (ModernLighting.cpp BindFrame).
+     */
     constexpr const char* kCommonCode = R"HLSL(
 // ---- modern lighting (ModernLightingPatch.cpp, ren_ModernLighting) ----
 float4 scfaModernLight = float4(1.4, 1.1, 0.75, 0.7);   // sun strength, sky strength, exposure, share of the reflection kept
@@ -73,7 +75,9 @@ float3 ScfaMapFill(float3 n)
 }
 )HLSL";
 
-    // mesh.fx: the units' PBR() with linear light, the sky from the environment cube.
+    /**
+     * mesh.fx: the units' PBR() with linear light, the sky from the environment cube.
+     */
     constexpr const char* kMeshCode = R"HLSL(
 float4 scfaGroundLight = float4(0, 0, 0, 0);            // rgb: the light the ground throws up (linear), w: 1 when known
 
@@ -113,9 +117,11 @@ float3 ScfaModernMeshPBR(NORMALMAPPED_VERTEX vertex, float3 albedo, float metall
 }
 )HLSL";
 
-    // mesh.fx: trees, rocks and the other things a map places. Their textures were painted for the old light and are
-    // far darker than what they show, leaves most of all. A forest is drawn many layers deep, so what is the same for
-    // the whole frame comes from the engine (BindPropLight) and no cube is read.
+    /**
+     * mesh.fx: trees, rocks and the other things a map places. Their textures were painted for the old light and are
+     * far darker than what they show, leaves most of all. A forest is drawn many layers deep, so what is the same for
+     * the whole frame comes from the engine (BindPropLight) and no cube is read.
+     */
     constexpr const char* kPropCode = R"HLSL(
 float4 scfaPropLight = float4(1, 0, 0, 0);   // x: 1 lights props this way; y: how much snow lies on the ground, 0 to 1
 float4 scfaPropSun = float4(1, 1, 1, 1.37);  // rgb: the sun's light, linear and exposed; w: how much brighter leaves are shown
@@ -167,8 +173,10 @@ float3 ScfaModernProp(float3 albedo, float2 uv, float cut, float3 n, float3 v, f
 }
 )HLSL";
 
-    // terrain.fx: the ground. No environment cube here (the effect is at its sampler limit): the sky's light comes from
-    // the map's fill and ambient colours plus scfaSkyLight.
+    /**
+     * terrain.fx: the ground. No environment cube here (the effect is at its sampler limit): the sky's light comes from
+     * the map's fill and ambient colours plus scfaSkyLight.
+     */
     constexpr const char* kTerrainCode = R"HLSL(
 // The shine of ground without roughness of its own: what its textures say, as far as the map wants any. Most maps set
 // 0.31, which counts as all of it; a third of them set 0.
@@ -215,8 +223,10 @@ float ScfaCreaseSky(float2 groundX, float2 groundY, float2 leanX, float2 leanY, 
 }
 )HLSL";
 
-    // Where the pixel lies in the ground's picture of normals, noted as the shader reads its own (SampleScreen), and
-    // the four beside it. The changes ddx() and ddy() give are the same for two by two pixels and showed as blocks.
+    /**
+     * Where the pixel lies in the ground's picture of normals, noted as the shader reads its own (SampleScreen), and
+     * the four beside it. The changes ddx() and ddy() give are the same for two by two pixels and showed as blocks.
+     */
     constexpr const char* kCreaseCode = R"HLSL(
 float ScfaGroundCrease(float2 ground)
 {
@@ -236,7 +246,9 @@ float ScfaGroundCrease(float2 ground)
 }
 )HLSL";
 
-    // A file that reads the normals another way is lit without the creases.
+    /**
+     * A file that reads the normals another way is lit without the creases.
+     */
     constexpr const char* kNoCreaseCode = R"HLSL(
 float ScfaGroundCrease(float2 ground)
 {
@@ -258,7 +270,9 @@ float ScfaGroundCrease(float2 ground)
       return n;
     }
 
-    // The end of the function body that starts at `begin`: the first closing brace at the start of a line.
+    /**
+     * The end of the function body that starts at `begin`: the first closing brace at the start of a line.
+     */
     std::size_t BodyEnd(
       const std::string& text,
       const std::size_t begin

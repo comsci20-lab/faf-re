@@ -9,11 +9,31 @@
 #include <cmath>
 #include <utility>
 
+#include "moho/net/NetlinkPeers.h"
+#include "moho/render/PerformanceReading.h"
+
 namespace moho::perfpanel
 {
+  void ReadPlayerLink(
+    Player& player,
+    const std::span<const SNetlinkPeerInfo> links,
+    const std::int64_t uid
+  )
+  {
+    const auto link = std::ranges::find(links, uid, &SNetlinkPeerInfo::id);
+    if (link == links.end() || !link->connected) {
+      return;
+    }
+    player.lossPercent = link->received > 0 ? link->lossPercent : -1.0;
+    player.resends = link->resends;
+    player.relayed = link->Relayed();
+    player.steam = link->onSteam;
+  }
+
   namespace
   {
-    /** The tenth of a second that `at` lies in. Fixed ones, so that a drawn column never changes with a later sample.
+    /**
+     * The tenth of a second that `at` lies in. Fixed ones, so that a drawn column never changes with a later sample.
      */
     [[nodiscard]] std::int64_t TenthOf(
       const double at

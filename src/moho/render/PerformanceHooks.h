@@ -25,7 +25,9 @@ namespace moho
 
 namespace moho::perfpanel
 {
-  /** The panel is open. */
+  /**
+   * The panel is open.
+   */
   extern bool ren_PerformancePanel;
 
   namespace measured
@@ -41,7 +43,9 @@ namespace moho::perfpanel
     void Draw(CD3DPrimBatcher* batcher, float screenWidth, float screenHeight);
   } // namespace opened
 
-  /** Before each rendered frame: sample the completed frame and reconcile changes in visibility. */
+  /**
+   * Before each rendered frame: sample the completed frame and reconcile changes in visibility.
+   */
   inline void Sync()
   {
     if (scfa::gal::gFrameCounters.on || ren_PerformancePanel) [[unlikely]] {
@@ -49,7 +53,9 @@ namespace moho::perfpanel
     }
   }
 
-  /** The frame rate limit holds the next frame back; called again and again until NoteFrameStart. */
+  /**
+   * The frame rate limit holds the next frame back; called again and again until NoteFrameStart.
+   */
   inline void NoteHeldByLimit() noexcept
   {
     if (scfa::gal::gFrameCounters.on) [[unlikely]] {
@@ -57,7 +63,9 @@ namespace moho::perfpanel
     }
   }
 
-  /** The frame begins. */
+  /**
+   * The frame begins.
+   */
   inline void NoteFrameStart() noexcept
   {
     if (scfa::gal::gFrameCounters.on) [[unlikely]] {
@@ -82,7 +90,9 @@ namespace moho::perfpanel
     return opened::Mouse(message, x, y);
   }
 
-  /** Draws the panel on a screen of this size, in pixels. */
+  /**
+   * Draws the panel on a screen of this size, in pixels.
+   */
   inline void Draw(
     CD3DPrimBatcher* const batcher,
     const float screenWidth,
@@ -94,9 +104,13 @@ namespace moho::perfpanel
     }
   }
 
-  /** Shift+F11: opens the large window on the tab Network, or closes the panel when that is what it shows. */
+  /**
+   * Shift+F11: opens the large window on the tab Network, or closes the panel when that is what it shows.
+   */
   void ToggleNetwork() noexcept;
 
-  /** The game ends: a file that ren_PerformanceDump has begun is written to its end while the log still stands. */
+  /**
+   * The game ends: a file that ren_PerformanceDump has begun is written to its end while the log still stands.
+   */
   void Finish() noexcept;
 } // namespace moho::perfpanel

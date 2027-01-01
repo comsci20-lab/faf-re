@@ -16,6 +16,7 @@
 #include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/sim/SFootprint.h"
 #include "moho/sim/Sim.h"
+#include "moho/task/CTaskThread.h"
 #include "moho/unit/CUnitCommandQueue.h"
 #include "moho/unit/CUnitMotion.h"
 #include "moho/unit/core/IUnit.h"
@@ -175,6 +176,9 @@ void CAiNavigatorAir::SetGoal(
   }
 
   mStatus = AINAVSTATUS_Steering;
+#if SCFA_ARCH_64BIT // sim_TaskSleep
+  TaskSleepWake(mOwnerThread);
+#endif
 
   // Track the formation target while the unit belongs to a formation running a
   // Form* command.
@@ -267,11 +271,15 @@ bool CAiNavigatorAir::FollowingLeader() const
     return false;
   }
 
-  Unit* const leaderUnit = mUnit->mInfoCache.mFormationLeadRef.GetObjectPtr();
-  if (leaderUnit) {
-    return leaderUnit != mUnit;
-  }
-  return true;
+  return FollowsLeader(*mUnit, mUnit->mInfoCache.mFormationLeadRef.GetObjectPtr());
+}
+
+bool CAiNavigatorAir::FollowsLeader(
+  const Unit& unit,
+  const Unit* const leader
+) noexcept
+{
+  return leader != &unit;
 }
 
 void CAiNavigatorAir::IgnoreFormation(
@@ -315,8 +323,36 @@ bool CAiNavigatorAir::CanPathTo(
   return true;
 }
 
+#if SCFA_ARCH_64BIT // sim_TaskSleep
+/**
+ * sim_TaskSleepCheck: a navigator that asked to sleep is on its way without the wake that comes with a goal.
+ */
+[[gnu::noinline]] static void ReportGoalWithoutWake(
+  const CAiNavigatorAir& navigator
+) noexcept
+{
+  static int sReported = 0;
+  if (++sReported <= 20) {
+    scfa::Warnf(
+      "TASKSLEEP-CHECK: air navigator of unit 0x%08x has a goal without a wake",
+      navigator.mUnit != nullptr ? static_cast<unsigned>(navigator.mUnit->GetEntityId()) : 0u
+    );
+  }
+  navigator.mOwnerThread->mCheckAsleep = false;
+}
+#endif
+
 int CAiNavigatorAir::Execute()
 {
+#if SCFA_ARCH_64BIT // sim_TaskSleep
+  if (mStatus != AINAVSTATUS_Steering) {
+    TaskSleepRequest(mOwnerThread); // without a goal every run returns here
+    return 1;
+  }
+  if (mOwnerThread != nullptr && mOwnerThread->mCheckAsleep) {
+    ReportGoalWithoutWake(*this);
+  }
+#endif
   if (mStatus != AINAVSTATUS_Steering || !mUnit) {
     return 1;
   }
@@ -423,6 +459,9 @@ void CAiNavigatorAir::UpdateCurrentTargetFromDestinationEntity()
     );
   }
   mStatus = AINAVSTATUS_Steering;
+#if SCFA_ARCH_64BIT // sim_TaskSleep
+  TaskSleepWake(mOwnerThread);
+#endif
 }
 
 void CAiNavigatorAir::UpdateCurrentTargetFromFormation()

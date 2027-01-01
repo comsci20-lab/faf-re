@@ -12,7 +12,9 @@
 
 namespace scfa::replays
 {
-  /** Cuts a line to <width> characters that are seen: colours take no room. */
+  /**
+   * Cuts a line to <width> characters that are seen: colours take no room.
+   */
   [[nodiscard]] std::string Fit(std::string_view line, std::size_t width);
 
   /**

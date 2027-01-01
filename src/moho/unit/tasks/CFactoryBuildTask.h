@@ -62,8 +62,10 @@ namespace moho
      */
     int Execute() override;
 
-    /// Added in our engine implementation: the part of the step that sets the factory to its new unit;
-    /// returns the frames to wait, 0 to go on in the same step.
+    /**
+     * Added in our engine implementation: the part of the step that sets the factory to its new unit;
+     * returns the frames to wait, 0 to go on in the same step.
+     */
     [[nodiscard]] int BeginBuild(Unit& newUnit);
 
     /**
@@ -94,10 +96,14 @@ namespace moho
     WeakPtr<Unit> mRallyPointUnit;
   };
 
-  /// Added in our engine implementation: the last unit of the chain `unit` assists, or the last new one when the chain
-  /// leads back to a unit already in it.
+  /**
+   * Added in our engine implementation: the last unit of the chain `unit` assists, or the last new one when the chain
+   * leads back to a unit already in it.
+   */
   [[nodiscard]] Unit* LastGuardedUnit(Unit* unit);
 
-  /// Added in our engine implementation: whether the chain that `unit` assists has `other` in it, or `unit` is `other`.
+  /**
+   * Added in our engine implementation: whether the chain that `unit` assists has `other` in it, or `unit` is `other`.
+   */
   [[nodiscard]] bool AssistChainReaches(Unit* unit, const Unit* other);
 } // namespace moho

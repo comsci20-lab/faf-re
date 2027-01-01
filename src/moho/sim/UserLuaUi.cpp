@@ -59,7 +59,9 @@ namespace
   constexpr const char* kSetOverlayFiltersHelpText = "SetOverlayFilters(list)";
   constexpr const char* kTeamColorModeHelpText = "TeamColorMode(bool)";
 
-  // Help texts of the sim functions the user state registers too (moho/sim/Sim.cpp).
+  /**
+   * Help texts of the sim functions the user state registers too (moho/sim/Sim.cpp).
+   */
   constexpr const char* kGetTimeForProfileHelpText = "(OriginTime)";
   constexpr const char* kGetDepositsAroundPointHelpText = "(X, Z, Radius, Type)";
 
@@ -436,7 +438,9 @@ moho::CScrLuaInitForm* moho::func_GetMouseWorldPosUser_LuaFuncDef()
   return &binder;
 }
 
-/** Publishes the user-lane Lua binder definition for global `GetTimeForProfile`. */
+/**
+ * Publishes the user-lane Lua binder definition for global `GetTimeForProfile`.
+ */
 moho::CScrLuaInitForm* moho::func_GetTimeForProfileUser_LuaFuncDef()
 {
   static CScrLuaBinder binder(
@@ -739,7 +743,9 @@ moho::CScrLuaInitForm* moho::func_TeamColorMode_LuaFuncDef()
   return &binder;
 }
 
-/** A Lua bool turns the active user session's team-color mode on or off. */
+/**
+ * A Lua bool turns the active user session's team-color mode on or off.
+ */
 int moho::cfunc_TeamColorModeL(
   LuaPlus::LuaState* const state
 )

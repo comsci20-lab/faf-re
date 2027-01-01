@@ -9,6 +9,8 @@
 namespace moho
 {
 
-  /** Added in our engine implementation. */
+  /**
+   * Added in our engine implementation.
+   */
   void SND_InstallXactClock(const GUID* engineClass);
 } // namespace moho

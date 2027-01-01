@@ -38,7 +38,9 @@ namespace scfa::remote::client
       return std::sqrt(v.x * v.x + v.z * v.z);
     }
 
-    /** `v` cut to at most `most` long. */
+    /**
+     * `v` cut to at most `most` long.
+     */
     [[nodiscard]] SFlat Within(
       const SFlat& v,
       const float most
@@ -68,7 +70,9 @@ namespace scfa::remote::client
       return radians;
     }
 
-    /** `from` turned towards `to` by at most `most` (radians). */
+    /**
+     * `from` turned towards `to` by at most `most` (radians).
+     */
     [[nodiscard]] float Turned(
       const float from,
       const float to,
@@ -78,7 +82,9 @@ namespace scfa::remote::client
       return Wrapped(from + std::clamp(Wrapped(to - from), -most, most));
     }
 
-    /** The cosine between the way a unit is steered and its target; `distance` to it. */
+    /**
+     * The cosine between the way a unit is steered and its target; `distance` to it.
+     */
     [[nodiscard]] float Alignment(
       const float way,
       const SSteerTarget& target,
@@ -89,7 +95,9 @@ namespace scfa::remote::client
       return distance > 0.0f ? (ahead.x * target.dx + ahead.z * target.dz) / distance : 1.0f;
     }
 
-    /** Its blueprint's top speed: a unit that sets off is slow or fast by that, slowed or not. */
+    /**
+     * Its blueprint's top speed: a unit that sets off is slow or fast by that, slowed or not.
+     */
     [[nodiscard]] float FullSpeed(
       const SPredictMotion& motion
     ) noexcept
@@ -97,7 +105,9 @@ namespace scfa::remote::client
       return motion.fullSpeed > 0.0f ? motion.fullSpeed : motion.maxSpeed;
     }
 
-    /** The fastest a unit still turns onto its target, world units a beat (or its top speed). */
+    /**
+     * The fastest a unit still turns onto its target, world units a beat (or its top speed).
+     */
     [[nodiscard]] float TurningPace(
       const SPredictMotion& motion,
       const float topPace,

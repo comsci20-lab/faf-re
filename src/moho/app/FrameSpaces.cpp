@@ -25,10 +25,14 @@ namespace
 
   ScreenSpaces sSpaces;
 
-  // The mouse buttons that were pressed on a bar and are still down (platform::window::ButtonsDown).
+  /**
+   * The mouse buttons that were pressed on a bar and are still down (platform::window::ButtonsDown).
+   */
   std::uint32_t sPressedOnBar = 0;
 
-  // The spaces of head 0 as the device and the window are now; no value while the window has no area (minimized).
+  /**
+   * The spaces of head 0 as the device and the window are now; no value while the window has no area (minimized).
+   */
   [[nodiscard]] std::optional<ScreenSpaces> SpacesNow()
   {
     const scfa::gal::DeviceContext* const context =
@@ -63,13 +67,17 @@ namespace
     }
   }
 
-  // The main window's, whose client area the picture's window fills.
+  /**
+   * The main window's, whose client area the picture's window fills.
+   */
   [[nodiscard]] HWND FrameHandle()
   {
     return reinterpret_cast<HWND>(static_cast<std::uintptr_t>(moho::sMainWindow->GetHandle()));
   }
 
-  // An area of the window's pixels on the screen, in the window system's units, for a window whose corner is there.
+  /**
+   * An area of the window's pixels on the screen, in the window system's units, for a window whose corner is there.
+   */
   [[nodiscard]] RECT AreaOnScreen(
     const POINT corner,
     const Area& pixels

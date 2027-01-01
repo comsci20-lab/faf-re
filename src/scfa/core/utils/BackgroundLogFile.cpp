@@ -9,6 +9,7 @@
 #include <streambuf>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <thread>
 
 #include "scfa/core/utils/LogTextQueue.h"
@@ -19,10 +20,14 @@ namespace scfa
 
   namespace
   {
-    // Past this much text waiting, the logging thread writes it itself (the writer thread fell behind).
+    /**
+     * Past this much text waiting, the logging thread writes it itself (the writer thread fell behind).
+     */
     constexpr std::size_t kMaxPendingBytes = 16U << 20U;
 
-    /** A stream buffer over a C file whose text the writer thread writes. */
+    /**
+     * A stream buffer over a C file whose text the writer thread writes.
+     */
     class BackgroundFileBuf final : public std::streambuf
     {
     public:
@@ -32,9 +37,13 @@ namespace scfa
         : mFile(file)
       {
         (void)std::setvbuf(mFile, mFileBuffer, _IOFBF, sizeof(mFileBuffer)); // else the first write allocates one
-        mWriter = std::thread([this] {
-          WriterLoop();
-        });
+        try {
+          mWriter = std::thread([this] {
+            WriterLoop();
+          });
+        } catch (const std::system_error&) {
+          mStop = true; // each flush writes on the thread that logged
+        }
       }
 
       ~BackgroundFileBuf() override
@@ -43,7 +52,9 @@ namespace scfa
         std::fclose(mFile);
       }
 
-      /** From here on each flush writes on the thread that logged. */
+      /**
+       * From here on each flush writes on the thread that logged.
+       */
       void StopWriter()
       {
         {
@@ -60,7 +71,8 @@ namespace scfa
       BackgroundFileBuf(const BackgroundFileBuf&) = delete;
       BackgroundFileBuf& operator=(const BackgroundFileBuf&) = delete;
 
-      /** The crash path's write: skipped when the text or the file is held elsewhere. Neither takes nor frees memory.
+      /**
+       * The crash path's write: skipped when the text or the file is held elsewhere. Neither takes nor frees memory.
        */
       void TryWritePendingNow() noexcept
       {
@@ -102,7 +114,9 @@ namespace scfa
       }
 
     private:
-      /** False once the writer has ended. */
+      /**
+       * False once the writer has ended.
+       */
       bool AskWriter()
       {
         {
@@ -133,7 +147,9 @@ namespace scfa
         });
       }
 
-      // Called by mText alone, one thread at a time.
+      /**
+       * Called by mText alone, one thread at a time.
+       */
       void WriteText(
         const std::string& text
       ) noexcept
@@ -166,7 +182,9 @@ namespace scfa
       std::thread mWriter;
     };
 
-    /** The one `/log` file's stream; never freed before the end of the process. */
+    /**
+     * The one `/log` file's stream; never freed before the end of the process.
+     */
     class BackgroundLogStream final : public std::ostream
     {
     public:

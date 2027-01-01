@@ -23,7 +23,9 @@ namespace
 {
   constexpr const char* kNoGameMode = "macOS will not turn Game Mode on for the player: ";
 
-  /** Releases an object of Core Foundation. */
+  /**
+   * Releases an object of Core Foundation.
+   */
   struct Release
   {
     void operator()(
@@ -33,14 +35,18 @@ namespace
       CFRelease(object);
     }
   };
-  /** Owns a reference from a Create or Copy function. One from a Get function belongs to its container. */
+  /**
+   * Owns a reference from a Create or Copy function. One from a Get function belongs to its container.
+   */
   template <typename Ref>
   using Owned = std::unique_ptr<std::remove_pointer_t<Ref>, Release>;
 
   const std::filesystem::path kBundle = SCFA_TEST_CLIENT_BUNDLE;
   const std::filesystem::path kBuild = SCFA_TEST_BUILD_FOLDER;
 
-  /** The built client as macOS reads it. */
+  /**
+   * The built client as macOS reads it.
+   */
   class MacGameModeBundle : public ::testing::Test
   {
   protected:
@@ -55,7 +61,9 @@ namespace
       ASSERT_NE(mBundle, nullptr) << kNoGameMode << path << " is no app bundle";
     }
 
-    /** The Info.plist's value for `key`; null when it has none. The bundle keeps it. */
+    /**
+     * The Info.plist's value for `key`; null when it has none. The bundle keeps it.
+     */
     [[nodiscard]] CFTypeRef Value(
       const CFStringRef key
     ) const
@@ -63,7 +71,9 @@ namespace
       return CFBundleGetValueForInfoDictionaryKey(mBundle.get(), key);
     }
 
-    /** The Info.plist's text for `key`; empty when it has none. */
+    /**
+     * The Info.plist's text for `key`; empty when it has none.
+     */
     [[nodiscard]] std::string Text(
       const CFStringRef key
     ) const
@@ -118,7 +128,9 @@ TEST_F(
     << kNoGameMode << "the build makes the client outside the app bundle";
 }
 
-// The path in the README and in players' scripts.
+/**
+ * The path in the README and in players' scripts.
+ */
 TEST_F(
   MacGameModeBundle,
   TheBuildFoldersClientIsTheBundles
@@ -129,7 +141,9 @@ TEST_F(
     << kNoGameMode << kBuild / "scfa_client" << " is not the program in the app bundle";
 }
 
-// The engine looks for its own files beside its program.
+/**
+ * The engine looks for its own files beside its program.
+ */
 TEST_F(
   MacGameModeBundle,
   ReachesTheEnginesFiles
@@ -150,8 +164,10 @@ TEST_F(
   }
 }
 
-// What the game writes beside its program is beside the bundle, not in it.
-// The menu bar says it, and the Dock shows it: https://github.com/Draiget/scfa-re/issues/878
+/**
+ * What the game writes beside its program is beside the bundle, not in it.
+ * The menu bar says it, and the Dock shows it: https://github.com/Draiget/scfa-re/issues/878
+ */
 TEST_F(
   MacGameModeBundle,
   HasTheGamesNameAndIcon
@@ -167,7 +183,9 @@ TEST_F(
   EXPECT_TRUE(!error && bytes > 10'000U) << "the Dock shows a program without an icon: " << icon;
 }
 
-// The crash reports and the replays' keyframes go to the build folder, where `scfa` and the player look for them.
+/**
+ * The crash reports and the replays' keyframes go to the build folder, where `scfa` and the player look for them.
+ */
 TEST_F(
   MacGameModeBundle,
   WritesBesideTheBundle
@@ -176,8 +194,10 @@ TEST_F(
   EXPECT_EQ(platform::ProgramFolder((kBundle / "Contents/MacOS/scfa_client").string()), kBuild.string() + "/");
 }
 
-// Game Mode is on only while the game covers the display. SDL's dummy driver keeps the window off the screen; what the
-// engine asks of SDL is the same.
+/**
+ * Game Mode is on only while the game covers the display. SDL's dummy driver keeps the window off the screen; what the
+ * engine asks of SDL is the same.
+ */
 TEST(
   MacGameModeWindow,
   BorderlessFullScreenCoversTheDisplay

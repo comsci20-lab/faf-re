@@ -142,11 +142,15 @@ namespace
     });
   }
 
-  /** Programs that link the simulation and are for the project alone. Every other one is for players and servers. */
+  /**
+   * Programs that link the simulation and are for the project alone. Every other one is for players and servers.
+   */
   constexpr const char* kForUsAlone =
     R"(scfa_\w+_tests|scfa-sim-link|scfa_(server_probe|netbench|registration_dump(_sim)?|terrain_check)|\$\{\w+\})";
 
-  /** The programs that players or servers run and that go without the look at their order or their math functions. */
+  /**
+   * The programs that players or servers run and that go without the look at their order or their math functions.
+   */
   Breaches GamesWithoutAnEffectCheck(
     const Texts& texts
   )

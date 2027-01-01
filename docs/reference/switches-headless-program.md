@@ -34,6 +34,7 @@ Each switch with the first sentence of its row. The whole row, with its measurem
 | `--lead n` | Beats the sim may compute ahead (`sim_ReplayLead`)<br><sub>Default: 10</sub> |
 | `--load-trace file` | With `--tick-times`'s beat order: `L index beat tick units entities lua_kb` every 10 beats, `C index beat tick` for each 70-tick Lua collection and `D index beat dispatch_us`, the driver's time for each dispatched beat ... |
 | `--loopback` | Server-mode build. Every packet, after the switches above have seen it, goes through the wire format and the client's rebuild as with the game's `/loopback` (no UI applies it here)<br><sub>Default: off</sub> |
+| `--lua-bad-calls plan` | Plays to the plan's beat, then calls every engine function a simulation script can reach with bad values and writes the calls that crash, never end or take all the memory |
 | `--lua-move-view <beat:view:army>` | With `--lua-routing`: at that beat the view moves to that army, as when sim Lua calls `SetFocusArmy` or a merge moves its command source |
 | `--lua-pairs file` | Writes the sim Lua state's `pairs()` order just before `BeginSession`: one `key type` line per global, and per entry of the tables under `moho` and of the tables in those (`moho.unit_methods.GetBlueprint function`) |
 | `--lua-resync <beat:view>` | With `--lua-routing`: at that beat the view gets what a client needs after reconnecting, under its focus: the `OnPostLoad` parts that write only `Sync`, and `NoteFocusArmyChanged` for its units' data, allies' ... |
@@ -60,7 +61,7 @@ Each switch with the first sentence of its row. The whole row, with its measurem
 | `--sync-allies <file>` | Each army's allies (`<beat> <army>:<ally>,...;...`, 0-based) on the first beat and on every beat they change |
 | `--sync-dump <file>` | Each beat's Lua `Sync` bytes |
 | `--sync-keys file` | Writes every top-level key of the sim's Lua `Sync` table seen during the replay, with the number of beats it was present and its first and last beat |
-| `--sync-policy <file>` | Server-mode build, with `--lua-routing`: each `Sync` key is routed by this policy file instead of the table compiled into `src/remote/SyncRouting.cpp`, so a generated policy (`tools/sync-routing/policy_gen.py generate`) ...<br><sub>Default: the compiled table</sub> |
+| `--sync-policy <file>` | Server-mode build, with `--lua-routing`: each `Sync` key is routed by this policy file instead of the table compiled into `src/remote/SyncPolicy.cpp`, so a generated policy (`scfa_replays sync-rules generate`) runs ...<br><sub>Default: the compiled table</sub> |
 | `--sync-writers file` | Attributes every write to the sim's Lua `Sync` table to the Lua line that made it and writes `key, writes, call site` lines (`lua/sim/score.lua:287`; "C++ (no Lua caller)" for the engine's own keys) |
 | `--target-audit` | With `--seats-listen`, Linux: every entity target a recorded player named is looked up as a server's view would (`src/headless/ReplayTargetAudit.h`), counted by kind of entity, with the first few that wouldn't have gone ...<br><sub>Default: off</sub> |
 | `--tick-times file` | Writes each beat's time on the sim thread in microseconds, one per line, and prints the mean, p50, p95, p99 and maximum beat time |

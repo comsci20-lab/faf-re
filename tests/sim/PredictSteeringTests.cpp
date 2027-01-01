@@ -41,7 +41,9 @@ namespace
   constexpr float kBeat = 0.1f;
   constexpr int kBeats = 12; // longer than the client ever predicts (`net_ClientPredictMaxLead` is 8)
 
-  /** A unit kind's steering, as its blueprint's `Physics` gives it. */
+  /**
+   * A unit kind's steering, as its blueprint's `Physics` gives it.
+   */
   struct SKind
   {
     const char* name;
@@ -70,7 +72,9 @@ namespace
     *out << kind.name;
   }
 
-  /** `kind` with its speed, and its acceleration and turn, taken times something. */
+  /**
+   * `kind` with its speed, and its acceleration and turn, taken times something.
+   */
   [[nodiscard]] constexpr SKind Changed(
     SKind kind,
     const char* const name,
@@ -84,7 +88,9 @@ namespace
     return kind;
   }
 
-  /** `kind` as a ship that walks ashore. */
+  /**
+   * `kind` as a ship that walks ashore.
+   */
   [[nodiscard]] constexpr SKind Wading(
     SKind kind,
     const float layerChange
@@ -227,7 +233,9 @@ namespace
       mUnit->SimulationRef = nullptr;
     }
 
-    /** Water over a beach that is dry to the west and 10 deep to the east, the unit's place in the shallows. */
+    /**
+     * Water over a beach that is dry to the west and 10 deep to the east, the unit's place in the shallows.
+     */
     void SetBeach()
     {
       moho::CHeightField& field = *mMap.GetHeightField();
@@ -240,7 +248,9 @@ namespace
       mMap.SetWaterElevation(25.0f);
     }
 
-    /** The unit in the middle of the map, pointing along `yaw` and moving `forward` along it (world units a beat). */
+    /**
+     * The unit in the middle of the map, pointing along `yaw` and moving `forward` along it (world units a beat).
+     */
     void Place(
       const float yaw,
       const float forward
@@ -253,7 +263,9 @@ namespace
       mUnitMotion.mVelocity = {std::sin(yaw) * forward, 0.0f, std::cos(yaw) * forward};
     }
 
-    /** Both rules from the same starts; `walled`: with the map's border a few units off, so there isn't always room. */
+    /**
+     * Both rules from the same starts; `walled`: with the map's border a few units off, so there isn't always room.
+     */
     void GoesTheSameWay(bool walled);
 
     static constexpr Vector3f kStart{128.0f, 0.0f, 128.0f};

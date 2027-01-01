@@ -27,20 +27,28 @@ namespace scfa::remote
   class CServerFrameWindow
   {
   public:
-    /** The frame the next one is encoded against: the newest acknowledged one still kept, or null. */
+    /**
+     * The frame the next one is encoded against: the newest acknowledged one still kept, or null.
+     */
     [[nodiscard]] const wire::SViewFrame* Baseline() const noexcept;
 
-    /** `frame` went out (encoded against `Baseline()`); kept as a possible baseline. */
+    /**
+     * `frame` went out (encoded against `Baseline()`); kept as a possible baseline.
+     */
     void Sent(const wire::SViewFrame& frame);
 
-    /** The client acknowledged `frameId` (its newest decoded frame). Older acknowledgements are ignored. */
+    /**
+     * The client acknowledged `frameId` (its newest decoded frame). Older acknowledgements are ignored.
+     */
     void Ack(std::uint32_t frameId);
 
     [[nodiscard]] std::size_t Kept() const noexcept
     {
       return mFrames.size();
     }
-    /** Frames sent in full after the first: no acknowledged frame was left to encode against. */
+    /**
+     * Frames sent in full after the first: no acknowledged frame was left to encode against.
+     */
     [[nodiscard]] std::uint64_t FullFrames() const noexcept
     {
       return mFullFrames;
@@ -62,7 +70,9 @@ namespace scfa::remote
      */
     [[nodiscard]] const wire::SViewFrame* Decode(std::span<const std::uint8_t> bytes, const wire::SFrameCodec& codec);
 
-    /** The same with a copy of the frame in `out`. */
+    /**
+     * The same with a copy of the frame in `out`.
+     */
     [[nodiscard]] bool Decode(
       const std::span<const std::uint8_t> bytes,
       const wire::SFrameCodec& codec,
@@ -77,20 +87,29 @@ namespace scfa::remote
       return true;
     }
 
-    /** Frames kept: from the one the newest was decoded against on, once the acknowledgements come back. */
+    /**
+     * Frames kept: from the one the newest was decoded against on, once the acknowledgements come back.
+     */
     [[nodiscard]] std::size_t Kept() const noexcept
     {
       return mFrames.size();
     }
 
-    /** The newest frame decoded (what the client acknowledges), or `kNoBaseline`. */
+    /**
+     * The newest frame decoded (what the client acknowledges), or `kNoBaseline`.
+     */
     [[nodiscard]] std::uint32_t Newest() const noexcept
     {
       return mFrames.empty() ? wire::kNoBaseline : mFrames.back().frameId;
     }
-    /** The newest frame kept, which the next frame is decoded against; null before one. For damage on purpose (WPR.31).
+    /**
+     * The newest frame kept, which the next frame is decoded against; null before one. For damage on purpose (WPR.31).
      */
     [[nodiscard]] wire::SViewFrame* NewestFrame() noexcept
+    {
+      return mFrames.empty() ? nullptr : &mFrames.back();
+    }
+    [[nodiscard]] const wire::SViewFrame* NewestFrame() const noexcept
     {
       return mFrames.empty() ? nullptr : &mFrames.back();
     }

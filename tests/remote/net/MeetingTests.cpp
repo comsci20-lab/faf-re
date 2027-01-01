@@ -67,7 +67,9 @@ namespace
     SEndpoint last;
   };
 
-  /** Pumps until `done` or 8 s pass; whether it was done. */
+  /**
+   * Pumps until `done` or 8 s pass; whether it was done.
+   */
   [[nodiscard]] bool PumpUntil(
     const std::function<bool()>& done,
     const std::function<void(std::uint64_t)>& pump
@@ -83,7 +85,9 @@ namespace
     return false;
   }
 
-  /** A port nobody answers on: a socket that is open and never read. */
+  /**
+   * A port nobody answers on: a socket that is open and never read.
+   */
   struct SDeadEnd
   {
     SDeadEnd()
@@ -94,7 +98,9 @@ namespace
     {
       return {kLoopback, socket.Local().port};
     }
-    /** The next datagram within `milliseconds`, or nothing. */
+    /**
+     * The next datagram within `milliseconds`, or nothing.
+     */
     [[nodiscard]] std::vector<std::uint8_t> Take(
       SEndpoint& from,
       const int milliseconds
@@ -108,7 +114,9 @@ namespace
     CUdpSocket socket;
   };
 
-  /** A STUN server's answer that names `seen`. */
+  /**
+   * A STUN server's answer that names `seen`.
+   */
   [[nodiscard]] std::vector<std::uint8_t> StunAnswer(
     const std::vector<std::uint8_t>& request,
     const SEndpoint& seen

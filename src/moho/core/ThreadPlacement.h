@@ -3,9 +3,22 @@
 #pragma once
 
 #include <cstdint>
+#include <expected>
+#include <string>
 
 #include "platform/PlatformDefines.h"
 
+/**
+ * GUARDED(platform): all of this file: the threads of the frame and of the simulation come first.
+ * - **Place:**
+ * https://github.com/Draiget/scfa-re/blob/master/docs/platforms/system/threads-and-programs.md#urgency-of-a-thread
+ * - **Differs:** Windows has priorities and groups of processors, Linux and Android a nice value and a set of
+ * processors, macOS classes of work.
+ * - **Right:** the frame and the simulation run first, and no result follows from it.
+ * - **Use:** moho::PlaceCurrentThread and moho::PlaceNetworkThread.
+ * - **Never:** SetThreadPriority, nice or an affinity in the code of a thread.
+ * - **Test:** ThreadWork.EachWorkHasItsUrgency, ThreadWork.TheSchedulerPutsFrameAndSimFirstAndLiftsAWaitedForLoader
+ */
 namespace moho
 {
   /**
@@ -82,7 +95,9 @@ namespace moho
    */
   void PlaceCurrentThread(const SThreadPlacement& placement);
 
-  /// Places the calling thread by its role.
+  /**
+   * Places the calling thread by its role.
+   */
   void PlaceCurrentThread(EThreadRole role, unsigned int index = 0);
 
   /**
@@ -101,9 +116,11 @@ namespace moho
 
   /**
    * Added in our engine implementation: `--cpus <list>` for a server sharing a machine, for example "8-15" or
-   * "0,2,4,6".
+   * "0,2,4,6". The error says why it refused: the list is none, the system refused these CPUs with its own
+   * words for the refusal, or (POSIX) the list of this process's threads stayed incomplete while they were
+   * given the CPUs.
    */
-  [[nodiscard]] bool AssignProcessCpus(const char* cpuList);
+  [[nodiscard]] std::expected<void, std::string> AssignProcessCpus(const char* cpuList);
 
   /**
    * Added in our engine implementation: a server decides its CPUs from outside, through `--cpus`, taskset or a
@@ -111,7 +128,9 @@ namespace moho
    */
   void LockAssignedProcessCpus();
 
-  /// True when `LockAssignedProcessCpus` found the process confined.
+  /**
+   * True when `LockAssignedProcessCpus` found the process confined.
+   */
   [[nodiscard]] bool ProcessCpusAreLocked() noexcept;
 
 #if SCFA_PLATFORM_ANDROID // a phone's cores differ in speed, and Android sets an app's threads on others

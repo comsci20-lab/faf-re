@@ -18,7 +18,9 @@
 
 namespace moho
 {
-  /** One beat's log, compressed. */
+  /**
+   * One beat's log, compressed.
+   */
   struct SDesyncDumpBeat
   {
     int mBeat = 0;
@@ -30,7 +32,9 @@ namespace moho
     unsigned int mCommands = 0;
   };
 
-  /** A checksum that differed from ours. */
+  /**
+   * A checksum that differed from ours.
+   */
   struct SDesyncDumpRecord
   {
     int mBeat = 0;
@@ -47,7 +51,9 @@ namespace moho
     std::string mArmy;
   };
 
-  /** What header.json tells. */
+  /**
+   * What header.json tells.
+   */
   struct SDesyncDumpFacts
   {
     std::string mBuildLabel;
@@ -76,7 +82,9 @@ namespace moho
     std::string mReplayPath;
   };
 
-  /** A row of hashes.csv: what one player sent for a beat, and ours. */
+  /**
+   * A row of hashes.csv: what one player sent for a beat, and ours.
+   */
   struct SDesyncDumpHash
   {
     int mBeat = 0;
@@ -86,7 +94,9 @@ namespace moho
     std::string mOurs;
   };
 
-  /** The text files of a dump, without the beats and the notes. */
+  /**
+   * The text files of a dump, without the beats and the notes.
+   */
   struct SDesyncDumpTexts
   {
     std::string mHeader;
@@ -100,13 +110,19 @@ namespace moho
   [[nodiscard]] std::string DESYNC_DumpHeader(const SDesyncDumpFacts& facts);
   [[nodiscard]] std::string DESYNC_DumpHashes(std::span<const SDesyncDumpHash> hashes);
 
-  /** Compresses a beat's log into `beat`; false when that fails. */
+  /**
+   * Compresses a beat's log into `beat`; false when that fails.
+   */
   [[nodiscard]] bool DESYNC_PackBeat(const std::string& text, SDesyncDumpBeat& beat);
 
-  /** The bytes a beat takes in the zip. */
+  /**
+   * The bytes a beat takes in the zip.
+   */
   [[nodiscard]] std::size_t DESYNC_DumpBeatBytes(const SDesyncDumpBeat& beat);
 
-  /** The dump as a zip. Its texts are packed first, so their size is known before a beat is chosen. */
+  /**
+   * The dump as a zip. Its texts are packed first, so their size is known before a beat is chosen.
+   */
   class CDesyncDumpZip
   {
   public:
@@ -115,13 +131,19 @@ namespace moho
     CDesyncDumpZip(const CDesyncDumpZip&) = delete;
     CDesyncDumpZip& operator=(const CDesyncDumpZip&) = delete;
 
-    /** The bytes the texts take in the zip. */
+    /**
+     * The bytes the texts take in the zip.
+     */
     [[nodiscard]] std::size_t TextBytes() const;
 
-    /** Writes everything, notes.txt last so it can be written again alone; returns the zip's size. */
+    /**
+     * Writes everything, notes.txt last so it can be written again alone; returns the zip's size.
+     */
     std::uint32_t Write(std::FILE* file, std::span<const SDesyncDumpBeat* const> beats, const std::string& notes);
 
-    /** Writes notes.txt again in the zip that Write made; returns the zip's new size. */
+    /**
+     * Writes notes.txt again in the zip that Write made; returns the zip's new size.
+     */
     std::uint32_t RewriteNotes(std::FILE* file, const std::string& notes);
 
   private:
@@ -129,7 +151,9 @@ namespace moho
     std::unique_ptr<Impl> mImpl;
   };
 
-  /** The same files as a .tar.gz, the beats as text; false when it could not be written whole. */
+  /**
+   * The same files as a .tar.gz, the beats as text; false when it could not be written whole.
+   */
   [[nodiscard]] bool DESYNC_WriteDumpUpload(
     std::FILE* file,
     const SDesyncDumpTexts& texts,

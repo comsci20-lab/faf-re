@@ -31,11 +31,13 @@ namespace moho::water
       return n;
     }
 
-    // The variables of the patch. `waterRiverParams`: x 1 = the mesh being drawn is a river's, so its vertices keep
-    // their own height (the shipped vertex shaders put every vertex at `WaterElevation`); y the speed scale of the
-    // flow (ren_RiverFlow / 100); z the white water scale (ren_RiverFoam / 100); w the length of a phase of the
-    // scrolled normals in ticks, 0 while no river is on the map (every river line of the pixel shader is then skipped
-    // by a branch on a constant).
+    /**
+     * The variables of the patch. `waterRiverParams`: x 1 = the mesh being drawn is a river's, so its vertices keep
+     * their own height (the shipped vertex shaders put every vertex at `WaterElevation`); y the speed scale of the
+     * flow (ren_RiverFlow / 100); z the white water scale (ren_RiverFoam / 100); w the length of a phase of the
+     * scrolled normals in ticks, 0 while no river is on the map (every river line of the pixel shader is then skipped
+     * by a branch on a constant).
+     */
     constexpr const char* kDeclarations = R"HLSL(
 // ---- FAF rivers (RiverFlow.cpp, docs/modding/RIVERS.md): the flow of a river scrolls the normals, steep reaches are white ----
 float4 waterRiverParams;

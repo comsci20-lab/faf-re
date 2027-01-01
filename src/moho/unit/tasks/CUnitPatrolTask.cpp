@@ -41,6 +41,7 @@
 #include "moho/sim/CEconomy.h"
 #include "moho/sim/EAllianceTypeInfo.h"
 #include "moho/sim/SFootprint.h"
+#include "moho/sim/SimThreadRole.h"
 #include "moho/sim/SOCellPos.h"
 #include "moho/sim/STIMap.h"
 #include "moho/sim/Sim.h"
@@ -184,7 +185,7 @@ namespace moho
     // Link the per-army membership node into the sim entity DB's registered-set
     // list.
     EntityDB* const entityDb = unit->SimulationRef->mEntityDB;
-    mMembership.ListLinkBefore(&entityDb->mRegisteredEntitySets);
+    entityDb->RegisterIdleEntitySet(mMembership);
 
     // When a formation instance is bound, splice the formation-status listener
     // into that instance's broadcaster ring. The ring is `IFormationInstance`'s
@@ -233,9 +234,6 @@ namespace moho
    */
   CUnitPatrolTask::~CUnitPatrolTask()
   {
-#if SCFA_ARCH_64BIT
-    COGrid::ReleasePatrolProps(this); // Added in our engine implementation, sim_PatrolCandidates
-#endif
     // (1) Unconditionally unlink the command-event listener lane (then
     // self-relink the node).
     Listener<ECommandEvent>::ListUnlink();
@@ -426,13 +424,17 @@ namespace moho
         return reclaims != 0;
       }
 
-      /// Whether `Accepts` takes any prop: none for a unit that can't reclaim, or while both stores are near full.
+      /**
+       * Whether `Accepts` takes any prop: none for a unit that can't reclaim, or while both stores are near full.
+       */
       [[nodiscard]] bool CountsProps()
       {
         return (!energyStorageNearFull || !massStorageNearFull) && UnitReclaims();
       }
 
-      /// Every test of a candidate but its distance and the search box.
+      /**
+       * Every test of a candidate but its distance and the search box.
+       */
       [[nodiscard]] bool Accepts(
         Entity* const candidate,
         float& weight
@@ -544,11 +546,54 @@ namespace moho
         return (dx * dx + dy * dy + dz * dz) * weight;
       }
 
-#if SCFA_ARCH_64BIT
-      /// The armies whose units `Accepts` always refuses, for a gather that leaves out cells holding nothing else.
+#if SCFA_ARCH_64BIT // sim_PatrolCandidates
+      /**
+       * The armies whose units `Accepts` always refuses, for a gather that leaves out cells holding nothing else.
+       */
       [[nodiscard]] std::uint64_t RefusedArmies() const noexcept
       {
         return PATROL_RefusedArmies(*army, energyStorageNearFull && massStorageNearFull);
+      }
+
+      /**
+       * `Accepts`' test that a unit stands, which holds until `gUnitPlacesVersion` moves.
+       */
+      [[nodiscard]] static bool UnitMayCount(
+        const Entity& entity
+      ) noexcept
+      {
+        return !(entity.mVarDat.mLastTransform.pos_ != entity.mVarDat.mCurTransform.pos_);
+      }
+
+      [[nodiscard]] const moho::math::Vector3f& From() const noexcept
+      {
+        return selfPos;
+      }
+
+      /**
+       * The EPropKind bits of which `Accepts` asks a prop for at least one; none when it takes no prop.
+       */
+      [[nodiscard]] std::uint32_t WantedProps()
+      {
+        if (!CountsProps()) {
+          return 0u;
+        }
+        return energyStorageNearFull ? PROPKIND_Mass : (massStorageNearFull ? PROPKIND_Energy : PROPKIND_Reclaimable);
+      }
+
+      /**
+       * The EPropKind bits of a prop, from its blueprint as `Accepts` reads it.
+       */
+      [[nodiscard]] static std::uint32_t PropKinds(
+        Entity& prop
+      )
+      {
+        if (prop.IsProp() == nullptr || !prop.IsInCategory("RECLAIMABLE")) {
+          return 0u;
+        }
+        const auto& economy = static_cast<const RPropBlueprint*>(prop.BluePrint)->Economy;
+        return PROPKIND_Reclaimable | (economy.ReclaimEnergyMax > 0.0f ? PROPKIND_Energy : 0u) |
+          (economy.ReclaimMassMax <= 0.0f ? 0u : PROPKIND_Mass);
       }
 #endif
     };
@@ -606,12 +651,12 @@ namespace moho
     Sim* const sim = unit->SimulationRef;
 #if SCFA_ARCH_64BIT
     // Added in our engine implementation (sim_PatrolCandidates): the same answer without testing every candidate.
-    SPatrolProps* const kept = sim_PatrolCandidates ? sim->mOGrid->KeepPatrolProps(mSearchBox, this) : nullptr;
-    Entity* keptAnswer = nullptr;
-    const bool answered =
-      kept != nullptr && PATROL_FindNearest(sweep, sim->mOGrid->mEntityOccupationManager, *kept, keptAnswer);
+    SPatrolArea area;
+    Entity* nearAnswer = nullptr;
+    const bool answered = sim_PatrolCandidates && !IsSimWorkerThread() &&
+      PATROL_FindNearest(sweep, sim->mOGrid->mEntityOccupationManager, mSearchBox, area, nearAnswer);
     if (answered && !sim_PatrolCandidatesCheck) {
-      return keptAnswer;
+      return nearAnswer;
     }
 #endif
 
@@ -639,9 +684,11 @@ namespace moho
       }
     }
 
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PatrolCandidates
     if (answered) {
-      COGrid::CheckPatrolProps(*kept, collisions, keptAnswer == bestCandidate);
+      sim->mOGrid->CheckPatrolSearch(
+        area, collisions, &SPatrolSweep::PropKinds, sweep.WantedProps() != 0u, nearAnswer == bestCandidate
+      );
     }
 #endif
     return bestCandidate;
@@ -829,6 +876,9 @@ namespace moho
       }
     }
 
+    if (mMembership.Empty()) {
+      mUnit->SimulationRef->mEntityDB->RegisterEntitySet(mMembership); // sim_IdleEntitySets
+    }
     (void)mMembership.Add(reclaimCandidate);
     CAiTarget reclaimTarget{};
     reclaimTarget.UpdateTarget(reclaimCandidate);

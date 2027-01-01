@@ -30,10 +30,14 @@ namespace moho::render
     High, // Added after Custom: every addition on at its best look (VisualPreset.cpp)
   };
 
-  // The state key of each preset in the profile ("original", "balanced", "enhanced", "high", "custom").
+  /**
+   * The state key of each preset in the profile ("original", "balanced", "enhanced", "high", "custom").
+   */
   [[nodiscard]] const char* VisualPresetKey(VisualPreset preset) noexcept;
 
-  // What the engine knows about the graphics card the device runs on.
+  /**
+   * What the engine knows about the graphics card the device runs on.
+   */
   struct GpuFacts
   {
     bool known = false;                     // false until a device reported its runtime info
@@ -47,30 +51,44 @@ namespace moho::render
   struct GpuVerdict
   {
     bool lowPower = false;
-    // Why: "integrated", "battery", "1024 MiB of video memory", "the processor draws, ...", "ren_LowPowerGpu"; empty
-    // for a strong one.
+    /**
+     * Why: "integrated", "battery", "1024 MiB of video memory", "the processor draws, ...", "ren_LowPowerGpu"; empty
+     * for a strong one.
+     */
     std::string reason;
   };
 
-  // A card with less of its own memory than this counts as weak: the 2 GB cards report a little under 2048 MiB, the
-  // 3 GB ones stay above.
+  /**
+   * A card with less of its own memory than this counts as weak: the 2 GB cards report a little under 2048 MiB, the
+   * 3 GB ones stay above.
+   */
   inline constexpr std::uint64_t kLowPowerDedicatedMemory = 5ULL * 512ULL * 1024ULL * 1024ULL;
 
-  // `forced` is ren_LowPowerGpu: -1 decides from `facts`, 0 never weak, 1 always weak. An unknown card is not weak.
+  /**
+   * `forced` is ren_LowPowerGpu: -1 decides from `facts`, 0 never weak, 1 always weak. An unknown card is not weak.
+   */
   [[nodiscard]] GpuVerdict ClassifyGpu(const GpuFacts& facts, int forced);
 
-  // The state key preset `preset` gives the feature `featureKey`, or nullptr when the preset leaves the feature at its
-  // registered default (Enhanced always does, and so does every preset for a feature not in the presets' table).
+  /**
+   * The state key preset `preset` gives the feature `featureKey`, or nullptr when the preset leaves the feature at its
+   * registered default (Enhanced always does, and so does every preset for a feature not in the presets' table).
+   */
   [[nodiscard]] const char* PresetStateKey(std::string_view featureKey, VisualPreset preset) noexcept;
 
-  // Whether a preset sets the feature at all.
+  /**
+   * Whether a preset sets the feature at all.
+   */
   [[nodiscard]] bool InVisualPresets(std::string_view featureKey) noexcept;
 
-  // The features the presets set, by index (for the registry's consistency test).
+  /**
+   * The features the presets set, by index (for the registry's consistency test).
+   */
   [[nodiscard]] std::size_t VisualPresetFeatureCount() noexcept;
   [[nodiscard]] std::string_view VisualPresetFeatureKey(std::size_t index) noexcept;
 
-  // One feature as the preset match sees it: the key it holds now and the key each preset would give it.
+  /**
+   * One feature as the preset match sees it: the key it holds now and the key each preset would give it.
+   */
   struct PresetMatchEntry
   {
     std::string held;     // the state key the profile holds, or the default it will get
@@ -80,7 +98,9 @@ namespace moho::render
     std::string high; // empty: the feature is not in High's table and High leaves it at its default
   };
 
-  // The first preset, in the order Enhanced, High, Balanced, Original, whose keys all equal the held ones; Custom when
-  // none does. No entries match Enhanced.
+  /**
+   * The first preset, in the order Enhanced, High, Balanced, Original, whose keys all equal the held ones; Custom when
+   * none does. No entries match Enhanced.
+   */
   [[nodiscard]] VisualPreset MatchVisualPreset(const PresetMatchEntry* entries, std::size_t count);
 } // namespace moho::render

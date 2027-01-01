@@ -47,7 +47,9 @@ namespace
     return depth;
   }
 
-  // The two albedo decal shaders as FAF's terrain.fx has them (lighting calls shortened).
+  /**
+   * The two albedo decal shaders as FAF's terrain.fx has them (lighting calls shortened).
+   */
   const std::string kDecalsPS = R"(float4 DecalsPS( VS_OUTPUT inV, uniform bool inShadows) : COLOR
 {
     // sample all the textures we'll need

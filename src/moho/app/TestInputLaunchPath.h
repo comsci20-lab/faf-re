@@ -6,7 +6,9 @@
 
 namespace moho
 {
-  /** @brief Starts a requested script with an empty path when no value follows the option. */
+  /**
+   * @brief Starts a requested script with an empty path when no value follows the option.
+   */
   template <typename StartScript>
   void StartTestInputFromLaunchArgs(
     const StartScript& startScript

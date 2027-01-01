@@ -17,15 +17,20 @@ namespace scfa::replays
 {
   namespace
   {
-    /** The packages that FAF's init file mounts. Not every version has every one: 3835 has no mods. */
+    /**
+     * The packages that FAF's init file mounts. Not every version has every one: 3835 has no mods.
+     */
     constexpr std::array kPackages =
       {"effects", "env", "etc", "loc", "lua", "meshes", "mods", "projectiles", "textures", "units"};
-    /** A map or a mod is unpacked under this and renamed when it is whole: a run that is stopped leaves no half of one.
+    /**
+     * A map or a mod is unpacked under this and renamed when it is whole: a run that is stopped leaves no half of one.
      */
     const std::string kPartial = ".partial-";
     constexpr double kProgressSeconds = 30;
 
-    /** The time since a run began, and when to say how far it is. */
+    /**
+     * The time since a run began, and when to say how far it is.
+     */
     class Watch
     {
     public:
@@ -47,7 +52,9 @@ namespace scfa::replays
       double said_ = 0;
     };
 
-    /** Prints them, and hands them to the next steps of a job at GitHub. */
+    /**
+     * Prints them, and hands them to the next steps of a job at GitHub.
+     */
     void TellCounts(
       const std::vector<std::pair<std::string, std::size_t>>& counts
     )

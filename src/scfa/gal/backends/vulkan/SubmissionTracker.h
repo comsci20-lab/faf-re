@@ -20,7 +20,9 @@
 
 namespace scfa::gal::vulkan
 {
-  /** Whether submissions are told of by fences, for a value of `ren_VulkanFences` and the device's driver. */
+  /**
+   * Whether submissions are told of by fences, for a value of `ren_VulkanFences` and the device's driver.
+   */
   [[nodiscard]] constexpr bool TracksWithFences(
     const int setting,
     const VkDriverId driver
@@ -29,14 +31,20 @@ namespace scfa::gal::vulkan
     return setting < 0 ? driver == VK_DRIVER_ID_MESA_TURNIP : setting != 0;
   }
 
-  /** Not thread-safe: the device's lock is held around every call. */
+  /**
+   * Not thread-safe: the device's lock is held around every call.
+   */
   class SubmissionTracker
   {
   public:
-    /** @brief Starts at serial 0, with nothing submitted. */
+    /**
+     * @brief Starts at serial 0, with nothing submitted.
+     */
     [[nodiscard]] VkResult Create(VkDevice device, bool withFences);
 
-    /** @brief Frees the semaphore or the fences; the GPU must be done with every submission. */
+    /**
+     * @brief Frees the semaphore or the fences; the GPU must be done with every submission.
+     */
     void Destroy() noexcept;
 
     [[nodiscard]] bool WithFences() const noexcept
@@ -44,7 +52,9 @@ namespace scfa::gal::vulkan
       return mWithFences;
     }
 
-    /** @brief The serial of the last submission, 0 before the first. */
+    /**
+     * @brief The serial of the last submission, 0 before the first.
+     */
     [[nodiscard]] std::uint64_t Submitted() const noexcept
     {
       return mSubmitted;
@@ -57,7 +67,9 @@ namespace scfa::gal::vulkan
      */
     [[nodiscard]] VkResult Submit(VkQueue queue, VkSubmitInfo2 submit, std::vector<VkSemaphoreSubmitInfo> signals);
 
-    /** @brief Returns once the GPU is done with `serial` and all before it. */
+    /**
+     * @brief Returns once the GPU is done with `serial` and all before it.
+     */
     [[nodiscard]] VkResult Wait(std::uint64_t serial);
 
     /**
@@ -67,7 +79,9 @@ namespace scfa::gal::vulkan
      */
     [[nodiscard]] std::uint64_t Completed() const noexcept;
 
-    /** @brief Waits for the whole device; everything submitted is complete then. */
+    /**
+     * @brief Waits for the whole device; everything submitted is complete then.
+     */
     VkResult WaitIdle();
 
   private:

@@ -19,6 +19,7 @@ on:
       - "src/netlink/**"
       - "src/remote/net/**" # scfa_netchannel, which scfa_netlink links and the test therefore builds
       - "src/moho/net/**"
+      - "src/platform/PlatformDefines.h"
       - "tests/netlink/**"
       - "tests/net/**"
       - ".github/workflows/net-compat.yml"

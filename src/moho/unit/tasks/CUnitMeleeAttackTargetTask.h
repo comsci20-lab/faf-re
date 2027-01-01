@@ -202,8 +202,10 @@ namespace moho
     }
 
   public:
-    // Are the bases: `CCommandTask`, the
-    // attacker-event listener and the command-event listener.
+    /**
+     * Are the bases: `CCommandTask`, the
+     * attacker-event listener and the command-event listener.
+     */
     CCommandTask* mDispatchTask;
     CUnitCommand* mCommand;
     CAiFormationInstance* mFormation;

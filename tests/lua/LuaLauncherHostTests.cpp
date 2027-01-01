@@ -1,9 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
-// The launcher's Create game dialog and its background battle, without a renderer or a real game server.
+// The launcher's Host game dialog and its background battle, without a renderer or a real game server.
 
 #include <fstream>
 #include <iterator>
+#include <regex>
+#include <set>
 #include <string>
 #include <gtest/gtest.h>
 
@@ -39,10 +41,11 @@ namespace
 
         scenario = '/maps/setons_clutch/setons_clutch_scenario.lua'
         function DiskFindFiles() return { scenario } end
-        local edge = { Set = noop }
+        local edge = setmetatable({ Set = noop }, { __call = function() return 260 end })
         local function Control()
           return { Left = edge, Right = edge, Top = edge, Bottom = edge, Width = edge, Height = edge,
-                   SetLabel = noop, SetEnabled = noop, SetMap = noop, Paint = noop, Quiet = noop, Destroy = noop }
+                   SetLabel = noop, SetEnabled = noop, SetMap = noop, Hide = function(self) self.hidden = true end,
+                   Paint = noop, Quiet = noop, Destroy = noop }
         end
         local theme = { Colors = {}, Low = function() return false end, Scale = function(n) return n end,
           SetVisible = noop, SetColor = noop,
@@ -59,8 +62,9 @@ namespace
         end
         function theme.Button(parent, name, click) local c = Control() c.onClick = click return c end
         function theme.Choice(parent, name, width, pick) local c = Control() c.onPick = pick return c end
-        local widgets = { FrameUnits = function() return 1280, 720 end, MapPicture = noop, LocalScenario = noop,
-          Modal = function() return { panel = Control(), Destroy = noop } end,
+        frameWidth = 1280
+        local widgets = { FrameUnits = function() return frameWidth, 720 end, OpenModals = function() return 0 end, MapPicture = noop, LocalScenario = noop,
+          Modal = function(root, width) dialogWidth = width return { panel = Control(), Destroy = noop } end,
           Message = function(root, title, text) message = text end }
         function widgets.VirtualList()
           local list = Control()
@@ -78,10 +82,20 @@ namespace
           if path == '/scfa/modules/lua/ui/launcher/look.lua' then
             return { Platform = function() return android and 'android' or 'windows' end } end
           if path == '/scfa/modules/lua/ui/launcher/widgets.lua' then return widgets end
+          if path == '/scfa/modules/lua/ui/windowlook.lua' then
+            return { Open = function(_, open, ...) return open(unpack(arg)) end } end
           if path == '/scfa/modules/lua/ui/launcher/gamecards.lua' then
             return { FeaturedMods = {}, ModName = function(mod) return mod end,
               ForgetModFiles = function(mod) forgotMod = mod end,
               CanReachMod = function(mod) return mod == 'coop' or not android end,
+              ModInstallStatus = function(id, status)
+                if not rawget(_G, 'FafGameFiles_InstallMod') or type(id) ~= 'string' then return false end
+                local mod = string.lower(id)
+                if not string.find(mod, '^[a-z0-9_]+$') or (mod ~= 'coop' and android) then return false end
+                local loaded = status and string.lower(status.loadedMod or '') or ''
+                if loaded == '' or loaded == mod then return false end
+                return status.signIn == 'signedin' and 'ready' or 'sign_in'
+              end,
               SearchFirst = function(status)
                 return status.matchmaking == 'searching' and 'stop the search first' or nil end } end
           -- The dialog's fixed parts are built from layout specs: fields through the theme's stand-in, so the join
@@ -93,6 +107,7 @@ namespace
                 built[spec.id] = spec[1] == 'field' and theme.TextField(parent, spec.width, spec.hint) or Control()
               end
             end
+            dialogParts = built
             return built
           end } end
           if path == '/scfa/modules/lua/ui/launcher/joinobserve.lua' then
@@ -104,6 +119,7 @@ namespace
           if path == '/lua/maui/layouthelpers.lua' then return { AtLeftTopIn = noop, AtRightTopIn = noop,
             AtTopIn = noop, AtRightIn = noop, AtBottomIn = noop } end
           if path == '/lua/user/prefs.lua' then return { -- a test that sets `prefs` keeps what is written
+            GetOption = function(key) return options and options[key] end,
             GetFromCurrentProfile = function(key) return prefs and prefs[key] end,
             SetToCurrentProfile = function(key, value) if prefs then prefs[key] = value end end } end
           if path == '/lua/ui/uimain.lua' then return { SetEscapeHandler = noop } end
@@ -120,7 +136,14 @@ namespace
       Run(std::string(std::istreambuf_iterator<char>(switchMod), {}) + R"(
         switchMod = { ModForMaps = ModForMaps, Possible = Possible, Switch = Switch, TakeAction = TakeAction })");
       Run(std::string(std::istreambuf_iterator<char>(battle), {}) + R"(
-        battle = { Leave = Leave, TakePending = TakePending, Loading = Loading, InBattle = InBattle }
+        battle = { Leave = Leave, TakePending = TakePending, Loading = Loading, InBattle = InBattle, Broke = Broke,
+          FrontEnd = FrontEnd, MayStart = MayStart, Phase = Phase, Settled = Settled, Expected = Expected,
+          MatchUnderway = MatchUnderway, EndForMatch = EndForMatch, BuildingOverLoad = BuildingOverLoad }
+        function BattleShows() -- as Start and OnGameUI leave it
+          loading = true
+          data.scfa_battle_starts = { started = 1, failed = 0, shown = true,
+            broke = data.scfa_battle_starts and data.scfa_battle_starts.broke }
+        end
         function StartLoading() loading = true end
       )");
       Run(std::string(std::istreambuf_iterator<char>(launcher), {}) + R"(
@@ -151,19 +174,22 @@ namespace
           return dialog
         end
         function NewLauncher(fields) return setmetatable(fields, Launcher) end
+        for name, part in { Launcher = Launcher, UIUtil = UIUtil, Theme = Theme } do rawset(_G, name, part) end
+        ForkThread = noop -- a test that lets time pass has its own
         function SetCurrent(launcher) current = launcher end
         function Current() return current end
-        function AgainOn(game, status) return StartsAgainOn(game, status) end
         function Resume()
           session = nil
-          local action = Battle.TakePending()
+          local action = Battle.TakePending(Launcher)
           if action then setmetatable({ Refresh = noop }, Launcher):ResumeAfterBattle(action) end
         end
       )");
     }
   };
 
-  // A package without the server program offered it, and the game then ended at "no server program" (issue #830).
+  /**
+   * A package without the server program offered it, and the game then ended at "no server program" (issue #830).
+   */
   TEST_F(
     LuaLauncherHost,
     OnMyPcIsOfferedOnlyWhereAServerCanStart
@@ -174,6 +200,123 @@ namespace
     EXPECT_TRUE(Bool("return Places() == 'faf server '"));
     Run("noServer = nil");
     EXPECT_TRUE(Bool("return Places() == 'faf server own '"));
+  }
+
+  /**
+   * Steam is a place of its own while the game is connected to it, and the game it makes is a FAF game.
+   */
+  TEST_F(
+    LuaLauncherHost,
+    AGameOverSteamIsAFafGame
+  )
+  {
+    EXPECT_TRUE(Bool("return Places() == 'faf server own '")); // a build without it
+    Run("function FafOnline_SteamState() return steam end steam = 'off'");
+    EXPECT_TRUE(Bool("return Places() == 'faf server own '"));
+    Run("steam = 'failed'");
+    EXPECT_TRUE(Bool("return Places() == 'faf server own '"));
+    Run("steam = 'starting'");
+    EXPECT_TRUE(Bool("return Places() == 'faf steam server own '"));
+    Run(R"(
+      steam = 'ready'
+      function FafOnline_Host(request) hosted = request return true end
+      function Host(place)
+        hosted = nil
+        local launcher = NewLauncher({ page = 'online', Refresh = noop })
+        SetCurrent(launcher)
+        CreateIn(place, launcher)
+        return hosted
+      end)");
+    EXPECT_TRUE(Bool("local r = Host('steam') return r ~= nil and r.steam == true and r.mod == 'faf'"));
+    EXPECT_TRUE(Bool("local r = Host('faf') return r ~= nil and r.steam == nil"));
+    EXPECT_EQ(Num("return calls"), 0); // no server was asked for
+  }
+
+  /**
+   * The Maps page opens the dialog on its map, whatever the map filters of the last time were.
+   */
+  TEST_F(
+    LuaLauncherHost,
+    TheDialogOpensOnTheMapItIsAskedFor
+  )
+  {
+    Run(R"(
+      function DiskFindFiles() return { '/maps/raid.v0002/raid_scenario.lua', scenario } end
+      function FafOnline_SteamState() return 'ready' end
+      function FafOnline_Host(request) sent = request return true end
+      prefs = { scfa_host_map = scenario, scfa_host_map_players = 8 } -- the stand-in maps have 4 start spots
+      launcher = NewLauncher({ page = 'maps', Refresh = noop })
+      SetCurrent(launcher)
+      launcher:OpenHostDialog({ map = 'Raid.v0002', title = 'My game on Raid', onHosted = function() told = true end })
+      dialog = launcher.hostDialog)");
+    EXPECT_EQ(Str("return dialog.mapList.selectedKey"), "/maps/raid.v0002/raid_scenario.lua");
+    EXPECT_EQ(Num("return table.getn(dialog.mapList.items)"), 2.0);
+    EXPECT_EQ(Num("return prefs.scfa_host_map_players"), 8.0) << "the player's own filter stays for the next time";
+    Run(R"(
+      for _, choice in dialog.whereChoices do
+        if choice.value == 'steam' then choice.onPick(choice) end
+      end
+      dialog.createButton.onClick())");
+    EXPECT_TRUE(Bool("return told and sent.steam == true and sent.title == 'My game on Raid'"));
+    EXPECT_TRUE(Bool("return prefs.scfa_host_title == nil")) << "the title was for this map alone";
+    // A map that isn't listed: none is chosen, not the one of the last game.
+    Run("prefs = { scfa_host_map = scenario } launcher:OpenHostDialog({ map = 'gone' })");
+    EXPECT_TRUE(Bool("return launcher.hostDialog.mapList.selectedKey == nil"));
+  }
+
+  /**
+   * After a new start on another mod's files Steam may connect later than FAF does.
+   */
+  TEST_F(
+    LuaLauncherHost,
+    AGameOverSteamWaitsForSteamAfterANewStart
+  )
+  {
+    Run(R"(
+      now, steam = 10, 'off'
+      function GetSystemTimeSeconds() return now end
+      function FafOnline_SteamState() return steam end
+      function FafOnline_Host(request) sent = request return true end
+      function Again()
+        sent = nil
+        launcher = NewLauncher({ page = 'online', resumeSince = 0,
+          resume = { kind = 'host', map = 'm', mod = 'coop', title = 'Landing', steam = true } })
+      end
+      Again()
+      launcher:Resume({ lobby = 'signedin', match = 'idle' }))");
+    EXPECT_TRUE(Bool("return sent == nil and launcher.resume ~= false"));
+    Run("steam = 'starting' launcher:Resume({ lobby = 'signedin', match = 'idle' })");
+    EXPECT_TRUE(Bool("return sent ~= nil and sent.steam == true and launcher.resume == false"));
+    // Without Steam it is asked for in the end: the engine's answer says why there is no game.
+    Run("steam = 'off' Again() launcher:Resume({ lobby = 'signedin', match = 'idle' }) now = 31");
+    EXPECT_TRUE(Bool("return sent == nil"));
+    Run("launcher:Resume({ lobby = 'signedin', match = 'idle' })");
+    EXPECT_TRUE(Bool("return sent ~= nil"));
+  }
+
+  /**
+   * Their row stands beside the dialog's title, and in German it covered the title.
+   */
+  TEST_F(
+    LuaLauncherHost,
+    ThePlacesLeaveRoomForTheTitle
+  )
+  {
+    EXPECT_TRUE(Bool("return Places() == 'faf server own ' and dialogWidth == 820 and not dialogParts.head.hidden"));
+    Run("function FafOnline_SteamState() return 'ready' end");
+    EXPECT_TRUE(
+      Bool("return Places() == 'faf steam server own ' and dialogWidth == 940 and not dialogParts.head.hidden")
+    );
+    Run(R"(
+      roomServer = { name = 'Room' }
+      local status = FafOnline_Status
+      function FafOnline_Status() local s = status() s.rooms = 'live' return s end
+    )");
+    EXPECT_TRUE(Bool("return Places() == 'faf steam server own room ' and dialogWidth == 940"));
+    EXPECT_TRUE(Bool("return not dialogParts.head.hidden"));
+    Run("frameWidth = 860"); // no room for both: the places stay
+    EXPECT_TRUE(Bool("return Places() == 'faf steam server own room ' and dialogWidth == 836"));
+    EXPECT_TRUE(Bool("return dialogParts.head.hidden"));
   }
 
   TEST_F(
@@ -199,8 +342,10 @@ namespace
     EXPECT_EQ(Num("return quits"), 1.0);
   }
 
-  // On co-op's files a skirmish map has no start positions: after a co-op game was joined, the lobby had two closed
-  // slots.
+  /**
+   * On co-op's files a skirmish map has no start positions: after a co-op game was joined, the lobby had two closed
+   * slots.
+   */
   TEST_F(
     LuaLauncherHost,
     ASkirmishLeavesTheFilesOfCoopFirst
@@ -247,8 +392,47 @@ namespace
     EXPECT_EQ(Num("return opened + restarts * 10"), 1.0);
   }
 
-  // The player is signed in already when the menus come up on the other files, so a page asks while it is built: what
-  // was asked for waits until they stand.
+  /**
+   * Issue #1411: the saved skirmishes, in the window the room's button opens, without a room first.
+   */
+  TEST_F(
+    LuaLauncherHost,
+    TheLauncherOffersASavedSkirmish
+  )
+  {
+    Run(R"(
+      ForkThread = noop
+      local imports = import
+      function import(path)
+        if path ~= '/lua/ui/dialogs/saveload.lua' then return imports(path) end
+        return { CreateLoadDialog = function(host, back, kind) shown = { host, back, kind or 'skirmish' } end }
+      end
+      function FafOnline_Status() return { loadedMod = loaded } end
+      function FafOnline_RestartOn(mod, action) restarts, asked = restarts + 1, action return true end
+      function On(mod)
+        loaded, restarts, shown = mod, 0, nil
+        launcher = NewLauncher({ page = 'online', StopSounds = noop, ShowPage = noop,
+          OpenScreen = function(self, name, open) open('the screen', 'the way back') end })
+        return launcher
+      end
+      On('faf'):LoadSkirmish())");
+    EXPECT_EQ(Str("return table.concat(shown, ', ')"), "the screen, the way back, skirmish");
+    // From co-op's files it goes to the usual ones first, and on with it there.
+    Run("On('coop'):LoadSkirmish()");
+    EXPECT_EQ(Num("return restarts"), 1.0);
+    EXPECT_TRUE(Bool("return shown == nil and asked.what == 'LoadSkirmish'"));
+    Run(R"(
+      function GetSystemTimeSeconds() return 10 end
+      On('faf')
+      launcher.resume, launcher.resumeSince = asked, 0
+      launcher:ResumeWithoutLobby())");
+    EXPECT_TRUE(Bool("return shown ~= nil"));
+  }
+
+  /**
+   * The player is signed in already when the menus come up on the other files, so a page asks while it is built: what
+   * was asked for waits until they stand.
+   */
   TEST_F(
     LuaLauncherHost,
     WhatWasAskedForWaitsUntilTheMenusStand
@@ -264,7 +448,9 @@ namespace
     EXPECT_EQ(Str("return played"), "m");
   }
 
-  // A room is asked for with a region that has a server, the player's last one when it is among them.
+  /**
+   * A room is asked for with a region that has a server, the player's last one when it is among them.
+   */
   TEST_F(
     LuaLauncherHost,
     ARoomIsMadeInARegionThatHasAServer
@@ -311,7 +497,9 @@ namespace
     EXPECT_EQ(Str("return Places()"), "");
   }
 
-  // The files of the mod it went to are checked before the game is created, as the check before was for the others.
+  /**
+   * The files of the mod it went to are checked before the game is created, as the check before was for the others.
+   */
   TEST_F(
     LuaLauncherHost,
     AGameOnAnotherModsFilesIsHostedOnceTheyAreChecked
@@ -334,7 +522,9 @@ namespace
     EXPECT_TRUE(Bool("return hosts == 1 and hosted.mod == 'coop'"));
   }
 
-  // A change of files ends the menu battle first, and the page that asked for it goes with that.
+  /**
+   * A change of files ends the menu battle first, and the page that asked for it goes with that.
+   */
   TEST_F(
     LuaLauncherHost,
     WhatIsRefusedAfterTheMenuBattleIsSaid
@@ -360,7 +550,7 @@ namespace
         session, said = nil, nil
         NewLauncher({ page = 'coop', root = { Destroy = noop }, StopSounds = noop,
           updates = { ApplyGameFiles = function() return false, 'lua.nx2 is in use' end },
-          notify = { Add = function(self, kind, title, text) said = text end } }):ResumeAfterBattle(battle.TakePending())
+          notify = { Add = function(self, kind, title, text) said = text end } }):ResumeAfterBattle(battle.TakePending(Launcher))
       end
       refusal = 'a search for a match is running'
       Mission()
@@ -372,7 +562,7 @@ namespace
     // Files that aren't there are known before: the battle goes on, and the page itself says it.
     Run("missing = 'not on this computer' Mission()");
     EXPECT_TRUE(Bool("return started == false and exits == 2 and string.find(why, missing) ~= nil"));
-    EXPECT_TRUE(Bool("return battle.TakePending() == nil"));
+    EXPECT_TRUE(Bool("return battle.TakePending(Launcher) == nil"));
     // Nor does it end for a mission during a search. The way to the usual files, which matches play on, stays open.
     Run(R"(
       missing = nil
@@ -393,7 +583,9 @@ namespace
     EXPECT_TRUE(Bool("return exits == 4 and string.find(said, '3842') ~= nil and string.find(said, 'in use') ~= nil"));
   }
 
-  // FAF's lobby takes no game from a player who searches: the page that asked says so, and the menu battle goes on.
+  /**
+   * FAF's lobby takes no game from a player who searches: the page that asked says so, and the menu battle goes on.
+   */
   TEST_F(
     LuaLauncherHost,
     NoGameIsHostedDuringASearch
@@ -406,15 +598,17 @@ namespace
       session = 'menu'
       hosted, why = NewLauncher({ page = 'online' }):HostRequest({ map = 'm', mod = 'faf' }))");
     EXPECT_TRUE(Bool("return hosted == false and why == 'stop the search first' and hosts == 0"));
-    EXPECT_TRUE(Bool("return battle.TakePending() == nil"));
+    EXPECT_TRUE(Bool("return battle.TakePending(Launcher) == nil"));
     Run(
       "state, session = 'idle', nil hosted = NewLauncher({ page = 'online' }):HostRequest({ map = 'm', mod = 'faf' })"
     );
     EXPECT_TRUE(Bool("return hosted == true and hosts == 1"));
   }
 
-  // Our servers run FAF's usual files. A game on another featured mod's connected to them as it was, so after a Nomads
-  // game its lobby came up with the Nomads' scripts.
+  /**
+   * Our servers run FAF's usual files. A game on another featured mod's connected to them as it was, so after a Nomads
+   * game its lobby came up with the Nomads' scripts.
+   */
   class LuaLauncherServerGame : public LuaLauncherHost
   {
   protected:
@@ -493,7 +687,9 @@ namespace
     EXPECT_TRUE(Bool("return ok == false and asks == 0 and string.find(why, refused) ~= nil"));
   }
 
-  // The server that the game starts on this PC runs on the files that the game has loaded.
+  /**
+   * The server that the game starts on this PC runs on the files that the game has loaded.
+   */
   TEST_F(
     LuaLauncherServerGame,
     AGameOnThisPcIsHostedOnTheServersFiles
@@ -532,7 +728,9 @@ namespace
     );
   }
 
-  // Co-op's files change in place, and the player's request goes on meanwhile: its join is the one that waits.
+  /**
+   * Co-op's files change in place, and the player's request goes on meanwhile: its join is the one that waits.
+   */
   TEST_F(
     LuaLauncherServerGame,
     ARequestThatIsReadyWaitsForTheJoinThatWentToTheFiles
@@ -549,24 +747,9 @@ namespace
     EXPECT_EQ(Num("return joins"), 1.0);
   }
 
-  TEST_F(
-    LuaLauncherServerGame,
-    ANewStartIsAnnouncedBeforeTheClick
-  )
-  {
-    Run("server, nomads = { source = 'server', featuredMod = '' }, { source = 'faf', featuredMod = 'nomads' }");
-    Run("function FafOnline_SwitchTo() return true end");
-    Run("function Said(game, mod) loaded = mod return tostring(AgainOn(game, { loadedMod = mod })) end");
-    EXPECT_EQ(Str("return Said(server, 'nomads')"), "faf");
-    EXPECT_EQ(Str("return Said(server, 'fafdevelop')"), "faf");
-    EXPECT_EQ(Str("return Said(server, 'coop')"), "nil"); // in place
-    EXPECT_EQ(Str("return Said(server, 'faf')"), "nil");
-    EXPECT_EQ(Str("return Said(server, '')"), "nil");
-    EXPECT_EQ(Str("return Said(nomads, 'faf')"), "nomads");
-    EXPECT_EQ(Str("return Said(nomads, 'nomads')"), "nil");
-  }
-
-  // The files of a replay's version came, but a search began meanwhile: the next Watch still plays it on them.
+  /**
+   * The files of a replay's version came, but a search began meanwhile: the next Watch still plays it on them.
+   */
   TEST_F(
     LuaLauncherHost,
     ASearchDuringADownloadKeepsAReplaysOwnFiles
@@ -588,17 +771,21 @@ namespace
       function FafGameFiles_Prepare() return true end
       function FafGameFiles_State() return { state = 'ready', result = 'init' } end
       function FafOnline_PlayReplayOn() played = played + 1 return false, 'no' end
-      watcher = NewLauncher({ ownFilesTried = {} })
+      watcher, films = NewLauncher({ ownFilesTried = {} }), 0
+      watcher.EnsureMenuMovie = function() films = films + 1 end
       watcher:WatchOnOwnFiles('r', { mod = 'faf', version = 3800, loadedMod = 'faf' }, function(text) said = text end))"
     );
     EXPECT_TRUE(Bool("return said == 'stop the search first' and played == 0 and watcher.ownFilesTried['r'] == nil"));
+    EXPECT_EQ(Num("return films"), 1.0) << "the menu film stands in while the files come";
     Run(R"(
       function FafOnline_Status() return { signIn = 'signedin', matchmaking = 'idle' } end
       watcher:WatchOnOwnFiles('r', { mod = 'faf', version = 3800, loadedMod = 'faf' }))");
     EXPECT_TRUE(Bool("return played == 1 and watcher.ownFilesTried['r'] == true"));
   }
 
-  // FAF's matchmaker makes its matches on FAF's usual files alone: a match found on others ended for everybody in it.
+  /**
+   * FAF's matchmaker makes its matches on FAF's usual files alone: a match found on others ended for everybody in it.
+   */
   TEST_F(
     LuaLauncherHost,
     ASearchForAMatchGoesToTheUsualFilesFirst
@@ -616,6 +803,9 @@ namespace
       function import(path)
         if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
         if path == '/lua/user/prefs.lua' then return real(path) end
+        if path == '/scfa/modules/lua/ui/remaster/vector.lua' then
+          return { Palette = function() return { glow = '000000', core = '000000', dim = '000000', soft = '000000' } end }
+        end
         return Any()
       end)");
     Run(std::string(std::istreambuf_iterator<char>(matchPage), {}) + R"(
@@ -663,8 +853,10 @@ namespace
     EXPECT_TRUE(Bool("return kept.method == 'SearchQueue' and kept.args[1] == 'tmm2v2'"));
   }
 
-  // On the usual files the search goes on, once the lobby has listed its queues; a player who lost the party on the way
-  // doesn't search alone.
+  /**
+   * On the usual files the search goes on, once the lobby has listed its queues; a player who lost the party on the way
+   * doesn't search alone.
+   */
   TEST_F(
     LuaLauncherHost,
     TheSearchGoesOnOnTheUsualFiles
@@ -695,6 +887,7 @@ namespace
     Run(R"(
       function FafOnline_Status() return { loadedMod = 'faf' } end
       launcher = NewLauncher({ page = 'matchmaking', low = false, resume = { kind = 'search' }, TakePendingJoin = noop,
+        FollowLeftMatch = noop,
         Resume = function(self, status) resumed = status.loadedMod end })
       launcher:Refresh())");
     EXPECT_EQ(Str("return resumed"), "faf");
@@ -703,7 +896,9 @@ namespace
     EXPECT_TRUE(Bool("return shown == 'matchmaking' and searched == nil and view.notice == nil"));
   }
 
-  // The leader of a party searches for everybody in it, also for a player whose game stands on co-op's files.
+  /**
+   * The leader of a party searches for everybody in it, also for a player whose game stands on co-op's files.
+   */
   TEST_F(
     LuaLauncherHost,
     TheLeadersSearchBringsAPartyMemberToTheUsualFiles
@@ -755,8 +950,10 @@ namespace
     EXPECT_TRUE(Bool("return string.find(view.notice, 'its files are missing') ~= nil"));
   }
 
-  // Co-op and FAF's usual game change places without a new start: the menus' Lua is made anew on the other files and
-  // goes on with what was asked for.
+  /**
+   * Co-op and FAF's usual game change places without a new start: the menus' Lua is made anew on the other files and
+   * goes on with what was asked for.
+   */
   TEST_F(
     LuaLauncherHost,
     ChangesTheFilesInPlaceWhereItCan
@@ -815,7 +1012,9 @@ namespace
     EXPECT_EQ(Num("return switches"), 1.0);
   }
 
-  // After a co-op game the Maps page and the Create game dialog host on FAF's usual files again.
+  /**
+   * After a co-op game the Maps page and the Host game dialog host on FAF's usual files again.
+   */
   TEST_F(
     LuaLauncherHost,
     AMapOfThePlayersOwnIsNotHostedOnTheFilesOfCoop
@@ -825,6 +1024,308 @@ namespace
     EXPECT_EQ(Str("return switchMod.ModForMaps({ loadedMod = 'tutorials' })"), "faf");
     EXPECT_EQ(Str("return switchMod.ModForMaps({ loadedMod = 'fafbeta' })"), "fafbeta");
     EXPECT_EQ(Str("return switchMod.ModForMaps({ loadedMod = '' })"), "");
+  }
+
+  /**
+   * One whose simulation breaks after it was shown comes back once, and then not again for this run of the program.
+   */
+  TEST_F(
+    LuaLauncherHost,
+    AMenuBattleThatBreaksTwiceIsNotStartedAgain
+  )
+  {
+    Run("WARN = noop function FafOnline_Status() return { match = 'idle' } end Wanted = function() return true end");
+    Run("RestoreSound, Backdrop = noop, noop BattleShows()");
+    EXPECT_TRUE(Bool("return battle.Broke()"));
+    Run("battle.FrontEnd()");
+    EXPECT_TRUE(Bool("return not battle.Broke() and battle.MayStart()")); // what breaks now is another game
+    Run("BattleShows()");
+    EXPECT_TRUE(Bool("return battle.Broke()"));
+    Run("battle.FrontEnd()");
+    EXPECT_FALSE(Bool("return battle.MayStart()"));
+    EXPECT_EQ(Num("return data.scfa_battle_starts.failed"), 0.0); // counted once, not also as never shown
+  }
+
+  /**
+   * What the player chose ends the battle behind the launcher and goes on once the menus stand again. The new menus
+   * started the next battle first, which the resumed choice ended again, and so on without an end:
+   * https://github.com/Draiget/scfa-re/issues/1422
+   */
+  class LuaLauncherAfterBattle : public LuaLauncherHost
+  {
+  protected:
+    void SetUp() override
+    {
+      LuaLauncherHost::SetUp();
+      Run(R"(
+        WARN = function(text) table.insert(warned, text) end
+        warned = {}
+        function HasCommandLineArg() return false end
+        function GetCommandLineArg() return nil end
+        function GetPreference(key) return key == 'profile.current' and 1 or key == 'profile.profiles' and { {} } or nil end
+        function WorldIsLoading() return worldLoads == true end
+        GetFrame = noop
+        Wanted = function() return true end
+        RestoreSound, Backdrop, EndSound = noop, noop, noop
+        match = 'idle'
+        function FafOnline_Status() return { loadedMod = 'faf', match = match } end
+        local stands = {
+          ['/lua/ui/uiutil.lua'] = { SetCurrentSkin = noop }, ['/lua/ui/game/gamemain.lua'] = {},
+          ['/scfa/modules/lua/ui/windowedmenu.lua'] = { ApplyIfInMenu = noop },
+          ['/scfa/modules/lua/ui/uiscale.lua'] = { SetMainMenuVisible = noop },
+          ['/scfa/modules/lua/ui/launcher/profilefile.lua'] = { TakeShared = noop, TurnOnShared = noop },
+          ['/scfa/modules/lua/ui/lobby/simspeed.lua'] = { State = noop, MaybeStart = noop },
+        }
+        local real = import
+        function import(path) return stands[path] or real(path) end
+        for name, value in stands['/lua/ui/uiutil.lua'] do UIUtil[name] = value end
+
+        starts = 0
+        function battle.Start() starts = starts + 1 StartLoading() return true end
+        Theme.RepaintAll = noop
+
+        -- Threads and their waits. Those due at the same time run in the order they were made, or the other way round.
+        threads, clock = {}, 0
+        function ForkThread(work) table.insert(threads, { run = coroutine.create(work), due = clock }) end
+        function WaitSeconds(seconds) coroutine.yield(seconds) end
+        function Wait(seconds, backwards)
+          local last = clock + seconds
+          while true do
+            local next
+            for index, thread in threads do
+              local due = next and threads[next].due
+              if not next or thread.due < due or (thread.due == due and (backwards and index > next or
+                not backwards and index < next)) then
+                next = index
+              end
+            end
+            if not next or threads[next].due > last then
+              clock = last
+              return
+            end
+            local thread = threads[next]
+            clock = thread.due
+            local ok, wait = coroutine.resume(thread.run)
+            assert(ok or string.find(wait, 'broken on purpose'), wait)
+            if not ok or coroutine.status(thread.run) == 'dead' then
+              table.remove(threads, next)
+            else
+              thread.due = clock + wait
+            end
+          end
+        end
+
+        -- The menus without their controls: the order in which CreateUI and ShowHome do things is theirs.
+        built = 0
+        for index = 1, 100 do
+          if debug.getupvalue(CreateUI, index) == 'Build' then
+            debug.setupvalue(CreateUI, index, function(launcher)
+              built = built + 1
+              launcher.root = { IsHidden = noop, Destroy = noop }
+              launcher.body, launcher.pages = { Show = noop }, {}
+            end)
+          end
+        end
+        for _, name in { 'ShowPage', 'PlaceContent', 'SetMusic', 'SetHomeEscape', 'Refresh', 'StopSounds' } do
+          Launcher[name] = noop
+        end
+        -- The battle runs or loads, the player chooses `name`, and the front end builds its menus.
+        function Choose(phase, name)
+          threads, starts, exits, built, warned = {}, 0, 0, 0, {}
+          battle.FrontEnd()
+          data = {}
+          if phase == 'running' then session = 'menu' else StartLoading() end
+          assert(battle.Phase() == phase)
+          assert(battle.Leave(name, { 'kept' }) and exits == 1 and battle.Phase() == 'leaving')
+          session = nil
+          CreateUI()
+        end
+      )");
+    }
+
+    /**
+     * Every method that the launcher's files give to Battle.Leave.
+     */
+    static std::set<std::string> KeptActions()
+    {
+      std::set<std::string> names;
+      for (const char* const file : {"/launcher.lua", "/updates.lua"}) {
+        std::ifstream in(std::string(SCFA_LAUNCHER_LUA_DIR) + file, std::ios::binary);
+        const std::string source(std::istreambuf_iterator<char>(in), {});
+        const std::regex call(R"(Battle\.Leave\('(\w+)')");
+        for (std::sregex_iterator hit(source.begin(), source.end(), call), end; hit != end; ++hit) {
+          names.insert((*hit)[1]);
+        }
+      }
+      return names;
+    }
+  };
+
+  TEST_F(
+    LuaLauncherAfterBattle,
+    NoBattleStartsBeforeWhatEndedTheLastOne
+  )
+  {
+    const std::set<std::string> actions = KeptActions();
+    EXPECT_GE(actions.size(), 18u);
+    for (const std::string& action : actions) {
+      SCOPED_TRACE(action);
+      EXPECT_TRUE(Bool("return type(Launcher['" + action + "']) == 'function'"));
+      for (const char* const phase : {"running", "loading"}) {
+        for (const char* const backwards : {"false", "true"}) {
+          SCOPED_TRACE(std::string(phase) + ", backwards " + backwards);
+          Run("action, phase, backwards = '" + action + "', '" + phase + "', " + backwards);
+          Run(R"(
+            local method = Launcher[action]
+            -- One that opens a screen: the battle comes once that is closed.
+            done = 0
+            Launcher[action] = function(self, kept)
+              if kept == 'kept' then done = done + 1 self.screen = {} end
+            end
+            Choose(phase, action)
+            Wait(30, backwards)
+            opened = done .. ' done, ' .. exits .. ' ended, ' .. built .. ' built, ' .. starts .. ' started'
+            Current().screen = false
+            Current():ShowHome()
+            Wait(30, backwards)
+            closed = starts
+            -- One that opens nothing.
+            done = 0
+            Launcher[action] = function(_, kept) if kept == 'kept' then done = done + 1 end end
+            Choose(phase, action)
+            Wait(30, backwards)
+            nothing = done .. ' done, ' .. exits .. ' ended, ' .. built .. ' built, ' .. starts .. ' started'
+            Launcher[action] = method
+          )");
+          EXPECT_EQ(Str("return opened"), "1 done, 1 ended, 1 built, 0 started");
+          EXPECT_EQ(Num("return closed"), 1.0);
+          EXPECT_EQ(Str("return nothing"), "1 done, 1 ended, 1 built, 1 started");
+        }
+      }
+    }
+  }
+
+  /**
+   * The start that was planned before the player chose something asks again when it is due.
+   */
+  TEST_F(
+    LuaLauncherAfterBattle,
+    APlannedStartGivesWay
+  )
+  {
+    Run(R"(
+      Launcher.ShowPage = noop
+      CreateUI()
+      assert(Current().battleStartScheduled)
+      SetFrontEndData('scfa_battle_pending', { method = 'ShowPage', args = {} })
+      Wait(0.2)
+      assert(starts == 0 and not battle.Settled())
+      SetFrontEndData('scfa_battle_pending', false)
+      Current():MaybeStartBattle()
+      worldLoads = true -- a game of the player's own
+      Wait(0.2)
+      assert(starts == 0)
+      worldLoads = false
+      Current():MaybeStartBattle()
+      Wait(0.2)
+      assert(starts == 1 and battle.Phase() == 'loading')
+    )");
+  }
+
+  TEST_F(
+    LuaLauncherAfterBattle,
+    TheBattleWaitsForWhatTheChoiceStillDoes
+  )
+  {
+    Run(R"(
+      -- A replay's files are on the way, a question is open, a FAF game is being made.
+      function Launcher:WatchReplay() self:GetReplay(function() WaitSeconds(5) end) end
+      Choose('running', 'WatchReplay')
+      Wait(5)
+      assert(starts == 0)
+      Wait(5)
+      assert(starts == 1)
+      -- One that breaks off is not waited for until the launcher closes.
+      function Launcher:WatchReplay() self:GetReplay(function() WaitSeconds(5) error('broken on purpose') end) end
+      Choose('running', 'WatchReplay')
+      Wait(4)
+      assert(starts == 0)
+      Wait(2)
+      collectgarbage()
+      Wait(1)
+      assert(starts == 1)
+
+      function UIUtil.QuickDialog(_, _, _, yes, _, no) answer = no end
+      prefs = {}
+      Launcher.OpenScreen = function(self) self.screen = {} end
+      Choose('running', 'Skirmish')
+      Wait(30)
+      assert(starts == 0 and answer and not Current().screen)
+      answer()
+      Wait(30)
+      assert(starts == 0 and Current().screen)
+
+      function Launcher:HostRequest() match = 'preparing' end
+      Choose('running', 'HostRequest')
+      Wait(30)
+      assert(starts == 0)
+      match = 'failed'
+      Wait(1)
+      assert(starts == 1)
+    )");
+  }
+
+  TEST_F(
+    LuaLauncherAfterBattle,
+    TheLastChoiceCountsAndOneThatIsNoneIsDropped
+  )
+  {
+    Run(R"(
+      Launcher.Skirmish = function(self) self.screen = 'skirmish' end
+      Launcher.PlayFilm = function(self, film) self.screen = film end
+      -- Chosen while the battle ends already: the session ends once.
+      session = 'menu'
+      assert(battle.Leave('Skirmish', {}) and battle.Leave('PlayFilm', { 'intro' }) and exits == 1)
+      session = nil
+      CreateUI()
+      Wait(1)
+      assert(Current().screen == 'intro' and starts == 0)
+
+      -- Menus built once more before it was taken carry it out, once.
+      Choose('running', 'Skirmish')
+      CreateUI()
+      Wait(1)
+      assert(Current().screen == 'skirmish' and starts == 0 and battle.Phase() == 'idle')
+
+      for _, kept in { { method = 'Gone', args = {} }, { method = 'Skirmish' }, { args = {} }, 'Skirmish' } do
+        battle.FrontEnd()
+        warned, starts = {}, 0
+        data = { scfa_battle_pending = kept }
+        CreateUI()
+        Wait(1)
+        assert(table.getn(warned) == 1 and starts == 1 and not Current().screen,
+          table.concat(warned, '; ') .. ' / ' .. starts .. ' / ' .. tostring(Current().screen))
+      end
+
+      -- A FAF match goes before it.
+      battle.FrontEnd()
+      data = { scfa_battle_pending = { method = 'Skirmish', args = {} } }
+      battle.EndForMatch()
+      assert(battle.Phase() == 'idle')
+    )");
+  }
+
+  /**
+   * What fails after the battle was left is the player's game, and they hear of it.
+   */
+  TEST_F(
+    LuaLauncherHost,
+    AGameThatFailsAfterTheMenuBattleIsNotTakenForIt
+  )
+  {
+    Run("BattleShows() session = 'menu' battle.Leave('HostRequest', {})");
+    EXPECT_FALSE(Bool("return battle.Broke()"));
+    EXPECT_TRUE(Bool("return data.scfa_battle_starts.broke == nil"));
   }
 
   TEST_F(
@@ -856,8 +1357,10 @@ namespace
     EXPECT_EQ(Str("return message"), "Could not start the server: port in use");
   }
 
-  // FAF's lobby creates no game with a title outside ASCII, and the launcher's words are translated: with the Russian
-  // launcher the title it offered was refused, and no page said so.
+  /**
+   * FAF's lobby creates no game with a title outside ASCII, and the launcher's words are translated: with the Russian
+   * launcher the title it offered was refused, and no page said so.
+   */
   TEST_F(
     LuaLauncherHost,
     TheTitleIsOneThatFafTakes
@@ -963,7 +1466,7 @@ namespace
     Run("CreateOnPC()");
     EXPECT_EQ(Num("return exits"), 0);
     EXPECT_EQ(Num("return calls"), 1);
-    EXPECT_TRUE(Bool("return hosted ~= nil and battle.TakePending() == nil"));
+    EXPECT_TRUE(Bool("return hosted ~= nil and battle.TakePending(Launcher) == nil"));
   }
 
   TEST_F(
@@ -974,7 +1477,7 @@ namespace
     Run("session = 'player' CreateOnPC()");
     EXPECT_EQ(Num("return exits"), 0);
     EXPECT_EQ(Str("return inlineError"), "Could not start the server: a game is already running");
-    EXPECT_TRUE(Bool("return hosted == nil and battle.TakePending() == nil"));
+    EXPECT_TRUE(Bool("return hosted == nil and battle.TakePending(Launcher) == nil"));
   }
 
   TEST_F(
@@ -1015,9 +1518,13 @@ namespace
       function FafOnline_RestartOn() error('should switch in place') end
       session = 'menu'
       launcher = NewLauncher({ page = 'coop', root = { Destroy = noop }, StopSounds = noop, Refresh = noop })
+      films = 0
+      launcher.EnsureMenuMovie = function() films = films + 1 end
       SetCurrent(launcher)
       ok, why = launcher:PlayCoopAlone('scca_coop_e01')
     )");
+    // The menu film is asked for as the download starts, not only when it fails.
+    EXPECT_EQ(Num("return films"), 1.0);
     // Menu battle stays alive while downloading.
     EXPECT_TRUE(Bool("return ok == true and installs == 1 and exits == 0 and launcher.modInstall ~= nil"));
     EXPECT_TRUE(Bool("return launcher:Busy() == true"));
@@ -1029,13 +1536,15 @@ namespace
     EXPECT_EQ(Num("return switches"), 0.0);
     EXPECT_TRUE(Bool("return launcher.modInstall == nil and launcher.lastError == nil"));
     // Once the menu battle ends, ResumeAfterBattle calls RestartOn and switches in place.
-    Run("session = nil launcher:ResumeAfterBattle(battle.TakePending())");
+    Run("session = nil launcher:ResumeAfterBattle(battle.TakePending(Launcher))");
     EXPECT_EQ(Num("return switches"), 1.0);
     EXPECT_EQ(Str("return loaded"), "coop");
     EXPECT_TRUE(Bool("return launcher.lastError == nil"));
   }
 
-  // A download takes a while: a lobby or a dialog the player opened meanwhile stays, and the next try switches.
+  /**
+   * A download takes a while: a lobby or a dialog the player opened meanwhile stays, and the next try switches.
+   */
   TEST_F(
     LuaLauncherHost,
     ADownloadedModDoesNotTakeThePlayerOutOfAnotherScreen
@@ -1073,7 +1582,9 @@ namespace
     EXPECT_TRUE(Bool("return ok == true and switches == 2 and launcher.lastError == nil"));
   }
 
-  // The Android app can't start itself again, so it gets no files that only a new start could use.
+  /**
+   * The Android app can't start itself again, so it gets no files that only a new start could use.
+   */
   TEST_F(
     LuaLauncherHost,
     AndroidDownloadsOnlyWhatItCanSwitchTo
@@ -1188,8 +1699,12 @@ namespace
       Str("return tostring(WhyNotJoinable(coopGame, { loadedMod = 'faf', signIn = 'signedout' }))").find("missing"),
       std::string::npos
     );
-    EXPECT_FALSE(Bool("return CanInstallMod('fafbeta', { loadedMod = 'faf', signIn = 'signedin' })"));
-    // The Android app switches to co-op in place and can't start again for Nomads.
+    EXPECT_TRUE(Bool("return CanInstallMod('fafbeta', { loadedMod = 'faf', signIn = 'signedin' })"));
+    EXPECT_TRUE(Bool("return CanInstallMod('FAFBETA', { loadedMod = 'faf', signIn = 'signedin' })"));
+    EXPECT_TRUE(Bool("return CanInstallMod('fafdevelop', { loadedMod = 'faf', signIn = 'signedin' })"));
+    EXPECT_FALSE(Bool("return CanInstallMod('fafbeta', { loadedMod = 'fafbeta', signIn = 'signedin' })"));
+    EXPECT_FALSE(Bool("return CanInstallMod('FAFBETA', { loadedMod = 'fafbeta', signIn = 'signedin' })"));
+    // The Android app switches to co-op in place and can't start again for Nomads, FAF Beta or FAF Develop.
     Run(R"(
       function FafOnline_Status() return { loadedMod = 'faf', signIn = 'signedin' } end
       function FafOnline_SwitchTo() return true end
@@ -1197,6 +1712,8 @@ namespace
     EXPECT_TRUE(Bool("return CanInstallMod('nomads', { loadedMod = 'faf', signIn = 'signedin' })"));
     Run("platform = 'android'");
     EXPECT_FALSE(Bool("return CanInstallMod('nomads', { loadedMod = 'faf', signIn = 'signedin' })"));
+    EXPECT_FALSE(Bool("return CanInstallMod('fafbeta', { loadedMod = 'faf', signIn = 'signedin' })"));
+    EXPECT_FALSE(Bool("return CanInstallMod('fafdevelop', { loadedMod = 'faf', signIn = 'signedin' })"));
     EXPECT_TRUE(Bool("return CanInstallMod('coop', { loadedMod = 'faf', signIn = 'signedin' })"));
     Run("FafGameFiles_InstallMod = nil");
     EXPECT_NE(
@@ -1252,5 +1769,119 @@ namespace
     )");
     EXPECT_TRUE(Bool("return ok == true and launched ~= nil")) << Str("return tostring(why)");
     EXPECT_EQ(Str("return table.concat(names, ',')"), "Player1,Seraphim");
+  }
+
+  /**
+   * EnsureMenuMovie uses the module-local Movie class (not a global _G.Movie), starts /movies/main_menu.sfd once when
+   * enabled and no battle is running, and skips it when disabled, /nomovie is passed, or a battle is active.
+   */
+  TEST_F(
+    LuaLauncherHost,
+    EnsureMenuMovieUsesModuleLocalMovieClass
+  )
+  {
+    std::ifstream launcher(SCFA_LAUNCHER_LUA_DIR "/launcher.lua", std::ios::binary);
+    ASSERT_TRUE(launcher.good());
+    const std::string source{std::istreambuf_iterator<char>(launcher), std::istreambuf_iterator<char>()};
+    Run(R"(
+      createdMovies = {}
+      rawset(_G, 'Movie', nil)
+      function IsDestroyed() return false end
+      function HasCommandLineArg(arg) return arg == '/nomovie' and noMovieArg == true end
+      function DiskGetFileInfo(path) return path == '/movies/main_menu.sfd' end
+      sounds = 0
+      function PlaySound() sounds = sounds + 1 return { playing = true } end
+      function Sound(def) return def end
+      function Root(hidden) return { IsHidden = function() return hidden == true end } end
+      options = { mainmenu_bgmovie = true, scfa_menu_music = false }
+      local prevImport = import
+      function import(path)
+        if path == '/lua/maui/movie.lua' then
+          return {
+            Movie = function(parent)
+              local m = {
+                parent = parent,
+                Width = setmetatable({ Set = function(self, fn) self.fn = fn end }, { __call = function() return 1824 end }),
+                Height = setmetatable({ Set = function(self, fn) self.fn = fn end }, { __call = function() return 1024 end }),
+                Depth = setmetatable({ Set = function(self, fn) self.fn = fn end }, { __call = function() return 5 end }),
+                Set = function(self, file) self.file = file end,
+                Loop = function(self, v) self.loop = v end,
+                Play = function(self) self.playing = true end,
+                DisableHitTest = noop,
+              }
+              table.insert(createdMovies, m)
+              return m
+            end,
+          }
+        elseif path == '/lua/maui/layouthelpers.lua' then
+          local helpers = prevImport(path)
+          helpers.AtCenterIn = noop
+          return helpers
+        elseif path == '/scfa/modules/lua/ui/launcher/theme.lua' then
+          local t = prevImport(path)
+          t.Fill = function(parent, color)
+            return {
+              parent = parent,
+              color = color,
+              Depth = setmetatable({ Set = function(self, fn) self.fn = fn end }, { __call = function() return 6 end }),
+            }
+          end
+          return t
+        end
+        return prevImport(path)
+      end
+    )");
+    Run(source + R"(
+      movieLauncher = setmetatable({ root = Root() }, Launcher)
+      movieLauncher:EnsureMenuMovie()
+      movieLauncher:EnsureMenuMovie()
+
+      disabledLauncher = setmetatable({ root = Root() }, Launcher)
+      options.mainmenu_bgmovie = false
+      disabledLauncher:EnsureMenuMovie()
+
+      options.mainmenu_bgmovie = true
+      noMovieArg = true
+      noMovieLauncher = setmetatable({ root = Root() }, Launcher)
+      noMovieLauncher:EnsureMenuMovie()
+
+      noMovieArg = false
+      battleLauncher = setmetatable({ root = Root(), battle = true }, Launcher)
+      battleLauncher:EnsureMenuMovie()
+      silent = sounds
+      function FilmLauncher(fields) return setmetatable(fields, Launcher) end
+    )");
+    EXPECT_EQ(Num("return table.getn(createdMovies)"), 1.0);
+    EXPECT_EQ(Str("return createdMovies[1].file"), "/movies/main_menu.sfd");
+    EXPECT_TRUE(Bool("return createdMovies[1].loop == true and createdMovies[1].playing == true"));
+    EXPECT_TRUE(Bool("return movieLauncher.movie == createdMovies[1] and movieLauncher.movieDim.color == 'b8060b10'"));
+    EXPECT_TRUE(
+      Bool("return disabledLauncher.movie == nil and noMovieLauncher.movie == nil and battleLauncher.movie == nil")
+    );
+    EXPECT_EQ(Num("return silent"), 0.0) << "the player turned the launcher's music off";
+
+    Run(R"(
+      options.scfa_menu_music = true
+      function HasCommandLineArg(arg) return arg == '/nomusic' end
+      function With(fields)
+        sounds = 0
+        local launcher = FilmLauncher(fields)
+        launcher:EnsureMenuMovie()
+        return launcher
+      end
+      With({ root = Root() }):StartSounds()
+      alone = sounds
+      With({ root = Root(true) })
+      hidden = sounds
+      under = With({ root = Root(), screen = {} })
+      covered = sounds
+      under.screen = false
+      under:SetMusic(true)
+      back = sounds
+    )");
+    EXPECT_EQ(Num("return alone"), 1.0) << "the film's sound starts once";
+    EXPECT_EQ(Num("return hidden"), 0.0);
+    EXPECT_TRUE(Bool("return under.movie ~= nil and covered == 0")) << "the film's sound plays over another screen";
+    EXPECT_EQ(Num("return back"), 1.0) << "the player is back in the launcher";
   }
 } // namespace

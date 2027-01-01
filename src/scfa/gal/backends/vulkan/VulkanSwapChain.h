@@ -39,7 +39,9 @@ namespace scfa::gal::vulkan
     return {VK_FORMAT_UNDEFINED, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
   }
 
-  /** What the engine does with a back buffer's images: draws into them, copies from and into them, samples them. */
+  /**
+   * What the engine does with a back buffer's images: draws into them, copies from and into them, samples them.
+   */
   inline constexpr VkImageUsageFlags kSwapChainUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
     VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
 

@@ -54,7 +54,9 @@ namespace scfa::replays
       return words;
     }
 
-    /** config.json as it is made. README.md says what each is for. */
+    /**
+     * config.json as it is made. README.md says what each is for.
+     */
     JsonNode FirstConfig()
     {
       const JsonNode size = online::JsonArray({Whole(1024), Whole(576)});
@@ -94,7 +96,9 @@ namespace scfa::replays
       });
     }
 
-    /** What FAF's client wrote for the game's init file, such as fa_path and GameVersion. */
+    /**
+     * What FAF's client wrote for the game's init file, such as fa_path and GameVersion.
+     */
     std::string FafValue(
       std::string_view name
     )
@@ -125,7 +129,9 @@ namespace scfa::replays
       return value ? Whole(*value) : JsonNode{};
     }
 
-    /** Does <what>, and again for two seconds: Windows refuses a file that another program has open just now. */
+    /**
+     * Does <what>, and again for two seconds: Windows refuses a file that another program has open just now.
+     */
     void Insist(
       const std::function<void()>& what
     )

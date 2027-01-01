@@ -27,7 +27,9 @@ namespace
 {
   constexpr std::uint64_t kUnitStateMaskWaitForFerry = (1ull << 21);
 
-  // Advances a wait-for-ferry task state by one step.
+  /**
+   * Advances a wait-for-ferry task state by one step.
+   */
   [[nodiscard]] moho::ETaskState NextTaskState(
     const moho::ETaskState state
   ) noexcept

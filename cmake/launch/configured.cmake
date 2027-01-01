@@ -27,7 +27,7 @@ function(scfa_checkout_digest out)
   endif()
   # A name as it is, not quoted.
   set(files -c core.quotePath=off ls-files)
-  set(untracked ${files} --others --exclude-standard --exclude=.DS_Store --exclude=/scfa_crash_*)
+  set(untracked ${files} --others --exclude-standard --exclude=.DS_Store --exclude=/scfa_crash_* --exclude=/scfa_freeze_*)
   scfa_ask_git(status1 tracked ${files})
   scfa_ask_git(status2 new ${untracked})
   scfa_ask_git(status3 deleted ${files} -d)
@@ -133,7 +133,7 @@ function(_scfa_key_environment out)
   set(${out} "${text}" PARENT_SCOPE)
 endfunction()
 
-# Sets <out> to the programs that configure looks for, and what it finds out from Python about the interface's textures.
+# Sets <out> to the programs that configure looks for.
 function(_scfa_key_programs out)
   set(text "")
   foreach(name ccache git ninja pkg-config python3 python)
@@ -147,15 +147,7 @@ function(_scfa_key_programs out)
     file(TIMESTAMP "${program}" time "%s%f" UTC)
     string(APPEND text "program ${program} ${size} ${time}\n")
   endforeach()
-  # The questions of cmake/ScfaUiTextures.cmake: the version, NumPy, Pillow, Chrome and CHROME.
-  find_package(Python3 COMPONENTS Interpreter QUIET)
-  set(textures "no Python")
-  if(Python3_Interpreter_FOUND)
-    execute_process(COMMAND "${Python3_EXECUTABLE}" -B "${SCFA_ROOT}/tools/ui-textures/build.py" --check
-      RESULT_VARIABLE status OUTPUT_VARIABLE said ERROR_VARIABLE said)
-    set(textures "${Python3_EXECUTABLE} ${Python3_VERSION} ${status} ${said}")
-  endif()
-  set(${out} "${text}textures ${textures}\n" PARENT_SCOPE)
+  set(${out} "${text}" PARENT_SCOPE)
 endfunction()
 
 # Runs the toolchain file <toolchain> of the checkout as a script with the -D arguments <...>, in a scratch folder of its

@@ -2,7 +2,9 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// These passes are appended to FAF's terrain.fx and primbatcher.fx only on Direct3D 9.
+/**
+ * These passes are appended to FAF's terrain.fx and primbatcher.fx only on Direct3D 9.
+ */
 namespace moho
 {
   inline constexpr char kWeatherGroundSource[] = R"FX(

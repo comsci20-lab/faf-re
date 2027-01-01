@@ -357,6 +357,9 @@ CClientManagerImpl::CClientManagerImpl(
   for (std::atomic<std::int8_t>& speaker : mCarriedSpeaker) {
     speaker.store(-1, std::memory_order_relaxed);
   }
+  for (std::atomic<std::int64_t>& orders : mCarriedOrdersIn) {
+    orders.store(0, std::memory_order_relaxed);
+  }
   mSeatSource.assign(clientCount, std::int16_t{-1});
   for (std::atomic<std::int32_t>& beat : mBecameSimulatingAtBeat) {
     beat.store(0, std::memory_order_relaxed);
@@ -715,6 +718,10 @@ std::vector<char> CClientManagerImpl::WriteTakeoverRoster() const
     PutRoster(out, mCarriedSpeaker[source].load(std::memory_order_relaxed));
     PutRoster(out, mBecameCarriedAtBeat[source].load(std::memory_order_relaxed));
   }
+  // Issue #721: a build before it stops reading here.
+  for (const std::uint8_t source : carried) {
+    PutRoster(out, mCarriedOrdersIn[source].load(std::memory_order_relaxed));
+  }
   return out;
 }
 
@@ -820,6 +827,7 @@ bool CClientManagerImpl::ApplyTakeoverRoster(
     return false;
   }
   BVIntSet carried{};
+  std::vector<std::uint8_t> carriedSources;
   for (std::uint8_t index = 0; index < carriedCount; ++index) {
     std::uint8_t carriedSource = 0;
     std::int8_t speaker = -1;
@@ -827,6 +835,7 @@ bool CClientManagerImpl::ApplyTakeoverRoster(
     if (!TakeRoster(at, end, carriedSource) || !TakeRoster(at, end, speaker) || !TakeRoster(at, end, since)) {
       return false;
     }
+    carriedSources.push_back(carriedSource);
     // This player's own source is the one that stops being carried.
     if (carriedSource == source) {
       continue;
@@ -834,6 +843,14 @@ bool CClientManagerImpl::ApplyTakeoverRoster(
     (void)carried.Add(carriedSource);
     mCarriedSpeaker[carriedSource].store(speaker, std::memory_order_relaxed);
     mBecameCarriedAtBeat[carriedSource].store(since, std::memory_order_relaxed);
+  }
+  // Issue #721: how many of each one's orders are in the game; a build before it doesn't say.
+  for (const std::uint8_t carriedSource : carriedSources) {
+    std::int64_t orders = -1;
+    if (at != end && !TakeRoster(at, end, orders)) {
+      return false;
+    }
+    mCarriedOrdersIn[carriedSource].store(orders, std::memory_order_relaxed);
   }
   mCarriedSources = carried;
   mCarriedEndedHere = BVIntSet();
@@ -891,9 +908,80 @@ namespace
   }
 } // namespace
 
+bool CClientManagerImpl::CarriedElsewhere(
+  const CommandSourceId source
+)
+{
+  const std::scoped_lock lock(mLock);
+  return mCarriedElsewhere.Contains(static_cast<unsigned int>(source));
+}
+
+CClientManagerImpl::SOrdersSettling CClientManagerImpl::BeginOrdersSettling()
+{
+  const std::scoped_lock lock(mLock);
+  SOrdersSettling settling;
+  settling.ownBeat = mLocalClient != nullptr ? static_cast<std::int32_t>(mLocalClient->mQueuedBeat) + 1 : 0;
+  settling.peerBeats.assign(mClients.size(), -1);
+  return settling;
+}
+
+void CClientManagerImpl::CountCarriedOrder(
+  const CommandSourceId source
+)
+{
+  // The merging thread alone writes it.
+  const std::int64_t orders = mCarriedOrdersIn[source].load(std::memory_order_relaxed);
+  if (orders >= 0) {
+    mCarriedOrdersIn[source].store(orders + 1, std::memory_order_relaxed);
+  }
+}
+
+void CClientManagerImpl::NoteCarriedArrival(
+  const CClientBase& client,
+  const CommandSourceId source
+)
+{
+  if (&client == static_cast<const CClientBase*>(mLocalClient)) {
+    mCarriedArriving[source] = std::max(mCarriedArriving[source] - 1, 0);
+    (void)mCarriedElsewhere.Remove(static_cast<unsigned int>(source));
+  } else if (mCarriedArriving[source] == 0) {
+    (void)mCarriedElsewhere.Add(static_cast<unsigned int>(source));
+  }
+  mCarriedElsewhere.Finalize();
+}
+
+std::optional<std::int64_t> CClientManagerImpl::CarriedOrdersSettled(
+  const CommandSourceId source,
+  SOrdersSettling& settling
+)
+{
+  const std::scoped_lock lock(mLock);
+  const std::int32_t played = mDispatchedBeat;
+  bool settled = played >= settling.ownBeat;
+  for (std::size_t index = 0; index < mClients.size() && index < settling.peerBeats.size(); ++index) {
+    const CClientBase* const client = mClients[index];
+    if (client == nullptr || client == mLocalClient || client->mEjected) {
+      continue;
+    }
+    // A player that has played this one's beat speaks for the source no more; what it had sent by then is in its beats
+    // up to the one after the last that has come.
+    std::int32_t& last = settling.peerBeats[index];
+    if (last < 0 && client->mLatestBeatDispatchedRemote >= settling.ownBeat) {
+      last = static_cast<std::int32_t>(client->mQueuedBeat) + 1;
+    }
+    settled = settled && last >= 0 && played >= last;
+  }
+  if (!settled) {
+    RequestBeat(); // a paused game issues none of its own
+    return std::nullopt;
+  }
+  return mCarriedOrdersIn[source].load(std::memory_order_relaxed);
+}
+
 CClientManagerImpl::CarriedOrders::CarriedOrders(
   CClientManagerImpl& manager,
-  const CommandSourceId source
+  const CommandSourceId source,
+  const EPurpose purpose
 )
   : mManager(manager)
   , mSource(source)
@@ -909,8 +997,15 @@ CClientManagerImpl::CarriedOrders::CarriedOrders(
   ) {
     mActive = false;
   }
+  if (purpose == EPurpose::Arrival) {
+    (void)mManager.mCarriedElsewhere.Remove(static_cast<unsigned int>(source));
+    mManager.mCarriedElsewhere.Finalize();
+  } else if (mManager.mCarriedElsewhere.Contains(static_cast<unsigned int>(source))) {
+    mActive = false;
+  }
   if (mActive) {
     SendSetCommandSource(mManager, source);
+    mManager.mCarriedArriving[source] += purpose == EPurpose::Arrival ? 1 : 0;
   }
 }
 
@@ -921,6 +1016,13 @@ CClientManagerImpl::CarriedOrders::~CarriedOrders()
     mManager.RequestBeat();
   }
   mManager.mLock.unlock();
+}
+
+void CClientManagerImpl::CarriedOrders::Skip()
+{
+  if (mActive) {
+    SendSetCommandSource(mManager, mSource);
+  }
 }
 
 void CClientManagerImpl::CarriedOrders::Terminate()
@@ -1823,19 +1925,25 @@ std::vector<NetworkWaitMetrics> CClientManagerImpl::GetNetworkWaitMetrics()
 /** Address: 0x0053EA30 (FUN_0053EA30). */
 namespace
 {
-  // Additions made in our engine implementation (issue #236), both off by
-  // default; not members.
+  /**
+   * Additions made in our engine implementation (issue #236), both off by
+   * default; not members.
+   */
   std::chrono::steady_clock::time_point sLastAvailableAt{};
   int sLastAvailableBeat = -1;
   bool sTestBurstSent = false;
 
-  // A type no client registers a receiver for once the lobby is gone (the sim
-  // takes 0-49, the clients 50-57, connection events 200-209): the peer's
-  // connection drops it after logging the first few.
+  /**
+   * A type no client registers a receiver for once the lobby is gone (the sim
+   * takes 0-49, the clients 50-57, connection events 200-209): the peer's
+   * connection drops it after logging the first few.
+   */
   constexpr std::uint8_t kTestBurstMessageType = 90;
 
-  // net_LogBeatWaitMs: a beat that became available long after the one before
-  // it waited on some player's data.
+  /**
+   * net_LogBeatWaitMs: a beat that became available long after the one before
+   * it waited on some player's data.
+   */
   void NoteAvailableBeat(
     const int before,
     const int now
@@ -1876,8 +1984,10 @@ namespace
     sLastAvailableBeat = now;
   }
 
-  // net_TestBurstBeat / net_TestBurstBytes: filler on the ordered stream to every
-  // peer, incompressible so the deflated size on the wire is the given size.
+  /**
+   * net_TestBurstBeat / net_TestBurstBytes: filler on the ordered stream to every
+   * peer, incompressible so the deflated size on the wire is the given size.
+   */
   void MaybeSendTestBurst(
     const fa::vector<CClientBase*>& clients,
     const int availableBeat
@@ -1933,6 +2043,7 @@ void CClientManagerImpl::DoBeat()
   ) {
     REJOIN_ServeRestartedPeers(*this);
   }
+  mPeerFeatures->NotePlayersLeft(*this);
 
   if (mWeAreReady && !mEveryoneIsReady) {
     bool everyoneReady = true;
@@ -2282,6 +2393,17 @@ void CClientManagerImpl::Disconnect()
       }
     }
   }
+  // The players whose links are gone count as left, or our sim waits for their next beat and never reaches the end of
+  // the game below. After the links, so none of them hears of an eject.
+  for (CClientBase* const client : mClients) {
+    if (client != mLocalClient && dynamic_cast<CNetClient*>(client) != nullptr) {
+      client->Eject();
+    }
+  }
+
+  // Added in our engine implementation: a paused sim runs no tick, so it would not send the score at the end either.
+  CMessage resume{ECmdStreamOp::CMDST_Resume};
+  ProcessClients(resume);
 
   CMessage message{ECmdStreamOp::CMDST_EndGame};
   ProcessClients(message);

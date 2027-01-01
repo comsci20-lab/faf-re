@@ -4,7 +4,7 @@
 
 #include "lua/LuaArena.h"
 
-#if INTPTR_MAX != INT32_MAX
+#if INTPTR_MAX != INT32_MAX // lua_GcUpdate
 constinit std::atomic<const global_State*> lua::gc_log::gHeap{nullptr};
 constinit std::atomic<const lua::gc_log::Log*> lua::gc_log::gLog{nullptr};
 constinit std::atomic<bool> lua::gc_log::gLinkedElsewhere{false};
@@ -19,8 +19,10 @@ lua::gc_log::Log& lua::gc_log::Current() noexcept
   return tLog;
 }
 
-/// A call of its own: inlined, its branches would cost its callers their counts in the stored profile, which are found
-/// by a function's shape.
+/**
+ * A call of its own: inlined, its branches would cost its callers their counts in the stored profile, which are found
+ * by a function's shape.
+ */
 [[gnu::noinline]] void lua::gc_log::Note(
   const global_State* const g,
   const EKind kind,

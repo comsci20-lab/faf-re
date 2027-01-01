@@ -16,7 +16,9 @@
 
 namespace
 {
-  /** Keeps the warnings about folders. */
+  /**
+   * Keeps the warnings about folders.
+   */
   class FolderWarnings final : public scfa::LogTarget
   {
   public:

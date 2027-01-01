@@ -18,7 +18,9 @@ namespace
     R"((launch|cmake/launch)/.*|cmake/Scfa(Cache\w*|Downloads|Dependencies|KnownChecks|Lock|WriteFile|BuildOnce\w*|)"
     R"(Compil\w*|FindCcache|LongLists|Network|Preprocess)\.(cmake|sh))";
 
-  /** The scripts that something starts with `cmake -P`, and all that they include. */
+  /**
+   * The scripts that something starts with `cmake -P`, and all that they include.
+   */
   std::map<std::string, std::string> StartedAlone(
     const Texts& texts
   )
@@ -200,7 +202,9 @@ namespace
      "scfa_run(\"\" nice cmake)"},
   };
 
-  // The words of a script stand in one line here, so each program is asked for right before its options.
+  /**
+   * The words of a script stand in one line here, so each program is asked for right before its options.
+   */
   const std::vector<Never> kGivesUp{
     {R"(.*\.(sh|ya?ml|psm?1))",
      "sh",
@@ -309,7 +313,9 @@ namespace
     ExpectEveryWordCounts(kNeeds);
   }
 
-  /** The presets of the commands: no fixed number of jobs, no end after a time or after the first failure. */
+  /**
+   * The presets of the commands: no fixed number of jobs, no end after a time or after the first failure.
+   */
   Breaches PresetsThatGiveUp(
     const Texts& texts
   )
@@ -382,7 +388,9 @@ namespace
     }
   }
 
-  /** Each file that a shell reads has Unix line ends in every checkout. In .gitattributes the last pattern counts. */
+  /**
+   * Each file that a shell reads has Unix line ends in every checkout. In .gitattributes the last pattern counts.
+   */
   Breaches ShellFilesWithWindowsLineEnds(
     const Texts& texts
   )
@@ -460,7 +468,8 @@ namespace
     );
   }
 
-  /** What is wrong with the line ends of <file>, whose first line is <line> and to which .gitattributes gives <given>.
+  /**
+   * What is wrong with the line ends of <file>, whose first line is <line> and to which .gitattributes gives <given>.
    */
   std::string WrongLineEnds(
     const std::string& file,
@@ -477,7 +486,9 @@ namespace
     return "";
   }
 
-  /** What git says about this checkout. It belongs to another user where a container has it from outside. */
+  /**
+   * What git says about this checkout. It belongs to another user where a container has it from outside.
+   */
   std::string Git(
     const std::string& arguments
   )
@@ -529,7 +540,9 @@ namespace
       << "Take these files out of what .gitignore names";
   }
 
-  /** Regular expressions of string(REGEX) that match a text without a character. CMake calls that an error before 4. */
+  /**
+   * Regular expressions of string(REGEX) that match a text without a character. CMake calls that an error before 4.
+   */
   Breaches EmptyMatches(
     const Texts& texts
   )
@@ -585,7 +598,9 @@ namespace
     );
   }
 
-  /** Conditions that read what a MATCHES of theirs found: CMake puts the variables in before it compares anything. */
+  /**
+   * Conditions that read what a MATCHES of theirs found: CMake puts the variables in before it compares anything.
+   */
   Breaches MatchesReadTooEarly(
     const Texts& texts
   )
@@ -646,7 +661,9 @@ namespace
     }
   }
 
-  /** What Windows would still read from its starters after `update` has replaced them. */
+  /**
+   * What Windows would still read from its starters after `update` has replaced them.
+   */
   Breaches LinesReadAfterAnUpdate(
     const Texts& texts
   )
@@ -719,7 +736,9 @@ namespace
     );
   }
 
-  /** Lists of files whose folder goes into the pattern as it is: one with a bracket in its path finds nothing. */
+  /**
+   * Lists of files whose folder goes into the pattern as it is: one with a bracket in its path finds nothing.
+   */
   Breaches GlobsOfUnknownFolders(
     const Texts& texts
   )
@@ -781,7 +800,9 @@ namespace
     );
   }
 
-  /** Starts of ctest that are green when there is no test. A preset says it for all that use it. */
+  /**
+   * Starts of ctest that are green when there is no test. A preset says it for all that use it.
+   */
   Breaches TestsThatMayBeNone(
     const Texts& texts
   )
@@ -829,7 +850,9 @@ namespace
     ExpectFound(TestsThatMayBeNone, Planted(Checkout(), file, " --no-tests=error", ""), file, "no-tests");
   }
 
-  /** Warnings of our own in the build files. CMake cannot make an error of one, so the build goes on. */
+  /**
+   * Warnings of our own in the build files. CMake cannot make an error of one, so the build goes on.
+   */
   Breaches WarningsThatOnlyScrollBy(
     const Texts& texts
   )
@@ -885,7 +908,9 @@ namespace
     );
   }
 
-  /** Files in the root that build or start the game: a second way beside launch/. */
+  /**
+   * Files in the root that build or start the game: a second way beside launch/.
+   */
   Breaches StartFilesInTheRoot(
     const Texts& texts
   )
@@ -947,7 +972,10 @@ namespace
     EXPECT_TRUE(Checkout().contains("run_tracy.bat")) << "the rule looks at no file of the root";
   }
 
-  /** Builds of the tests in which the linker optimizes the engine again for each test program. */
+  /**
+   * Builds of the tests in which the linker optimizes the engine again for each test program. `test shipped` is made of
+   * what people download, so it does, and the linker's cache keeps what the programs have in common.
+   */
   Breaches TestsOptimizedAtTheLink(
     const Texts& texts
   )
@@ -964,7 +992,8 @@ namespace
       const bool tests = targets != nullptr && std::ranges::any_of(targets->items, [](const auto& target) {
         return target.text == "scfa_tests";
       });
-      if (!tests || !presets.launch.contains(configure) || !presets.On(configure, "THINLTO")) {
+      const bool shipped = presets.On(configure, "RELEASED") && presets.On(configure, "LINKER_CACHE");
+      if (!tests || !presets.launch.contains(configure) || !presets.On(configure, "THINLTO") || shipped) {
         continue;
       }
       breaches.push_back(
@@ -999,10 +1028,20 @@ namespace
       kPresets,
       "ThinLTO"
     );
+    for (const char* const without : {R"("SCFA_MODE": "RELEASE")", R"("SCFA_MODE": "PLAY")"}) {
+      ExpectFound(
+        TestsOptimizedAtTheLink,
+        Planted(Checkout(), kPresets, R"("SCFA_MODE": "SHIPPED")", without),
+        kPresets,
+        "-shipped builds the tests with ThinLTO"
+      );
+    }
   }
 
-  // Lists that look as if they grew, and do not. A function that only hands its arguments on is here too: its callers
-  // are looked at themselves.
+  /**
+   * Lists that look as if they grew, and do not. A function that only hands its arguments on is here too: its callers
+   * are looked at themselves.
+   */
   const std::regex kShortLists{
     R"(cmake/ScfaBuildOnceRun\.cmake run_recipe (environment|ARGN))" // the few variables that a recipe names
     R"(|cmake/ScfaApplySettings\.cmake _scfa_try_processor options)" // a processor's, and three rows of exact.cmake
@@ -1025,10 +1064,14 @@ namespace
     R"(|cmake/ScfaPgoShare\.cmake scfa_pgo_matches batch)"                 // each of its programs has a line of its own
     R"(|cmake/launch/commands/profile\.cmake _scfa_profile_add files)"     // one for each process of one game
     R"(|tools/release/Release\.cmake (look|unpack|ask_git|read_log) ARGN)" // the packages or programs of one release
+    R"(|tools/coverage/Report\.cmake run_llvm ARGV)"                       // the lists that grow are in files
+    R"(|tools/fa-lua/Refresh\.cmake ask_fa ARGN)" // four branches, and the pull requests that we wait for
     R"(|cmake/launch/steps\.cmake scfa_(try|run|run_logged|configure|build_profile|run_tests) ARGN)"
   };
 
-  /** Lists that grow with what is on the disk, and go to a program on one command line. */
+  /**
+   * Lists that grow with what is on the disk, and go to a program on one command line.
+   */
   Breaches LongCommandLines(
     const Texts& texts
   )
@@ -1109,7 +1152,9 @@ namespace
     );
   }
 
-  /** Calls to a server that would wait for good when it says nothing more. */
+  /**
+   * Calls to a server that would wait for good when it says nothing more.
+   */
   Breaches EndlessWaitsForAServer(
     const Texts& texts
   )
@@ -1190,7 +1235,9 @@ namespace
     );
   }
 
-  /** The guides, the files that explain a rule, and the tests of launch/. */
+  /**
+   * The guides, the files that explain a rule, and the tests of launch/.
+   */
   const Texts& GuidesAndTests()
   {
     static const Texts texts = [] {
@@ -1211,7 +1258,9 @@ namespace
     return texts;
   }
 
-  /** Rules that no guide names, and names in a guide that lead to no rule. */
+  /**
+   * Rules that no guide names, and names in a guide that lead to no rule.
+   */
   Breaches RulesWithoutAGuide(
     const Texts& texts
   )
@@ -1321,7 +1370,9 @@ namespace
     ExpectEachIsFound(kLauncherNevers, "tools/release/windows/scfa-launch.cmake");
   }
 
-  /** Scripts that start git with the variables of the git that started them. */
+  /**
+   * Scripts that start git with the variables of the git that started them.
+   */
   Breaches GitOfAnotherRepository(
     const Texts& texts
   )
@@ -1414,62 +1465,11 @@ namespace
     }
   }
 
-  constexpr const char* kSampler = "scripts/perf/sampler64.py";
-
-  /** The sampler of Windows measures with the clock that nobody sets, and looks at the game in every round. */
-  Breaches SamplerThatMissesTheEnd(
-    const Texts& texts
-  )
-  {
-    Breaches breaches;
-    const std::string& text = texts.at(kSampler);
-    if (const std::size_t at = text.find("time.time()"); at != std::string::npos) {
-      breaches.push_back(
-        {kSampler,
-         1 + static_cast<int>(std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(at), '\n')),
-         "time.time()",
-         "when the computer's clock is set back, `perf` goes on for as long after the game has ended",
-         "Use time.monotonic()"}
-      );
-    }
-    static const std::regex look(
-      R"(\n    while not ended:\n        now = [^\n]*\n        exited = k32\.WaitForSingleObject\(hp, 0\) == 0\n        ended = exited or )"
-    );
-    if (!std::regex_search(text, look)) {
-      breaches.push_back(
-        {kSampler,
-         1,
-         "a round does not begin with a look whether the game has ended",
-         "`perf` ends only when something else in the round happens to come",
-         "Ask WaitForSingleObject first in each round"}
-      );
-    }
-    return breaches;
-  }
-
-  TEST(
-    ScriptRules,
-    TheSamplerEndsWithTheGame
-  )
-  {
-    ExpectKept(SamplerThatMissesTheEnd);
-    ExpectFound(
-      SamplerThatMissesTheEnd,
-      Planted(Checkout(), kSampler, "now = time.monotonic()", "now = time.time()"),
-      kSampler,
-      "time.time()"
-    );
-    ExpectFound(
-      SamplerThatMissesTheEnd,
-      Planted(Checkout(), kSampler, "ended = exited or ", "ended = "),
-      kSampler,
-      "a round does not begin"
-    );
-  }
-
   // ---- What is left "for now" ----
 
-  /** Older than the rule, by the file and the words behind the mark. The list only gets shorter: no line joins it. */
+  /**
+   * Older than the rule, by the file and the words behind the mark. The list only gets shorter: no line joins it.
+   */
   const std::vector<std::pair<std::string, std::string>> kStillThere{
     {"CMakeLists.txt", "Temporary: branches written before the gpg -> scfa namespace rename"},
   };
@@ -1486,7 +1486,9 @@ namespace
     return texts;
   }
 
-  /** Comments that call something a workaround or unfinished, and link no issue in the same comment. */
+  /**
+   * Comments that call something a workaround or unfinished, and link no issue in the same comment.
+   */
   Breaches LeftForNow(
     const Texts& texts
   )
@@ -1623,7 +1625,7 @@ namespace
       LeftForNow, with(".github/workflows/asan.yml", "# a hack"), ".github/workflows/asan.yml", "no issue is named"
     );
     ExpectFound(
-      LeftForNow, with("scripts/perf/sampler.py", "x = 1  # for now"), "scripts/perf/sampler.py", "no issue is named"
+      LeftForNow, with("tools/docs/build.py", "x = 1  # for now"), "tools/docs/build.py", "no issue is named"
     );
     for (const char* const said :
          {"# A workaround for https://github.com/llvm/llvm-project/issues/1",
@@ -1637,7 +1639,9 @@ namespace
     ExpectFound(LeftForNow, cured, "CMakeLists.txt", "it is cured");
   }
 
-  /** Lines that move something to the system's trash. The game does that for what a player deletes, in src. */
+  /**
+   * Lines that move something to the system's trash. The game does that for what a player deletes, in src.
+   */
   Breaches FillsATrash(
     const Texts& texts
   )
@@ -1728,9 +1732,7 @@ namespace
           "from send2trash import send2trash"}) {
       ExpectFound(FillsATrash, with(script, line), script, "the system's trash");
     }
-    ExpectFound(
-      FillsATrash, with("scripts/perf/sampler.py", "os.system('gio trash x')"), "scripts/perf/sampler.py", "trash"
-    );
+    ExpectFound(FillsATrash, with("tools/docs/build.py", "os.system('gio trash x')"), "tools/docs/build.py", "trash");
     for (const char* const line :
          {"# Never call gio trash",
           "set(trash \"${dir}\")",

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <memory>
 #include <new>
@@ -23,6 +24,7 @@
 namespace moho
 {
   extern bool sim_GatherOccupiedCells; // COGrid.cpp
+  extern bool sim_GatherProjectileCells;
 }
 
 #if defined(SCFA_OCCUPATION_DELETE_TRACE)
@@ -30,8 +32,10 @@ namespace
 {
   struct AllocationTrace;
   thread_local AllocationTrace* activeTrace = nullptr;
-  // Only the outermost new/delete entry point counts: the array forms forward
-  // to the scalar ones, and that inner call must not show up as a second one.
+  /**
+   * Only the outermost new/delete entry point counts: the array forms forward
+   * to the scalar ones, and that inner call must not show up as a second one.
+   */
   thread_local int traceDepth = 0;
 
   struct AllocationTrace
@@ -150,7 +154,9 @@ extern "C" void __wrap__ZdaPv(
 
 namespace
 {
-  // These cases execute the actual engine manager and its ordinary allocator.
+  /**
+   * These cases execute the actual engine manager and its ordinary allocator.
+   */
   void CheckBucketsChunksAndRepeatedGrowth(
     const int requested
   )
@@ -184,9 +190,11 @@ namespace
     EXPECT_EQ(manager.mAllBlocks.size(), expected / 8192);
   }
 
-  // A plain loop rather than INSTANTIATE_TEST_SUITE_P: gtest 1.15's macro
-  // declares a tuple it only reads in decltype, which clang reports as
-  // -Wunused-variable on Linux, where gtest's headers are not system headers.
+  /**
+   * A plain loop rather than INSTANTIATE_TEST_SUITE_P: gtest 1.15's macro
+   * declares a tuple it only reads in decltype, which clang reports as
+   * -Wunused-variable on Linux, where gtest's headers are not system headers.
+   */
   TEST(
     OccupationManagerGrowth,
     BucketsChunksAndRepeatedGrowth
@@ -238,7 +246,9 @@ namespace
     }
   }
 
-  /// Destroys a test entity in place and frees the storage `MakeGridShape` gave it.
+  /**
+   * Destroys a test entity in place and frees the storage `MakeGridShape` gave it.
+   */
   struct DestroyTestEntity
   {
     void operator()(
@@ -316,6 +326,15 @@ namespace
           ASSERT_EQ(bit, families[family][bucket] != nullptr) << "family " << family << ", bucket " << bucket;
         }
       }
+      for (int bucket = 0; bucket <= manager.mLastIndex; ++bucket) {
+        int projectiles = 0;
+        for (const moho::EntityCollisionCellNode* node = manager.mEntityBuckets[bucket]; node; node = node->next) {
+          projectiles += (node->owner->mBucketFlags & moho::ENTITYTYPE_Projectile) != 0u ? 1 : 0;
+        }
+        ASSERT_EQ(manager.mProjectileNodes[bucket], projectiles) << "bucket " << bucket;
+        ASSERT_EQ(((manager.mProjectileBits[bucket >> 6] >> (bucket & 63)) & 1u) != 0u, projectiles != 0)
+          << "bucket " << bucket;
+      }
 #endif
     };
 
@@ -324,6 +343,8 @@ namespace
       for (std::vector<std::uint64_t>& bits : manager.mOccupiedBits) {
         std::fill(bits.begin(), bits.end(), 0xA5A5A5A5A5A5A5A5ull); // stale bits, as before a keyframe load
       }
+      std::fill(manager.mProjectileBits.begin(), manager.mProjectileBits.end(), 0xA5A5A5A5A5A5A5A5ull);
+      std::fill(manager.mProjectileNodes.begin(), manager.mProjectileNodes.end(), std::uint16_t{7u});
       manager.RebuildOccupiedBits();
       checkBits();
 #endif
@@ -341,6 +362,9 @@ namespace
           for (const std::uint32_t family : kFamilies) {
             flags |= pick(0, 1) != 0 ? family : 0u;
           }
+        }
+        if (q % 4 == 0) {
+          flags = moho::ENTITYTYPE_Projectile; // what a weapon against projectiles asks for
         }
         scfa::core::FastVectorN<moho::CollisionShapeBase*, 20> walked;
         scfa::core::FastVectorN<moho::CollisionShapeBase*, 20> skipped;
@@ -405,6 +429,74 @@ namespace
   }
 
 #if SCFA_ARCH_64BIT
+  /**
+   * sim_AroundPointUnitList: the cells of a circle hold a unit exactly when the gather around the point finds it, also
+   * for units whose cells wrap at the map's edge.
+   */
+  TEST(
+    OccupationManagerGather,
+    AroundPointCellsHoldTheUnitsAGatherFinds
+  )
+  {
+    moho::EntityOccupationManager manager(1024, 512);
+    std::mt19937 random(4242u);
+    const auto pick = [&random](const int low, const int high) {
+      return std::uniform_int_distribution<int>(low, high)(random);
+    };
+    std::vector<GridShapePtr> shapes;
+    for (int i = 0; i < 300; ++i) {
+      GridShapePtr entity = MakeGridShape(manager, i % 5 == 0 ? moho::ENTITYTYPE_Prop : moho::ENTITYTYPE_Unit);
+      moho::CollisionShapeBase& shape = *entity;
+      if (i % 7 != 0) { // the others are in no cell
+        shape.mStartX = static_cast<std::uint16_t>(pick(0, manager.mWidth + 2));
+        shape.mStartZ = static_cast<std::uint16_t>(pick(0, manager.mHeight + 2));
+        shape.mWidth = static_cast<std::uint16_t>(pick(1, 5));
+        shape.mHeight = static_cast<std::uint16_t>(pick(1, 5));
+        shape.Add();
+      }
+      shapes.push_back(std::move(entity));
+    }
+
+    constexpr float kInfinity = std::numeric_limits<float>::infinity();
+    const float radii[] = {0.0f, 3.0f, 40.0f, 200.0f, 900.0f, 999999.0f, kInfinity, -5.0f, std::nanf("")};
+    int answered = 0;
+    for (int query = 0; query < 900; ++query) {
+      const float radius = radii[query % 9];
+      const moho::math::Vector3f center{
+        static_cast<float>(pick(-100, 1100)), 0.0f, static_cast<float>(pick(-100, 600))
+      };
+      moho::SAroundPointCells cells{};
+      if (!moho::COGRID_AroundPointCells(manager, center, radius, cells)) {
+        continue;
+      }
+      ++answered;
+      std::size_t cellsWithUnits = 0u;
+      for (int z = cells.mStartZ; z < cells.mStartZ + cells.mCountZ; ++z) {
+        for (int x = cells.mStartX; x < cells.mStartX + cells.mCountX; ++x) {
+          cellsWithUnits += manager.mUnitBuckets[x + (z << manager.mGridWidthShift)] != nullptr ? 1u : 0u;
+        }
+      }
+      ASSERT_EQ(cells.CountWithUnits(std::numeric_limits<std::size_t>::max()), cellsWithUnits) << "query " << query;
+      moho::CollisionDBRect rect{};
+      (void)moho::func_AABoxToRect(
+        &rect,
+        moho::math::AxisAlignedBox3f{
+          moho::math::Vector3f{center.x - radius, -10000.0f, center.z - radius},
+          moho::math::Vector3f{center.x + radius, 10000.0f, center.z + radius},
+        }
+      );
+      scfa::core::FastVectorN<moho::CollisionShapeBase*, 20> found;
+      (void)manager.GatherUnmarkedUnitsInRect(found, rect, moho::ENTITYTYPE_Unit);
+      for (const GridShapePtr& entity : shapes) {
+        moho::CollisionShapeBase* const shape = entity.get();
+        ASSERT_EQ(cells.HoldUnit(*shape), std::find(found.begin(), found.end(), shape) != found.end())
+          << "query " << query << ", radius " << radius;
+      }
+    }
+    EXPECT_GT(answered, 300);
+    shapes.clear();
+  }
+
   /**
    * sim_PatrolCandidates: a gather of units and props gives each cell's units, then its props, and takes a shape at
    * the first cell of its rect it reaches, row by row. So the units-only gather and the props-only gather, merged by
@@ -507,17 +599,194 @@ namespace
     }
   }
 
-  /// A patrol sweep without a sim: units belong to one of four made-up armies, and some entities never count.
+  /**
+   * sim_GatherAreaStamps: what a grid gather reads of one candidate.
+   */
+  struct SeenCandidate
+  {
+    const moho::Entity* entity;
+    const moho::CColPrimitiveBase* primitive;
+    moho::math::AxisAlignedBox3f bounds;
+    moho::math::AxisAlignedBox3f shape;
+
+    [[nodiscard]] bool operator==(
+      const SeenCandidate& other
+    ) const noexcept
+    {
+      return entity == other.entity && primitive == other.primitive &&
+        std::memcmp(&bounds, &other.bounds, sizeof(bounds)) == 0 &&
+        std::memcmp(&shape, &other.shape, sizeof(shape)) == 0;
+    }
+  };
+
+  std::vector<SeenCandidate> SeeCandidates(
+    moho::EntityOccupationManager& manager,
+    const moho::CollisionDBRect& rect,
+    const moho::EEntityType flags
+  )
+  {
+    scfa::core::FastVectorN<moho::Entity*, 20> found;
+    (void)manager.GatherUnmarkedEntities(found, rect, flags);
+    std::vector<SeenCandidate> seen;
+    for (const moho::Entity* const entity : found) {
+      SeenCandidate candidate{entity, entity->CollisionExtents, entity->mAABox, {}};
+      if (entity->CollisionExtents != nullptr) {
+        candidate.shape = entity->CollisionExtents->GetBoundingBox();
+      }
+      seen.push_back(candidate);
+    }
+    return seen;
+  }
+
+  /**
+   * sim_GatherAreaStamps: units and props that move, change or lose their shape, come and go or enter their cells
+   * again, some past the map's edge. A prepared gather that counts as unchanged must find the same candidates with the
+   * same bounds and shapes in the same order; and most gathers must stay good after a change elsewhere.
+   */
+  TEST(
+    OccupationManagerGather,
+    AreaStampsNoticeEveryChangeAGatherCanSee
+  )
+  {
+    moho::EntityOccupationManager manager(1024, 512);
+    std::mt19937 random(90210u);
+    const auto pick = [&random](const int low, const int high) {
+      return low + static_cast<int>(random() % static_cast<std::uint32_t>(high - low + 1));
+    };
+    const auto makeBox = [&pick]() {
+      moho::math::Box3f shape{};
+      shape.Axis[0] = {1.0f, 0.0f, 0.0f};
+      shape.Axis[1] = {0.0f, 1.0f, 0.0f};
+      shape.Axis[2] = {0.0f, 0.0f, 1.0f};
+      shape.Extent[0] = static_cast<float>(pick(1, 9));
+      shape.Extent[1] = 1.0f;
+      shape.Extent[2] = static_cast<float>(pick(1, 9));
+      return shape;
+    };
+    const auto moveTo = [](moho::Entity& entity, const float x, const float z) {
+      moho::VTransform place = entity.mVarDat.mCurTransform;
+      place.pos_ = {x, 0.0f, z};
+      entity.SetPendingTransform(place, 0.0f);
+      entity.AdvanceCoords();
+    };
+    const auto make = [&](const int i) {
+      GridShapePtr entity = MakeGridShape(manager, i % 3 == 0 ? moho::ENTITYTYPE_Unit : moho::ENTITYTYPE_Prop);
+      entity->SetCollisionBoxShape(makeBox());
+      moveTo(*entity, static_cast<float>(pick(0, 1030)), static_cast<float>(pick(0, 518)));
+      return entity;
+    };
+    std::vector<GridShapePtr> entities;
+    for (int i = 0; i < 600; ++i) {
+      entities.push_back(make(i));
+    }
+
+    struct Prepared
+    {
+      moho::CollisionDBRect rect{};
+      moho::EEntityType flags = moho::ENTITYTYPE_Unit;
+      moho::SGatherArea area{};
+      std::vector<SeenCandidate> seen;
+    };
+    constexpr auto kBoth = static_cast<moho::EEntityType>(moho::ENTITYTYPE_Unit | moho::ENTITYTYPE_Prop);
+    int kept = 0;
+    int keptPastProps = 0;
+    int changed = 0;
+    for (int round = 0; round < 60; ++round) {
+      if (round == 30) {
+        manager.mAreaSerial = 1u << 30u; // the numbers start again
+      }
+      const moho::SGatherStart start = manager.BeginAreaStamps();
+      ASSERT_NE(start.mPeriod, 0u);
+      ASSERT_EQ(start.mSerial == 0u, round == 0 || round == 30);
+      std::vector<Prepared> gathers(150);
+      for (Prepared& gather : gathers) {
+        gather.rect.mStartX = static_cast<std::uint16_t>(pick(0, manager.mWidth - 1));
+        gather.rect.mStartZ = static_cast<std::uint16_t>(pick(0, manager.mHeight - 1));
+        gather.rect.mWidth = static_cast<std::uint16_t>(pick(1, 24));
+        gather.rect.mHeight = static_cast<std::uint16_t>(pick(1, 24));
+        gather.flags = pick(0, 1) == 0 ? moho::ENTITYTYPE_Unit : kBoth;
+        gather.area = manager.AreaOf(gather.rect);
+        ASSERT_TRUE(gather.area.mKnown);
+        gather.seen = SeeCandidates(manager, gather.rect, gather.flags);
+        ASSERT_TRUE(manager.AreaUnchanged(gather.area, gather.flags, start));
+        ASSERT_FALSE(manager.AreaUnchanged(gather.area, moho::ENTITYTYPE_Projectile, start));
+      }
+      bool unitsChanged = false;
+      for (int change = 0; change < 8; ++change) {
+        const std::size_t index = random() % entities.size();
+        moho::Entity& entity = *entities[index];
+        const moho::math::Vector3f from = entity.mVarDat.mCurTransform.pos_;
+        unitsChanged = unitsChanged || index % 3u == 0u;
+        switch (pick(0, 6)) {
+        case 0: // stays in its cells most of the time
+          moveTo(entity, from.x + 0.25f, from.z);
+          break;
+        case 1:
+          moveTo(entity, static_cast<float>(pick(0, 1030)), static_cast<float>(pick(0, 518)));
+          break;
+        case 2:
+          entity.SetCollisionBoxShape(makeBox());
+          break;
+        case 3:
+          entity.SetCollisionSphereShape({0.0f, 0.0f, 0.0f}, static_cast<float>(pick(1, 9)));
+          break;
+        case 4:
+          entity.SetCollisionShapeNone();
+          break;
+        case 5: // into the same cells again: first in their lists now
+          entity.Remove();
+          entity.Add();
+          break;
+        default:
+          entities[index].reset();
+          entities[index] = make(static_cast<int>(index));
+          break;
+        }
+        for (const Prepared& gather : gathers) {
+          const bool same = SeeCandidates(manager, gather.rect, gather.flags) == gather.seen;
+          if (manager.AreaUnchanged(gather.area, gather.flags, start)) {
+            ASSERT_TRUE(same) << "round " << round << ", change " << change;
+            ++kept;
+            keptPastProps += !unitsChanged && gather.flags == moho::ENTITYTYPE_Unit ? 1 : 0;
+          }
+          changed += same ? 0 : 1;
+        }
+      }
+      const moho::SGatherStart later = manager.BeginAreaStamps(); // what was prepared before it is no longer good
+      EXPECT_NE(later.mPeriod, start.mPeriod);
+      EXPECT_GT(later.mSerial, start.mSerial);
+      EXPECT_FALSE(manager.AreaUnchanged(gathers[0].area, kBoth, start));
+      EXPECT_TRUE(manager.AreaUnchanged(gathers[0].area, kBoth, later));
+      manager.EndAreaStamps();
+      EXPECT_FALSE(manager.AreaUnchanged(gathers[0].area, kBoth, later));
+      moveTo(*entities[0], 40.0f, 40.0f); // not noted, so nothing from before may count as unchanged later
+      EXPECT_NE(manager.BeginAreaStamps().mPeriod, later.mPeriod);
+      EXPECT_FALSE(manager.AreaUnchanged(gathers[0].area, kBoth, later));
+      manager.EndAreaStamps();
+    }
+    EXPECT_GT(kept, 40000); // of 72,000
+    EXPECT_GT(keptPastProps, 500);
+    EXPECT_GT(changed, 1000);
+
+    moho::CollisionDBRect wide{};
+    wide.mStartX = static_cast<std::uint16_t>(manager.mWidth); // past the edge: no known blocks
+    wide.mWidth = wide.mHeight = 2u;
+    EXPECT_FALSE(manager.AreaOf(wide).mKnown);
+    EXPECT_FALSE(manager.AreaUnchanged({}, kBoth, manager.BeginAreaStamps()));
+    entities.clear();
+  }
+
+  /**
+   * A patrol sweep without a sim: units belong to one of four made-up armies, and some entities never count.
+   */
   struct TestPatrolSweep
   {
     moho::math::Vector3f self{};
     std::uint32_t refusedArmies = 0u;
-    bool countsProps = true;
+    std::uint32_t wantedProps = moho::PROPKIND_Reclaimable;
+    const moho::Entity* claimed = nullptr;
+    static inline std::uint32_t kindsTurn = 0u; // another value: every prop's blueprint says something else
 
-    [[nodiscard]] bool CountsProps() const
-    {
-      return countsProps;
-    }
     [[nodiscard]] static bool IsUnit(
       const moho::Entity& entity
     )
@@ -530,6 +799,31 @@ namespace
     {
       return 1u << (static_cast<std::uint32_t>(entity.id_) % 4u);
     }
+    [[nodiscard]] static std::uint32_t PropKinds(
+      moho::Entity& entity
+    )
+    {
+      const std::uint32_t id = static_cast<std::uint32_t>(entity.id_) + kindsTurn;
+      if (id % 7u == 0u) {
+        return 0u;
+      }
+      return moho::PROPKIND_Reclaimable | (id % 5u == 0u ? 0u : moho::PROPKIND_Energy) |
+        (id % 3u == 0u ? moho::PROPKIND_Mass : 0u);
+    }
+    [[nodiscard]] static bool UnitMayCount(
+      const moho::Entity& entity
+    )
+    {
+      return static_cast<std::uint32_t>(entity.id_) % 7u != 0u;
+    }
+    [[nodiscard]] const moho::math::Vector3f& From() const
+    {
+      return self;
+    }
+    [[nodiscard]] std::uint32_t WantedProps() const
+    {
+      return wantedProps;
+    }
     [[nodiscard]] bool Accepts(
       moho::Entity* const entity,
       float& weight
@@ -537,7 +831,10 @@ namespace
     {
       const auto id = static_cast<std::uint32_t>(entity->id_);
       weight = !IsUnit(*entity) ? 1.0f : (id % 3u == 0u ? 2.0f : 0.5f);
-      return id % 7u != 0u && (IsUnit(*entity) ? (ArmyBit(*entity) & refusedArmies) == 0u : countsProps);
+      if (IsUnit(*entity)) {
+        return id % 7u != 0u && (ArmyBit(*entity) & refusedArmies) == 0u;
+      }
+      return (PropKinds(*entity) & wantedProps) != 0u && entity != claimed;
     }
     [[nodiscard]] float WeightedDistanceSq(
       const moho::math::Vector3f& position,
@@ -556,40 +853,51 @@ namespace
   };
 
   /**
-   * sim_PatrolCandidates: the search with the box test last picks what the full gather with the box test first picks:
-   * the first of the nearest, also when a unit ties with a prop, and never one outside the box. The places lie on a
-   * coarse lattice, so ties and shapes that only touch the box are common. With many entities the boxes' cells hold
-   * more props than a list keeps untested, so it keeps the hits only; it also grows past that number while it is kept.
+   * sim_PatrolCandidates: the search that starts at the nearest block of props picks what the full gather with the box
+   * test first picks: the first of the nearest, also when props or a unit and a prop tie, and never one outside the
+   * box. Several patrols share the grid's blocks while props move, go and come between their searches. The places lie
+   * on a coarse lattice up to and past the map's edges, so ties and shapes that only touch the box or a block are
+   * common.
    */
   void CheckPatrolSearch(
     const int entityCount,
-    const int rounds,
-    const bool expectHitsOnly
+    const int rounds
   )
   {
-    moho::EntityOccupationManager manager(256, 256);
+    constexpr int kCellsX = 128;
+    constexpr int kCellsZ = 64;
+    moho::EntityOccupationManager manager(kCellsX * 4, kCellsZ * 4);
     std::mt19937 random(4242u);
     // Not a standard distribution, whose numbers differ between libraries: the cases counted below come up everywhere.
     const auto pick = [&random](const int low, const int high) {
       return low + static_cast<int>(random() % static_cast<std::uint32_t>(high - low + 1));
     };
+    std::vector<GridShapePtr> entities;
     const auto place = [&](moho::Entity& entity) {
       moho::math::Vector3f& position = entity.mVarDat.mCurTransform.pos_;
-      position = {pick(4, 60) * 4.0f, pick(0, 9) == 0 ? 160.0f : 0.0f, pick(4, 60) * 4.0f};
+      const float height = pick(0, 9) == 0 ? 160.0f : 0.0f;
+      position = {static_cast<float>(pick(0, kCellsX) * 4), height, static_cast<float>(pick(0, kCellsZ) * 4)};
+      if (pick(0, 3) == 0 && !entities.empty()) { // as near as another one from everywhere
+        position = entities[random() % entities.size()]->mVarDat.mCurTransform.pos_;
+      }
       entity.UpdateCollision();
     };
-    std::vector<GridShapePtr> entities;
     const auto make = [&](const int id) {
       GridShapePtr entity = MakeGridShape(manager, id % 4 == 0 ? moho::ENTITYTYPE_Unit : moho::ENTITYTYPE_Prop);
       entity->id_ = static_cast<moho::EntId>(id / 4);
       moho::math::Box3f shape{};
+      shape.Center = {static_cast<float>(pick(-1, 1) * 6), 0.0f, static_cast<float>(pick(-1, 1) * 6)}; // off its place
       shape.Axis[0] = {1.0f, 0.0f, 0.0f};
       shape.Axis[1] = {0.0f, 1.0f, 0.0f};
       shape.Axis[2] = {0.0f, 0.0f, 1.0f};
-      shape.Extent[0] = static_cast<float>(pick(1, 4));
+      shape.Extent[0] = static_cast<float>(pick(1, pick(0, 9) == 0 ? 24 : 4));
       shape.Extent[1] = 1.0f;
       shape.Extent[2] = static_cast<float>(pick(1, 4));
-      entity->CollisionExtents = new moho::CColPrimitive<moho::math::Box3f>(shape);
+      if (pick(0, 3) == 0) {
+        entity->CollisionExtents = new moho::CColPrimitive<moho::math::Sphere3f>(shape.Center, shape.Extent[0]);
+      } else {
+        entity->CollisionExtents = new moho::CColPrimitive<moho::math::Box3f>(shape);
+      }
       place(*entity);
       return entity;
     };
@@ -597,43 +905,61 @@ namespace
       entities.push_back(make(id));
     }
 
-    moho::SPatrolProps kept;
-    moho::math::Box3f box{};
+    std::vector<moho::math::Box3f> boxes(5);
     TestPatrolSweep sweep;
     int compared = 0;
-    int tiesUnitFirst = 0;
-    int tiesPropFirst = 0;
+    std::uint64_t blockAnswers = 0u;
+    int unitsFromBlocks = 0;
+    int unitsTied = 0;
+    int unitAndProp = 0;
+    int unitFirst = 0;
+    int propsTied = 0;
+    int oneCellTied = 0;
     int nearerOutside = 0;
     int found = 0;
-    int hitsOnly = 0;
-    int becameHitsOnly = 0;
+    int foundProp = 0;
+    int atEdge = 0;
+    int nothing = 0;
     for (int round = 0; round < rounds; ++round) {
-      if (round % 6 == 0) {
-        const float yaw = static_cast<float>(pick(0, 7)) * 0.78539816f;
-        box.Center = {pick(8, 56) * 4.0f, 0.0f, pick(8, 56) * 4.0f};
+      moho::math::Box3f& box = boxes[static_cast<std::size_t>(round) % boxes.size()];
+      if (round % 20 < static_cast<int>(boxes.size())) {
+        const float yaw = static_cast<float>(pick(0, 15)) * 0.39269908f;
+        box.Center = {static_cast<float>(pick(0, kCellsX) * 4), 0.0f, static_cast<float>(pick(0, kCellsZ) * 4)};
         box.Axis[0] = {std::cos(yaw), 0.0f, -std::sin(yaw)};
         box.Axis[1] = {0.0f, 1.0f, 0.0f};
         box.Axis[2] = {std::sin(yaw), 0.0f, std::cos(yaw)};
-        box.Extent[0] = static_cast<float>(pick(2, 6) * 4);
+        box.Extent[0] = static_cast<float>(pick(2, 8) * 4);
         box.Extent[1] = 100.0f;
-        box.Extent[2] = static_cast<float>(pick(4, 14) * 4);
+        box.Extent[2] = static_cast<float>(pick(4, 50) * 4);
       }
-      for (int i = pick(0, 8); i > 0; --i) {
+      // Every third time the units stay where they are, as while many patrols begin in one step: a search from the
+      // blocks of units (sim_PatrolUnitBlocks), sometimes on ones filled by the search before.
+      const int changes = round % 3 == 2 ? 0 : pick(0, 8);
+      moho::gUnitPlacesVersion += changes != 0 ? 1u : 0u; // as every step a unit takes
+      for (int i = changes; i > 0; --i) {
         const int id = pick(0, static_cast<int>(entities.size()) - 1);
-        if (pick(0, 3) == 0) {
+        moho::Entity& entity = *entities[static_cast<std::size_t>(id)];
+        switch (pick(0, 4)) {
+        case 0:
           entities[static_cast<std::size_t>(id)] = make(id); // the old one leaves the grid and is freed
-        } else {
-          place(*entities[static_cast<std::size_t>(id)]);
+          break;
+        case 1: // near its place, most often in the same cells
+          entity.mVarDat.mCurTransform.pos_.x += static_cast<float>(pick(-3, 3)) * 0.5f;
+          entity.mVarDat.mCurTransform.pos_.z += static_cast<float>(pick(-3, 3)) * 0.5f;
+          entity.UpdateCollision();
+          break;
+        case 2: // into the same cells again: first in their lists now
+          entity.Remove();
+          entity.Add();
+          break;
+        default:
+          place(entity);
+          break;
         }
       }
-      if (expectHitsOnly && round % 6 == 3) {
-        for (int i = 0; i < entityCount / 20; ++i) { // many props come to where the box is
-          moho::Entity& entity = *entities[static_cast<std::size_t>(pick(0, entityCount - 1))];
-          entity.mVarDat.mCurTransform.pos_ = {
-            box.Center.x + static_cast<float>(pick(-3, 3) * 4), 0.0f, box.Center.z + static_cast<float>(pick(-3, 3) * 4)
-          };
-          entity.UpdateCollision();
-        }
+      if (round % 50 == 25) {
+        ++TestPatrolSweep::kindsTurn;
+        ++moho::gPropPlaceGeneration;
       }
       std::fill(manager.mUnitArmyBits.begin(), manager.mUnitArmyBits.end(), 0u);
       for (std::size_t cell = 0; cell < manager.mUnitArmyBits.size(); ++cell) {
@@ -642,77 +968,109 @@ namespace
             TestPatrolSweep::ArmyBit(*moho::CollisionShape<moho::Entity>::OwnerOf(node->owner));
         }
       }
-      sweep.self = {pick(0, 64) * 4.0f, 0.0f, pick(0, 64) * 4.0f};
+      sweep.self = {static_cast<float>(pick(0, kCellsX) * 4), 0.0f, static_cast<float>(pick(0, kCellsZ) * 4)};
       sweep.refusedArmies = static_cast<std::uint32_t>(pick(0, 15));
-      sweep.countsProps = pick(0, 9) != 0;
+      constexpr std::uint32_t kWanted[] = {
+        0u, moho::PROPKIND_Energy, moho::PROPKIND_Mass, moho::PROPKIND_Reclaimable, moho::PROPKIND_Reclaimable
+      };
+      sweep.wantedProps = kWanted[pick(0, 4)];
+      sweep.claimed = nullptr;
 
+      moho::SPatrolArea area;
       moho::Entity* best = nullptr;
-      const bool keptAll = round % 6 != 0 && kept.mValid && !kept.mHitsOnly;
-      if (!manager.KeepPatrolProps(kept, box) || !moho::PATROL_FindNearest(sweep, manager, kept, best)) {
+      if (!moho::PATROL_FindNearest(sweep, manager, box, area, best)) {
         continue; // the search takes the full gather there
       }
+      if (best != nullptr && !TestPatrolSweep::IsUnit(*best) && pick(0, 1) == 0) { // as after it was tried once
+        sweep.claimed = best;
+        if (!moho::PATROL_FindNearest(sweep, manager, box, area, best)) {
+          continue;
+        }
+      }
       ++compared;
-      hitsOnly += kept.mHitsOnly ? 1 : 0;
-      becameHitsOnly += keptAll && kept.mHitsOnly ? 1 : 0;
 
       scfa::core::FastVectorN<moho::CollisionShapeBase*, 20> all;
       const int count = manager.GatherUnmarkedUnitsInRect(
-        all, kept.mRect, static_cast<moho::EEntityType>(moho::ENTITYTYPE_Unit | moho::ENTITYTYPE_Prop)
+        all, area.mRect, static_cast<moho::EEntityType>(moho::ENTITYTYPE_Unit | moho::ENTITYTYPE_Prop)
       );
       moho::Entity* expected = nullptr;
       float expectedDistance = std::numeric_limits<float>::infinity();
       float outsideDistance = std::numeric_limits<float>::infinity();
-      bool tied = false;
-      std::size_t props = 0;
+      std::vector<moho::Entity*> asNear;
       for (int i = 0; i < count; ++i) {
         moho::Entity* const entity = moho::CollisionShape<moho::Entity>::OwnerOf(all.start_[i]);
-        // The list holds the gather's props in its order: every one of them, or only those that hit the box.
-        if (
-          !TestPatrolSweep::IsUnit(*entity) &&
-          (!kept.mHitsOnly || moho::COGRID_BoxHitsEntity(box, kept.mBounds, *entity))
-        ) {
-          ASSERT_LT(props, kept.mProps.size()) << "round " << round;
-          ASSERT_EQ(kept.mProps[props].mEntity, entity) << "round " << round;
-          ++props;
-        }
         float weight = 1.0f;
         if (!sweep.Accepts(entity, weight)) {
           continue;
         }
         const float distance = sweep.WeightedDistanceSq(entity->mVarDat.mCurTransform.pos_, weight);
-        if (!moho::COGRID_BoxHitsEntity(box, kept.mBounds, *entity)) {
+        if (!moho::COGRID_BoxHitsEntity(box, area.mBounds, *entity)) {
           outsideDistance = std::min(outsideDistance, distance);
           continue;
         }
+        EXPECT_TRUE(moho::COGRID_BoxMayHitWithin(box, entity->mAABox)) << "round " << round;
         if (expectedDistance > distance) {
           expectedDistance = distance;
           expected = entity;
-          tied = false;
+          asNear.clear();
         } else if (expectedDistance == distance) {
-          tied = tied || TestPatrolSweep::IsUnit(*entity) != TestPatrolSweep::IsUnit(*expected);
+          asNear.push_back(entity);
         }
       }
-      ASSERT_EQ(props, kept.mProps.size()) << "round " << round;
       ASSERT_EQ(best, expected) << "round " << round;
-      found += expected != nullptr ? 1 : 0;
-      nearerOutside += expected != nullptr && outsideDistance < expectedDistance ? 1 : 0;
-      if (tied) {
-        ++(TestPatrolSweep::IsUnit(*expected) ? tiesUnitFirst : tiesPropFirst);
+      const bool fromBlocks = manager.mUnitBlockAnswers != blockAnswers;
+      blockAnswers = manager.mUnitBlockAnswers;
+      if (expected == nullptr) {
+        ++nothing;
+        continue;
       }
+      ++found;
+      nearerOutside += outsideDistance < expectedDistance ? 1 : 0;
+      const bool unit = TestPatrolSweep::IsUnit(*expected);
+      foundProp += unit ? 0 : 1;
+      const auto cellOf = [&](const moho::Entity& entity) {
+        std::uint32_t walk = 0u;
+        (void)moho::COGRID_FirstCellWalkIndex(manager, area.mRect, entity, walk);
+        return walk;
+      };
+      bool other = false;
+      bool unitTies = false;
+      bool same = false;
+      bool sameCell = false;
+      for (const moho::Entity* const entity : asNear) {
+        const bool alike = TestPatrolSweep::IsUnit(*entity) == unit;
+        other = other || !alike;
+        unitTies = unitTies || (alike && unit);
+        same = same || (alike && !unit);
+        sameCell = sameCell || (alike && !unit && cellOf(*entity) == cellOf(*expected));
+      }
+      unitsFromBlocks += fromBlocks && unit ? 1 : 0;
+      unitsTied += fromBlocks && unit && unitTies ? 1 : 0;
+      unitAndProp += other ? 1 : 0;
+      unitFirst += other && unit ? 1 : 0;
+      propsTied += same ? 1 : 0;
+      oneCellTied += sameCell ? 1 : 0;
+      atEdge += !unit &&
+          (expected->mStartX == 0 || expected->mStartZ == 0 || expected->mStartX + expected->mWidth == manager.mWidth ||
+           expected->mStartZ + expected->mHeight == manager.mHeight)
+        ? 1
+        : 0;
     }
     // Every case the search treats on its own came up.
-    EXPECT_GT(compared, rounds * 5 / 6);
+    EXPECT_GT(compared, rounds * 9 / 10);
     EXPECT_GT(found, rounds / 2);
-    EXPECT_GT(nearerOutside, rounds / 12);
-    EXPECT_GT(tiesUnitFirst, 10);
-    EXPECT_GT(tiesPropFirst, rounds / 1200);
-    if (expectHitsOnly) {
-      EXPECT_GT(hitsOnly, rounds / 10);
-      EXPECT_LT(hitsOnly, compared * 9 / 10);
-      EXPECT_GT(becameHitsOnly, 0);
-    } else {
-      EXPECT_EQ(hitsOnly, 0);
-    }
+    EXPECT_GT(foundProp, rounds / 6);
+    EXPECT_GT(nothing, rounds / 60);
+    EXPECT_GT(nearerOutside, rounds / 4);
+    EXPECT_GT(manager.mUnitBlockAnswers, static_cast<std::uint64_t>(rounds) / 4u);
+    EXPECT_GT(unitsFromBlocks, rounds / 60);
+    EXPECT_GT(unitsTied, 0);
+    EXPECT_GT(unitAndProp, 1);
+    EXPECT_GT(unitFirst, 0);
+    EXPECT_GT(propsTied, rounds / 100);
+    EXPECT_GT(oneCellTied, 3);
+    EXPECT_GT(atEdge, rounds / 200);
+    entities.clear();
   }
 
   TEST(
@@ -720,15 +1078,19 @@ namespace
     PatrolSearchPicksTheFullGathersFirstNearest
   )
   {
-    CheckPatrolSearch(900, 6000, false);
+    CheckPatrolSearch(1200, 12000);
   }
 
   TEST(
     OccupationManagerGather,
-    PatrolSearchWithManyPropsPicksTheFullGathersFirstNearest
+    PatrolSearchWithFewPropsPicksTheFullGathersFirstNearest
   )
   {
-    CheckPatrolSearch(24000, 1200, true);
+    CheckPatrolSearch(160, 12000);
+
+    const moho::EntityOccupationManager odd(512, 240); // its cells aren't the buckets shapes are linked into
+    moho::SPatrolArea area;
+    EXPECT_FALSE(odd.PatrolAreaOf({}, area));
   }
 
   /**

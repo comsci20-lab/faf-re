@@ -28,6 +28,8 @@
 // ground itself as the meadow the tufts make near by: the same lush and dry patches, and a grain of clumps that fades
 // where it would be smaller than a few pixels. It writes a tint, its amount and the depth per 2x2 pixels, and
 // `GrassCarpetVS`/`GrassCarpetPS` add short blades per pixel (GrassBladeField) and multiply the frame by the result.
+// `GrassCarpetTilesCS` and `GrassCarpetTilesVS` stand in for the first two with ren_GrassCarpetTiles: 16x16 pixels
+// without any carpet are not drawn.
 
 namespace moho
 {
@@ -84,7 +86,8 @@ StructuredBuffer<float> DecalMask : register(t2);     // GrassDecalMaskCS's mark
 StructuredBuffer<float4> SunOnGround : register(t3);   // per 2x2 pixels: how much the clouds' shadows darkened the
                                                       // ground (0..1), whether the sun's shadow map leaves it lit
 RWStructuredBuffer<uint> CarpetOut : register(u0);    // GrassCarpetCS: per block its tint and how much of it
-                                                      // (RGBA8 packed), then the depth at its middle
+                                                      // (RGBA8 packed), then the depth at its middle; behind them
+                                                      // GrassCarpetTilesCS's marks (GrassCarpetTiles)
 StructuredBuffer<uint> Carpet : register(t0);         // GrassCarpetPS: the same pairs
 Texture2D<float4> SceneColour : register(t4);
 Texture2D<float4> AfterDecals : register(t5);
@@ -101,6 +104,8 @@ Texture2D<float> SceneDepth : register(t6);
 // The blades of one tuft, the triangles of one blade (a lower quad, an upper quad, the tip), and its vertices.
 #define GRASS_BLADES 6
 #define GRASS_BLADE_VERTS 15
+// Where the tufts' draw arguments lie, in bytes, behind the others: an indexed draw reads five numbers.
+#define GRASS_TUFT_ARGS 144
 // The stones' room in the list, behind the tufts' (Field.w): first those small on screen, then the near ones, with the
 // rows of triangles a face of each is cut in (GroundStonesShader.h).
 #define STONE_FAR_CAPACITY 57344
@@ -425,7 +430,8 @@ bool GrassRemember(float2 cell, inout GrassMemory here)
 [numthreads(1, 1, 1)]
 void GrassClearCS()
 {
-    GrassArgs.Store4(0, uint4(GRASS_BLADES * GRASS_BLADE_VERTS, 0u, 0u, 0u));
+    GrassArgs.Store4(GRASS_TUFT_ARGS, uint4(GRASS_BLADES * GRASS_BLADE_VERTS, 0u, 0u, 0u));
+    GrassArgs.Store(GRASS_TUFT_ARGS + 16, 0u);
     // the stones and their shadows, small on screen, then near
     GrassArgs.Store4(16, uint4(STONE_FAR_VERTS, 0u, 0u, 0u));
     GrassArgs.Store4(32, uint4(6u, 0u, 0u, 0u));
@@ -688,7 +694,7 @@ void GrassCullCS(uint3 id : SV_DispatchThreadID)
         }
         slot += (uint)Field.w + (near ? STONE_FAR_CAPACITY : 0);
     } else {
-        GrassArgs.InterlockedAdd(4, 1u, slot);
+        GrassArgs.InterlockedAdd(GRASS_TUFT_ARGS + 4, 1u, slot);
         if (slot >= (uint)Field.w) {
             return;
         }
@@ -729,7 +735,8 @@ GrassVertex GrassVS(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
     const uint blade = vertex / GRASS_BLADE_VERTS;
     const uint corner = vertex % GRASS_BLADE_VERTS;
 
-    // Triangle list: lower quad (0-5), upper quad (6-11), tip (12-14). Each corner is a height step and a side.
+    // Triangle list: lower quad (0-5), upper quad (6-11), tip (12-14). Each corner is a height step and a side; an
+    // indexed draw asks for the first corner of each such pair alone (GrassBlades.h).
     static const uint kStep[GRASS_BLADE_VERTS] = {0, 0, 1, 1, 0, 1, 1, 1, 2, 2, 1, 2, 2, 2, 3};
     static const float kSide[GRASS_BLADE_VERTS] = {-1, 1, -1, -1, 1, 1, -1, 1, -1, -1, 1, 1, -1, 1, 0};
     const uint step = kStep[corner];
@@ -986,52 +993,52 @@ void GrassCarpetGroundCS(uint3 id : SV_DispatchThreadID)
     CarpetOut[(id.y * size.x + id.x) * 2] = asuint(GrassCarpetGround(pixel));
 }
 
-[numthreads(8, 8, 1)]
-void GrassCarpetCS(uint3 id : SV_DispatchThreadID)
+// A block's tint and how much of it, packed, and the depth at its middle; `kept` is what GrassCarpetGroundCS left there.
+// `whiteFirst`: ground that snow whitens all over is known before its height and layers are read.
+uint GrassCarpetOf(int2 pixel, uint kept, const bool whiteFirst, out float depth)
 {
-    const uint2 size = GrassCarpetSize();
-    if (id.x >= size.x || id.y >= size.y) {
-        return;
-    }
-    const int2 pixel = GrassCarpetPixel(id.xy);
-    if (GrassCarpetUnread(pixel)) {
-        return;
-    }
-    const uint index = (id.y * size.x + id.x) * 2;
-    const uint kept = CarpetOut[index];
-    CarpetOut[index] = GrassPackFactor(float3(1.0, 1.0, 1.0), 0.0);
-    const float depth = SceneDepth.Load(int3(pixel, 0));
-    CarpetOut[index + 1] = asuint(depth);
+    const uint none = GrassPackFactor(float3(1.0, 1.0, 1.0), 0.0);
+    depth = SceneDepth.Load(int3(pixel, 0));
     if (depth >= 1.0) {
-        return; // the sky
+        return none; // the sky
     }
     const float3 seen = GrassWorldAt(pixel, depth);
     const float2 xz = seen.xz;
     if (xz.x < 1.0 || xz.y < 1.0 || xz.x > (Field.x - 2.0) * Rings.w || xz.y > (Field.y - 2.0) * Rings.w) {
-        return;
+        return none;
     }
     // Where the tufts are tall enough to read they are the grass, and the carpet leaves the ground to them: it
     // comes in over the far part of their reach (Tuft.z, where a tuft is down to its smallest size).
     const float distance = length(seen - Eye.xyz);
     const float past = smoothstep(CARPET_FROM, CARPET_FULL, distance / max(Tuft.z, 1.0));
     if (past <= 0.0) {
-        return;
+        return none;
+    }
+    float ground = asfloat(kept);
+    bool known = Grid.x > 0.5;
+    [branch] if (whiteFirst && Strata.x > 0.5 && Layers[2].w > 0.0) {
+        if (!known) {
+            ground = GrassCarpetGround(pixel);
+            known = true;
+        }
+        if (ground > 0.991) {
+            return none; // at most a hundredth of it is grass, whatever the layers are
+        }
     }
     const float h = GrassFieldHeightAt(xz);
     // the ground itself above the water, not a unit, building or tuft standing on it (the drawn mesh is coarser than
     // the field far off)
     if (h <= Field.z + 0.02 || abs(seen.y - h) > 0.25 + distance * 0.004) {
-        return;
+        return none;
     }
     const float2 slope = float2(GrassFieldHeightAt(xz + float2(0.5, 0.0)) - GrassFieldHeightAt(xz - float2(0.5, 0.0)),
                                 GrassFieldHeightAt(xz + float2(0.0, 0.5)) - GrassFieldHeightAt(xz - float2(0.0, 0.5)));
     const float steep = smoothstep(0.75, 0.5, length(slope));
     if (steep <= 0.0) {
-        return;
+        return none;
     }
     const float decal = Rings.z > 0.5 ? GrassDecalAt(pixel) : 0.0;
-    float ground = asfloat(kept);
-    if (Grid.x < 0.5) {
+    if (!known) {
         ground = GrassCarpetGround(pixel);
     }
     float stony;
@@ -1040,7 +1047,7 @@ void GrassCarpetCS(uint3 id : SV_DispatchThreadID)
     const float cover = Strata.x > 0.5 ? GrassMaterialUnder(xz, ground, stony, sand, snow) : ground;
     const float grassy = cover * steep * (1.0 - decal);
     if (grassy <= 0.01) {
-        return;
+        return none;
     }
     const float pixelSize = distance / max(Eye.w, 1.0);
     const float amount = grassy * Look.y * past;
@@ -1057,7 +1064,85 @@ void GrassCarpetCS(uint3 id : SV_DispatchThreadID)
     if (Look.x > 0.5) {
         tint = float3(1.0, 0.0, 1.0); // ren_GrassDebug: where the carpet lies
     }
-    CarpetOut[index] = GrassPackFactor(min(tint, 1.0), amount);
+    return GrassPackFactor(min(tint, 1.0), amount);
+}
+
+[numthreads(8, 8, 1)]
+void GrassCarpetCS(uint3 id : SV_DispatchThreadID)
+{
+    const uint2 size = GrassCarpetSize();
+    if (id.x >= size.x || id.y >= size.y) {
+        return;
+    }
+    const int2 pixel = GrassCarpetPixel(id.xy);
+    if (GrassCarpetUnread(pixel)) {
+        return;
+    }
+    const uint index = (id.y * size.x + id.x) * 2;
+    float depth;
+    CarpetOut[index] = GrassCarpetOf(pixel, CarpetOut[index], false, depth);
+    CarpetOut[index + 1] = asuint(depth);
+}
+
+// The view in tiles of 8x8 blocks, one group of GrassCarpetTilesCS each; their marks lie behind the blocks.
+uint2 GrassCarpetTiles()
+{
+    return (GrassCarpetSize() + 7) / 8;
+}
+
+groupshared uint gCarpetMark;
+
+// GrassCarpetCS, and for each tile 1 when any of its blocks has some carpet. A block without says so everywhere, also
+// where GrassCarpetVS would not draw, as its neighbours' pixels read it; its depth is never read.
+[numthreads(8, 8, 1)]
+void GrassCarpetTilesCS(uint3 id : SV_DispatchThreadID, uint3 tile : SV_GroupID, uint member : SV_GroupIndex)
+{
+    if (member == 0u) {
+        gCarpetMark = 0u;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    const uint2 size = GrassCarpetSize();
+    if (id.x < size.x && id.y < size.y) {
+        const int2 pixel = GrassCarpetPixel(id.xy);
+        const uint index = (id.y * size.x + id.x) * 2;
+        uint factor = 0u;
+        float depth = 1.0;
+        [branch] if (!GrassCarpetUnread(pixel)) {
+            factor = GrassCarpetOf(pixel, CarpetOut[index], true, depth);
+        }
+        CarpetOut[index] = factor;
+        [branch] if ((factor >> 24) != 0u) {
+            CarpetOut[index + 1] = asuint(depth);
+            InterlockedOr(gCarpetMark, 1u);
+        }
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if (member == 0u) {
+        CarpetOut[size.x * size.y * 2 + tile.y * GrassCarpetTiles().x + tile.x] = gCarpetMark;
+    }
+}
+
+// Six vertices for each tile: marked ones side by side are one rectangle, drawn by the first of them, so a meadow that
+// fills the view is not cut into thousands. Off the screen for the others.
+float4 GrassCarpetTilesVS(uint vertex : SV_VertexID) : SV_Position
+{
+    static const uint2 kCorners[6] = {uint2(0, 0), uint2(1, 0), uint2(0, 1), uint2(0, 1), uint2(1, 0), uint2(1, 1)};
+    const uint2 size = GrassCarpetSize();
+    const uint across = GrassCarpetTiles().x;
+    const uint marks = size.x * size.y * 2;
+    const uint place = vertex / 6;
+    const uint2 tile = uint2(place % across, place / across);
+    if (Carpet[marks + place] == 0u || (tile.x > 0u && Carpet[marks + place - 1u] != 0u)) {
+        return float4(2.0, 2.0, 2.0, 1.0);
+    }
+    uint past = tile.x + 1u;
+    [loop] while (past < across && Carpet[marks + tile.y * across + past] != 0u) {
+        ++past;
+    }
+    const uint2 side = kCorners[vertex % 6];
+    const uint2 corner = uint2(side.x == 0u ? tile.x : past, tile.y + side.y);
+    const float2 at = min(float2(corner * 16), ViewRect.zw) / ViewRect.zw;
+    return float4(at * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
 }
 
 // Per band of rows a rectangle left and one right of the columns without carpet, each two triangles.

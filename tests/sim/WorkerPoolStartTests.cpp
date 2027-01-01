@@ -6,8 +6,11 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cstddef>
+#include <cstdint>
 #include <stdexcept>
+#include <string>
 #include <system_error>
 #include <thread>
 #include <vector>
@@ -44,7 +47,9 @@ namespace
       Retire();
     }
 
-    /// No threads in any pool: each takes its setting, and its setting is 0.
+    /**
+     * No threads in any pool: each takes its setting, and its setting is 0.
+     */
     static void Retire()
     {
       moho::sim_Workers = 0;
@@ -134,6 +139,47 @@ namespace
     EXPECT_EQ(pool.WorkerCount(), Given());
   }
 
+  /**
+   * As the replay's keyframe files do: their thread is asked for while the sim's jobs go on.
+   */
+  TEST_P(
+    WorkerPoolStart,
+    AnotherThreadTakesTheWorkersWhileJobsRun
+  )
+  {
+    // One pool at a time: the other has no threads then, so what was given up is this one's.
+    for (moho::CSimWorkerPool* const each : {&moho::CSimWorkerPool::Get(), &moho::CSimWorkerPool::GetCollector()}) {
+      moho::CSimWorkerPool& pool = *each;
+      (void)moho::CSimWorkerPool::GiveUpThreads();
+      std::atomic<bool> stop{false};
+      std::atomic<int> given{0};
+      std::thread other([&stop, &given] {
+        while (!stop.load()) {
+          given.fetch_add(moho::CSimWorkerPool::GiveUpThreads() ? 1 : 0);
+          std::this_thread::yield();
+        }
+      });
+      // On a busy PC the other thread may take a while to come in between.
+      for (int round = 0; round < 400 || (given.load() == 0 && Given() > 0u && round < 200000); ++round) {
+        EXPECT_TRUE(EachOnce(pool, 64u));
+        std::array<std::atomic<int>, 64> runs{};
+        const auto count = [](void* const context, const std::size_t begin, const std::size_t end) {
+          for (std::size_t index = begin; index < end; ++index) {
+            (*static_cast<std::array<std::atomic<int>, 64>*>(context))[index].fetch_add(1);
+          }
+        };
+        (void)pool.StartAsync(runs.size(), 1u, count, &runs);
+        pool.FinishAsync();
+        EXPECT_TRUE(std::ranges::all_of(runs, [](const std::atomic<int>& times) {
+          return times.load() == 1;
+        }));
+      }
+      stop.store(true);
+      other.join();
+      EXPECT_EQ(given.load() > 0, Given() > 0u);
+    }
+  }
+
   TEST_P(
     WorkerPoolStart,
     AThreadTheGameNeedsTakesTheWorkersPlace
@@ -147,7 +193,7 @@ namespace
         throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again));
       }
     };
-    moho::CSimWorkerPool::StartNeededThread([&refuse] {
+    moho::CSimWorkerPool::StartNeededThread(moho::ENeededThread::Sim, [&refuse] {
       refuse(0);
     });
     EXPECT_EQ(calls, 1);
@@ -155,7 +201,7 @@ namespace
 
     calls = 0;
     if (Given() > 0u) {
-      EXPECT_NO_THROW(moho::CSimWorkerPool::StartNeededThread([&refuse] {
+      EXPECT_NO_THROW(moho::CSimWorkerPool::StartNeededThread(moho::ENeededThread::Sim, [&refuse] {
         refuse(1);
       }));
       EXPECT_EQ(calls, 2);
@@ -164,13 +210,35 @@ namespace
       calls = 0;
     }
     EXPECT_THROW(
-      moho::CSimWorkerPool::StartNeededThread([&refuse] {
+      moho::CSimWorkerPool::StartNeededThread(
+        moho::ENeededThread::Sim,
+        [&refuse] {
       refuse(2);
-    }),
+    }
+      ),
       std::system_error
     );
     EXPECT_EQ(calls, Given() > 0u ? 2 : 1);
     EXPECT_TRUE(EachOnce(pool, 64u));
+
+    // The switch refuses the thread it names, whatever the workers gave up, and no other.
+    calls = 0;
+    moho::sim_RefuseNeededThread = static_cast<int>(moho::ENeededThread::Beats);
+    EXPECT_THROW(
+      moho::CSimWorkerPool::StartNeededThread(
+        moho::ENeededThread::Beats,
+        [&refuse] {
+      refuse(0);
+    }
+      ),
+      std::system_error
+    );
+    EXPECT_EQ(calls, 0);
+    EXPECT_NO_THROW(moho::CSimWorkerPool::StartNeededThread(moho::ENeededThread::Sim, [&refuse] {
+      refuse(0);
+    }));
+    EXPECT_EQ(calls, 1);
+    moho::sim_RefuseNeededThread = 0;
   }
 
   TEST_P(
@@ -278,5 +346,137 @@ namespace
     }));
   }
 
+  /**
+   * What a parallel phase does: every piece writes its own places only, and the caller then takes them in order.
+   * Rounding makes the sum depend on where the pieces begin and end, and on the order they are taken in.
+   */
+  [[nodiscard]] std::uint32_t PhaseResult(
+    moho::CSimWorkerPool& pool,
+    const std::size_t count,
+    const std::size_t grain
+  )
+  {
+    std::vector<float> sums(count / grain + 1u, 0.0f);
+    pool.ParallelFor(count, grain, [&](const std::size_t begin, const std::size_t end) {
+      float sum = 0.0f;
+      for (std::size_t index = begin; index < end; ++index) {
+        sum += 1.0f / (static_cast<float>(index) * 1.7f + 0.3f);
+      }
+      sums[begin / grain] = sum;
+    });
+    float all = 0.0f;
+    for (const float sum : sums) {
+      all = all * 1.0001f + sum;
+    }
+    return std::bit_cast<std::uint32_t>(all);
+  }
+
+  struct SHelpers
+  {
+    int sim; // what each pool asks for
+    int collectors;
+    int simGiven; // the threads the system gives it at most
+    int collectorsGiven;
+  };
+
+  class WorkerPoolCounts : public WorkerPoolStart
+  {
+  protected:
+    /**
+     * Both pools get their threads, each with its own limit.
+     */
+    void Begin(
+      const SHelpers& helpers
+    )
+    {
+      Retire();
+      moho::sim_Workers = helpers.sim;
+      moho::lua_GcWorkers = helpers.collectors;
+      moho::sim_WorkerStartLimit = helpers.simGiven;
+      ASSERT_TRUE(EachOnce(moho::CSimWorkerPool::Get(), 64u));
+      moho::sim_WorkerStartLimit = helpers.collectorsGiven;
+      ASSERT_TRUE(EachOnce(moho::CSimWorkerPool::GetCollector(), 64u));
+      EXPECT_EQ(
+        moho::CSimWorkerPool::Get().WorkerCount(), static_cast<unsigned int>(std::min(helpers.sim, helpers.simGiven))
+      );
+      EXPECT_EQ(
+        moho::CSimWorkerPool::GetCollector().WorkerCount(),
+        static_cast<unsigned int>(std::min(helpers.collectors, helpers.collectorsGiven))
+      );
+    }
+
+    void TearDown() override
+    {
+      moho::sim_WorkerJobDelayUs = 0;
+      WorkerPoolStart::TearDown();
+    }
+  };
+
+  /**
+   * Asked for in full, or given only in part, in one pool or both; the two counts need not be the same.
+   */
+  TEST_P(
+    WorkerPoolCounts,
+    AnyNumberOfHelpersInEitherPoolGivesTheSerialResult
+  )
+  {
+    constexpr std::size_t kCounts[] = {1u, 63u, 64u, 65u, 1000u, 4099u};
+    Begin({0, 0, 0, 0});
+    std::vector<std::uint32_t> serial;
+    for (const std::size_t count : kCounts) {
+      serial.push_back(PhaseResult(moho::CSimWorkerPool::Get(), count, 16u));
+    }
+    moho::sim_WorkerJobDelayUs = GetParam(); // the helpers come late, so other pieces fall to the caller
+    for (const SHelpers& helpers :
+         {SHelpers{2, 2, 9, 9},
+          SHelpers{3, 3, 9, 9},
+          SHelpers{1, 3, 9, 9},
+          SHelpers{3, 1, 9, 9},
+          SHelpers{0, 3, 9, 9},
+          SHelpers{3, 0, 9, 9},
+          SHelpers{3, 3, 2, 1},
+          SHelpers{3, 3, 1, 2},
+          SHelpers{3, 3, 0, 2},
+          SHelpers{2, 3, 2, 0},
+          SHelpers{3, 3, 0, 0}}) {
+      SCOPED_TRACE(
+        "sim " + std::to_string(helpers.sim) + " given " + std::to_string(helpers.simGiven) + ", collectors " +
+        std::to_string(helpers.collectors) + " given " + std::to_string(helpers.collectorsGiven)
+      );
+      Begin(helpers);
+      for (int round = 0; round < 20; ++round) {
+        for (std::size_t i = 0; i < serial.size(); ++i) {
+          ASSERT_EQ(PhaseResult(moho::CSimWorkerPool::Get(), kCounts[i], 16u), serial[i]) << kCounts[i];
+          ASSERT_EQ(PhaseResult(moho::CSimWorkerPool::GetCollector(), kCounts[i], 16u), serial[i]) << kCounts[i];
+        }
+      }
+    }
+  }
+
+  /**
+   * The pools end and start again within one program, as between two games, each time with other counts.
+   */
+  TEST_P(
+    WorkerPoolCounts,
+    ThePoolsStartAgainAsOftenAsTheirSettingsChange
+  )
+  {
+    Begin({0, 0, 0, 0});
+    const std::uint32_t serial = PhaseResult(moho::CSimWorkerPool::Get(), 1000u, 16u);
+    for (int round = 0; round < 40; ++round) {
+      const SHelpers helpers{round % 4, (round / 2) % 4, (round * 7) % 5, (round * 3) % 5};
+      SCOPED_TRACE("round " + std::to_string(round));
+      Begin(helpers);
+      ASSERT_EQ(PhaseResult(moho::CSimWorkerPool::Get(), 1000u, 16u), serial);
+      ASSERT_EQ(PhaseResult(moho::CSimWorkerPool::GetCollector(), 1000u, 16u), serial);
+      if (round % 3 == 0) {
+        (void)moho::CSimWorkerPool::GiveUpThreads();
+        ASSERT_EQ(PhaseResult(moho::CSimWorkerPool::Get(), 1000u, 16u), serial);
+        ASSERT_EQ(PhaseResult(moho::CSimWorkerPool::GetCollector(), 1000u, 16u), serial);
+      }
+    }
+  }
+
   INSTANTIATE_TEST_SUITE_P(Limits, WorkerPoolStart, testing::Values(0, 1, 2, 3));
+  INSTANTIATE_TEST_SUITE_P(Delays, WorkerPoolCounts, testing::Values(0, 20)); // us a helper waits for each piece
 } // namespace

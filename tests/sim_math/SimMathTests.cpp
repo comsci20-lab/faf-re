@@ -134,7 +134,10 @@ namespace
   }
 
   // ------------------------------------------------------------------- inputs
-  /** splitmix64: a fixed, platform-independent input stream. */
+
+  /**
+   * splitmix64: a fixed, platform-independent input stream.
+   */
   struct InputStream
   {
     std::uint64_t state;
@@ -158,7 +161,9 @@ namespace
       return z ^ (z >> 31);
     }
 
-    /** A float: any bit pattern (1/4), in [-1, 1] (1/4), or +-[2^-24, 2^24) (1/2). */
+    /**
+     * A float: any bit pattern (1/4), in [-1, 1] (1/4), or +-[2^-24, 2^24) (1/2).
+     */
     float Float()
     {
       const std::uint64_t r = Next();
@@ -179,7 +184,9 @@ namespace
       }
     }
 
-    /** A positive, finite float in [2^-24, 2^24). */
+    /**
+     * A positive, finite float in [2^-24, 2^24).
+     */
     float Positive()
     {
       const std::uint64_t r = Next();
@@ -187,7 +194,9 @@ namespace
       return std::ldexp(1.0f + static_cast<float>(static_cast<std::uint32_t>(r) >> 9) * 0x1p-23f, exponent);
     }
 
-    /** A double: a widened float (3/4) or any bit pattern (1/4). */
+    /**
+     * A double: a widened float (3/4) or any bit pattern (1/4).
+     */
     double Double()
     {
       const std::uint64_t r = Next();
@@ -262,7 +271,9 @@ namespace
 
   using Unary = std::function<std::string(float)>;
 
-  /** One float argument: the edge list, then `randomCount` stream values. */
+  /**
+   * One float argument: the edge list, then `randomCount` stream values.
+   */
   void RunUnary(
     Results& results,
     const std::string& name,
@@ -281,7 +292,9 @@ namespace
     }
   }
 
-  /** Several float arguments: every pair from a short edge list, then random. */
+  /**
+   * Several float arguments: every pair from a short edge list, then random.
+   */
   void RunFloats(
     Results& results,
     const std::string& name,
@@ -341,7 +354,9 @@ namespace
     }
   }
 
-  /** The bits, or NaN: libraries hand on another payload of it, and nothing in the simulation reads that. */
+  /**
+   * The bits, or NaN: libraries hand on another payload of it, and nothing in the simulation reads that.
+   */
   template <class T>
   std::string HexOrNan(
     const T value
@@ -381,7 +396,9 @@ namespace
     });
   }
 
-  /** How Lua writes a number, and how it reads that text again. */
+  /**
+   * How Lua writes a number, and how it reads that text again.
+   */
   void RunLibraryNumberTexts(
     Results& results
   )
@@ -704,7 +721,9 @@ namespace
 
 namespace
 {
-  /** Reads "name index rest" lines (comments skipped) into `into`, overwriting. */
+  /**
+   * Reads "name index rest" lines (comments skipped) into `into`, overwriting.
+   */
   bool ReadCaseFile(
     const char* const path,
     std::map<std::string, std::string>& into

@@ -31,15 +31,19 @@
 #include "scfa/core/containers/String.h"
 #include "scfa/core/diagnostics/FrameSampler.h"
 #include "scfa/core/diagnostics/BuildInfo.h"
+#include "scfa/core/diagnostics/FreezeWatch.h"
+#include "scfa/core/utils/BackgroundLogFile.h"
 #include "scfa/core/utils/Global.h"
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/DisplayPace.h"
 #include "scfa/gal/Error.hpp"
 #include "scfa/gal/LongFrameLog.h"
 #if SCFA_PLATFORM_WINDOWS // the Direct3D 12 backend: Windows only (issue #255)
 #include "scfa/gal/backends/d3d12/DeviceD3D12.h"
 #endif
 #include "moho/audio/AudioEngine.h"
+#include "lua/LuaScriptWatch.h"
 #include "moho/lua/ScriptChunkCache.h"
 #include "moho/render/d3d/CD3DFont.h"
 #include "moho/console/CConCommand.h"
@@ -65,6 +69,8 @@
 #include "moho/app/BugReport.h"
 #include "moho/app/CWaitHandleSet.h"
 #include "moho/app/OnlineLauncher.h"
+#include "moho/app/OwnServer.h"
+#include "moho/app/PeerReturn.h"
 #include "moho/app/RendererChoice.h"
 #include "moho/app/SteamStatus.h"
 #include "moho/app/WinApp.h"
@@ -72,6 +78,7 @@
 #include "moho/core/PaceLog.h"
 #include "moho/core/ThreadPlacement.h"
 #include "moho/math/MathReflection.h"
+#include "moho/particles/ParticleTrim.h"
 #include "moho/render/RCamManager.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/render/WRenViewport.h"
@@ -97,6 +104,7 @@
 #include "platform/Power.h"
 #include "platform/RefreshRate.h"
 #include "platform/Window.h"
+#include "platform/speed/SpeedKeeper.h"
 #if SCFA_SERVER_MODE
 #include "remote/client/OracleGolden.h"
 #include "remote/client/ServerConnect.h"
@@ -133,7 +141,9 @@ namespace
   bool sAddressSpaceMonitorInitialized = false;
   bool sAddressSpaceMonitorEnabled = false;
 
-  // Added in our engine implementation: why no graphics device could be made, a line for each renderer tried.
+  /**
+   * Added in our engine implementation: why no graphics device could be made, a line for each renderer tried.
+   */
   std::string sDeviceFailures;
   scfa::time::Timer sAddressSpaceMonitorTimer{};
 
@@ -369,8 +379,10 @@ namespace
     return moho::USER_GetSaveGameDir() + loadPath + "." + moho::USER_GetSaveGameExt();
   }
 
-  // Added in our engine implementation: the device builds its shaders before the options are applied. The profile's
-  // choices that patch them are read first, so each is built once (mesh.fx takes half a minute on Direct3D 11).
+  /**
+   * Added in our engine implementation: the device builds its shaders before the options are applied. The profile's
+   * choices that patch them are read first, so each is built once (mesh.fx takes half a minute on Direct3D 11).
+   */
   void ApplyProfileShaderOptions(
     const scfa::gal::DeviceApi api
   )
@@ -462,7 +474,9 @@ namespace
 
   bool wld_EarlyCommandLineSession = true;
 
-  // A game on one of our servers was started in this process; never in a build without server mode.
+  /**
+   * A game on one of our servers was started in this process; never in a build without server mode.
+   */
   [[nodiscard]] bool ServerSessionStarted()
   {
 #if SCFA_SERVER_MODE
@@ -487,7 +501,9 @@ namespace
   std::unique_ptr<scfa::Stream> sLiveReplay;
   fa::string sLiveReplayWaits;
 
-  /// Opens a live game's stream when it isn't open yet. False: its first bytes aren't here after `wait`.
+  /**
+   * Opens a live game's stream when it isn't open yet. False: its first bytes aren't here after `wait`.
+   */
   [[nodiscard]] bool LiveReplayReady(
     const fa::string& line,
     const std::chrono::milliseconds wait
@@ -513,8 +529,10 @@ namespace
     return true;
   }
 
-  /// Added in our engine implementation: `/replay` with FAF's .fafreplay plays the replay stream inside it (decoded as
-  /// the launcher's Replays page decodes it; its map and mods must already be installed).
+  /**
+   * Added in our engine implementation: `/replay` with FAF's .fafreplay plays the replay stream inside it (decoded as
+   * the launcher's Replays page decodes it; its map and mods must already be installed).
+   */
   [[nodiscard]] fa::auto_ptr<moho::SWldSessionInfo> SetupCommandLineReplay(
     const fa::string& given,
     fa::string* const failureReason
@@ -586,6 +604,20 @@ namespace
     fa::vector<fa::string>& args
   )
   {
+    // The FAF client serves GPGNet: its messages set up the new peer links.
+    fa::vector<fa::string> launcher;
+    if (moho::CFG_LegacyGpgNetAllowed() && moho::CFG_GetArgOption("/gpgnet", 1, &launcher) && !launcher.empty()) {
+      u_long address = 0;
+      u_short port = 0;
+      try {
+        if (!moho::NET_GetAddrInfo(launcher[0].c_str(), 0, true, address, port) || port == 0) {
+          throw std::runtime_error("not an address");
+        }
+        moho::LAUNCHLINK_AttachSocket(address, port);
+      } catch (const std::exception& exception) {
+        scfa::Warnf("GPGNET: can't reach the FAF client at %s: %s", launcher[0].c_str(), exception.what());
+      }
+    }
     const auto begun = moho::REJOIN_BeginSetup(
       args[0].c_str(), std::atoi(args[1].c_str()), static_cast<unsigned short>(std::atoi(args[2].c_str()))
     );
@@ -595,11 +627,18 @@ namespace
     }
     const fa::string& failureReason = begun.error();
     scfa::Warnf("REJOIN: refused: %s", failureReason.c_str());
+    moho::LAUNCHLINK_ReportRejoinFailed(true, failureReason);
     moho::WIN_OkBox("Ack!", scfa::STR_Printf("Unable to rejoin the game.\n\n%s", failureReason.c_str()).c_str());
+    if (moho::CFG_LegacyGpgNetAllowed() && gShellApp != nullptr) {
+      gShellApp->ExitMainLoop(); // back to the FAF client, which gives the match up
+      return;
+    }
     (void)moho::UI_StartSplashScreens();
   }
 
-  /// The session of the replay `given` begins; one that is refused leaves the player at the main menu, told why.
+  /**
+   * The session of the replay `given` begins; one that is refused leaves the player at the main menu, told why.
+   */
   void BeginCommandLineReplay(
     const fa::string& given
   )
@@ -646,7 +685,9 @@ namespace
     BeginCommandLineReplay(args[0]);
   }
 
-  /// Added in our engine implementation: a frame of the wait StartReplayFromCommandLine began, if it did.
+  /**
+   * Added in our engine implementation: a frame of the wait StartReplayFromCommandLine began, if it did.
+   */
   void WaitForLiveReplay()
   {
     if (sLiveReplayWaits.empty()) {
@@ -727,10 +768,16 @@ namespace
       );
       return;
     }
-    scfa::Logf(
-      "GPGNET: legacy launch, the FAF client's ICE adapter at %s runs the lobby; the game's own network is off",
-      endpoint.c_str()
-    );
+    if (moho::NATIVENET_Enabled()) {
+      scfa::Logf(
+        "GPGNET: legacy launch, the FAF client at %s runs the lobby; the game links every peer itself", endpoint.c_str()
+      );
+    } else {
+      scfa::Logf(
+        "GPGNET: legacy launch, the FAF client's ICE adapter at %s runs the lobby; the game's own network is off",
+        endpoint.c_str()
+      );
+    }
 
     LuaPlus::LuaState* const state = moho::USER_GetLuaState();
     moho::IUIManager* const uiManager = moho::UI_GetManager();
@@ -740,7 +787,9 @@ namespace
     }
 
     // The lobby hooks (data/scfa/lua/ui/lobby) show the legacy launch's notice when they find this.
-    state->GetGlobals().SetBoolean("ScfaLegacyAdapterLink", true);
+    if (!moho::NATIVENET_Enabled()) {
+      state->GetGlobals().SetBoolean("ScfaLegacyAdapterLink", true);
+    }
 
     try {
       const LuaPlus::LuaObject gpgNetModule = moho::SCR_ImportLuaModule(state, "/lua/multiplayer/gpgnet.lua");
@@ -793,6 +842,20 @@ namespace
     case moho::ESimulateStart::Started:
       return;
     case moho::ESimulateStart::Failed:
+      if (gShellApp != nullptr) {
+        gShellApp->ExitMainLoop();
+      }
+      return;
+    }
+
+    // Added in our engine implementation (issue #977): `/ownserver` starts a server for this player alone, and the
+    // game joins it from the frames that follow.
+    switch (moho::OWNSERVER_StartFromCommandLine()) {
+    case moho::EOwnServer::NotRequested:
+      break;
+    case moho::EOwnServer::Started:
+      return;
+    case moho::EOwnServer::Failed:
       if (gShellApp != nullptr) {
         gShellApp->ExitMainLoop();
       }
@@ -926,7 +989,7 @@ namespace
     }
 
     fa::string splashPathUtf8;
-    splashPathUtf8.assign_owned(splashPath.generic_string());
+    splashPathUtf8.assign_owned(moho::DISK_GenericPathText(splashPath));
     return splashPathUtf8;
   }
 
@@ -1028,10 +1091,14 @@ namespace
     return value.equals_no_case("borderless");
   }
 
-  // Issue #566: the frame starts borderless full screen at its display's own mode (SetUpBorderlessHead).
+  /**
+   * Issue #566: the frame starts borderless full screen at its display's own mode (SetUpBorderlessHead).
+   */
   bool sStartBorderless = false;
 
-  // Issue #566: the display `/monitor N` or `/display N` names, from 1; 0 without one.
+  /**
+   * Issue #566: the display `/monitor N` or `/display N` names, from 1; 0 without one.
+   */
   [[nodiscard]] int CommandLineDisplay()
   {
     fa::vector<fa::string> args;
@@ -1044,8 +1111,10 @@ namespace
     return 0;
   }
 
-  // Issue #566: the chosen display's entry, or the primary display's when none is chosen. False before the window
-  // system knows a display.
+  /**
+   * Issue #566: the chosen display's entry, or the primary display's when none is chosen. False before the window
+   * system knows a display.
+   */
   [[nodiscard]] bool ChosenDisplayInfo(
     platform::window::DisplayInfo* const outInfo
   )
@@ -1096,6 +1165,25 @@ namespace
     const int x = preferences != nullptr ? preferences->GetInteger(fa::string("Windows.Main.x"), kNoPlace) : kNoPlace;
     const int y = preferences != nullptr ? preferences->GetInteger(fa::string("Windows.Main.y"), kNoPlace) : kNoPlace;
     return x != kNoPlace && y != kNoPlace ? platform::window::DisplayAtPoint(x, y) : 0;
+  }
+
+  /**
+   * @brief The client size of the game's window as the profile saved it, in pixels, or that of a first start.
+   */
+  [[nodiscard]] moho::ScreenExtent SizeOfNewWindow(
+    moho::IUserPrefs* const preferences
+  )
+  {
+    const int display = DisplayOfNewWindow(preferences);
+    const moho::ScreenExtent first = moho::APP_FirstWindowSize(display);
+    if (preferences == nullptr) {
+      return first;
+    }
+    return moho::APP_SavedWindowSize(
+      display,
+      {preferences->GetInteger(fa::string("Windows.Main.width"), first.width),
+       preferences->GetInteger(fa::string("Windows.Main.height"), first.height)}
+    );
   }
 
   /**
@@ -1222,7 +1310,9 @@ namespace moho
 {
   namespace
   {
-    // Issue #566: the Display option as SC_Display set it in this session; -1 until then.
+    /**
+     * Issue #566: the Display option as SC_Display set it in this session; -1 until then.
+     */
     int sChosenDisplay = -1;
   } // namespace
 
@@ -1448,14 +1538,58 @@ namespace
     &wld_FrameClockOpening
   );
 
-  // Added in our engine implementation, debugging aid: tags the frame sampler's stack
-  // dump (FrameSampler.h).
+  /**
+   * Added in our engine implementation: the log says what slow frames were busy with (FrameSampler.h).
+   */
+  moho::TConVar<int> gTConVar_dbg_FrameSampler(
+    "dbg_FrameSampler",
+    "A frame of this many milliseconds and more is looked into: the log says which functions the main thread was in, "
+    "for the longest one and every 30 seconds for all of them (0, the default: off). Windows only.",
+    &scfa::diag::dbg_FrameSampler
+  );
+
+#if SCFA_PLATFORM_WINDOWS
+  const bool gStutterLogFeature = [] {
+    using moho::render::Api;
+    moho::render::Feature feature;
+    feature.key = "stutter_log";
+    feature.after = "fps_limit";
+    feature.title = "Log the cause of stutter";
+    feature.tip = "Writes into the game log what the processor was busy with in every frame longer than 25 ms. For a "
+                  "report about stutter: turn it on, play until it stutters, then send the log. It costs a little "
+                  "speed, so turn it off again afterwards.";
+    feature.console = "dbg_FrameSampler";
+    feature.numericKeys = true;
+    feature.states = {{"<LOC _Off>", "0", "0"}, {"<LOC _On>", "1", "25"}};
+    feature.defaultLevel = 0;
+    for (const Api api : {Api::D3D9, Api::D3D11, Api::D3D12, Api::Vulkan}) {
+      feature.apis[static_cast<int>(api)].supported = true;
+    }
+    moho::render::RegisterFeature(feature);
+    return true;
+  }();
+#endif
+
+  /**
+   * Added in our engine implementation, debugging aid: tags the frame sampler's stack
+   * dump (FrameSampler.h).
+   */
   moho::TConVar<int> gTConVar_dbg_FrameSamplerPhase(
     "dbg_FrameSamplerPhase",
     "With SCFA_FRAME_SAMPLER and SCFA_FRAME_SAMPLER_DUMP set: samples taken while this is not 0 are counted by whole "
     "call "
     "stack and written to <dump>.<phase>.folded when it changes.",
     &scfa::diag::dbg_FrameSamplerPhase
+  );
+
+  /**
+   * Added in our engine implementation (FreezeWatch.h).
+   */
+  moho::TConVar<int> gTConVar_dbg_FreezeReportSeconds(
+    "dbg_FreezeReportSeconds",
+    "Windows: when the window doesn't respond for so many seconds in a match, what every thread does is written to "
+    "scfa_freeze_<time>.txt beside the exe; 0 turns it off.",
+    &scfa::diag::dbg_FreezeReportSeconds
   );
 } // namespace
 
@@ -1544,6 +1678,9 @@ bool CScApp::Init()
   // with the real Lua one. Run it any later and those early imports get the
   // stub: SCR_Import hands back a boolean and the callers fail with
   // "index expected but got boolean".
+  // Added in our engine implementation (ui_ScriptSeconds): an interface script that never comes back is ended.
+  lua::script_watch::WatchThisThread();
+  lua::script_watch::Watch(moho::USER_GetLuaState()->m_state);
   (void)moho::SCR_LuaDoScript(moho::USER_GetLuaState(), "/lua/userInit.lua", nullptr);
 
   moho::USER_EnsureDocumentDirectories();
@@ -1634,9 +1771,19 @@ namespace
     &sc_FrameTimeCarry
   );
 
-#if SCFA_PLATFORM_ANDROID // a phone stops an app the player leaves (platform/Background.h)
-  /** Added in our engine implementation: says what would have to go on if the player left the app now. */
-  void TellWhatGoesOn()
+  bool sc_AskForSpeed = true;
+
+  moho::TConVar<bool> gTConVar_sc_AskForSpeed(
+    "sc_AskForSpeed",
+    "While a match or a replay runs, ask the system for the speed that it gives a game (1, the default), or not (0). "
+    "Read each frame. Also /askforspeed 0 on the command line.",
+    &sc_AskForSpeed
+  );
+
+  /**
+   * Added in our engine implementation: what the game and its launcher have under way now.
+   */
+  [[nodiscard]] moho::UnderWay WhatIsUnderWay()
   {
     using moho::EWldFrameAction;
     const EWldFrameAction action = moho::WLD_GetFrameAction();
@@ -1644,7 +1791,11 @@ namespace
     const moho::CWldSession* const game = playing ? moho::WLD_GetActiveSession() : nullptr;
 
     moho::UnderWay underWay;
+#if SCFA_PLATFORM_ANDROID // a phone tells an app whether it is the one on the screen
     underWay.here = platform::background::PlayerIsHere();
+#else
+    underWay.here = platform::window::HasKeyboardFocus();
+#endif
     underWay.playing = playing;
     underWay.loading =
       action != EWldFrameAction::Playing && action != EWldFrameAction::Inactive && action != EWldFrameAction::Exit;
@@ -1655,7 +1806,56 @@ namespace
     underWay.network = withOthers && (game == nullptr || game->IsGameOver == 0);
     underWay.asking = moho::ONLINE_Asking();
     underWay.downloading = moho::LIBRARY_Downloading() || moho::UPDATES_Downloading();
+    return underWay;
+  }
 
+  /**
+   * Added in our engine implementation (issue #931): asks the system for speed, stopped by CScApp::Destroy.
+   */
+  [[nodiscard]] platform::speed::Keeper& SpeedKeeper()
+  {
+    [[clang::no_destroy]] static platform::speed::Keeper keeper(
+      {.requests = platform::speed::SystemRequests(),
+       .savesPower = &platform::speed::SystemSavesPower,
+       .tell = [](const std::string& line) {
+      scfa::Logf("System: %s", line.c_str());
+    }}
+    );
+    return keeper;
+  }
+
+  void AskForSpeed(
+    const moho::UnderWay& underWay
+  )
+  {
+    static bool flagRead = false;
+    if (!std::exchange(flagRead, true)) {
+      fa::vector<fa::string> args;
+      if (moho::CFG_GetArgOption("/askforspeed", 1U, &args) && !args.empty()) {
+        sc_AskForSpeed = args[0] != "0";
+      }
+    }
+    platform::speed::Moment moment;
+    if (sc_AskForSpeed) {
+      moment.loading =
+        underWay.loading; // the launcher's battle too, which is only played behind it (REN_BackdropActive)
+      moment.playing = underWay.playing;
+      moment.here = underWay.here;
+      moment.others = underWay.network;
+      // The fixed limit only, and only where a request takes a rate.
+      moment.frameRate = SpeedKeeper().TakesFrameRate() ? moho::FixedFrameLimitFps() : 0.0f;
+    }
+    SpeedKeeper().Set(moment);
+  }
+
+#if SCFA_PLATFORM_ANDROID // a phone stops an app the player leaves (platform/Background.h)
+  /**
+   * Added in our engine implementation: says what would have to go on if the player left the app now.
+   */
+  void TellWhatGoesOn(
+    const moho::UnderWay& underWay
+  )
+  {
     static moho::BackgroundRule rule;
     platform::background::Set(rule.NeedOf(underWay, moho::BackgroundRule::Clock::now()));
   }
@@ -1669,6 +1869,12 @@ void CScApp::Main()
   PublishAllocatorHeapStats();
   UpdateAddressSpaceMonitor();
   moho::WIN_SetMainWindow(supcomFrame);
+  // Added in our engine implementation (dbg_FreezeReportSeconds)
+  scfa::diag::StartFreezeWatch();
+  scfa::diag::FreezeWatchFrame(
+    supcomFrame != nullptr ? reinterpret_cast<void*>(static_cast<std::uintptr_t>(supcomFrame->GetHandle())) : nullptr,
+    moho::WLD_GetActiveSession() != nullptr
+  );
 
   moho::ISTIDriver* const simDriver = moho::WLD_GetDriver();
   if (simDriver != nullptr) {
@@ -1708,6 +1914,12 @@ void CScApp::Main()
     curTime.Reset();
   }
 
+  // Added in our engine implementation (issue #1413); a battle behind the launcher is a menu's picture.
+  const double displayHz = moho::APP_DisplayRate();
+  scfa::gal::gShownScene = {
+    moho::WLD_GetFrameAction() == moho::EWldFrameAction::Playing && !moho::REN_BackdropActive(),
+    displayHz > 0.0 ? 1000.0 / displayHz : 0.0
+  };
   // Added in our engine implementation
   moho::REN_BenchmarkFrame(moho::WLD_GetActiveSession() != nullptr, isMinimized != 0, frameSeconds);
 
@@ -1726,8 +1938,8 @@ void CScApp::Main()
 #endif
   }
 
-  scfa::diag::FrameSamplerMark();       // debugging aid, off unless SCFA_FRAME_SAMPLER is set
-  moho::ui_texture_prefetch::OnFrame(); // Added in our engine implementation (ui_TexturePrefetch)
+  scfa::diag::FrameSamplerMark(isMinimized == 0); // Added in our engine implementation (dbg_FrameSampler)
+  moho::ui_texture_prefetch::OnFrame();           // Added in our engine implementation (ui_TexturePrefetch)
 
 #if SCFA_PLATFORM_ANDROID // a phone's cores differ in speed
   moho::KeepToFastCores();
@@ -1764,6 +1976,10 @@ void CScApp::Main()
   if (moho::SIMULATE_Frame() == moho::ESimulateStart::Failed && gShellApp != nullptr) {
     gShellApp->ExitMainLoop();
   }
+  // Added in our engine implementation (issue #977): the game joins the server it started for its player.
+  if (moho::OWNSERVER_Frame() == moho::EOwnServer::Failed && gShellApp != nullptr) {
+    gShellApp->ExitMainLoop();
+  }
   moho::STEAM_Frame(); // Added in our engine implementation (issue #560)
 
   float smoothedFrameSeconds = fixedFrameSeconds > 0.0f ? fixedFrameSeconds : framerates.Median();
@@ -1782,8 +1998,15 @@ void CScApp::Main()
     } else if (failed) {
       scfa::Warnf("REJOIN: refused: %s", failureReason.c_str());
       moho::UI_UpdateRejoinScreen("", -1.0f);
-      moho::WIN_OkBox("Ack!", scfa::STR_Printf("Unable to rejoin the game.\n\n%s", failureReason.c_str()).c_str());
-      (void)moho::UI_StartSplashScreens();
+      if (!moho::PEERRETURN_SetupFailed(failureReason.c_str())) {
+        moho::LAUNCHLINK_ReportRejoinFailed(moho::REJOIN_SeatRefused(), failureReason);
+        moho::WIN_OkBox("Ack!", scfa::STR_Printf("Unable to rejoin the game.\n\n%s", failureReason.c_str()).c_str());
+        if (moho::CFG_LegacyGpgNetAllowed() && gShellApp != nullptr) {
+          gShellApp->ExitMainLoop(); // back to the FAF client, which gives the match up or tries again
+        } else {
+          (void)moho::UI_StartSplashScreens();
+        }
+      }
     } else {
       const float progress = moho::REJOIN_SetupProgress();
       moho::UI_UpdateRejoinScreen(progress >= 0.0f ? "transfer" : "connecting", progress);
@@ -1792,8 +2015,17 @@ void CScApp::Main()
 
   WaitForLiveReplay();
 
+  // Added in our engine implementation, both before the session's step, which loads for seconds with the window
+  // system's events read in it.
+  const moho::UnderWay underWay = WhatIsUnderWay();
+  AskForSpeed(underWay);
+#if SCFA_PLATFORM_ANDROID // no frame comes after the player left: the system holds the game's thread
+  platform::background::gPlayerLeft = [] {
+    AskForSpeed(WhatIsUnderWay());
+  };
+#endif
 #if SCFA_PLATFORM_ANDROID // a phone stops an app the player leaves (platform/Background.h)
-  TellWhatGoesOn(); // before the session's step, which loads for seconds with the window system's events read in it
+  TellWhatGoesOn(underWay);
   if (platform::background::TakeGraphicsReset()) {
     moho::CON_Execute("UI_Lua import('/lua/options/optionslogic.lua').ScfaResetGraphics()");
   }
@@ -1844,10 +2076,15 @@ void CScApp::Main()
       const float delayToNextBeatSeconds = activeSession->GetDelayToNextBeat();
       if (delayToNextBeatSeconds > 0.0f) {
         moho::WIN_SetWakeupTimer(delayToNextBeatSeconds * 1000.0f);
-      } else if (simDriver != nullptr) {
+      } else if (moho::ISTIDriver* const driverNow = moho::WLD_GetDriver(); driverNow != nullptr) {
+        // Fixed in our engine implementation: a jump in a replay replaces the driver within the frame, and the one from
+        // its start was used here after it was deleted.
         if (moho::CWaitHandleSet* const waitHandleSet = moho::WIN_GetWaitHandleSet()) {
-          waitHandleSet->AddHandle(simDriver->GetSyncDataAvailableEvent());
+          waitHandleSet->AddHandle(driverNow->GetSyncDataAvailableEvent());
         }
+        // Added in our engine implementation: no beat comes from a simulation that failed or hangs, and leaving for the
+        // menu and the limits of a load (wld_LoadLimit) need frames.
+        moho::WIN_SetWakeupTimer(250.0f);
       }
     } else {
       // Changed in our engine implementation: without a session of its own whose next beat it waits for, a minimized
@@ -1887,6 +2124,39 @@ void CScApp::Main()
   isMinimized = minimizedNow ? 1 : 0;
 }
 
+namespace
+{
+  /**
+   * Added in our engine implementation: a map's load or a simulation that never comes back can't be ended alone, so the
+   * program ends with it, once the preferences and the log are written.
+   */
+  [[noreturn]] void EndWithoutTheRest()
+  {
+    moho::USER_SavePreferences();
+    ::ClipCursor(nullptr);
+    scfa::FlushBackgroundLog();
+#if SCFA_PLATFORM_WINDOWS
+    ::TerminateProcess(::GetCurrentProcess(), 1u);
+#endif
+    std::_Exit(1);
+  }
+
+  [[noreturn]] void EndWithoutTheLoad()
+  {
+    scfa::Warnf("A map's load doesn't stop, the program ends without it. A script of the map or a mod may never end.");
+    EndWithoutTheRest();
+  }
+
+  /**
+   * The same for a simulation. The player closed the program, so no error window comes.
+   */
+  void EndWithoutTheSim()
+  {
+    scfa::Warnf("The simulation doesn't stop, the program ends without it.");
+    EndWithoutTheRest();
+  }
+} // namespace
+
 /**
  * App shutdown teardown, tears down the world session, launcher link and the UI, finalizes the session loader (vtable
  * slot 6), destroys the movie manager, shuts D3D down and drops the main-window and viewport pointers.
@@ -1896,6 +2166,8 @@ void CScApp::Destroy()
   if (!::SystemParametersInfoW(SPI_SETSCREENSAVEACTIVE, usingScreensaver, nullptr, 0)) {
     scfa::Warnf("could not restore the screensaver");
   }
+  SpeedKeeper().Stop(std::chrono::milliseconds(250)); // Added in our engine implementation (issue #931)
+  scfa::diag::StopFreezeWatch();                      // Added in our engine implementation (dbg_FreezeReportSeconds)
 
   // Added in our engine implementation (issue #779): the sim-speed probe's sim uses the loader, the sim's worker pool
   // and the preferences, which go below or with the statics after this.
@@ -1906,14 +2178,19 @@ void CScApp::Destroy()
   moho::perfpanel::Finish();      // Added in our engine implementation (ren_PerformanceDump)
   moho::REN_SaveGlyphCache(true); // Added in our engine implementation (ren_GlyphCache)
   moho::SCR_FlushUiScriptChunkCache(true); // Added in our engine implementation (res_UiScriptChunkCache)
+  moho::SIM_SetStopLimit(15.0, &EndWithoutTheSim); // Added in our engine implementation
   moho::WLD_Teardown();
   moho::ONLINE_Shutdown(); // Added in our engine implementation (in-game launcher), before launcher link goes
   moho::SIMULATE_Stop();   // Added in our engine implementation (issue #720): this PC's simulating program ends too
+  moho::OWNSERVER_Stop();  // Added in our engine implementation (issue #977): so does the server of `/ownserver`
   moho::LAUNCHLINK_Shutdown();
   moho::NETLINK_EndLibrary();          // Added in our engine implementation (issue #916)
   moho::STEAM_Stop();                  // Added in our engine implementation (issue #560)
   moho::ui_texture_prefetch::OnExit(); // Added in our engine implementation (ui_TexturePrefetch)
   moho::UI_Exit();
+  if (constexpr std::chrono::seconds kMostWait{20}; !moho::GetWldSessionLoader()->StopWithin(kMostWait)) {
+    EndWithoutTheLoad();
+  }
   moho::GetWldSessionLoader()->Finalize();
   moho::DestroyMovieManagerSingleton();
   // Added in our engine implementation (issue #913): no thread of the game's own is at work when the static objects go.
@@ -1926,6 +2203,7 @@ void CScApp::Destroy()
     }
   }
   moho::lights::StopLightThreads();
+  moho::particletrim::StopShapes();
   moho::MSDF_ShutdownFontRegistry();
 #if SCFA_SERVER_MODE
   scfa::remote::StopServerSessionThreads(); // after the lobby and the game, which use its link
@@ -1978,7 +2256,9 @@ namespace
     }
   }
 
-  /** Added in our engine implementation: a gal device API's name for the log. */
+  /**
+   * Added in our engine implementation: a gal device API's name for the log.
+   */
   [[nodiscard]] const char* DeviceApiLogName(
     const scfa::gal::DeviceApi api
   ) noexcept
@@ -2268,15 +2548,7 @@ namespace
         }
       } else {
         primaryHead->mWindowed = false;
-        const fa::string widthKey("Windows.Main.width");
-        const fa::string heightKey("Windows.Main.height");
-        const int display = DisplayOfNewWindow(preferences);
-        moho::ScreenExtent size = moho::APP_FirstWindowSize(display);
-        if (preferences != nullptr) {
-          size = moho::APP_SavedWindowSize(
-            display, {preferences->GetInteger(widthKey, size.width), preferences->GetInteger(heightKey, size.height)}
-          );
-        }
+        const moho::ScreenExtent size = SizeOfNewWindow(preferences);
         primaryHead->mWidth = static_cast<std::uint32_t>(size.width);
         primaryHead->mHeight = static_cast<std::uint32_t>(size.height);
       }
@@ -2515,9 +2787,9 @@ bool CScApp::CreateAppFrame(
 
   try {
     scfa::gal::Head& primaryHead = context.GetHead(0);
-    // Where full screen is a space, the frame stays a window with a border that can be resized: without one the
-    // system refuses its own ways out (Ctrl+Cmd+F).
-    const bool plainFrame = platform::window::ChangesDisplayMode() || context.GetHeadCount() > 1;
+    // SDL hides the border in fullscreen. Keep the underlying window resizable so it accepts the compositor's
+    // first tiled size on exit and macOS allows Ctrl+Cmd+F.
+    const bool plainFrame = !platform::window::kFollowsSystemFullscreen || context.GetHeadCount() > 1;
     const std::int32_t frameStyle = primaryHead.mWindowed && plainFrame ? kFullscreenFrameStyle : kWindowedFrameStyle;
 
     const ShellSize primarySize{
@@ -2526,15 +2798,28 @@ bool CScApp::CreateAppFrame(
     };
 
     frame = nullptr;
-    supcomFrame = new WSupComFrame(title.c_str(), position, primarySize, frameStyle);
+    // Give the compositor a surface at the output size from the first frame. The requested picture can be
+    // smaller, in which case APP_FitFullscreenHeadToFrame fits it after SDL has entered fullscreen.
+    ShellSize frameSize = primarySize;
+    if (platform::window::kWindowManagerSizesFrame && primaryHead.mWindowed && !plainFrame) {
+      platform::window::DisplayInfo display;
+      if (ChosenDisplayInfo(&display) && display.width > 0 && display.height > 0) {
+        frameSize = {display.width, display.height};
+      }
+    }
+    supcomFrame = new WSupComFrame(title.c_str(), position, frameSize, frameStyle);
 
     if (primaryHead.mWindowed) {
       supcomFrame->Show(false);
-      if (!plainFrame) {
+      if (!plainFrame && !platform::window::ChangesDisplayMode()) {
         // The space opens from the window once it is shown, so it is a window that fits on the display.
         const moho::ScreenExtent first =
           moho::APP_FirstWindowSize(platform::window::DisplayAtPoint(position.x, position.y));
         supcomFrame->SetClientSize(first.width, first.height);
+      } else if (!plainFrame && platform::window::CompositorPlacesWindows()) {
+        // The size the window has outside its tile. Asked for after full screen, it would replace the tile's.
+        const moho::ScreenExtent window = SizeOfNewWindow(moho::USER_GetPreferences());
+        supcomFrame->SetClientSize(window.width, window.height);
       } else if (!platform::window::ChangesDisplayMode()) {
         supcomFrame->SetClientSize(
           primarySize.x, primarySize.y
@@ -2721,15 +3006,21 @@ bool CScApp::AppDoSuppressWindowsKeys() const
   return supcomFrame->IsApplicationActive();
 }
 
-// Added in our engine implementation (the map editor, src/editor): empty in the game. CScApp.h
-// says what it does.
+/**
+ * Added in our engine implementation (the map editor, src/editor): empty in the game. CScApp.h
+ * says what it does.
+ */
 std::vector<scfa::gal::DeviceApi> moho::gAppRenderers;
 
-// Added in our engine implementation (the map editor, src/editor): false in the game. CScApp.h
-// says what it does.
+/**
+ * Added in our engine implementation (the map editor, src/editor): false in the game. CScApp.h
+ * says what it does.
+ */
 bool moho::gAppWindowed = false;
 bool moho::gAppIdleClock = false;
 
-// Added in our engine implementation (the map editor, src/editor): null in the game. CScApp.h
-// says what it does.
+/**
+ * Added in our engine implementation (the map editor, src/editor): null in the game. CScApp.h
+ * says what it does.
+ */
 void (*moho::gAppBeforeDeviceCreate)(scfa::gal::DeviceContext& context, void* frameWindow) = nullptr;

@@ -67,7 +67,9 @@ namespace
     LCHECK(WaterBlocksPerSide(513) == 256U && WaterBlocksPerSide(1025) == 512U);
   }
 
-  // A map of 8 x 6 blocks: the sea at 25 everywhere, a lake at 40 in blocks x 1..3, z 1..2, a dry body at x 6, z 4..5.
+  /**
+   * A map of 8 x 6 blocks: the sea at 25 everywhere, a lake at 40 in blocks x 1..3, z 1..2, a dry body at x 6, z 4..5.
+   */
   struct Table
   {
     static constexpr std::uint32_t kX = 8;
@@ -174,8 +176,10 @@ namespace
     }
   }
 
-  // The patched terrain effect: the sun-under-water function reads the level from the field, after the field block
-  // that defines the reader and before CalculateLighting and every other read of the shadow it wraps.
+  /**
+   * The patched terrain effect: the sun-under-water function reads the level from the field, after the field block
+   * that defines the reader and before CalculateLighting and every other read of the shadow it wraps.
+   */
   void TestTerrainPatch(
     std::string text,
     std::string water

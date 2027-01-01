@@ -71,7 +71,9 @@ namespace scfa::remote::client
       float z
     );
 
-    /** Guesses by result (`ERouteResult`), and the time they took, all told. */
+    /**
+     * Guesses by result (`ERouteResult`), and the time they took, all told.
+     */
     [[nodiscard]] const std::array<std::uint64_t, 5>& Counts() const noexcept
     {
       return mCounts;
@@ -84,7 +86,9 @@ namespace scfa::remote::client
   private:
     using Answers = std::unordered_map<std::uint32_t, bool>;
 
-    /** Takes the structures held, unless those taken are at most `mostOld` views old. False: there is no map. */
+    /**
+     * Takes the structures held, unless those taken are at most `mostOld` views old. False: there is no map.
+     */
     bool TakeStructures(
       const moho::STIMap& map,
       const CSyncRebuilder& rebuilder,
@@ -92,7 +96,9 @@ namespace scfa::remote::client
       std::uint64_t mostOld
     );
     [[nodiscard]] std::uint32_t CellKey(std::int32_t x, std::int32_t z) const noexcept;
-    /** The answers for a footprint that counts only these `layers` of the ground (EOccupancyCaps). */
+    /**
+     * The answers for a footprint that counts only these `layers` of the ground (EOccupancyCaps).
+     */
     [[nodiscard]] Answers& AnswersFor(const moho::SFootprint& footprint, std::uint8_t layers);
     [[nodiscard]] bool Passable(
       const moho::STIMap& map,
@@ -103,7 +109,9 @@ namespace scfa::remote::client
       std::int32_t z
     );
 
-    // The cells the structures held stand on (z * width + x) and the layers they take there: 1 terrain, 2 water.
+    /**
+     * The cells the structures held stand on (z * width + x) and the layers they take there: 1 terrain, 2 water.
+     */
     std::unordered_map<std::uint32_t, std::uint8_t> mStructureCells;
     std::int32_t mWidth = 0;
     std::int32_t mHeight = 0;
@@ -112,7 +120,9 @@ namespace scfa::remote::client
     bool mUnsure = false;             // the last guess doesn't reach the order's point
     std::uint64_t mSearchedStamp = 0; // the cells searched for units ordered at this view (`kMostSearched`)
     std::size_t mSearched = 0;
-    // Each footprint's answers per cell asked (true: free), as of the same view: a group's units ask the same cells.
+    /**
+     * Each footprint's answers per cell asked (true: free), as of the same view: a group's units ask the same cells.
+     */
     std::unordered_map<std::uint64_t, Answers> mPassCache;
     std::array<std::uint64_t, 5> mCounts{};
     double mMilliseconds = 0.0;

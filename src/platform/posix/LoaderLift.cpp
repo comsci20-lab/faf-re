@@ -16,7 +16,9 @@
 #include <unistd.h>
 #endif
 
-/// Shared, so that a waiting thread may outlive the loader; the lock keeps the loader from ending during a call on it.
+/**
+ * Shared, so that a waiting thread may outlive the loader; the lock keeps the loader from ending during a call on it.
+ */
 struct platform::SLoader
 {
   std::mutex lock;

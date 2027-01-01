@@ -19,7 +19,9 @@ namespace moho::teamcolour
     Painted,
   };
 
-  /** Reads the alpha of a DDS file's largest picture: DXT2 to DXT5 and 32-bit colour with alpha. */
+  /**
+   * Reads the alpha of a DDS file's largest picture: DXT2 to DXT5 and 32-bit colour with alpha.
+   */
   [[nodiscard]] Mask ReadMask(std::span<const std::byte> dds) noexcept;
 
   enum class MaskTexture
@@ -29,7 +31,9 @@ namespace moho::teamcolour
     Albedo,
   };
 
-  /** Which texture's alpha the shader `shader` takes the team colour by: the SpecTeam's, for Seraphim units the
-   * albedo's. */
+  /**
+   * Which texture's alpha the shader `shader` takes the team colour by: the SpecTeam's, for Seraphim units the
+   * albedo's.
+   */
   [[nodiscard]] MaskTexture ShaderMaskTexture(std::string_view shader) noexcept;
 } // namespace moho::teamcolour

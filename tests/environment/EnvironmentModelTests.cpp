@@ -163,8 +163,10 @@ namespace
     }
   }
 
-  // A map lit nearly all by its sun must not go black when the sun is at the horizon: level ground keeps a set
-  // share of noon's brightness at dusk and the night's share at midnight, light added up in linear terms.
+  /**
+   * A map lit nearly all by its sun must not go black when the sun is at the horizon: level ground keeps a set
+   * share of noon's brightness at dusk and the night's share at midnight, light added up in linear terms.
+   */
   TEST(
     EnvironmentSky,
     DuskAndNightKeepAShareOfTheDaysLight
@@ -226,8 +228,10 @@ namespace
     }
   }
 
-  // What lights in the dark may take the ground up to, and how much brighter the lamps shine on it: nothing by day,
-  // more with every minute of dusk, and the two in step, however the lighting in use adds a map's light up.
+  /**
+   * What lights in the dark may take the ground up to, and how much brighter the lamps shine on it: nothing by day,
+   * more with every minute of dusk, and the two in step, however the lighting in use adds a map's light up.
+   */
   TEST(
     EnvironmentSky,
     TheNightsRoomForLightsRisesThroughDusk

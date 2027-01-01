@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -130,6 +131,67 @@ func TestHostsArePolledAndCached(t *testing.T) {
 	a.lobbies = nil
 	a.mu.Unlock()
 	eventually(t, "a/l7 gone", func() bool { return !slices.Contains(lobbyKeys(t, e), "a/l7") })
+}
+
+// TestLostSeatIsToldToItsPlayer: the player who fell out of a running game sees that their seat waits and how long;
+// everybody else sees only that they are away, as before.
+func TestLostSeatIsToldToItsPlayer(t *testing.T) {
+	seats := []any{map[string]any{"seat": 1, "kind": "human", "name": "Ann", "uid": uidPlayerA, "join": "join-a"},
+		map[string]any{"seat": 2, "kind": "human", "name": "Open", "uid": 1001, "open": true, "join": "join-b"}}
+	lobby, _ := json.Marshal(map[string]any{"id": "l1", "state": "game", "seats": seats})
+	status := func(a, b string) json.RawMessage {
+		return json.RawMessage(`{"phase":"game","seats":[{"uid":` + strconv.Itoa(uidPlayerA) + `,"name":"Ann"` + a + `},{"uid":1001,"name":"Bob"` + b + `}]}`)
+	}
+	st := &LobbyState{Key: "h/l1", Host: "h", Lobby: lobby, Status: status(`,"lost":true,"gone":false,"return_seconds":212`, `,"lost":false,"gone":false`),
+		Meta: &lobbyMeta{Kind: "hosted", CreatedBy: uidTO, Claims: []seatClaim{{Seat: 2, UID: uidPlayerB, Name: "Bob"}}}}
+	cfg := &Config{}
+	a, b := viewLobby(cfg, Principal{UID: uidPlayerA}, st), viewLobby(cfg, Principal{UID: uidPlayerB}, st)
+	if a.You == nil || !a.You.Lost || a.You.Gone || a.You.ReturnSeconds == nil || *a.You.ReturnSeconds != 212 {
+		t.Fatalf("the lost player's own seat: %+v", a.You)
+	}
+	if b.You == nil || b.You.Join != "join-b" || b.You.Lost || b.You.ReturnSeconds != nil {
+		t.Fatalf("a player who is in the game: %+v", b.You)
+	}
+	for _, v := range []lobbyView{a, b, viewLobby(cfg, Principal{UID: uidOutsider}, st)} {
+		if s := mustJSON(v.Status); strings.Contains(s, "return_seconds") {
+			t.Fatalf("the public status tells the time a seat has left: %s", s)
+		}
+	}
+	// A claimed seat has the host's stand-in id in the server's status, not its player's.
+	st.Status = status("", `,"lost":true,"return_seconds":9.5`)
+	if b := viewLobby(cfg, Principal{UID: uidPlayerB}, st); !b.You.Lost || b.You.ReturnSeconds == nil || *b.You.ReturnSeconds != 9.5 {
+		t.Fatalf("a claimed seat: %+v", b.You)
+	}
+	// A server from before the field, a host that didn't answer, and a seat that was given up.
+	st.Status = status(`,"lost":true`, "")
+	if a := viewLobby(cfg, Principal{UID: uidPlayerA}, st); !a.You.Lost || a.You.ReturnSeconds != nil {
+		t.Fatalf("an older server: %+v", a.You)
+	}
+	st.Status, st.Stale = status(`,"lost":true,"return_seconds":200`, ""), true
+	if a := viewLobby(cfg, Principal{UID: uidPlayerA}, st); !a.You.Lost || a.You.ReturnSeconds != nil {
+		t.Fatalf("a host that didn't answer: %+v", a.You)
+	}
+	st.Status, st.Stale = status(`,"lost":true,"gone":true`, ""), false
+	if a := viewLobby(cfg, Principal{UID: uidPlayerA}, st); !a.You.Gone {
+		t.Fatalf("a seat given up: %+v", a.You)
+	}
+	// The time running down is no change to push.
+	st.Status = status(`,"lost":true,"return_seconds":200`, "")
+	one := signature(st)
+	st.Status = status(`,"lost":true,"return_seconds":198`, "")
+	if signature(st) != one {
+		t.Fatal("a seat's time counts as a change")
+	}
+	// A ping that isn't measured yet is null (a server from before that said 100 or 0), and its first value is news.
+	st.Status = status(`,"ping_ms":null`, "")
+	unknown := signature(st)
+	if a := viewLobby(cfg, Principal{UID: uidPlayerA}, st); a.You == nil || a.You.Lost {
+		t.Fatalf("a seat without a ping: %+v", a.You)
+	}
+	st.Status = status(`,"ping_ms":100`, "")
+	if signature(st) == unknown {
+		t.Fatal("a ping that was measured looks like one that wasn't")
+	}
 }
 
 // TestCreatePassesTheContentPolicy: an organised lobby's content policy goes to the host as given, a lobby without

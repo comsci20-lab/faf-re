@@ -37,7 +37,9 @@ namespace scfa::remote::wire
 {
   class CClientTables; // wire/SessionTables.h
 
-  /** `SDecalInfo` as the lane carries it: names as name-table ids. */
+  /**
+   * `SDecalInfo` as the lane carries it: names as name-table ids.
+   */
   struct SDecalRecord
   {
     std::uint32_t object = 0;
@@ -103,12 +105,16 @@ namespace scfa::remote::wire
    * gives, as the sound lane's sounds; null writes the lane's own.
    */
   void EncodeDecalLane(const SDecalLane& lane, std::vector<std::uint8_t>& out, CClientTables* tables = nullptr);
-  /** Reads a whole lane (its bytes end with it); false for a damaged one. An empty span is an empty lane. */
+  /**
+   * Reads a whole lane (its bytes end with it); false for a damaged one. An empty span is an empty lane.
+   */
   [[nodiscard]] bool DecodeDecalLane(std::span<const std::uint8_t> bytes, SDecalLane& out);
   void EncodeSoundLane(const SSoundLane& lane, std::vector<std::uint8_t>& out, CClientTables* tables = nullptr);
   [[nodiscard]] bool DecodeSoundLane(std::span<const std::uint8_t> bytes, SSoundLane& out);
 
-  /** One of the sim's decals this beat, for `CDecalRoutes::Beat`. */
+  /**
+   * One of the sim's decals this beat, for `CDecalRoutes::Beat`.
+   */
   struct SLiveDecal
   {
     std::uint32_t object = 0;
@@ -141,7 +147,9 @@ namespace scfa::remote::wire
       std::array<SDecalLane, kArmies>& lanes
     );
 
-    /** Decals `army`'s client holds. */
+    /**
+     * Decals `army`'s client holds.
+     */
     [[nodiscard]] std::size_t Held(
       const std::size_t army
     ) const noexcept
@@ -168,7 +176,9 @@ namespace scfa::remote::wire
   class CDecalLaneReceiver
   {
   public:
-    /** `removed` and `added` get what the client's decal manager should drop and add. */
+    /**
+     * `removed` and `added` get what the client's decal manager should drop and add.
+     */
     void Apply(const SDecalLane& lane, std::vector<std::uint32_t>& removed, std::vector<const SDecalRecord*>& added);
 
     [[nodiscard]] std::size_t Held() const noexcept

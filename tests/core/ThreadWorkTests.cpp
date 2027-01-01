@@ -53,7 +53,9 @@
 
 namespace
 {
-  /** The urgency the system gives the calling thread; more is sooner. */
+  /**
+   * The urgency the system gives the calling thread; more is sooner.
+   */
   int Urgency()
   {
 #if SCFA_PLATFORM_MACOS // quality-of-service classes
@@ -63,7 +65,9 @@ namespace
 #endif
   }
 
-  /** The urgency of a fresh thread after `prepare`; what is set on this one would stay for the next test. */
+  /**
+   * The urgency of a fresh thread after `prepare`; what is set on this one would stay for the next test.
+   */
   int UrgencyAfter(
     const std::function<void()>& prepare
   )
@@ -76,7 +80,9 @@ namespace
     return urgency;
   }
 
-  /** The urgency of a fresh thread after SetThreadPriority(priority), read back from the system. */
+  /**
+   * The urgency of a fresh thread after SetThreadPriority(priority), read back from the system.
+   */
   int UrgencyOfPriority(
     const int priority
   )
@@ -86,7 +92,9 @@ namespace
     });
   }
 
-  /** The urgency of a fresh thread placed as `role`, read back from the system. */
+  /**
+   * The urgency of a fresh thread placed as `role`, read back from the system.
+   */
   int UrgencyOfRole(
     const moho::EThreadRole role
   )
@@ -122,7 +130,9 @@ TEST(
   EXPECT_EQ(UrgencyOfPriority(THREAD_PRIORITY_IDLE), kLoader);
 }
 
-// The simulation waits for its workers and the frame for its own: a lower one would hold the higher one up.
+/**
+ * The simulation waits for its workers and the frame for its own: a lower one would hold the higher one up.
+ */
 TEST(
   ThreadWork,
   AHelperIsAsUrgentAsTheThreadThatWaitsForIt
@@ -134,8 +144,10 @@ TEST(
   EXPECT_EQ(UrgencyOfRole(UserWorker), UrgencyOfRole(Main));
 }
 
-// The frame that a draw is missing from cannot wait until the simulation leaves a core free
-// (https://github.com/Draiget/scfa-re/issues/1059).
+/**
+ * The frame that a draw is missing from cannot wait until the simulation leaves a core free
+ * (https://github.com/Draiget/scfa-re/issues/1059).
+ */
 TEST(
   ThreadWork,
   APipelineThatAFrameMissesIsAsUrgentAsTheFrame
@@ -159,8 +171,10 @@ TEST(
 }
 
 #if !SCFA_PLATFORM_MACOS // scheduling policies and nice values
-// A lowered nice value cannot be taken back, and a frame may wait for the loader: it keeps its share and only never
-// takes the processor from a running thread.
+/**
+ * A lowered nice value cannot be taken back, and a frame may wait for the loader: it keeps its share and only never
+ * takes the processor from a running thread.
+ */
 TEST(
   ThreadWork,
   ALoaderTakesTheProcessorFromNoOne
@@ -192,8 +206,10 @@ TEST(
   }
 }
 
-// A child starts with its creator's policy: lowered by a loader, it is batch at its first call, and asking
-// for the frame there must still give it the ordinary policy, not success at batch.
+/**
+ * A child starts with its creator's policy: lowered by a loader, it is batch at its first call, and asking
+ * for the frame there must still give it the ordinary policy, not success at batch.
+ */
 TEST(
   ThreadWork,
   AChildOfALoweredThreadAsksForTheFrameAndGetsIt
@@ -213,7 +229,9 @@ TEST(
   EXPECT_EQ(childPolicy, SCHED_OTHER);
 }
 
-// A loader that wakes, as from a read, takes the processor again until the last frame that waits for it goes on.
+/**
+ * A loader that wakes, as from a read, takes the processor again until the last frame that waits for it goes on.
+ */
 TEST(
   ThreadWork,
   ALoaderIsOrdinaryWhileAFrameWaitsForIt
@@ -269,7 +287,9 @@ namespace
     return can;
   }
 
-  /** A loader that sleeps on another thread until its end, as one that reads a file. */
+  /**
+   * A loader that sleeps on another thread until its end, as one that reads a file.
+   */
   class SleepingLoader
   {
   public:
@@ -344,7 +364,9 @@ TEST(
   build.Hurry(); // done: there is no thread to lift
 }
 
-// The first frame that misses it can come before its thread has run, the next one does not.
+/**
+ * The first frame that misses it can come before its thread has run, the next one does not.
+ */
 TEST(
   ThreadWork,
   APipelineThatIsMissedBeforeItsThreadRunsIsLiftedByTheNextFrame
@@ -361,7 +383,9 @@ TEST(
   }).join();
 }
 
-// Two threads wait at once, and one gives up by an exception: the other still has its lift, whoever came first.
+/**
+ * Two threads wait at once, and one gives up by an exception: the other still has its lift, whoever came first.
+ */
 TEST(
   ThreadWork,
   ALoaderIsLiftedUntilTheLastOfTwoWaitingThreadsGoesOn
@@ -395,8 +419,10 @@ TEST(
   }
 }
 
-// The system refuses the first waiting thread to give the policy back: the next one does it, or the loader would stay
-// the simulation's equal for the rest of the game.
+/**
+ * The system refuses the first waiting thread to give the policy back: the next one does it, or the loader would stay
+ * the simulation's equal for the rest of the game.
+ */
 TEST(
   ThreadWork,
   APolicyThatCouldNotBeGivenBackIsGivenBackByTheNextLift
@@ -425,7 +451,9 @@ TEST(
   EXPECT_EQ(loader.Policy(), SCHED_BATCH);
 }
 
-// A first waiting thread that the system refuses the lift must not take it from the second one, which may have it.
+/**
+ * A first waiting thread that the system refuses the lift must not take it from the second one, which may have it.
+ */
 TEST(
   ThreadWork,
   AWaitingThreadLiftsWhatTheFirstOneCouldNot
@@ -455,7 +483,9 @@ TEST(
   EXPECT_EQ(loader.Policy(), SCHED_BATCH);
 }
 
-// A refusal must show in a player's log, but not once for each thread that packets arrive on.
+/**
+ * A refusal must show in a player's log, but not once for each thread that packets arrive on.
+ */
 TEST(
   ThreadWork,
   ARefusedNetworkThreadIsOneLineInTheLog
@@ -492,7 +522,9 @@ TEST(
   EXPECT_EQ(sTold, 1);
 }
 
-// `ps` and `pidof` find a program by its first thread's name.
+/**
+ * `ps` and `pidof` find a program by its first thread's name.
+ */
 TEST(
   ThreadWork,
   AThreadGetsItsNameAndTheProgramKeepsIts
@@ -518,7 +550,9 @@ TEST(
 #if SCFA_PLATFORM_MACOS // quality-of-service overrides
 namespace
 {
-  /** The scheduler's base priority of a fresh thread after `prepare`, alone and while a frame waits for it. */
+  /**
+   * The scheduler's base priority of a fresh thread after `prepare`, alone and while a frame waits for it.
+   */
   struct SPriorities
   {
     int alone = 0;
@@ -606,7 +640,9 @@ TEST(
   EXPECT_EQ(loader.after, loader.alone);
 }
 
-// A draw misses a pipeline that is being built ahead, and every frame says so until it is there.
+/**
+ * A draw misses a pipeline that is being built ahead, and every frame says so until it is there.
+ */
 TEST(
   ThreadWork,
   APipelineBuiltAheadGetsTheFramesPriorityWhenADrawMissesIt
@@ -642,7 +678,9 @@ TEST(
 }
 #endif
 
-// The process that prepares a replay's keyframes must not hold the viewer up, whatever its threads ask for.
+/**
+ * The process that prepares a replay's keyframes must not hold the viewer up, whatever its threads ask for.
+ */
 TEST(
   ThreadWork,
   AProgramStartedBehindGivesWayAndWorksInItsFolder
@@ -670,7 +708,9 @@ TEST(
 
 namespace
 {
-  /** The end of `child`, waited for here as the game never does. */
+  /**
+   * The end of `child`, waited for here as the game never does.
+   */
   std::string EndOf(
     const pid_t child
   )
@@ -725,7 +765,9 @@ TEST(
 }
 
 #if !SCFA_PLATFORM_MACOS // seccomp_unotify(2)
-// A slow disk can hold a program up before its first instruction. The viewer's frame must not wait for that.
+/**
+ * A slow disk can hold a program up before its first instruction. The viewer's frame must not wait for that.
+ */
 TEST(
   ThreadWork,
   AProgramThatIsHeldUpAtItsStartHoldsNobodyUp
@@ -788,11 +830,13 @@ TEST(
 }
 #endif
 
-// The threads the packet paths run on ask for the frame's class through the one placer
-// (PlaceNetworkThread, moho/core/ThreadPlacement.cpp): the ticker, the launcher link, the server's run
-// thread and the stall cover call it at their entry, and the engine hands it to netlink and to the client
-// link's pump thread. Whether netlink calls the placer it was handed, once on each of its threads, is
-// tested with netlink's own tests (tests/netlink/ThreadPlacerTests.cpp), which need no engine.
+/**
+ * The threads the packet paths run on ask for the frame's class through the one placer
+ * (PlaceNetworkThread, moho/core/ThreadPlacement.cpp): the ticker, the launcher link, the server's run
+ * thread and the stall cover call it at their entry, and the engine hands it to netlink and to the client
+ * link's pump thread. Whether netlink calls the placer it was handed, once on each of its threads, is
+ * tested with netlink's own tests (tests/netlink/ThreadPlacerTests.cpp), which need no engine.
+ */
 TEST(
   ThreadWork,
   ANetworkThreadStartsAsALoaderAndIsPlaced

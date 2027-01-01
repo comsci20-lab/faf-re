@@ -16,7 +16,9 @@
  */
 namespace scfa::release::notes
 {
-  /** Letters that the list of changes may take: GitHub refuses a page of more than 125,000, and the rest is short. */
+  /**
+   * Letters that the list of changes may take: GitHub refuses a page of more than 125,000, and the rest is short.
+   */
   inline constexpr std::size_t kMostOfChanges = 100'000;
 
   struct Entry
@@ -32,7 +34,9 @@ namespace scfa::release::notes
     std::vector<Entry> entries;
   };
 
-  /** What a version changed for the players. */
+  /**
+   * What a version changed for the players.
+   */
   struct Changes
   {
     std::string version;
@@ -40,14 +44,20 @@ namespace scfa::release::notes
     std::vector<Area> areas;
   };
 
-  /** Those that the commits tell of in `Player-Note: ...` and `Api-Note: ...`, oldest commit first, each once. */
+  /**
+   * Those that the commits tell of in `Player-Note: ...` and `Api-Note: ...`, oldest commit first, each once.
+   */
   [[nodiscard]] Changes
   ChangesOf(const std::string& version, const std::string& previous, const std::vector<Commit>& commits);
 
-  /** Those that a person has read through, docs/changelog/data/<version>.json. @throws Failure for one with a gap */
+  /**
+   * Those that a person has read through, docs/changelog/data/<version>.json. @throws Failure for one with a gap
+   */
   [[nodiscard]] Changes ChangesIn(const online::JsonNode& data);
 
-  /** The entries as the page shows them. Past <most> letters the list stops and links its page. */
+  /**
+   * The entries as the page shows them. Past <most> letters the list stops and links its page.
+   */
   [[nodiscard]] std::string WhatChanged(const Changes& changes, std::size_t most);
 
   struct Release
@@ -67,19 +77,29 @@ namespace scfa::release::notes
     std::string changed;                    ///< WhatChanged
   };
 
-  /** (name, processors) of each package in <digests> that only some computers run (cmake/settings/processors.cmake). */
+  /**
+   * (name, processors) of each package in <digests> that only some computers run (cmake/settings/processors.cmake).
+   */
   [[nodiscard]] std::vector<std::pair<std::string, std::string>>
   ForNewerProcessors(const std::string& tag, const std::string& digests);
 
-  /** What a player with a Mac has to know. */
+  /**
+   * What a player with a Mac has to know.
+   */
   [[nodiscard]] Words MacLines(const std::string& tag, const std::string& digests, bool notarized);
 
-  /** What the notes in the commits say, one a line, as `- ...`. */
+  /**
+   * What the notes in the commits say, one a line, as `- ...`.
+   */
   [[nodiscard]] Words PlayerNotes(const std::vector<Commit>& commits);
 
-  /** player-notes.md. */
+  /**
+   * player-notes.md.
+   */
   [[nodiscard]] std::string PlayerPage(const std::string& tag, const std::string& previous, const Words& notes);
 
-  /** notes.md. */
+  /**
+   * notes.md.
+   */
   [[nodiscard]] std::string ReleasePage(const Release& release);
 } // namespace scfa::release::notes

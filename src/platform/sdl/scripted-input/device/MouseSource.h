@@ -6,9 +6,13 @@
 
 namespace platform::window::test::steps
 {
-  /** @brief Device used only for native script submissions. Absolute SDL events still carry the global ID. */
+  /**
+   * @brief Device used only for native script submissions. Absolute SDL events still carry the global ID.
+   */
   [[nodiscard]] SDL_MouseID ScriptMouseId();
 
-  /** @brief Read only the script source on the SDL thread, before a release can fall back to a physical device. */
+  /**
+   * @brief Read only the script source on the SDL thread, before a release can fall back to a physical device.
+   */
   [[nodiscard]] SDL_MouseButtonFlags ScriptMouseButtons();
 } // namespace platform::window::test::steps

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include "VulkanLoader.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/gal/backends/common/BackendErrors.h"
 
 namespace scfa::gal::vulkan
@@ -215,6 +216,7 @@ namespace scfa::gal::vulkan
       bool taken = false;
       if (emptied != nullptr) {
         try {
+          const scfa::MayBeRefused without(scfa::RefusableRequest::ReleaseList);
           emptied->push_back(block->memory);
           taken = true;
         } catch (...) {

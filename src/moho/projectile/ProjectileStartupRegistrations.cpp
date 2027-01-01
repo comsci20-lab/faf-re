@@ -55,9 +55,11 @@ namespace moho
 {
   bool dbg_Projectile = false;
   scfa::RType* CProjectileAttributes::sType = nullptr;
-  // Both halves' `sType` storage is `inline static` on the templates in
-  // moho/misc/ManyToOneBroadcaster.h now; this file only registers them
-  // (register_ManyToOne{Broadcaster,Listener}_EProjectileImpactEvent_TypeInfo).
+  /**
+   * Both halves' `sType` storage is `inline static` on the templates in
+   * moho/misc/ManyToOneBroadcaster.h now; this file only registers them
+   * (register_ManyToOne{Broadcaster,Listener}_EProjectileImpactEvent_TypeInfo).
+   */
   CScrLuaMetatableFactory<Projectile> CScrLuaMetatableFactory<Projectile>::sInstance{};
 } // namespace moho
 
@@ -728,8 +730,10 @@ namespace moho
     return &binder;
   }
 
-  /// Added in our engine implementation: a script error for an infinite or undefined number, which would spread from
-  /// the projectile's movement to everything it touches.
+  /**
+   * Added in our engine implementation: a script error for an infinite or undefined number, which would spread from
+   * the projectile's movement to everything it touches.
+   */
   static void RequireFinite(
     LuaPlus::LuaState* const state,
     const char* const helpText,

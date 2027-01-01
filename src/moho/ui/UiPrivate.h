@@ -120,6 +120,7 @@
 #include "moho/ui/EMauiScrollAxisTypeInfo.h"
 #include "moho/ui/IUIManager.h"
 #include "moho/ui/SelectionDragger.h"
+#include "moho/ui/UiPlacement.h"
 #include "moho/unit/core/IUnit.h"
 #include "moho/unit/core/UserUnit.h"
 #include "moho/math/Box3.h"
@@ -495,8 +496,10 @@ namespace
   [[maybe_unused]] std::int32_t CountBitmapFramePatternEntries(const moho::CMauiBitmap* bitmap) noexcept;
   [[maybe_unused]] std::uint32_t EnableBitmapAnimationIfMultipleTextures(moho::CMauiBitmap* bitmap) noexcept;
 
-  /// The state a control's layout lazy vars are created in: the control's
-  /// Lua object's, or none.
+  /**
+   * The state a control's layout lazy vars are created in: the control's
+   * Lua object's, or none.
+   */
   [[maybe_unused]] [[nodiscard]] LuaPlus::LuaState* LuaStateOf(
     const LuaPlus::LuaObject* const luaObject
   ) noexcept
@@ -587,7 +590,9 @@ namespace
 
   using CMauiControlListNode = moho::TDatListItem<moho::CMauiControl, void>;
 
-  /// The control one node of a parent's `mChildrenList` is the base of.
+  /**
+   * The control one node of a parent's `mChildrenList` is the base of.
+   */
   [[maybe_unused]] [[nodiscard]] moho::CMauiControl* ControlFromParentListNode(
     CMauiControlListNode* node
   ) noexcept
@@ -732,27 +737,35 @@ namespace
   constexpr std::int32_t kPostDraggerRightButton = 3;
 } // namespace
 
-/// The dragger that owns the mouse until it is released or replaced. A
-/// weak link, so a dragger that deletes itself drops out of it.
+/**
+ * The dragger that owns the mouse until it is released or replaced. A
+ * weak link, so a dragger that deletes itself drops out of it.
+ */
 extern moho::WeakPtr<IMauiDragger> sCurrentDragger;
-/// Added in our engine implementation: the control the drag ends with (PostDragger's `owner`); empty for none.
+/**
+ * Added in our engine implementation: the control the drag ends with (PostDragger's `owner`); empty for none.
+ */
 extern moho::WeakPtr<moho::CMauiControl> sCurrentDraggerOwner;
 extern std::int32_t sCurrentDraggerKeycode;
 extern std::uint8_t sMouseIsCaptured;
-/// Added in our engine implementation: the mapper that took the capture, so that no other one lets it go at its end.
+/**
+ * Added in our engine implementation: the mapper that took the capture, so that no other one lets it go at its end.
+ */
 extern const moho::CMauiEventMapper* sMouseCaptureOwner;
 extern std::uint8_t sMouseIsScrubbing;
 extern POINT sMouseMoveStart;
 extern POINT sMouseScrubDelta;
 extern bool sInvertMidMouseScrub;
 extern POINT sMouseScrubAnchor;
-// Added in our engine implementation: where the latest
-// SetCursorPos(sMouseScrubAnchor) actually put the cursor, re-read after every
-// warp. Under DPI scaling, or when the anchor falls outside the window's
-// ClipCursor rect, the cursor lands elsewhere, and not always on the same spot;
-// measuring against the requested anchor counted that gap as mouse motion on
-// every warp (a tiny drag spun the camera by hundreds of pixels). Where the
-// warp lands exactly, this equals the anchor and nothing changes.
+/**
+ * Added in our engine implementation: where the latest
+ * SetCursorPos(sMouseScrubAnchor) actually put the cursor, re-read after every
+ * warp. Under DPI scaling, or when the anchor falls outside the window's
+ * ClipCursor rect, the cursor lands elsewhere, and not always on the same spot;
+ * measuring against the requested anchor counted that gap as mouse motion on
+ * every warp (a tiny drag spun the camera by hundreds of pixels). Where the
+ * warp lands exactly, this equals the anchor and nothing changes.
+ */
 extern POINT sMouseScrubLanded;
 
 extern fa::vector<moho::WeakPtr<moho::CMauiControl>> sInputCapture;
@@ -880,8 +893,10 @@ namespace
 // there).
 void func_OnCommandDragEnd(moho::SMauiEventData* eventData, std::int32_t commandId, LuaPlus::LuaState* state);
 
-// Forward declaration: defined later in this file (see its own doc comment
-// there).
+/**
+ * Forward declaration: defined later in this file (see its own doc comment
+ * there).
+ */
 [[maybe_unused]] static void func_OnCommandDragBegin(LuaPlus::LuaState* state);
 
 /**
@@ -1043,6 +1058,7 @@ static std::uint8_t func_SetMouseCapture(
   }
 
   (void)func_SetCurDragger(dragger);
+  moho::UI_DragStarts();
 
   if (originFrame != nullptr) {
     (void)func_SetMouseCapture(dragger != nullptr, originFrame->mEventHandler);
@@ -1079,8 +1095,10 @@ namespace ui_detail
   {
     return moho::sCurrentBuildQueue;
   }
-  /// One `AddCommandFeedbackBlip` mesh: shown for `mDuration` seconds, aged by
-  /// `UI_UpdateCommandFeedbackBlips`.
+  /**
+   * One `AddCommandFeedbackBlip` mesh: shown for `mDuration` seconds, aged by
+   * `UI_UpdateCommandFeedbackBlips`.
+   */
   struct SCommandFeedbackBlip final
   {
     moho::MeshInstance* mMeshInstance;

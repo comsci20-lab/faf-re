@@ -17,7 +17,9 @@ namespace scfa::replays
   {
     constexpr auto kWord = Option::Takes::Word;
 
-    /** Brings the map or the mod that the replay needs into <out>, from the cache when that has it whole. */
+    /**
+     * Brings the map or the mod that the replay needs into <out>, from the cache when that has it whole.
+     */
     void Gather(
       const Recorded& recorded,
       const fs::path& maps,

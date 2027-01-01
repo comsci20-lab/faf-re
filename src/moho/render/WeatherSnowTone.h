@@ -59,7 +59,9 @@ float3 WeatherSnowDisplay(float3 c, float packedCurve)
 
 namespace moho
 {
-  /** What snow is lit with: the map's light as the snow pass gets it, the hour's colour, the HDR curve packed. */
+  /**
+   * What snow is lit with: the map's light as the snow pass gets it, the hour's colour, the HDR curve packed.
+   */
   struct SnowLight
   {
     float sunUp = 1.0f; // the height of the direction to the sun, 0..1
@@ -71,7 +73,9 @@ namespace moho
     float packedCurve = 0.0f;
   };
 
-  /** `WeatherSnowDisplay` of the shaders. */
+  /**
+   * `WeatherSnowDisplay` of the shaders.
+   */
   [[nodiscard]] inline std::array<float, 3> WeatherSnowDisplay(
     const std::array<float, 3>& c,
     const float packedCurve

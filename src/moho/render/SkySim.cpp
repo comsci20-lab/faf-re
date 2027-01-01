@@ -171,7 +171,9 @@ namespace moho
     };
     static_assert(sizeof(SkySimConstants) == 432, "SkySimConstants matches the shader's cbuffer");
 
-    // Table sizes, as in SkySimShader.h.
+    /**
+     * Table sizes, as in SkySimShader.h.
+     */
     constexpr std::uint32_t kTransmittanceWidth = 256U;
     constexpr std::uint32_t kTransmittanceHeight = 64U;
     constexpr std::uint32_t kMultiScatterWidth = 32U;
@@ -181,12 +183,16 @@ namespace moho
     constexpr std::uint32_t kNoiseSize = 64U;
     constexpr std::uint32_t kHorizonBins = 32U;
 
-    /** The cloud layer, km over the ground. */
+    /**
+     * The cloud layer, km over the ground.
+     */
     constexpr float kCloudBottom = 1.5f;
     constexpr float kCloudTop = 3.2f;
     constexpr float kKilometresPerUnit = 0.02f;
 
-    /** The sun's angular radius at ren_SkySimSunSize 1, radians (about 1 degree, larger than the real 0.27). */
+    /**
+     * The sun's angular radius at ren_SkySimSunSize 1, radians (about 1 degree, larger than the real 0.27).
+     */
     constexpr float kSunRadius = 0.0175f;
   } // namespace
 
@@ -195,11 +201,15 @@ namespace moho
 
   namespace
   {
-    // The most a cloud takes of the sun's light: it spreads the rest over the sky, so ground under it is never dark.
+    /**
+     * The most a cloud takes of the sun's light: it spreads the rest over the sky, so ground under it is never dark.
+     */
     constexpr float kDarkestCloud = 0.3f;
 
-    // The share of open level ground's light that the sun gives (the rest is the sky's): what a cloud in front of the
-    // sun takes away.
+    /**
+     * The share of open level ground's light that the sun gives (the rest is the sky's): what a cloud in front of the
+     * sun takes away.
+     */
     float SunShareOnOpenGround()
     {
       const IWldTerrainRes* const terrain = REN_GetTerrainRes();
@@ -210,7 +220,9 @@ namespace moho
       return 1.0f - (0.3f * left[0] + 0.59f * left[1] + 0.11f * left[2]);
     }
 
-    // The clouds' noise as SkySimShader.h's LatticeHash, ValueNoise and Fbm make it.
+    /**
+     * The clouds' noise as SkySimShader.h's LatticeHash, ValueNoise and Fbm make it.
+     */
     float LatticeHash(
       const std::uint32_t x,
       const std::uint32_t y,
@@ -260,7 +272,9 @@ namespace moho
       return sum / total;
     }
 
-    // The cloud between the sun and the ground at `x`, `z` (km), as CloudShadowCS sums it: its optical depth.
+    /**
+     * The cloud between the sun and the ground at `x`, `z` (km), as CloudShadowCS sums it: its optical depth.
+     */
     float CloudAlongSun(
       const float x,
       const float z,
@@ -724,7 +738,64 @@ namespace moho
     return cover;
   }
 
+  void SkySim::PrepareCloudShadows(
+    const GeomCamera3& camera,
+    const Shadow* const shadow,
+    const bool keepSun
+  )
+  {
+    const bool any = WriteShadowTerms(camera, shadow, keepSun);
+    mShadowPass.Write(any, true);
+  }
+
+  scfa::gal::GpuBuffer* SkySim::TakeCloudShadows(
+    const int x,
+    const int y,
+    const int width,
+    const int height
+  ) noexcept
+  {
+    if (!mShadowPass.CanTake()) {
+      return nullptr;
+    }
+    // the terms lie over the view the sky was drawn for
+    SkySimConstants last{};
+    std::memcpy(static_cast<void*>(&last), mLastConstants.data(), sizeof(last));
+    const float view[4] = {
+      static_cast<float>(x), static_cast<float>(y), static_cast<float>(width), static_cast<float>(height)
+    };
+    if (!std::ranges::equal(view, last.viewRect)) {
+      return nullptr;
+    }
+    mShadowPass.Take();
+    return mShadowTerms.get();
+  }
+
   void SkySim::RenderCloudShadows(
+    const GeomCamera3& camera,
+    const Shadow* const shadow,
+    const bool keepSun
+  )
+  {
+    if (!mShadowPass.WrittenAhead()) {
+      const bool any = WriteShadowTerms(camera, shadow, keepSun);
+      mShadowPass.Write(any, false);
+    }
+    if (!mShadowPass.Finish()) {
+      return;
+    }
+    const scfa::gal::RenderProfileScope profile("SkySimCloudShadows"); // FAF instrumentation
+    scfa::gal::GpuDrawCall draw{};
+    draw.program = mShadowBlendProgram.get();
+    draw.bindings.constants = mLastConstants.data(); // it reads the view's place alone
+    draw.bindings.constantBytes = static_cast<std::uint32_t>(mLastConstants.size());
+    draw.bindings.readBuffers[1] = mShadowTerms.get();
+    draw.vertexCountPerInstance = 3U;
+    draw.instanceCount = 1U;
+    mDevice->DrawGpuProgram(draw);
+  }
+
+  bool SkySim::WriteShadowTerms(
     const GeomCamera3& camera,
     const Shadow* const shadow,
     const bool keepSun
@@ -737,7 +808,7 @@ namespace moho
       (!keepSun || ren_SkySim == 0 || !mSupported || mShadowProgram == nullptr ||
        mLastConstants.size() != sizeof(SkySimConstants))
     ) {
-      return;
+      return false;
     }
     SkySimConstants constants{};
     std::memcpy(static_cast<void*>(&constants), mLastConstants.data(), sizeof(constants));
@@ -766,7 +837,7 @@ namespace moho
     const auto halfWidth = static_cast<std::uint32_t>(std::ceil(constants.viewRect[2] * 0.5f));
     const auto halfHeight = static_cast<std::uint32_t>(std::ceil(constants.viewRect[3] * 0.5f));
     if (halfWidth == 0U || halfHeight == 0U) {
-      return;
+      return false;
     }
     const std::uint32_t needed = halfWidth * halfHeight;
     if (mShadowTerms == nullptr || needed > mShadowTermsCapacity) {
@@ -778,7 +849,7 @@ namespace moho
       mShadowTerms = mDevice->CreateGpuBuffer(desc);
       mShadowTermsCapacity = mShadowTerms != nullptr ? needed : 0U;
       if (mShadowTerms == nullptr) {
-        return;
+        return false;
       }
     }
     const scfa::gal::RenderProfileScope profile("SkySimCloudShadows"); // FAF instrumentation
@@ -797,17 +868,7 @@ namespace moho
     mDevice->DispatchGpuProgram(dispatch);
 
     mSunOnGround = true;
-    if (!shadows) {
-      return;
-    }
-    scfa::gal::GpuDrawCall draw{};
-    draw.program = mShadowBlendProgram.get();
-    draw.bindings.constants = &constants;
-    draw.bindings.constantBytes = sizeof(constants);
-    draw.bindings.readBuffers[1] = mShadowTerms.get();
-    draw.vertexCountPerInstance = 3U;
-    draw.instanceCount = 1U;
-    mDevice->DrawGpuProgram(draw);
+    return shadows;
   }
 
   bool SkySim::RenderClouds()

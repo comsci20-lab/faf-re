@@ -9,7 +9,9 @@ namespace moho::environment
 {
   namespace
   {
-    /** A whole number from `low` to `high`, or `otherwise` for text that is none. */
+    /**
+     * A whole number from `low` to `high`, or `otherwise` for text that is none.
+     */
     [[nodiscard]] std::uint32_t WholeNumber(
       const std::string_view text,
       const std::uint32_t low,
@@ -23,7 +25,9 @@ namespace moho::environment
       return problem == std::errc{} && at == end && value >= low && value <= high ? value : otherwise;
     }
 
-    /** 0 to 1 from a number, the same on every system. */
+    /**
+     * 0 to 1 from a number, the same on every system.
+     */
     [[nodiscard]] float Share(
       std::uint32_t v
     ) noexcept

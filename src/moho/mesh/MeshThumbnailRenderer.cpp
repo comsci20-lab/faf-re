@@ -89,7 +89,9 @@ namespace
     return ::new (destination) moho::MeshThumbnail(source);
   }
 
-  /** Allocates one node and inserts it before `position`. The freshly allocated node is value-initialized. */
+  /**
+   * Allocates one node and inserts it before `position`. The freshly allocated node is value-initialized.
+   */
   void InsertBefore(
     moho::MeshThumbnailQueue& queue,
     moho::MeshThumbnailNode* const position,

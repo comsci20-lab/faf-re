@@ -54,6 +54,12 @@ on:
       job_minutes:
         description: Minutes each job plays (fewer = more, shorter jobs; at most 300)
         default: "300"
+      sim_workers:
+        description: The sim's helper threads (/simworkers; perf has its own, perf_workers). With 1, the unit ticks ahead never start
+        default: "1"
+      engine_args:
+        description: More switches for headless, e.g. /con sim_UnitTicksAheadMin=1;sim_ReconTickAheadMin=1
+        default: ""
       perf:
         description: Also time every replay (one at a time per job; beat p50/p99, Lua collections, CPU, memory; report perf.html)
         type: boolean
@@ -199,9 +205,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/replays
-      # The probe of --load-trace is a script (tools/simspeed/mkprobe.py).
-      - if: inputs.perf && inputs.load_trace
-        uses: $/.github/actions/python
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: headless
@@ -254,13 +257,16 @@ jobs:
           SPY_CHECK: ${{ inputs.spy_check }}
           PERF: ${{ inputs.perf }}
           PERF_WORKERS: ${{ inputs.perf_workers || '0' }}
+          SIM_WORKERS: ${{ inputs.sim_workers || '1' }}
+          ENGINE_ARGS: ${{ inputs.engine_args }}
           LOAD_TRACE: ${{ inputs.load_trace }}
         run: |
           mkdir -p cache/replays cache/maps cache/m28
           options=()
           if [ "$ORACLE_CHECK" = true ]; then options+=(--oracle-check); fi
           if [ "$SPY_CHECK" = true ]; then options+=(--spy-check); fi
-          if [ "$PERF" = true ]; then options+=(--perf --simworkers "$PERF_WORKERS"); fi
+          if [ "$PERF" = true ]; then options+=(--perf --simworkers "$PERF_WORKERS"); else options+=(--simworkers "$SIM_WORKERS"); fi
+          if [ -n "$ENGINE_ARGS" ]; then options+=(--engine-args "$ENGINE_ARGS"); fi
           if [ "$PERF" = true ] && [ "$LOAD_TRACE" = true ]; then options+=(--load-trace); fi
           build/replays-tool/scfa_replays shard --plan plan.json --shard "$SHARD" --headless bin/headless \
             --pack game --replays cache/replays --maps cache/maps --m28 cache/m28 --work work \
@@ -302,7 +308,7 @@ jobs:
           build/replays-tool/scfa_replays report --plan plan.json --results results
           ${{ inputs.after_run != '' && '--after after' || '' }}
           --expected tools/parity-data/expected/$GAME_VERSION.json --out report --no-fail
-          --title "Replay parity: ${{ inputs.ref || 'master' }}, set ${{ inputs.set || 'nightly' }}${{ inputs.batch && inputs.batch != '1/1' && format(' batch {0}', inputs.batch) || '' }}, game version $GAME_VERSION${{ inputs.after_run != '' && format(', after run {0}', inputs.after_run) || '' }}"
+          --title "Replay parity: ${{ inputs.ref || 'master' }}, set ${{ inputs.set || 'nightly' }}${{ inputs.batch && inputs.batch != '1/1' && format(' batch {0}', inputs.batch) || '' }}, game version $GAME_VERSION, /simworkers ${{ inputs.perf && (inputs.perf_workers || '0') || inputs.sim_workers || '1' }} ${{ inputs.engine_args }}${{ inputs.after_run != '' && format(', after run {0}', inputs.after_run) || '' }}"
       - if: inputs.perf && inputs.perf_base_run != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

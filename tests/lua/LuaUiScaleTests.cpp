@@ -71,7 +71,9 @@ namespace
       Start();
     }
 
-    /** The Lua file at `path` from the launcher's folder. */
+    /**
+     * The Lua file at `path` from the launcher's folder.
+     */
     static std::string TextOf(
       const std::string& path
     )
@@ -81,7 +83,9 @@ namespace
       return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     }
 
-    /** The Lua file at `path` from the hook folder (data/scfa/lua). */
+    /**
+     * The Lua file at `path` from the hook folder (data/scfa/lua).
+     */
     static std::string HookTextOf(
       const std::string& path
     )
@@ -91,7 +95,9 @@ namespace
       return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     }
 
-    /** Loads the module anew, as the game's start does. */
+    /**
+     * Loads the module anew, as the game's start does.
+     */
     void Start()
     {
       Run(module);
@@ -101,8 +107,10 @@ namespace
     std::string module;
   };
 
-  // A window of 2316 by 1080 pixels on a phone that draws everything at 2.8125 of its size, and one of 3088 by 1440 at
-  // 3.75: the same glass, sharper.
+  /**
+   * A window of 2316 by 1080 pixels on a phone that draws everything at 2.8125 of its size, and one of 3088 by 1440 at
+   * 3.75: the same glass, sharper.
+   */
   constexpr const char* kPhone = R"(
     function Touch_Screen() return true end
     function Window(wide, high, display)
@@ -128,6 +136,28 @@ namespace
     end
     function Width(control) return rawget(control, 'Width')[4]() end
   )";
+
+  TEST_F(
+    LuaUiScale,
+    WheelOnTabletUsesOnlyAutomaticMatchScale
+  )
+  {
+    Run(kPhone);
+    Run(R"(
+      Window(2560, 1536, 1.875)
+      options.touch_scheme='griff_radial'
+      function Touch_SetHud(value) hud=value end
+    )");
+    Start();
+    Run("BeginScreen(false)");
+    EXPECT_EQ(Num("return layout"), 1.75);
+    EXPECT_EQ(Num("return hud"), 1.75);
+    EXPECT_EQ(Num("return options.ui_scale"), 1.25);
+    Run("options.touch_scheme='griff_enhanced' BeginScreen(false)");
+    EXPECT_EQ(Num("return layout"), 1.25);
+    Run("options.touch_scheme='griff_radial' options.ui_scale_auto=false BeginScreen(false)");
+    EXPECT_EQ(Num("return layout"), 1.25);
+  }
 
   TEST_F(
     LuaUiScale,
@@ -171,8 +201,11 @@ namespace
     EXPECT_EQ(Num("return options.ui_scale"), 1.25);
   }
 
-  // The options dialog calls the `set` of both pre-game sizes when Apply is pressed: one rebuild follows, a frame
-  // later, and none at startup or in a match; a background battle hands the rebuild to the launcher's return path.
+  /**
+   * The options dialog calls the `set` of both pre-game sizes when Apply is pressed: one rebuild follows, a frame
+   * later, and none at startup or in a match; over a loading or running background battle the scale applies in place
+   * without leaving the battle.
+   */
   TEST_F(
     LuaUiScale,
     AChosenMenuSizeAppliesOnceAndOnlyInTheMenus
@@ -187,12 +220,24 @@ namespace
     Run("OnMenuChosen('menu_scale', 1.5) OnMenuChosen('menu_text_scale', 0)");
     EXPECT_EQ(Num("return table.getn(threads)"), 1.0);
     Run("threads[1]()");
-    EXPECT_EQ(Str("return table.concat(leaves, ',')"), "Options");
+    EXPECT_EQ(Str("return table.concat(leaves, ',')"), "");
     EXPECT_EQ(Num("return layout"), 1.5);
+    EXPECT_EQ(Num("return launcherRebuilds"), 0.0);
 
-    // Over a background battle the launcher's return path rebuilds, so the scale isn't applied here.
-    Run("threads = {} battleOwnsScreen = true options.menu_scale = 1 OnMenuChosen('menu_scale', 1) threads[1]()");
-    EXPECT_EQ(Num("return layout"), 1.5);
+    // Over a running background battle the launcher rebuilds in place without calling Battle.Leave.
+    Run("threads = {} active = true inBattle = true options.menu_scale = 1 OnMenuChosen('menu_scale', 1) threads[1]()");
+    EXPECT_EQ(Str("return table.concat(leaves, ',')"), "");
+    EXPECT_EQ(Num("return layout"), 1.0);
+    EXPECT_EQ(Num("return launcherRebuilds"), 1.0);
+
+    // While the background battle is still loading the new scale is saved without tearing down the load.
+    Run(
+      "threads = {} active = false inBattle = false battleLoading = true launcherRebuilds = 0 "
+      "options.menu_scale = 1.25 OnMenuChosen('menu_scale', 1.25) threads[1]()"
+    );
+    EXPECT_EQ(Str("return table.concat(leaves, ',')"), "");
+    EXPECT_EQ(Num("return layout"), 1.25);
+    EXPECT_EQ(Num("return launcherRebuilds"), 0.0);
   }
 
   TEST_F(
@@ -214,8 +259,10 @@ namespace
     EXPECT_EQ(Num("return layout"), 2);
   }
 
-  // A first start has no profile until the launcher's page has made one: nothing can be kept yet, and the page is
-  // already as large as the player will find it afterwards.
+  /**
+   * A first start has no profile until the launcher's page has made one: nothing can be kept yet, and the page is
+   * already as large as the player will find it afterwards.
+   */
   TEST_F(
     LuaUiScale,
     BeforeAProfileTheDisplayDecidesAndTheNewProfileKeepsIt
@@ -237,7 +284,9 @@ namespace
     EXPECT_EQ(Num("return options.ui_scale"), 1.5);
   }
 
-  // FAF's panels covered most of a phone's map at the scale its menus have.
+  /**
+   * FAF's panels covered most of a phone's map at the scale its menus have.
+   */
   TEST_F(
     LuaUiScale,
     ATouchScreensMatchIsAtTwoThirdsOfTheMenusScale
@@ -269,8 +318,10 @@ namespace
     EXPECT_EQ(Num("return options.menu_scale"), 1.5);
   }
 
-  // A phone's profile from before the match had a scale of its own followed the display at the menus' scale: the next
-  // start gives the match two thirds of it and leaves the menus as they were.
+  /**
+   * A phone's profile from before the match had a scale of its own followed the display at the menus' scale: the next
+   * start gives the match two thirds of it and leaves the menus as they were.
+   */
   TEST_F(
     LuaUiScale,
     APhonesProfileThatFollowsTheDisplayTakesTheMatchsScaleAtTheNextStart
@@ -305,8 +356,10 @@ namespace
     EXPECT_EQ(Num("return layout"), 2);
   }
 
-  // FAF's dialogs with one layout for every window are laid out at the scale that fits and keep it, whatever is worked
-  // out later and whatever scale the interface has then.
+  /**
+   * FAF's dialogs with one layout for every window are laid out at the scale that fits and keep it, whatever is worked
+   * out later and whatever scale the interface has then.
+   */
   TEST_F(
     LuaUiScale,
     ADialogLargerThanTheWindowIsLaidOutToFitAndStaysSo
@@ -334,8 +387,10 @@ namespace
     EXPECT_EQ(Num("return Width(roomy.children[1])"), 200);
   }
 
-  // The orders panel has one grid for the whole match. Its items kept the old scale's size, so at a smaller one the
-  // second row, Overcharge among it, no longer fitted.
+  /**
+   * The orders panel has one grid for the whole match. Its items kept the old scale's size, so at a smaller one the
+   * second row, Overcharge among it, no longer fitted.
+   */
   TEST_F(
     LuaUiScale,
     AGridShowsAsManyItemsAtASmallerScale
@@ -369,7 +424,9 @@ namespace
     EXPECT_EQ(Num("return grid.shown"), 2);
   }
 
-  // A grid of a fixed size keeps how many items fit cached, and a hidden grid's items would draw over its hidden panel.
+  /**
+   * A grid of a fixed size keeps how many items fit cached, and a hidden grid's items would draw over its hidden panel.
+   */
   TEST_F(
     LuaUiScale,
     AFixedSizeGridCountsItsItemsAgainAndAHiddenOneIsLaidOutWhenShown
@@ -426,7 +483,9 @@ namespace
     EXPECT_EQ(Num("return hidden.laidOut or 0"), 0);
   }
 
-  // FAF's orders panel hides itself in the five frames after a layout pass, and units selected by then left it hidden.
+  /**
+   * FAF's orders panel hides itself in the five frames after a layout pass, and units selected by then left it hidden.
+   */
   TEST_F(
     LuaUiScale,
     TheSelectionComesBackOnceTheLastLayoutPassShowsTheOrders
@@ -655,6 +714,8 @@ namespace
               return build()
             end,
           }
+        elseif path == '/scfa/modules/lua/ui/windowlook.lua' then
+          return { Now = function() return 'original' end }
         elseif path == '/lua/ui/uiutil.lua' then
           return { MakeInputModal = function(c) return c end }
         end
@@ -682,5 +743,109 @@ namespace
     EXPECT_TRUE(Bool("return ScfaIsOpen()"));
     Run("dlg:OnDestroy() dlg:OnDestroy()");
     EXPECT_FALSE(Bool("return ScfaIsOpen()"));
+  }
+
+  /**
+   * The options window (game/windowspot.lua) on a picture of 2560 by 1536 pixels.
+   */
+  constexpr const char* kSpot = R"(
+    local baseImport = import
+    function import(path)
+      local module = baseImport(path)
+      if path == '/lua/maui/layouthelpers.lua' then
+        module.InvScaleNumber = function(number) return math.ceil(number / layout) end
+      end
+      return module
+    end
+    function Pixels(value)
+      return setmetatable({ Set = function(self, to) self.value = to end, value = value },
+        { __call = function(self) return self.value end })
+    end
+    root = { Left = Pixels(0), Top = Pixels(0), Width = Pixels(2560), Height = Pixels(1536) }
+    panel = { Left = Pixels(0), Top = Pixels(0), Width = Pixels(0), Height = Pixels(0) }
+    function Rests()
+      return panel.Left() .. ' ' .. panel.Top() .. ' ' .. panel.Width() .. ' ' .. panel.Height()
+    end
+  )";
+
+  TEST_F(
+    LuaUiScale,
+    TheOptionsWindowStaysOnTheScreenAtALargerScale
+  )
+  {
+    Run(kSpot);
+    Run(TextOf("/../game/windowspot.lua"));
+    // In the middle at 125 %, then larger about it.
+    Run("layout = 1.25 spot = New(832, 576, 608, 326) Fit(spot, root, panel)");
+    EXPECT_EQ(Str("return Rests()"), "760 407 1040 720");
+    Run("layout = 2 Fit(spot, root, panel)");
+    EXPECT_EQ(Str("return Rests()"), "448 191 1664 1152");
+    // As large as the screen at most, and back to its own size.
+    Run("layout = 3 Fit(spot, root, panel)");
+    EXPECT_EQ(Str("return Rests()"), "32 0 2496 1536");
+    Run("layout = 1.25 Fit(spot, root, panel)");
+    EXPECT_EQ(Str("return Rests()"), "760 408 1040 720");
+    // The player put it into the lower right corner: it grows from there.
+    Run("Move(spot, root, 1520, 816, 1040, 720) layout = 2 Fit(spot, root, panel)");
+    EXPECT_EQ(Str("return Rests()"), "896 384 1664 1152");
+    // And resized it: that size counts from then on.
+    Run("Move(spot, root, 0, 0, 1800, 1000) layout = 1 Fit(spot, root, panel)");
+    EXPECT_EQ(Str("return Rests()"), "450 250 900 500");
+    // A smaller window of the game.
+    Run("root.Width, root.Height = Pixels(860), Pixels(410) Fit(spot, root, panel)");
+    EXPECT_EQ(Str("return Rests()"), "0 0 860 410");
+    // Moved where it is as large as the screen: its own size is kept for the next opening. A new width is only that.
+    Run("function Kept() local l, t, w, h = Units(spot) return l .. ' ' .. t .. ' ' .. w .. ' ' .. h end");
+    Run("Move(spot, root, 10, 20, 860, 410)");
+    EXPECT_EQ(Str("return Kept()"), "10 20 900 500");
+    Run("Move(spot, root, 10, 20, 700, 410)");
+    EXPECT_EQ(Str("return Kept()"), "10 20 700 500");
+  }
+
+  TEST_F(
+    LuaUiScale,
+    TheOpenOptionsWindowHearsOfEachNewScaleAndWindowSize
+  )
+  {
+    Run(R"(
+      fitted, laid = 0, 0
+      local baseImport = import
+      function import(path)
+        if path == '/lua/ui/uiutil.lua' then
+          return { currentLayout = 'bottom' }
+        elseif path == '/lua/ui/game/gamemain.lua' then
+          return { SetLayout = function() laid = laid + 1 end }
+        end
+        return baseImport(path)
+      end
+      function GetNumRootFrames() return 1 end
+      function GetFrame()
+        return { ApplyFunction = function() end, Width = function() return 2560 end, Height = function() return 1536 end }
+      end
+      function GetSelectedUnits() end
+      function WorldIsLoading() return false end
+      active = true
+      BeginScreen(false)
+    )");
+    // Nothing of the game's menu is loaded yet.
+    Run("Apply(1)");
+    EXPECT_EQ(Num("return laid"), 1.0);
+    // After the HUD's layout pass, which goes over the whole interface.
+    Run(R"(
+      __modules = { ['/scfa/modules/lua/ui/game/gamemenu.lua'] = {
+        RefitOptions = function() fitted = fitted + 1 laidBefore = laid end } }
+      Apply(2)
+    )");
+    EXPECT_EQ(Num("return fitted"), 1.0);
+    EXPECT_EQ(Num("return laidBefore"), 2.0);
+    // The window's size changed and its scale didn't, then both did.
+    Run("options.ui_scale = 2 OnWindowResized()");
+    EXPECT_EQ(Num("return fitted"), 2.0);
+    Run("options.ui_scale = 1.5 OnWindowResized()");
+    EXPECT_EQ(Num("return fitted"), 3.0);
+    // Over a lobby: no game, and no main menu that a new scale builds again.
+    Run("active = false BeginScreen(true) options.menu_scale = 1 Apply(1)");
+    EXPECT_EQ(Num("return fitted"), 4.0);
+    EXPECT_EQ(Num("return laid"), 3.0);
   }
 } // namespace

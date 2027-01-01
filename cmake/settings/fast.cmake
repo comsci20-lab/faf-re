@@ -86,7 +86,7 @@ set(SCFA_INTERPRETER_SOURCES lua/LuaObject.cpp) # below src
 scfa_setting(interpreter-jumps compile "an instruction of the Lua interpreter jumps to the next without guessing it"
   FOR interpreter WHEN PROFILE
   X64 -mllvm=-disable-vp
-  ARM64 "-- the interpreter is one large function there (https://github.com/Draiget/scfa-re/blob/master/src/lua/LuaObjectBaseLib.inl)"
+  ARM64 -mllvm=-disable-vp
   X86 "-- the interpreter is one large function there (https://github.com/Draiget/scfa-re/blob/master/src/lua/LuaExecuteTail.inl)")
 
 scfa_setting(cold-code compile "code that no recorded game ran stands apart from the hot code" FOR everything WHEN PROFILE

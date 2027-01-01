@@ -182,11 +182,30 @@ jobs:
           path: cache/replays/index.jsonl
           retention-days: 1 # a hand-over: the job `assets` joins them
 
+  # The new replays and the new maps beside all the old ones are more than GitHub keeps.
+  replaced:
+    needs: replays
+    if: >-
+      always() && needs.replays.result != 'cancelled' &&
+      github.repository == 'Draiget/scfa-re' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # the checkout
+      actions: write # deletes entries
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/replaced-entries
+        with:
+          token: ${{ github.token }}
+
   # The top and retail maps (stripped), the M28AI versions the ready replays need, and every
   # bucket's index in one file for `scfa_replays plan`.
   assets:
     cache-mode: write
-    needs: replays
+    needs: [replays, replaced]
     if: github.repository == 'Draiget/scfa-re' && (always() && needs.replays.result != 'cancelled')
     runs-on: ubuntu-26.04
     steps:

@@ -15,7 +15,9 @@ namespace
   class LuaRendererOption : public scfa_lua_tests::LuaFixture
   {
   protected:
-    /** Runs the hook on a Video tab with `items`, in a build whose renderers are `renderers` (Lua tables). */
+    /**
+     * Runs the hook on a Video tab with `items`, in a build whose renderers are `renderers` (Lua tables).
+     */
     void Load(
       const std::string& renderers,
       const std::string& items

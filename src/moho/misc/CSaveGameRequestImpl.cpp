@@ -39,8 +39,10 @@ namespace
 
   constexpr std::size_t kUtf16HeaderTextCopyLimit = 2047;
 
-  /// UTF-16 code units of a wide string: the units themselves where wchar_t is UTF-16
-  /// (Windows), surrogate pairs for code points past U+FFFF where it is UTF-32 (plan WPL.6, C4).
+  /**
+   * UTF-16 code units of a wide string: the units themselves where wchar_t is UTF-16
+   * (Windows), surrogate pairs for code points past U+FFFF where it is UTF-32 (plan WPL.6, C4).
+   */
   [[nodiscard]] std::u16string WideToUtf16(
     const std::wstring& source
   )

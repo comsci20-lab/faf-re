@@ -38,7 +38,9 @@ namespace
 {
   constexpr int kThreads = 8;
 
-  /** Registered on construction (LogTarget(true)); counts the messages that carry the text. */
+  /**
+   * Registered on construction (LogTarget(true)); counts the messages that carry the text.
+   */
   class CountingTarget final : public scfa::LogTarget
   {
   public:
@@ -74,7 +76,9 @@ namespace
     int mCount = 0;
   };
 
-  /** Starts `kThreads` threads that wait for each other, then each runs `body(index)`. */
+  /**
+   * Starts `kThreads` threads that wait for each other, then each runs `body(index)`.
+   */
   template <class Body>
   void RunTogether(
     Body body
@@ -139,7 +143,9 @@ TEST_F(
   EXPECT_EQ(moho::res_EnumOrderFuzz, 3);
 }
 
-// Placement 0 lets the OS decide, so no thread of the test program is pinned.
+/**
+ * Placement 0 lets the OS decide, so no thread of the test program is pinned.
+ */
 TEST_F(
   FirstUseSettings,
   WorkersStartingTogetherFillInOnePlacement
@@ -155,7 +161,9 @@ TEST_F(
   EXPECT_EQ(moho::sys_ThreadPlacement, 0);
 }
 
-// Without the thread checker a fault shows in some runs only: a name that is empty or cut short.
+/**
+ * Without the thread checker a fault shows in some runs only: a name that is empty or cut short.
+ */
 TEST_F(
   FirstUseSettings,
   EveryThreadGetsTheWholeDiagnosticsLogName
@@ -171,7 +179,9 @@ TEST_F(
   }
 }
 
-// As above: a fault shows in some runs only.
+/**
+ * As above: a fault shows in some runs only.
+ */
 TEST_F(
   FirstUseSettings,
   EveryThreadGetsTheWholeNewestReportName
@@ -187,7 +197,9 @@ TEST_F(
   }
 }
 
-// Who asks while the next report is being named gets the last one's names, both of them whole.
+/**
+ * Who asks while the next report is being named gets the last one's names, both of them whole.
+ */
 TEST(
   ReportNames,
   TheLastReportsNamesStayUntilTheNextOnesAreWhole
@@ -217,7 +229,9 @@ TEST(
   EXPECT_STREQ(first.report, "first.txt"); // for who still reads it
 }
 
-// A crash in the middle of making the text asks for it again on the same thread.
+/**
+ * A crash in the middle of making the text asks for it again on the same thread.
+ */
 TEST(
   FirstUseText,
   AskedForWhileItIsMadeItIsMadeOnceMoreBesideIt
@@ -244,7 +258,9 @@ TEST(
   EXPECT_EQ(made, 2);
 }
 
-// The maker is held until every other thread has its answer: were they to wait for it, nobody would go on.
+/**
+ * The maker is held until every other thread has its answer: were they to wait for it, nobody would go on.
+ */
 TEST(
   FirstUseText,
   NoThreadWaitsForTheOneThatMakesIt
@@ -285,7 +301,9 @@ TEST(
   }
 }
 
-// Shows a fault only under the thread checker.
+/**
+ * Shows a fault only under the thread checker.
+ */
 TEST_F(
   FirstUseSettings,
   EveryThreadGetsTheSameWaitHandleSet

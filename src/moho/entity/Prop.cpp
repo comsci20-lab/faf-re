@@ -645,6 +645,13 @@ namespace moho
       SyncInterface(syncData);
     }
 
+    if (IsAtRest()) {
+      UnlinkDirty();
+    }
+  }
+
+  bool Prop::IsAtRest() const noexcept
+  {
     const bool samePosition = mVarDat.mCurTransform.pos_.x == mVarDat.mLastTransform.pos_.x &&
       mVarDat.mCurTransform.pos_.y == mVarDat.mLastTransform.pos_.y &&
       mVarDat.mCurTransform.pos_.z == mVarDat.mLastTransform.pos_.z;
@@ -652,9 +659,7 @@ namespace moho
       mVarDat.mCurTransform.orient_.y == mVarDat.mLastTransform.orient_.y &&
       mVarDat.mCurTransform.orient_.z == mVarDat.mLastTransform.orient_.z &&
       mVarDat.mCurTransform.orient_.w == mVarDat.mLastTransform.orient_.w;
-    if (samePosition && sameOrientation) {
-      UnlinkDirty();
-    }
+    return samePosition && sameOrientation;
   }
 
   float Prop::GetUniformScale() const

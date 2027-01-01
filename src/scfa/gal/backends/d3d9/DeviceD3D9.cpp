@@ -3,7 +3,9 @@
 #include "scfa/gal/backends/d3d9/D3D9Private.h"
 
 #include <memory>
+#include <utility>
 
+#include "scfa/core/containers/String.h"
 #include "scfa/core/utils/Logging.h"
 
 namespace scfa::gal
@@ -21,9 +23,13 @@ namespace scfa::gal
     constexpr std::uint32_t kAtiDeviceRadeonX800 = 10626U;
     constexpr std::uint32_t kAtiDeviceRadeonX850 = 10658U;
     constexpr std::uint32_t kAtiDeviceRadeonX1650 = 10754U;
-    // ATI's instancing switch: a surface format check for FOURCC 'INST'.
+    /**
+     * ATI's instancing switch: a surface format check for FOURCC 'INST'.
+     */
     constexpr D3DFORMAT kInstancingFourCC = static_cast<D3DFORMAT>(MAKEFOURCC('I', 'N', 'S', 'T'));
-    // bounds check (zero is rejected before the lookup).
+    /**
+     * bounds check (zero is rejected before the lookup).
+     */
     constexpr D3DPRIMITIVETYPE kTopologyPrimitiveTypes[6] = {
       D3DPT_POINTLIST,
       D3DPT_POINTLIST,
@@ -64,7 +70,9 @@ namespace scfa::gal
     std::uint32_t FormatToD3DFormat(std::uint32_t formatToken);
     std::uint32_t FormatGalToD3D(std::uint32_t mohoFormat);
 
-    // save paths index it directly.
+    /**
+     * save paths index it directly.
+     */
     constexpr D3DXIMAGE_FILEFORMAT kD3DXImageFileFormats[5] = {
       D3DXIFF_BMP,
       D3DXIFF_JPG,
@@ -661,7 +669,7 @@ namespace scfa::gal
         ThrowGalErrorFromHresult("DeviceD3D9.cpp", 1580, result);
       }
 
-      std::ofstream compiledCache(context.mCachePath.c_str(), std::ios::binary);
+      std::ofstream compiledCache(scfa::STR_PathTextToWide(context.mCachePath.c_str()), std::ios::binary);
       if (compiledCache.is_open()) {
         WriteRawByteLaneToStream(
           compiledCache, compiledEffect->GetBufferPointer(), static_cast<std::size_t>(compiledEffect->GetBufferSize())
@@ -692,7 +700,7 @@ namespace scfa::gal
       ThrowGalError("DeviceD3D9.cpp", 1609, "");
     }
 
-    std::ifstream compiledCache(context.mCachePath.c_str(), std::ios::binary);
+    std::ifstream compiledCache(scfa::STR_PathTextToWide(context.mCachePath.c_str()), std::ios::binary);
     if (!compiledCache.is_open()) {
       ThrowGalError("DeviceD3D9.cpp", 1612, "");
     }
@@ -755,13 +763,6 @@ namespace scfa::gal
   }
 
   /**
-   * Brings the device up for `context`: shuts down whatever was there, creates
-   * Direct3D and the device (falling back for three old ATI parts), enumerates
-   * adapters, builds the capabilities, the heads, the pipeline state and the
-   * frame event query. `Device::Create` calls it right after constructing the
-   * device.
-   */
-  /**
    * Releases everything `Setup` built: the head output contexts, the pipeline state, the frame query, the device and
    * Direct3D, and puts the device context back to an empty one. The destructor and `Setup` both start with it.
    */
@@ -779,6 +780,13 @@ namespace scfa::gal
     mDeviceContext = DeviceContext(DeviceApi::Unset);
   }
 
+  /**
+   * Brings the device up for `context`: shuts down whatever was there, creates
+   * Direct3D and the device (falling back for three old ATI parts), enumerates
+   * adapters, builds the capabilities, the heads, the pipeline state and the
+   * frame event query. `Device::Create` calls it right after constructing the
+   * device.
+   */
   void DeviceD3D9::Setup(
     const DeviceContext* const context
   )
@@ -1353,11 +1361,16 @@ namespace scfa::gal
     GetDeviceParameters(parameters, context);
 
     const HRESULT resetResult = mDevice->Reset(parameters);
+    // Each frame tries again until a reset succeeds: one line for each reason in a row.
+    static HRESULT sLastResult = D3D_OK;
+    const bool newResult = std::exchange(sLastResult, resetResult) != resetResult;
     if (resetResult < 0) {
       // The device stays in its lost state (D3DERR_DEVICELOST when another
       // application holds the display, D3DERR_INVALIDCALL when a default-pool
       // resource is still alive); say which.
-      scfa::Warnf("D3D9: IDirect3DDevice9::Reset failed (HRESULT 0x%08lX)", static_cast<unsigned long>(resetResult));
+      if (newResult) {
+        scfa::Warnf("D3D9: IDirect3DDevice9::Reset failed (HRESULT 0x%08lX)", static_cast<unsigned long>(resetResult));
+      }
       ThrowGalErrorFromHresult("DeviceD3D9.cpp", 866, resetResult);
     }
 
@@ -2148,7 +2161,9 @@ namespace scfa::gal
       ThrowGalErrorFromHresult("DeviceD3D9.cpp", 913, result);
     }
 
-    static_cast<void>(mFrameEventQuery->Issue(D3DISSUE_END));
+    if (mFrameEventQuery != nullptr) { // a driver may refuse to make one
+      static_cast<void>(mFrameEventQuery->Issue(D3DISSUE_END));
+    }
   }
 
   /**
@@ -2170,7 +2185,7 @@ namespace scfa::gal
   {
     Func1();
     IDirect3DQuery9* const frameEventQuery = mFrameEventQuery;
-    while (frameEventQuery->GetData(nullptr, 0U, D3DGETDATA_FLUSH) == 1) {}
+    while (frameEventQuery != nullptr && frameEventQuery->GetData(nullptr, 0U, D3DGETDATA_FLUSH) == 1) {}
 
     const HRESULT result = mDevice->Present(nullptr, nullptr, nullptr, nullptr);
     if (result < 0) {

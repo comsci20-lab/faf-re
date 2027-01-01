@@ -25,17 +25,23 @@ namespace moho
   public:
     [[nodiscard]] static GroundHeights& Get();
 
-    /** The world units between the samples a copy of this field has: 1, more for a field too large to pack whole. */
+    /**
+     * The world units between the samples a copy of this field has: 1, more for a field too large to pack whole.
+     */
     [[nodiscard]] static std::int32_t StrideFor(const CHeightField& field) noexcept;
 
-    /** Uploads the field when it is another one or its ground moved (at most twice a second); false without one. */
+    /**
+     * Uploads the field when it is another one or its ground moved (at most twice a second); false without one.
+     */
     bool Upload(scfa::gal::Device& device, CHeightField& field);
 
     [[nodiscard]] scfa::gal::GpuBuffer* Buffer() const noexcept
     {
       return mBuffer.get();
     }
-    /** Samples across and down, and the world units between them. */
+    /**
+     * Samples across and down, and the world units between them.
+     */
     [[nodiscard]] std::int32_t Across() const noexcept
     {
       return mAcross;
@@ -48,7 +54,9 @@ namespace moho
     {
       return mStride;
     }
-    /** The heights the copy lies between, world units. */
+    /**
+     * The heights the copy lies between, world units.
+     */
     [[nodiscard]] float Lowest() const noexcept
     {
       return mLowest;
@@ -57,7 +65,9 @@ namespace moho
     {
       return mHighest;
     }
-    /** Changes with every other map. */
+    /**
+     * Changes with every other map.
+     */
     [[nodiscard]] std::uint32_t Shape() const noexcept
     {
       return mShape;

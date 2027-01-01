@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "scfa/core/streams/MemBufferStream.h"
+#include "moho/sim/SimWorkerPool.h"
 #include "server/LiveReplaySender.h"
 #include "server/ReplayLog.h"
 
@@ -48,7 +49,9 @@ TEST(
   EXPECT_TRUE(log.Finished());
 }
 
-// The spectators' delay keeps the game from its players: over, the rest goes at once, whatever the delay.
+/**
+ * The spectators' delay keeps the game from its players: over, the rest goes at once, whatever the delay.
+ */
 TEST(
   ReplayLog,
   AFinishedGameIsReadToItsEnd
@@ -81,7 +84,9 @@ TEST(
   EXPECT_EQ(Text(out), "xy");
 }
 
-// Plan WP15.3: the live replay's address, as the engine's `gpgnet://` URIs are written.
+/**
+ * Plan WP15.3: the live replay's address, as the engine's `gpgnet://` URIs are written.
+ */
 TEST(
   LiveReplay,
   ReadsLauncherLinkAddresses
@@ -106,6 +111,22 @@ TEST(
         "gpgnet://host:12a/x"}) {
     EXPECT_FALSE(scfa::server::ParseLauncherLinkAddress(bad).has_value()) << bad;
   }
+}
+
+TEST(
+  LiveReplay,
+  IsDoneWhenTheSystemGivesNoThread // the server waits for `Done` at the end of a match
+)
+{
+  scfa::server::CLiveReplaySender sender(std::make_shared<scfa::server::CReplayLog>(), [] {
+    return std::uint64_t{0};
+  }, 0.0, {.host = "127.0.0.1", .port = 9, .path = "/1"});
+  EXPECT_FALSE(sender.Done());
+  moho::sim_WorkerStartLimit = 0;
+  EXPECT_FALSE(sender.Start());
+  moho::sim_WorkerStartLimit = -1;
+  EXPECT_TRUE(sender.Done());
+  EXPECT_EQ(sender.TakeNews().size(), 1u);
 }
 
 TEST(

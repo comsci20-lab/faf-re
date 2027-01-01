@@ -42,7 +42,9 @@ namespace moho
      */
     [[nodiscard]] static CountedPtr<CD3DFont> Create(std::int32_t pointSize, scfa::StrArg faceName);
 
-    /** HFONT Initializes D3D font metrics, glyph-page cache lanes, and kerning pairs from one Win32 font handle. */
+    /**
+     * HFONT Initializes D3D font metrics, glyph-page cache lanes, and kerning pairs from one Win32 font handle.
+     */
     explicit CD3DFont(HFONT font);
 
     /**
@@ -51,20 +53,26 @@ namespace moho
      */
     ~CD3DFont() override;
 
-    /** int Executes the scalar-deleting-dtor thunk path used by intrusive release callsites. */
+    /**
+     * int Executes the scalar-deleting-dtor thunk path used by intrusive release callsites.
+     */
     CD3DFont* Release(std::int32_t destroyNow);
 
     /**
-     * wchar_t Returns cached glyph metrics/texture info for one UTF-16 codepoint, building the glyph page/atlas data on
-     * first use.
+     * Returns the metrics and texture of one code point, building them on first use. The reference holds until the next
+     * call.
      */
-    const SCharInfo& GetCharInfo(wchar_t chText);
+    const SCharInfo& GetCharInfo(char32_t chText);
 
-    /// Added in our engine implementation (ren_GlyphAdvanceOnly): GetCharInfo(chText).mAdvance without
-    /// building the glyph for it.
-    [[nodiscard]] float GetCharAdvance(wchar_t chText);
+    /**
+     * Added in our engine implementation (ren_GlyphAdvanceOnly): GetCharInfo(chText).mAdvance without
+     * building the glyph for it.
+     */
+    [[nodiscard]] float GetCharAdvance(char32_t chText);
 
-    /** float, float Draws one UTF-8 string along caller-provided axis vectors and returns the final pen position. */
+    /**
+     * float, float Draws one UTF-8 string along caller-provided axis vectors and returns the final pen position.
+     */
     [[nodiscard]] Vector3f Render(
       scfa::StrArg text,
       CD3DPrimBatcher* primBatcher,
@@ -120,10 +128,13 @@ namespace moho
      */
     [[nodiscard]] bool IsModFont() const;
     void PollModFont();
-    /** Added in our engine implementation (ui_KeptBlocks): no atlas is awaited, so its text draws the same from now on.
+    /**
+     * Added in our engine implementation (ui_KeptBlocks): no atlas is awaited, so its text draws the same from now on.
      */
     [[nodiscard]] bool GlyphsSettled() const;
-    /** Added in our engine implementation (ui_KeptBlocks): the settings text is drawn by, in one number. */
+    /**
+     * Added in our engine implementation (ui_KeptBlocks): the settings text is drawn by, in one number.
+     */
     [[nodiscard]] static std::uint32_t DrawSwitches();
 
   public:

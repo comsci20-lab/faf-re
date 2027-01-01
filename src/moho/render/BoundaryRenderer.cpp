@@ -36,7 +36,9 @@ namespace
    */
   constexpr float kBoundaryEdgeMatchToleranceSq = 0.001f;
 
-  /** Corner count and index count of the unit box the boundary shader casts. */
+  /**
+   * Corner count and index count of the unit box the boundary shader casts.
+   */
   constexpr int kBoundaryBoxVertexCount = 8;
   constexpr int kBoundaryBoxIndexCount = 36;
 
@@ -49,7 +51,9 @@ namespace
     return (delta * delta) >= kBoundaryEdgeMatchToleranceSq;
   }
 
-  /** The playable area and the map, both extruded over the wall's height, and whether they differ at any edge. */
+  /**
+   * The playable area and the map, both extruded over the wall's height, and whether they differ at any edge.
+   */
   struct BoundaryVolumes
   {
     moho::math::AxisAlignedBox3f playable;

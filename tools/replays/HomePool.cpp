@@ -10,7 +10,9 @@ namespace scfa::replays
 {
   namespace
   {
-    /** The settings for what a game can be played with: why <heading> is not taken; empty when it is. */
+    /**
+     * The settings for what a game can be played with: why <heading> is not taken; empty when it is.
+     */
     std::string Refused(
       const Heading& heading,
       const HomeConfig& config

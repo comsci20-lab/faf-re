@@ -3,6 +3,7 @@
 // The body tracker of the water simulation (src/moho/terrain/water/HullDisplacement.h): a body that stays at the pose
 // its bins were worked out from is only kept (Hold), one that moved goes through Update and emits the change. Pure C++.
 
+#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <vector>

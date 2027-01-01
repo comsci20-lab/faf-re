@@ -42,7 +42,9 @@ namespace scfa::remote
       : mKeptSources(viewArmy >= 0 && viewArmy < 32 ? std::uint32_t{1} << viewArmy : 0u)
     {}
 
-    /** Plan WPR.35, a team's view: the armies whose projectiles keep their ids, one bit each. */
+    /**
+     * Plan WPR.35, a team's view: the armies whose projectiles keep their ids, one bit each.
+     */
     void SetKeptSources(
       const std::uint32_t armies
     ) noexcept
@@ -50,10 +52,14 @@ namespace scfa::remote
       mKeptSources = armies;
     }
 
-    /** Whether a sim entity id is renumbered for this view. */
+    /**
+     * Whether a sim entity id is renumbered for this view.
+     */
     [[nodiscard]] bool MapsEntity(std::uint32_t simId) const noexcept;
 
-    /** `isOwnCommand(id)`: the command's source is one of the view army's (it keeps its id). */
+    /**
+     * `isOwnCommand(id)`: the command's source is one of the view army's (it keeps its id).
+     */
     using OwnCommandTest = std::function<bool(std::uint32_t commandId)>;
 
     /**
@@ -61,16 +67,22 @@ namespace scfa::remote
      * inheritor, focus, guarded unit, target blip, commands and build queue) into view ids.
      */
     void Translate(wire::SViewFrame& frame, const OwnCommandTest& isOwnCommand);
-    /** `simId` as this view's client knows it, allocating on first appearance. */
+    /**
+     * `simId` as this view's client knows it, allocating on first appearance.
+     */
     [[nodiscard]] std::uint32_t EntityId(
       const std::uint32_t simId
     )
     {
       return MapsEntity(simId) ? Entity(simId) : simId;
     }
-    /** `Translate` for one record, without the sort. */
+    /**
+     * `Translate` for one record, without the sort.
+     */
     void TranslateRecord(wire::SEntityRecord& record, const OwnCommandTest& isOwnCommand);
-    /** Plan WP5.14: a command's id as this view's client knows it, allocating on first appearance as `Translate`. */
+    /**
+     * Plan WP5.14: a command's id as this view's client knows it, allocating on first appearance as `Translate`.
+     */
     [[nodiscard]] std::uint32_t CommandId(
       const std::uint32_t simId,
       const OwnCommandTest& isOwnCommand
@@ -87,7 +99,9 @@ namespace scfa::remote
      */
     static constexpr std::uint32_t kInboundGraceBeats = 50;
 
-    /** The beat from now on (retirements count their grace from it); ends the grace of older ones. */
+    /**
+     * The beat from now on (retirements count their grace from it); ends the grace of older ones.
+     */
     void AdvanceTo(std::uint32_t beat);
 
     /**
@@ -96,7 +110,9 @@ namespace scfa::remote
      * unit from the blueprint in its creation alone, so it gets the contact again, under a new view id, as what it is.
      */
     bool NoteContact(std::uint32_t simId, bool seen);
-    /** A contact `NoteContact` was only told of as not seen. */
+    /**
+     * A contact `NoteContact` was only told of as not seen.
+     */
     [[nodiscard]] bool IsUnknownContact(
       const std::uint32_t simId
     ) const
@@ -105,9 +121,13 @@ namespace scfa::remote
       return found != mContactSeen.end() && !found->second;
     }
 
-    /** The sim deleted or erased these entities: their view ids retire. */
+    /**
+     * The sim deleted or erased these entities: their view ids retire.
+     */
     void RetireEntities(std::span<const std::uint32_t> simIds);
-    /** The sim released these commands: their view ids retire. */
+    /**
+     * The sim released these commands: their view ids retire.
+     */
     void RetireCommands(std::span<const std::uint32_t> simIds);
     /**
      * Retires each command mapped since the last call for which `alive(simId)` is false. The ones
@@ -115,7 +135,9 @@ namespace scfa::remote
      */
     void RetireNewCommandsUnless(const std::function<bool(std::uint32_t simId)>& alive);
 
-    /** The sim id behind a view id (inbound translation), or false when the view never got it. */
+    /**
+     * The sim id behind a view id (inbound translation), or false when the view never got it.
+     */
     [[nodiscard]] bool EntityToSim(std::uint32_t viewId, std::uint32_t& simId) const;
     [[nodiscard]] bool CommandToSim(std::uint32_t viewId, std::uint32_t& simId) const;
     /**
@@ -131,7 +153,9 @@ namespace scfa::remote
     [[nodiscard]] bool
     CommandToHeldView(std::uint32_t simId, const OwnCommandTest& isOwnCommand, std::uint32_t& viewId) const;
 
-    /** Diagnostics: the beat a renumbered sim entity id last retired in this view, or false if it never did. */
+    /**
+     * Diagnostics: the beat a renumbered sim entity id last retired in this view, or false if it never did.
+     */
     [[nodiscard]] bool RetiredAt(
       const std::uint32_t simId,
       std::uint32_t& beat

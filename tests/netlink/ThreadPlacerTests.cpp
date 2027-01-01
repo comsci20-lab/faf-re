@@ -27,7 +27,9 @@ using namespace scfa::netlink;
 
 namespace
 {
-  /** The placer a test hands in: counts its calls and remembers every thread it ran on. */
+  /**
+   * The placer a test hands in: counts its calls and remembers every thread it ran on.
+   */
   struct CountingPlacer
   {
     std::atomic<int> calls{0};
@@ -60,7 +62,9 @@ namespace
     }
   };
 
-  /** What onData saw: the thread it ran on, and whether the placer had already run on that thread. */
+  /**
+   * What onData saw: the thread it ran on, and whether the placer had already run on that thread.
+   */
   struct SeenData
   {
     std::shared_ptr<CountingPlacer> placer = std::make_shared<CountingPlacer>();
@@ -91,9 +95,11 @@ namespace
     return ready();
   }
 
-  // A ticker that stops and joins itself when its scope ends, so a failed ASSERT (which returns
-  // from the test) reports the failure instead of ending on the joinable thread. Declared after
-  // the links it ticks, so it ends before them.
+  /**
+   * A ticker that stops and joins itself when its scope ends, so a failed ASSERT (which returns
+   * from the test) reports the failure instead of ending on the joinable thread. Declared after
+   * the links it ticks, so it ends before them.
+   */
   struct Ticker
   {
     std::atomic<bool> stop{false};
@@ -129,8 +135,10 @@ namespace
     }
   };
 
-  // The gate a round-4 test's placer waits on (issue #959). Every wait is bounded, so a failed
-  // test still ends by itself: the placer gives up after 15 s whatever the test did.
+  /**
+   * The gate a round-4 test's placer waits on (issue #959). Every wait is bounded, so a failed
+   * test still ends by itself: the placer gives up after 15 s whatever the test did.
+   */
   struct DelayedCopyGate
   {
     std::atomic<bool> armed{false}; // the placer blocks only once armed: libjuice calls it first, unarmed
@@ -316,16 +324,18 @@ TEST(
   b.link->Close();
 }
 
-// Round 4 (#959): the delayed sender marks its item busy and clears the busy-cancelled flag
-// before it gives the lock up for the placer (src/netlink/Link.cpp, DelayedSender::Loop), so a
-// Close that begins while the placer runs waits instead of destroying the link under the send,
-// and a Close from the placer itself cancels the send without waiting for its own thread.
-//
-// Both tests arm the placer only after the links connect: libjuice calls the same placer on its
-// threads during Start, and those calls must not block. PlaceThisThreadOnce runs a placer once
-// per thread and the delayed sender is one thread for the process, so when an earlier test in
-// this process already placed it, these placers never run here: the delayed copy simply arrives
-// and the test skips. Run alone (--gtest_filter) each test exercises its placer.
+/**
+ * Round 4 (#959): the delayed sender marks its item busy and clears the busy-cancelled flag
+ * before it gives the lock up for the placer (src/netlink/Link.cpp, DelayedSender::Loop), so a
+ * Close that begins while the placer runs waits instead of destroying the link under the send,
+ * and a Close from the placer itself cancels the send without waiting for its own thread.
+ *
+ * Both tests arm the placer only after the links connect: libjuice calls the same placer on its
+ * threads during Start, and those calls must not block. PlaceThisThreadOnce runs a placer once
+ * per thread and the delayed sender is one thread for the process, so when an earlier test in
+ * this process already placed it, these placers never run here: the delayed copy simply arrives
+ * and the test skips. Run alone (--gtest_filter) each test exercises its placer.
+ */
 TEST(
   NetlinkThreadPlacer,
   DelayedCopyCloseFromAnotherThreadWaitsForThePlacer

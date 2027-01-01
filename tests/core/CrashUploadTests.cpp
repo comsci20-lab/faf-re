@@ -90,7 +90,9 @@ namespace
     std::ofstream(path, std::ios::binary) << text;
   }
 
-  /// A fresh temporary folder, removed when the test ends.
+  /**
+   * A fresh temporary folder, removed when the test ends.
+   */
   class TempFolder
   {
   public:

@@ -42,8 +42,10 @@ namespace
   using Child = pid_t;
 #endif
 
-  /// Starts this program in another part, as ctest does: through scfa_test_end. Not std::system: on macOS the second
-  /// call waits for the first one's end.
+  /**
+   * Starts this program in another part, as ctest does: through scfa_test_end. Not std::system: on macOS the second
+   * call waits for the first one's end.
+   */
   Child Start(
     const char* const part
   )
@@ -83,7 +85,9 @@ namespace
     std::fflush(stdout);
   }
 
-  /// The mistake: it holds the lock that the thread it waits for needs. Not inlined, as the test looks for its name.
+  /**
+   * The mistake: it holds the lock that the thread it waits for needs. Not inlined, as the test looks for its name.
+   */
   [[gnu::noinline]] void WaitForAThreadThatWaitsForUs()
   {
     std::mutex mutex;
@@ -117,8 +121,10 @@ namespace
 #endif
   }
 
-  /// The child with the number that it printed. On Windows a handle, so that no other program gets the number before it
-  /// is ended; macOS and Linux count through all their numbers first.
+  /**
+   * The child with the number that it printed. On Windows a handle, so that no other program gets the number before it
+   * is ended; macOS and Linux count through all their numbers first.
+   */
   Child ByNumber(
     const unsigned long id
   )

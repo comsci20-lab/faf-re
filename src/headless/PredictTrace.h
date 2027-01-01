@@ -73,14 +73,22 @@ namespace scfa::headless
     CPredictTrace(const CPredictTrace&) = delete;
     CPredictTrace& operator=(const CPredictTrace&) = delete;
 
-    /** Opens `path` for writing (header is emitted on the first sim beat when heightmap is available). */
+    /**
+     * Opens `path` for writing (header is emitted on the first sim beat when heightmap is available).
+     */
     [[nodiscard]] bool Open(const std::string& path, const std::string& replayPath);
-    /** Installs both the `CDecoder` message observer and `Sim::SetSyncObserver`. */
+    /**
+     * Installs both the `CDecoder` message observer and `Sim::SetSyncObserver`.
+     */
     void Install();
-    /** Removes both observers if installed. Call only after the sim thread has stopped. */
+    /**
+     * Removes both observers if installed. Call only after the sim thread has stopped.
+     */
     void Uninstall();
 
-    /** Stops recording and flushes the file. Closes the file only when `closeFile` is true. */
+    /**
+     * Stops recording and flushes the file. Closes the file only when `closeFile` is true.
+     */
     void Finish(bool closeFile);
 
     [[nodiscard]] std::string Summary() const;
@@ -138,7 +146,9 @@ namespace scfa::headless
     fa::auto_ptr<scfa::Stream> mNoRecording;
     std::unique_ptr<moho::CDecoder> mDecoder;
 
-    // Sim-thread-only tracking state (accessed inside OnCommandsPublished).
+    /**
+     * Sim-thread-only tracking state (accessed inside OnCommandsPublished).
+     */
     std::map<std::uint32_t, SUnitState> mKnownOwnUnits;
     std::map<std::uint32_t, STargetState> mTrackedTargets;
     std::unordered_set<std::uint32_t> mReferencedTargets;
@@ -148,7 +158,9 @@ namespace scfa::headless
     remote::wire::SPathLane mPathLane;
     std::uint64_t mCmdSeq = 0;
 
-    // Counters (protected by mMutex for Summary()).
+    /**
+     * Counters (protected by mMutex for Summary()).
+     */
     std::uint64_t mBeatsWritten = 0;
     std::uint64_t mUnitRows = 0;
     std::uint64_t mPathRows = 0;

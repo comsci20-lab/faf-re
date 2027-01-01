@@ -27,7 +27,9 @@ namespace moho
 
 namespace scfa::remote
 {
-  /** What a client's screen tells of a unit it doesn't know, by blueprint. */
+  /**
+   * What a client's screen tells of a unit it doesn't know, by blueprint.
+   */
   struct SUnknownLook
   {
     std::uint32_t blueprint = wire::COrdinalTable::kNone; // ordinal into SContentTables::blueprints
@@ -38,15 +40,21 @@ namespace scfa::remote
     bool flies = false;    // its sign goes while it is busy; no stand-in, whose sign would go with a ground unit's
   };
 
-  /** Per unit blueprint, the one sent in its place while a contact is unknown. */
+  /**
+   * Per unit blueprint, the one sent in its place while a contact is unknown.
+   */
   class CContactStandIns
   {
   public:
-    /** Each group of blueprints that look the same gets its first ordinary one by ordinal (else its first). */
+    /**
+     * Each group of blueprints that look the same gets its first ordinary one by ordinal (else its first).
+     */
     void Build(std::span<const SUnknownLook> looks);
     void Build(moho::RRuleGameRules& rules, const wire::SContentTables& tables);
 
-    /** The unit part of every unknown contact's record, but for what the screen shows. */
+    /**
+     * The unit part of every unknown contact's record, but for what the screen shows.
+     */
     [[nodiscard]] const wire::SUnitFields& Blank() const noexcept
     {
       return mBlank;
@@ -56,7 +64,9 @@ namespace scfa::remote
       return mBuilt;
     }
 
-    /** `kNone` for a blueprint the rules don't have as a unit's: the client then shows nothing. */
+    /**
+     * `kNone` for a blueprint the rules don't have as a unit's: the client then shows nothing.
+     */
     [[nodiscard]] std::uint32_t For(
       const std::uint32_t blueprint
     ) const noexcept

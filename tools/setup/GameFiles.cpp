@@ -25,7 +25,9 @@ namespace scfa::setup
 {
   namespace
   {
-    /** How many files a pass brought, and why it stopped when it did. */
+    /**
+     * How many files a pass brought, and why it stopped when it did.
+     */
     struct Pass
     {
       int fetched = 0;

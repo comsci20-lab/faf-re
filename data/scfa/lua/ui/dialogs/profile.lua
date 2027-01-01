@@ -1,5 +1,6 @@
 -- Engine hook (data/scfa, registered as a hook directory): appended to /lua/ui/dialogs/profile.lua.
 --
+-- Opened from the launcher, the profiles are a window of the menus (/scfa/modules/lua/ui/launcher/profilewindow.lua).
 -- Fits FAF's Profile Manager and name-entry popup into small screens (phones) and tracks whether the Profile Manager
 -- is open so Options opened from it hides the recursive Profile tab.
 do
@@ -13,7 +14,18 @@ do
     local baseCreateDialog = CreateDialog
     function CreateDialog(...)
         local args = arg
-        local panel = UiScale.Fitted(640, 480, function()
+        local panel = nil
+        if import('/scfa/modules/lua/ui/windowlook.lua').Now('profiles') == 'menus' then
+            local ok, made = pcall(function()
+                return import('/scfa/modules/lua/ui/launcher/profilewindow.lua').Open(args[2] or GetFrame(0), args[1])
+            end)
+            if ok then
+                panel = made
+            else
+                WARN('PROFILES: the menus\' window failed: ' .. tostring(made))
+            end
+        end
+        panel = panel or UiScale.Fitted(640, 480, function()
             return baseCreateDialog(unpack(args))
         end)
         if panel then

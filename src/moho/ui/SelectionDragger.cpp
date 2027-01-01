@@ -49,10 +49,14 @@ namespace
    */
   constexpr float kSelectionRectBorderHalfWidthPixels = 1.0f;
 
-  /** Translucent black fill of the rubber-band rectangle. */
+  /**
+   * Translucent black fill of the rubber-band rectangle.
+   */
   constexpr std::uint32_t kSelectionRectFillColor = 0x30000000u;
 
-  /** Near-opaque white frame around the rubber-band rectangle. */
+  /**
+   * Near-opaque white frame around the rubber-band rectangle.
+   */
   constexpr std::uint32_t kSelectionRectBorderColor = 0xA0FFFFFFu;
 
   /**
@@ -348,8 +352,10 @@ namespace moho
 
   namespace
   {
-    /// Added in our engine implementation (`ui_TransportPreOrders`): adds to `out` the focus army's
-    /// living carried units whose drop hologram lies in `solid`.
+    /**
+     * Added in our engine implementation (`ui_TransportPreOrders`): adds to `out` the focus army's
+     * living carried units whose drop hologram lies in `solid`.
+     */
     void AddCargoHologramUnits(
       const CGeomSolid3& solid,
       CWldSession& session,
@@ -483,10 +489,8 @@ namespace moho
   }
 
   /**
-   * Initializes 2D dragger endpoint lanes from the shared invalid-screen
-   * sentinel and clears stretch activity state.
+   * Scalar-deleting-destructor variant.
    */
-  /** Scalar-deleting-destructor variant. */
   SelectionDragger2D* SelectionDragger2D::DeleteWithFlag(
     const std::uint8_t deleteFlags
   ) noexcept
@@ -498,6 +502,10 @@ namespace moho
     return this;
   }
 
+  /**
+   * Initializes 2D dragger endpoint lanes from the shared invalid-screen
+   * sentinel and clears stretch activity state.
+   */
   SelectionDragger2D::SelectionDragger2D(
     CameraImpl* const camera,
     CWldSession* const session
@@ -655,7 +663,9 @@ namespace moho
     return mLine != nullptr && mLine->Loops() ? mLine.get() : nullptr;
   }
 
-  /** Chains the `SelectionDragger` base constructor, installs this class's own vtable. */
+  /**
+   * Chains the `SelectionDragger` base constructor, installs this class's own vtable.
+   */
   SelectionDragger3D::SelectionDragger3D(
     CameraImpl* const camera,
     CWldSession* const session

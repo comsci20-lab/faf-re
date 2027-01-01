@@ -69,7 +69,9 @@ namespace moho
       &ren_LobbyEnvironment
     );
 
-    /** A game option's text, as the lobby sent it; empty when the game has none. */
+    /**
+     * A game option's text, as the lobby sent it; empty when the game has none.
+     */
     [[nodiscard]] std::string OptionText(
       const LuaPlus::LuaObject& options,
       const char* const key
@@ -79,7 +81,9 @@ namespace moho
       return value.IsString() ? std::string(value.GetString()) : std::string();
     }
 
-    // What the terrain's getters read: the terrain whose light is replaced, and the light. Written by BeginFrame.
+    /**
+     * What the terrain's getters read: the terrain whose light is replaced, and the light. Written by BeginFrame.
+     */
     std::atomic<const IWldTerrainRes*> gTarget{nullptr};
     std::atomic<const environment::Sky*> gSky{nullptr};
     thread_local int tOwnLight = 0;

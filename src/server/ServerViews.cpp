@@ -32,6 +32,7 @@
 #include "remote/net/Datagram.h"
 #include "remote/net/GameLinks.h"
 #include "remote/SyncRouting.h"
+#include "remote/ViewCheck.h"
 #include "remote/VisibilityOracle.h"
 #include "remote/wire/BeatState.h"
 #include "remote/wire/BitStream.h"
@@ -413,6 +414,7 @@ namespace scfa::server
       WriteLane(writer, *lanes.poses);
       // Plan WP9.1 step 3: the seventh, the beat's effect ops (remote/wire/EffectLane.h). It needs the pose lane before
       // it, which the server always sends; a client that doesn't know it skips it.
+      std::vector<std::uint8_t> movement;
       bool effectsWritten = false;
       if (const auto receiver = mEffectReceivers.find(army); mEffects && receiver != mEffectReceivers.end()) {
         effectsWritten = true;
@@ -431,18 +433,22 @@ namespace scfa::server
             }
             clientId = static_cast<std::int32_t>(viewId);
             return true;
-          }
+          }, &movement
           );
         } else {
           if (lanes.fresh) {
             receiver->second.names.Reset(); // its client holds nothing: the names its ops need go again
           }
           receiver->second.names.Write(mEffectBeat, lane);
+          for (std::size_t i = 0; i < mEffectBeat.list.size(); ++i) {
+            if (mEffectBeat.list[i].landMovement)
+              MarkLandMovement(movement, i);
+          }
         }
-        receiver->second.bytes += lane.size();
+        receiver->second.bytes += lane.size() + movement.size();
         writer.Varint(lane.size());
         writer.Bytes(lane.data(), lane.size());
-        mEffectBytes.fetch_add(lane.size(), std::memory_order_relaxed);
+        mEffectBytes.fetch_add(lane.size() + movement.size(), std::memory_order_relaxed);
         mEffectLanes.fetch_add(lane.empty() ? 0u : 1u, std::memory_order_relaxed);
       }
       // The lanes after the effects: the eighth, the command records of the units its army has (plan WP5.14,
@@ -466,9 +472,16 @@ namespace scfa::server
         remote::wire::WritePathLane(pathLane, paths);
         mPathBytes.fetch_add(paths.size(), std::memory_order_relaxed);
       }
-      const std::span<const std::uint8_t> later[] = {span(lanes.commands), span(decals), span(sounds), state, paths};
+      const std::span<const std::uint8_t> later[] = {
+        span(lanes.commands), span(decals), span(sounds), state, paths, movement
+      };
       const bool present[] = {
-        lanes.commands != nullptr, !later[1].empty(), !later[2].empty(), !state.empty(), !paths.empty()
+        lanes.commands != nullptr,
+        !later[1].empty(),
+        !later[2].empty(),
+        !state.empty(),
+        !paths.empty(),
+        !movement.empty()
       };
       std::size_t lanesAfter = 0;
       for (std::size_t lane = 0; lane < std::size(present); ++lane) {
@@ -510,14 +523,8 @@ namespace scfa::server
     NoteQueued('v', army, ViewBeat(), lanes.fresh, message);
     mNet.QueueView(player->second, std::move(message), lanes.fresh);
     if (lanes.check) {
-      std::vector<std::uint8_t> check;
-      remote::net::ByteWriter checkWriter(check);
-      checkWriter.Byte(static_cast<std::uint8_t>(remote::net::ESeatMessage::ViewCheck));
-      checkWriter.Varint(ViewBeat());
-      std::uint8_t hashes[2 * sizeof(std::uint64_t)];
-      std::memcpy(hashes, &lanes.frameHash, sizeof(std::uint64_t));
-      std::memcpy(hashes + sizeof(std::uint64_t), &lanes.teamHash, sizeof(std::uint64_t));
-      checkWriter.Bytes(hashes, sizeof(hashes));
+      std::vector<std::uint8_t> check =
+        remote::EncodeViewCheck(remote::SViewCheck{ViewBeat(), remote::SFrameHashes{lanes.frameHash, lanes.teamHash}});
       NoteQueued('c', army, ViewBeat(), lanes.fresh, check);
       mNet.QueueView(player->second, std::move(check));
     }

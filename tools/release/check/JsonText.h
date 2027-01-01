@@ -20,7 +20,9 @@ namespace scfa::release
     ByName,
   };
 
-  /** <node> with one value a line, each level <step> spaces further in: people read these files too. */
+  /**
+   * <node> with one value a line, each level <step> spaces further in: people read these files too.
+   */
   [[nodiscard]] inline std::string Indented(
     const online::JsonNode& node,
     std::size_t step,

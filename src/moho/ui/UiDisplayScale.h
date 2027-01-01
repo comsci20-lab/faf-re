@@ -15,6 +15,8 @@ namespace moho
    */
   [[nodiscard]] float UI_GetDisplayScale();
 
-  /** Added in our engine implementation: called once per UI frame. */
+  /**
+   * Added in our engine implementation: called once per UI frame.
+   */
   void UI_NoteDisplayScale(LuaPlus::LuaState* state);
 } // namespace moho

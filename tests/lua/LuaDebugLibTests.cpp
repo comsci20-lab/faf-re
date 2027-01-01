@@ -125,8 +125,10 @@ namespace
     EXPECT_EQ(Num("return 1 + 1"), 2.0); // nothing left hooked
   }
 
-  // The lean interpreter takes hooks set or cleared by any call (a C function, a metamethod, the hook itself, a
-  // coroutine that yields, an error caught by pcall) at the same instructions as the full interpreter.
+  /**
+   * The lean interpreter takes hooks set or cleared by any call (a C function, a metamethod, the hook itself, a
+   * coroutine that yields, an error caught by pcall) at the same instructions as the full interpreter.
+   */
   TEST_F(
     LuaDebugLib,
     LeanInterpreterHooksMatchFullInterpreter
@@ -209,7 +211,9 @@ namespace
     moho::lua_LeanInterpreterCheck = previousCheck;
   }
 
-  // Fork: debug.listcode / listk / listlocals.
+  /**
+   * Fork: debug.listcode / listk / listlocals.
+   */
   TEST_F(
     LuaDebugLib,
     ForkListings

@@ -30,7 +30,9 @@ namespace scfa::gal
   public:
     [[nodiscard]] static RenderScalePass& Instance();
 
-    /** ren_RenderScaleFast's program, made once for the device: false when it can't be made (the usual passes stay). */
+    /**
+     * ren_RenderScaleFast's program, made once for the device: false when it can't be made (the usual passes stay).
+     */
     bool PrepareFastScale(Device& device);
 
     /**
@@ -59,7 +61,8 @@ namespace scfa::gal
 
     /**
      * Upscales `source` (texels of the scaled colour target) into `dest` (pixels of head `head`'s back buffer), then
-     * sharpens when `sharpness` > 0. The engine's bound targets and viewport are put back.
+     * sharpens when `sharpness` > 0. A `source` larger than `dest` is averaged into it instead, without sharpening. The
+     * engine's bound targets and viewport are put back.
      * @param fast In PrepareFastScale's one pass, which grades the picture by `grade` too; the usual passes don't.
      */
     bool Resolve(
@@ -72,11 +75,15 @@ namespace scfa::gal
       const ColourGradeValues& grade = {}
     );
 
-    /** Frees the targets and programs (a device reset or exit, or the scale turned off). */
+    /**
+     * Frees the targets and programs (a device reset or exit, or the scale turned off).
+     */
     void Release();
 
-    /** Frees only the targets (the scale turned off; the programs stay compiled). */
-    void ReleaseTargets();
+    /**
+     * Frees only the targets of head `head` (its scale turned off; the programs stay compiled).
+     */
+    void ReleaseTargets(std::uint32_t head);
 
     [[nodiscard]] std::uint32_t ResolvesDrawn() const noexcept
     {
@@ -84,7 +91,9 @@ namespace scfa::gal
     }
 
   private:
-    /** One head's targets; the two are drawn in turn. */
+    /**
+     * One head's targets; the two are drawn in turn.
+     */
     struct HeadTargets
     {
       std::shared_ptr<RenderTarget> color;
@@ -100,13 +109,21 @@ namespace scfa::gal
       std::uint32_t failedHeight = 0U;
     };
 
+    [[nodiscard]] static std::shared_ptr<GpuProgram>
+    MakeProgram(Device& device, const char* name, const char* pixelEntry);
     bool EnsureProgram(Device& device);
+    /**
+     * The program for a world larger than its view, made for the first one: a smaller world never needs it.
+     */
+    bool EnsureShrink(Device& device);
 
     Device* mDevice = nullptr;
     std::shared_ptr<GpuProgram> mUpscale;
+    std::shared_ptr<GpuProgram> mShrink; ///< for a world drawn larger than its view
     std::shared_ptr<GpuProgram> mSharpen;
     std::shared_ptr<GpuProgram> mFast; ///< ren_RenderScaleFast's one pass
     bool mFastTried = false;
+    bool mShrinkTried = false;
     HeadTargets mHeads[2];    ///< each display's own: two of different sizes would make them anew every frame
     std::uint32_t mHead = 0U; ///< the one prepared last
     std::uint32_t mResolves = 0U;

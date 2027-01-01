@@ -25,7 +25,7 @@ Requests reopening Android's Game files setup screen after the game exits.
 bool, string ScfaAndroid_SetAppLanguage( string code )
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/NetworkTray.cpp)*
+*Interface · since 2026.12.007 · [source](../../../src/moho/app/NetworkTray.cpp)*
 
 Updates Android's per-app locale to match the game language.
 
@@ -44,7 +44,7 @@ Updates Android's per-app locale to match the game language.
 string, bool ScfaAndroid_StartupLanguage()
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/NetworkTray.cpp)*
+*Interface · since 2026.12.007 · [source](../../../src/moho/app/NetworkTray.cpp)*
 
 Returns Android UI language code and whether setup explicitly overrode it.
 

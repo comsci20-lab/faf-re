@@ -56,6 +56,8 @@ With no runner going, the console is the runner, like a miner: `q` kills its gam
 
 ## What a game does
 
+In both modes the game runs in a user profile of its own, `tmp/parity/profiles/<build>/<id>`, which goes with it: preferences, recordings, saved games and the shader cache are not the player's. When the system would still give it the player's folders, as when the Documents folder was moved to a fixed place, no game is started and the runner says so.
+
 In headless mode:
 
 - **Launch:** `headless_x64.exe --replay <id>.scfareplay /init <exe folder>\init_parity[_m28_vNNNN].lua /nosound /log logs/<build>/<id>.log --label parity-<id> --timeout <max_wall_minutes + 5>` plus `headless_args` (default `/simworkers 8`), from the exe's folder, with no window or console. The init file is the one described under gui mode; its hook does nothing here, as headless has no user Lua state.
@@ -63,7 +65,7 @@ In headless mode:
 
 In gui mode:
 
-- **Launch:** `<exe> /init init_parity[_m28_vNNNN].lua /replay <id>.scfareplay /replayid <id> /nosound /nomovie /windowed 1024 576 /log ... /title parity-<id>` plus `args` from the config (default `/simworkers 8`), from the exe's folder.
+- **Launch:** `<exe> /init init_parity[_m28_vNNNN].lua /replay <id>.scfareplay /replayid <id> /nosound /nomovie /windowed 1024 576 /log ... /savereplay <profile>/replay /title parity-<id>` plus `args` from the config (default `/simworkers 8`), from the exe's folder.
 - **Init file:** generated next to the exe from its `init_faf.lua` at every launch. It points the vault at `tmp/parity/vault` (downloaded maps), also mounts the maps in `extra_map_dirs`, mounts the M28AI version the replay was recorded with at `/mods/m28ai`, and adds the `hook` folder.
 - **Hook** (`hook/lua/ui/game/gamemain.lua`, appended to the stock file): `wld_RunWithTheWind 1` (the session frame takes every queued beat instead of waiting for the tick clock) and `WLD_GameSpeed 50` (the uncapped console rate, so the sim driver does not wait for its rate schedule either; both commands exist in retail, so the same hook drives a retail run), camera reset to the map centre and zoomed fully in, and a `PARITY heartbeat tick=... time=...` log line every 2 seconds. It runs in the user Lua state only. With `/parityfocuscycle <seconds>` in `args` it also moves the focus army to the next army (then observer) that often and logs `PARITY focus <army> tick=<beat>`, as a viewer clicking through the score board does: the sim has to give the same checksums whoever the viewer watches. Use it with `"window_mode": "normal"`, as a minimized game draws nothing, and the desync of issue #727 came from drawing (a structure leaving sight wrote its last drawn frame into the pose it shared with the sim; fixed by 6f87edc5b): the 2026.12.003 build put replay 28279669 out of step at beat 2800 with the focus army moved every second, master plays it to the end.
 - **Hidden:** the game starts minimized (its window never appears) and the runner removes its taskbar button. A minimized window keeps running the sim but skips rendering (`CScApp` frame loop), so this is close to headless. `"window_mode": "minimized"` keeps the taskbar button; `"normal"` shows the window, for watching a game.

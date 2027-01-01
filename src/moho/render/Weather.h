@@ -45,29 +45,47 @@ namespace moho
    */
   void SetSnowGroundBuilt(bool built, bool quads);
   [[nodiscard]] bool SnowGroundBuilt();
+  /**
+   * The lying snow of this view is drawn in blocks of 2x2 pixels where only it shows (ren_WeatherSnowRate).
+   */
+  [[nodiscard]] bool SnowInBlocks();
 
   class Weather
   {
   public:
     [[nodiscard]] static Weather& Get();
 
-    /** `ren_Weather` is on, or wetness or snow from earlier weather is still fading; and the renderer can draw it. */
+    /**
+     * `ren_Weather` is on, or wetness or snow from earlier weather is still fading; and the renderer can draw it.
+     */
     [[nodiscard]] bool IsActive();
-    /** Before a view's passes: the strikes due in what it shows begin, and their light on it is worked out. */
+    /**
+     * Whether rain or a thunderstorm is active locally.
+     */
+    [[nodiscard]] bool Raining() const;
+    /**
+     * Before a view's passes: the strikes due in what it shows begin, and their light on it is worked out.
+     */
     void FollowStorm(const GeomCamera3& camera, float zoom);
-    // How much snow lies, 0 to 1 (it builds up and melts over ren_WeatherRampSeconds).
+    /**
+     * How much snow lies, 0 to 1 (it builds up and melts over ren_WeatherRampSeconds).
+     */
     [[nodiscard]] float SnowCover() const noexcept
     {
       return mClock.Snow();
     }
 
-    /** Wet ground is drawn from the frame's own colours this frame: `RenderSurface` wants the frame. */
+    /**
+     * Wet ground is drawn from the frame's own colours this frame: `RenderSurface` wants the frame.
+     */
     [[nodiscard]] bool WantsFrame() const noexcept
     {
       return mClock.Wetness() > 0.0f && !mUseQuads;
     }
 
-    /** How much rain or snow is in the air now, 0 to 1, coming and going over a few seconds. */
+    /**
+     * How much rain or snow is in the air now, 0 to 1, coming and going over a few seconds.
+     */
     [[nodiscard]] float Falling() const noexcept
     {
       return mClock.Falling();
@@ -79,11 +97,29 @@ namespace moho
      */
     [[nodiscard]] static std::array<float, 3> SnowInShadow(const IWldTerrainRes& terrain);
 
-    // How far lying snow stands over the ground at most, in world units (WeatherSnowDepthAt in WeatherSnow.h).
+    /**
+     * How far lying snow stands over the ground at most, in world units (WeatherSnowDepthAt in WeatherSnow.h).
+     */
     [[nodiscard]] float SnowHeight() const noexcept
     {
       return mClock.Snow() * 0.155f;
     }
+
+    /**
+     * Where the snow covers the ground whole, but for steep land (WeatherSnowCoverAt).
+     */
+    struct SnowedGround
+    {
+      scfa::gal::GpuBuffer* heights = nullptr; ///< the map's heights, two 16-bit samples a word; null: nowhere
+      std::int32_t width = 0;
+      std::int32_t height = 0;
+      float water = 0.0f;  ///< the water's level: a strip above it stays bare
+      float amount = 0.0f; ///< how much snow lies, 0..1
+    };
+    /**
+     * As the last frame drew it on `device`.
+     */
+    [[nodiscard]] SnowedGround GroundUnderSnow(const scfa::gal::Device& device) const;
 
     /**
      * The snow on the ground (WeatherSnow.h), on the terrain mesh. Call it after the opaque meshes and before the
@@ -115,7 +151,9 @@ namespace moho
      */
     void RenderWaterRain(const GeomCamera3& camera);
 
-    /** The falling rain or snow, depth-tested against the scene. `zoom` is the camera's distance to its focus. */
+    /**
+     * The falling rain or snow, depth-tested against the scene. `zoom` is the camera's distance to its focus.
+     */
     void RenderPrecipitation(
       const GeomCamera3& camera,
       float zoom,
@@ -126,19 +164,25 @@ namespace moho
       CD3DPrimBatcher* batcher
     );
 
-    /** The bolts of the lightning alight, after the rain; they fade out by themselves when the storm is over. */
+    /**
+     * The bolts of the lightning alight, after the rain; they fade out by themselves when the storm is over.
+     */
     void RenderLightning(const GeomCamera3& camera, float zoom, int width, int height, CD3DPrimBatcher* batcher);
 
   private:
     [[nodiscard]] bool IsSupported();
-    /** Moves the weather on by this frame's time, once per frame. */
+    /**
+     * Moves the weather on by this frame's time, once per frame.
+     */
     void Advance();
     /**
      * The program of `ren_WeatherSurfaceTiles` that marks the tiles with something to draw, run for this frame's
      * surface; false when the whole view has to be worked out instead.
      */
     [[nodiscard]] bool MarkTiles(const void* constants, std::uint32_t constantBytes, int width, int height);
-    /** The map's heights packed two per element, uploaded when the heightfield changes; false when there is none. */
+    /**
+     * The map's heights packed two per element, uploaded when the heightfield changes; false when there is none.
+     */
     void PrepareHeights();
 
     scfa::gal::Device* mDevice = nullptr;
@@ -151,10 +195,13 @@ namespace moho
     std::shared_ptr<scfa::gal::GpuProgram> mComposite;
     std::shared_ptr<scfa::gal::GpuProgram> mSpecular; // the wet surface's reflected light, added
     std::shared_ptr<scfa::gal::GpuProgram> mPrecipitation;
-    // ren_WeatherSurfaceTiles: what stands over the ground and the tiles to draw, the surface there, and its one draw
+    /**
+     * ren_WeatherSurfaceTiles: what stands over the ground and the tiles to draw, the surface there, and its one draw
+     */
     std::shared_ptr<scfa::gal::GpuProgram> mMarkTiles;
     std::shared_ptr<scfa::gal::GpuProgram> mSurfaceMarked;
     std::shared_ptr<scfa::gal::GpuProgram> mTiles;
+    std::shared_ptr<scfa::gal::GpuProgram> mTilesInDraw; // the last two in one (ren_WeatherSurfaceInDraw)
     std::shared_ptr<scfa::gal::GpuBuffer> mMarks;
     std::uint32_t mMarksCapacity = 0U;
     std::shared_ptr<scfa::gal::GpuBuffer> mSurfaceBuffer;
@@ -162,6 +209,7 @@ namespace moho
     alignas(16) std::uint8_t mLastSurface[608]{}; // this frame's surface constants, for RenderWaterRain
     bool mLastSurfaceValid = false;
     bool mGroundSnowDrawn = false; // this frame's ground snow pass drew, so RenderSurface leaves the ground to it
+    bool mGroundSnowed = false;    // the last view drew that pass (GroundUnderSnow)
     std::shared_ptr<scfa::gal::GpuBuffer> mHeights;
     std::shared_ptr<scfa::gal::GpuProgram> mFieldInfoProgram;
     std::shared_ptr<scfa::gal::GpuBuffer> mFieldInfo; // slope and hollowness per 2 units (WeatherShader.h FieldInfoCS)

@@ -1,13 +1,16 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "headless/LiveLockstep.h"
+#include "headless/GameWindow.h"
 #include "platform/EnvNames.h"
+#include "platform/ProgramWatch.h"
 #include "moho/core/ThreadPlacement.h"
 
 #include <print>
 
 // The setup holds a unique_ptr to it, destroyed in both builds (with and without SCFA_HEADLESS_LIVE).
 #include "moho/sim/WldSessionInfo.h"
+#include "platform/NumberText.h"
 
 #if SCFA_HEADLESS_LIVE
 
@@ -26,6 +29,7 @@
 #include <fstream>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <span>
 #include <sstream>
@@ -35,6 +39,7 @@
 #include <vector>
 
 #include "scfa/core/utils/Logging.h"
+#include "headless/FirstBeatWait.h"
 #include "headless/ReplayLuaState.h"
 #include "lua/LuaObject.h"
 #include "lua/LuaTableIterator.h"
@@ -66,6 +71,8 @@
 #include "remote/ContentCheck.h"
 #include "remote/FrameBuilder.h"
 #include "remote/net/CarryTunnel.h"
+#include "remote/net/Datagram.h"
+#include "remote/net/GameLinks.h"
 #include "remote/net/UdpSocket.h"
 #include "server/ServerNet.h"
 #include "server/ServerViews.h"
@@ -79,7 +86,9 @@ namespace scfa::headless
     namespace nl = scfa::netlink;
     using Clock = std::chrono::steady_clock;
 
-    // Issue #720: a player inside the game says its lines in the game's log, a program's go to its output.
+    /**
+     * Issue #720: a player inside the game says its lines in the game's log, a program's go to its output.
+     */
     std::atomic<bool> sSaysInLog{false};
 
     template <class... Args>
@@ -97,7 +106,9 @@ namespace scfa::headless
       std::string name;
     };
 
-    // The game's datagrams to one peer go into its link (as moho/net/NetlinkPeers.cpp does it).
+    /**
+     * The game's datagrams to one peer go into its link (as moho/net/NetlinkPeers.cpp does it).
+     */
     struct SLinkTransport final : moho::INetPeerTransport
     {
       std::shared_ptr<nl::Link> link;
@@ -119,12 +130,15 @@ namespace scfa::headless
       }
     };
 
-    // Issue #720: the game's datagrams to one peer go to this PC's game, which carries them over its lobby's links.
+    /**
+     * Issue #720: the game's datagrams to one peer go to this PC's game, which carries them over its lobby's links.
+     */
     struct STunnelTransport final : moho::INetPeerTransport
     {
       std::shared_ptr<scfa::remote::net::CUdpSocket> socket; // the game port's thread may outlast the player's data
       scfa::remote::net::SEndpoint game;
       std::int32_t uid = 0;
+      std::shared_ptr<nl::Link> own; // --live-own-links: taken instead while it is up
 
       void SendDatagram(
         const void* data,
@@ -132,6 +146,9 @@ namespace scfa::headless
       ) override
       {
         using namespace scfa::remote::net;
+        if (own && own->IsConnected() && own->Send(data, size)) {
+          return;
+        }
         if (size > kCarryTunnelMost) {
           return;
         }
@@ -149,13 +166,23 @@ namespace scfa::headless
       nl::EngineAddress address;
       std::shared_ptr<nl::Link> link;
       std::atomic<bool> connected{false};
-      double connectedAfter = -1.0; // seconds from the start of linking
-      double downSince = -1.0;      // seconds of play when the link was first seen down; -1: it is up
+      std::atomic<bool> tunnelled{false}; // this PC's game reaches it too, over the lobby's links
+      bool onOwnLink = false;             // what the log said last of a tunnelled one
+      bool unanswered = false;            // the link's thread gave up on its own link to a tunnelled one
+      double connectedAfter = -1.0;       // seconds from the start of linking
+      double downSince = -1.0;            // seconds of play when the link was first seen down; -1: it is up
       bool ejected = false;
       std::uint32_t outgoing = 0; // signal files written to it
+
+      [[nodiscard]] bool Reached() const noexcept
+      {
+        return connected.load() || tunnelled.load();
+      }
     };
 
-    // One entry of the order schedule: at `at` seconds of play, `count` orders at once.
+    /**
+     * One entry of the order schedule: at `at` seconds of play, `count` orders at once.
+     */
     struct SScheduled
     {
       double at = 0.0;
@@ -180,8 +207,10 @@ namespace scfa::headless
       bool placed = false;
     };
 
-    // A player whose game doesn't simulate (issue #719). No process plays it here: the simulating player that
-    // carries it gives its orders, and when that player leaves, the first simulating player still in the game does.
+    /**
+     * A player whose game doesn't simulate (issue #719). No process plays it here: the simulating player that
+     * carries it gives its orders, and when that player leaves, the first simulating player still in the game does.
+     */
     struct SCarried
     {
       std::int32_t uid = 0;
@@ -201,11 +230,19 @@ namespace scfa::headless
       double movedCarriedHere = 0.0;   // world units its units moved while this process carried it
       bool left = false;               // this process ended its source (--live-carried-leave)
       double lastLinkAt = 0.0;         // seconds of play when this process, serving it, last had a link to it
-      bool playedHere = false;         // it played from this process's views when last looked at
+      // Issue #721, connections to this process (`SSeatState::sessions`): the last it played over from this process's
+      // views; the one its count of orders is awaited for; the last it was told the count over.
+      std::uint32_t playedSession = 0;
+      std::uint32_t settlingSession = 0;
+      std::uint32_t toldSession = 0;
+      std::optional<moho::CClientManagerImpl::SOrdersSettling> settling;
+      double elsewhereAt = -1.0; // issue #721: since when the game's stream has it elsewhere while it plays here
     };
 
-    // Issue #723 (`--live-keep-ejected`): a simulating player other than this one. When it is ejected it keeps its
-    // army and becomes a carried player; until then nothing is built or sent for it.
+    /**
+     * Issue #723 (`--live-keep-ejected`): a simulating player other than this one. When it is ejected it keeps its
+     * army and becomes a carried player; until then nothing is built or sent for it.
+     */
     struct SStandby
     {
       SCarried player;
@@ -213,11 +250,15 @@ namespace scfa::headless
       bool adopted = false;           // it is in `SLive::carried`
     };
 
-    // Issue #720: the carried players' network and views on this player. The seats outlive the network's thread and
-    // the views, which call them.
+    /**
+     * Issue #720: the carried players' network and views on this player. The seats outlive the network's thread and
+     * the views, which call them.
+     */
     struct SHosting
     {
-      // Issue #717: the driver is made and outlives the network, so the network's thread may ask it for beats.
+      /**
+       * Issue #717: the driver is made and outlives the network, so the network's thread may ask it for beats.
+       */
       std::atomic<bool> driverMade{false};
       std::vector<std::unique_ptr<remote::CCarriedSeat>> seats;
       std::unique_ptr<remote::COwnSeat> ownSeat; // --live-own-seat: this player's own game window
@@ -239,11 +280,16 @@ namespace scfa::headless
       bool fogOfWar = true;
       std::vector<std::uint8_t> launchMessage; // the match's configuration, as a server sends it to a player's game
       std::unique_ptr<SHosting> hosting;
+      std::unique_ptr<CGameWindow> window; // --live-window
       moho::CClientManagerImpl* manager = nullptr;
-      // Until the session has it: a setup that fails drops it with this.
+      /**
+       * Until the session has it: a setup that fails drops it with this.
+       */
       std::unique_ptr<moho::CClientManagerImpl> unusedManager;
-      // Issue #720, inside the game: this player's game port, which its peers' transports belong to; null in a program
-      // of its own, whose transports serve any port.
+      /**
+       * Issue #720, inside the game: this player's game port, which its peers' transports belong to; null in a program
+       * of its own, whose transports serve any port.
+       */
       moho::CNetUDPConnector* port = nullptr;
       bool portUnused = false; // no client manager has it yet
       bool finished = false;
@@ -277,7 +323,9 @@ namespace scfa::headless
       Clock::time_point playStart{};
       int shownBeat = -1;
       bool done = false;
-      // Issue #723: the simulating players' command sources with their uids, this player's first.
+      /**
+       * Issue #723: the simulating players' command sources with their uids, this player's first.
+       */
       std::vector<std::pair<std::int32_t, std::int32_t>> voters;
       bool outvoted = false;
       std::FILE* beatLog = nullptr;
@@ -285,7 +333,9 @@ namespace scfa::headless
       double nextLinkLog = 0.0;
     };
 
-    // Stopped before the end by `EndProcess` (HeadlessMain.cpp), after which nothing is destroyed.
+    /**
+     * Stopped before the end by `EndProcess` (HeadlessMain.cpp), after which nothing is destroyed.
+     */
     std::unique_ptr<SLive> sLive;
 
     [[nodiscard]] double SecondsSince(
@@ -308,8 +358,10 @@ namespace scfa::headless
       return text.str();
     }
 
-    // A message for `to` from this player: written whole under a temporary name, then renamed, so a reader never
-    // sees half of one.
+    /**
+     * A message for `to` from this player: written whole under a temporary name, then renamed, so a reader never
+     * sees half of one.
+     */
     void WriteSignal(
       SLive& live,
       SPeer& peer,
@@ -365,11 +417,11 @@ namespace scfa::headless
         if (xs != ys) {
           return xs < ys;
         }
-        return std::atoi(x.c_str() + xn + 1) < std::atoi(y.c_str() + yn + 1);
+        return platform::ReadInt(x.c_str() + xn + 1) < platform::ReadInt(y.c_str() + yn + 1);
       });
       for (const auto& path : fresh) {
         const std::string name = path.filename().string();
-        const std::int32_t from = std::atoi(name.c_str() + 4);
+        const std::int32_t from = platform::ReadInt(name.c_str() + 4);
         auto text = ReadText(path.string());
         if (!text) {
           continue;
@@ -389,7 +441,9 @@ namespace scfa::headless
       }
     }
 
-    /** `--live-tunnel`: what the other simulating players' programs sent, as this PC's game hands it over. */
+    /**
+     * `--live-tunnel`: what the other simulating players' programs sent, as this PC's game hands it over.
+     */
     void TunnelLoop(
       SLive* const live
     )
@@ -432,7 +486,18 @@ namespace scfa::headless
       moho::PlaceNetworkThread();
       while (!live->tickerStop.load()) {
         for (const auto& peer : live->peers) {
-          if (peer->link) {
+          if (!peer->link) {
+            continue;
+          }
+          // A tunnelled player whose program makes no links of its own never answers.
+          if (
+            peer->tunnelled.load() && !peer->unanswered && peer->connectedAfter < 0.0 &&
+            SecondsSince(live->linkStart) > live->options.connectSeconds
+          ) {
+            peer->unanswered = true;
+            peer->link->Close();
+          }
+          if (!peer->unanswered) {
             peer->link->Tick();
           }
         }
@@ -545,7 +610,9 @@ namespace scfa::headless
       }
     }
 
-    // Issue #725: the match's `MatchSeatKeys = { [uid] = "<hex>" }`, each carried player's public key for its seat.
+    /**
+     * Issue #725: the match's `MatchSeatKeys = { [uid] = "<hex>" }`, each carried player's public key for its seat.
+     */
     [[nodiscard]] std::map<std::int32_t, moho::SRejoinPublicKey> ReadSeatKeys(
       LuaPlus::LuaState* const state
     )
@@ -583,8 +650,10 @@ namespace scfa::headless
       return keys;
     }
 
-    // Issue #725: this player is one of the match's carried players and takes the seat kept for it: it asks the
-    // simulating players for it, loads the save one of them sends, and plays from the beat they name.
+    /**
+     * Issue #725: this player is one of the match's carried players and takes the seat kept for it: it asks the
+     * simulating players for it, loads the save one of them sends, and plays from the beat they name.
+     */
     [[nodiscard]] std::expected<SLiveSetup, std::string> SetupTakeover(
       const SLiveOptions& options,
       LuaPlus::LuaObject& config,
@@ -604,7 +673,7 @@ namespace scfa::headless
         if (at == std::string::npos) {
           return std::unexpected("--live-takeover-from is written uid@ip:port,...");
         }
-        from.emplace_back(std::atoi(entry.substr(0, at).c_str()), entry.substr(at + 1));
+        from.emplace_back(platform::ReadInt(entry.substr(0, at).c_str()), entry.substr(at + 1));
         begin = end + 1;
       }
       if (from.empty()) {
@@ -732,6 +801,9 @@ namespace scfa::headless
     if (options.signalDir.empty()) {
       return std::unexpected("--live-match needs --live-signal-dir");
     }
+    if (options.window > 0) { // before the links and the load, during which it may go
+      live->window = std::make_unique<CGameWindow>(static_cast<unsigned long>(options.window), options.windowStart);
+    }
     if (auto schedule = ReadSchedule(options.ordersPath); schedule) {
       live->schedule = std::move(*schedule);
     } else {
@@ -765,7 +837,7 @@ namespace scfa::headless
         const LuaPlus::LuaObject key = it.GetKey();
         const LuaPlus::LuaObject value = it.GetValue();
         if (key.IsString() && value.IsString()) {
-          live->tokens[std::atoi(key.GetString())] = value.GetString();
+          live->tokens[platform::ReadInt(key.GetString())] = value.GetString();
         }
       }
     }
@@ -817,7 +889,8 @@ namespace scfa::headless
       const LuaPlus::LuaObject owner = player["OwnerID"];
       const LuaPlus::LuaObject name = player["PlayerName"];
       SHuman human;
-      human.uid = owner.IsString() ? std::atoi(owner.GetString()) : static_cast<std::int32_t>(owner.GetNumber());
+      human.uid =
+        owner.IsString() ? platform::ReadInt(owner.GetString()) : static_cast<std::int32_t>(owner.GetNumber());
       human.name = name.IsString() ? name.GetString() : std::to_string(human.uid);
       if (human.uid == options.uid) {
         ownName = human.name;
@@ -842,7 +915,9 @@ namespace scfa::headless
         if (!parsed) {
           return std::unexpected(options.iceServersPath + ": " + parsed.error());
         }
-        iceServers = nl::ParseIceServers(*parsed);
+        if (const nl::JsonValue* const list = nl::IceServerList(*parsed); list != nullptr) {
+          iceServers = nl::ParseIceServers(*list);
+        }
       }
       std::error_code ignored;
       std::filesystem::create_directories(options.signalDir, ignored);
@@ -875,23 +950,7 @@ namespace scfa::headless
         live->portUnused = true;
       }
       moho::CNetUDPConnector* const port = live->port;
-      for (const SHuman& human : linked) {
-        auto peer = std::make_unique<SPeer>();
-        peer->uid = human.uid;
-        peer->name = human.name;
-        peer->address = nl::EngineAddressFor(human.uid);
-        if (tunnelled) {
-          auto transport = std::make_shared<STunnelTransport>();
-          transport->socket = raw->tunnelSocket;
-          transport->game = tunnelGame;
-          transport->uid = human.uid;
-          moho::NET_SetPeerTransport(port, peer->address.addrHost, peer->address.portHost, std::move(transport));
-          peer->connected.store(true);
-          peer->connectedAfter = 0.0;
-          live->peers.push_back(std::move(peer));
-          continue;
-        }
-
+      const auto makeLink = [&](SPeer& peer, const SHuman& human) {
         nl::LinkOptions linkOptions;
         linkOptions.localId = options.uid;
         linkOptions.remoteId = human.uid;
@@ -902,12 +961,13 @@ namespace scfa::headless
         linkOptions.webrtc = moho::net_NativeNetWebRtc != 0;
         linkOptions.redundancy = moho::net_NativeNetRedundancy;
         linkOptions.encrypt = moho::net_NativeNetEncrypt != 0;
-        linkOptions.gameChannel = moho::net_GameChannel != 0;
+        // A tunnelled player's connection was begun without the game channel, whichever way its datagrams take.
+        linkOptions.gameChannel = !tunnelled && moho::net_GameChannel != 0;
         linkOptions.consentFromRequests = moho::net_NativeNetConsent != 0;
         linkOptions.aliveFromData = moho::net_NativeNetAlive != 0;
         linkOptions.ufragPrefix = nl::kOurUfragPrefix;
 
-        SPeer* const peerRaw = peer.get();
+        SPeer* const peerRaw = &peer;
         nl::LinkCallbacks callbacks;
         callbacks.onSignal = [raw, peerRaw](const nl::CandidatesMessage& message) {
           WriteSignal(*raw, *peerRaw, nl::ToJson(message));
@@ -921,7 +981,7 @@ namespace scfa::headless
           }
           peerRaw->connected.store(connected);
         };
-        const nl::EngineAddress address = peer->address;
+        const nl::EngineAddress address = peer.address;
         callbacks.onData = [address, port](const std::uint8_t* data, const std::size_t size) {
           moho::NET_DeliverFromPeerTransport(port, address.addrHost, address.portHost, data, size);
         };
@@ -932,16 +992,41 @@ namespace scfa::headless
         callbacks.onLog = [prefix](const std::string& line) {
           scfa::Logf("%s%s", prefix.c_str(), line.c_str());
         };
-        peer->link = std::make_shared<nl::Link>(linkOptions, std::move(callbacks));
+        return std::make_shared<nl::Link>(linkOptions, std::move(callbacks));
+      };
+      for (const SHuman& human : linked) {
+        auto peer = std::make_unique<SPeer>();
+        peer->uid = human.uid;
+        peer->name = human.name;
+        peer->address = nl::EngineAddressFor(human.uid);
+        if (tunnelled) {
+          auto transport = std::make_shared<STunnelTransport>();
+          transport->socket = raw->tunnelSocket;
+          transport->game = tunnelGame;
+          transport->uid = human.uid;
+          if (options.ownLinks) {
+            peer->link = makeLink(*peer, human);
+            transport->own = peer->link;
+          }
+          moho::NET_SetPeerTransport(port, peer->address.addrHost, peer->address.portHost, std::move(transport));
+          peer->tunnelled.store(true);
+          live->peers.push_back(std::move(peer));
+          continue;
+        }
+        peer->link = makeLink(*peer, human);
         auto transport = std::make_shared<SLinkTransport>();
         transport->link = peer->link;
-        moho::NET_SetPeerTransport(port, address.addrHost, address.portHost, std::move(transport));
+        moho::NET_SetPeerTransport(port, peer->address.addrHost, peer->address.portHost, std::move(transport));
         live->peers.push_back(std::move(peer));
       }
       for (const auto& peer : live->peers) {
         if (peer->link) {
           peer->link->Start();
         }
+      }
+      if (tunnelled && live->window) {
+        // A window that crashes while this program loads, before anything looks at it, shows its crash dialog.
+        platform::process::WatchedProgram::SayEndsWithWatched(true);
       }
       live->ticker = std::thread(TickerLoop, raw);
       if (tunnelled) {
@@ -955,7 +1040,7 @@ namespace scfa::headless
       for (;;) {
         bool all = true;
         for (const auto& peer : sLive->peers) {
-          all = all && peer->connected.load();
+          all = all && peer->Reached();
         }
         if (all) {
           break;
@@ -966,7 +1051,7 @@ namespace scfa::headless
         if (Clock::now() >= deadline) {
           std::string missing;
           for (const auto& peer : sLive->peers) {
-            if (!peer->connected.load()) {
+            if (!peer->Reached()) {
               missing += (missing.empty() ? "" : ", ") + std::to_string(peer->uid);
             }
           }
@@ -975,7 +1060,7 @@ namespace scfa::headless
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
       }
       for (const auto& peer : sLive->peers) {
-        if (!peer->link) {
+        if (peer->tunnelled.load()) {
           Say("LIVE: link to {} goes through this PC's game at {}", peer->uid, options.tunnel);
           continue;
         }
@@ -1150,7 +1235,7 @@ namespace scfa::headless
     }
 
     setup.sessionInfo = std::make_unique<moho::SWldSessionInfo>();
-    setup.sessionInfo->mIsBeingRecorded = true;
+    setup.sessionInfo->mReplayWanted = true;
     setup.sessionInfo->mIsReplay = false;
     setup.sessionInfo->mIsMultiplayer = true;
     setup.sessionInfo->mSourceId = build.localSourceId;
@@ -1321,6 +1406,7 @@ namespace scfa::headless
     }
     hosting->views->EnableEffectOps(true);
     hosting->views->EnableCommandRecords();
+    hosting->views->CheckEvery(remote::kCarriedCheckEveryBeats);
     if (live.options.hostBeatClock) {
       hosting->views->UseBeatClock();
     }
@@ -1349,7 +1435,9 @@ namespace scfa::headless
 
   namespace
   {
-    // Issue #723: a settled vote of the simulating players that found a differing state.
+    /**
+     * Issue #723: a settled vote of the simulating players that found a differing state.
+     */
     void ActOnStateVote(
       SLive& live,
       const moho::SStateVoteNews& news
@@ -1407,8 +1495,10 @@ namespace scfa::headless
       std::fflush(stdout);
     }
 
-    // `--live-eject-seconds`: what a player's vote does in the game, for a player whose link stays down or who has
-    // held the game up that long (the game offers the vote then; a killed process's link takes far longer to fail).
+    /**
+     * `--live-eject-seconds`: what a player's vote does in the game, for a player whose link stays down or who has
+     * held the game up that long (the game offers the vote then; a killed process's link takes far longer to fail).
+     */
     void EjectSilentPlayers(
       SLive& live,
       const double now
@@ -1433,7 +1523,7 @@ namespace scfa::headless
             continue;
           }
         }
-        if (peer->connected.load()) {
+        if (peer->Reached()) {
           peer->downSince = -1.0;
           continue;
         }
@@ -1456,8 +1546,10 @@ namespace scfa::headless
       }
     }
 
-    // Issue #725 (`--live-takeover-seconds`): a kept seat whose player doesn't play it is ejected here, when the game
-    // has waited that long for it or another simulating player has asked to eject it.
+    /**
+     * Issue #725 (`--live-takeover-seconds`): a kept seat whose player doesn't play it is ejected here, when the game
+     * has waited that long for it or another simulating player has asked to eject it.
+     */
     void EjectStuckSeats(
       SLive& live
     )
@@ -1505,9 +1597,11 @@ namespace scfa::headless
       }
     }
 
-    // Issue #723 (`--live-keep-ejected`): a simulating player that was ejected is a carried player from here on. It
-    // has no host yet: `MoveCarriedPlayers` gives it the first simulating player still in the game, which ends its
-    // source if it doesn't come to anyone in time.
+    /**
+     * Issue #723 (`--live-keep-ejected`): a simulating player that was ejected is a carried player from here on. It
+     * has no host yet: `MoveCarriedPlayers` gives it the first simulating player still in the game, which ends its
+     * source if it doesn't come to anyone in time.
+     */
     void AdoptEjectedPlayers(
       SLive& live,
       const double now
@@ -1534,8 +1628,10 @@ namespace scfa::headless
       }
     }
 
-    // A carried player whose host has left goes to the first simulating player still in the game. Every simulating
-    // player works this out the same way, so exactly one of them gives its orders from then on.
+    /**
+     * A carried player whose host has left goes to the first simulating player still in the game. Every simulating
+     * player works this out the same way, so exactly one of them gives its orders from then on.
+     */
     void MoveCarriedPlayers(
       SLive& live,
       const double now
@@ -1574,15 +1670,70 @@ namespace scfa::headless
       }
     }
 
-    // Issue #720: the simulating player that last spoke for a carried player serves it. A player that takes one in says
-    // so in the stream at once, and the one that serves a player it has had no link to for
-    // `--live-carried-gone-seconds` ends its command source, as a lockstep player that stays away is ejected.
+    /**
+     * Issue #721: tells a player that came over connection `session` how many of its orders are in the game, once no
+     * other can come in from here or from another host, so it gives the rest again.
+     */
+    void TellOrdersIn(
+      SLive& live,
+      SCarried& carried,
+      const std::uint32_t session
+    )
+    {
+      const auto source = static_cast<moho::CommandSourceId>(carried.source);
+      if (carried.settlingSession != session) {
+        carried.settlingSession = session;
+        carried.settling.reset();
+      }
+      if (!carried.settling) {
+        // What it sent over an earlier connection to this process goes in first.
+        if (!live.hosting->net->Intake().AllTaken(carried.uid)) {
+          return;
+        }
+        carried.settling = live.manager->BeginOrdersSettling();
+      }
+      const std::optional<std::int64_t> orders = live.manager->CarriedOrdersSettled(source, *carried.settling);
+      if (!orders) {
+        return;
+      }
+      carried.toldSession = session;
+      carried.settling.reset();
+      if (*orders < 0) {
+        Say(
+          "LIVE: carried player {} came at beat {}, and this player doesn't know how many of its orders are in the "
+          "game",
+          carried.uid,
+          live.shownBeat
+        );
+        return;
+      }
+      std::vector<std::uint8_t> message;
+      remote::net::ByteWriter writer(message);
+      writer.Byte(static_cast<std::uint8_t>(remote::net::ESeatMessage::OrdersIn));
+      writer.Varint(static_cast<std::uint64_t>(*orders));
+      live.hosting->net->QueueForSession(carried.uid, session, std::move(message));
+      Say(
+        "LIVE: carried player {} is told at beat {} that {} of its orders are in the game",
+        carried.uid,
+        live.shownBeat,
+        *orders
+      );
+    }
+
+    /**
+     * Issue #720: the simulating player that last spoke for a carried player serves it. A player that takes one in says
+     * so in the stream at once, and the one that serves a player it has had no link to for
+     * `--live-carried-gone-seconds` ends its command source, as a lockstep player that stays away is ejected.
+     */
     void ServeCarriedPlayers(
       SLive& live,
       const double now
     )
     {
       const std::vector<server::CServerNet::SSeatState> seats = live.hosting->net->Seats();
+      // The players of a running game that this player takes its seat in have loaded long ago.
+      const bool waitOver =
+        live.takesSeat || SecondsSince(live.hosting->since) >= std::max(live.options.waitPlayersSeconds, 0.0);
       for (SCarried& carried : live.carried) {
         if (carried.left) {
           continue;
@@ -1607,20 +1758,45 @@ namespace scfa::headless
         }
         bool playsHere = false;
         bool linked = false;
+        bool absenceCounts = true;
+        std::uint32_t session = 0;
+        double silentSeconds = 0.0;
         for (const server::CServerNet::SSeatState& seat : seats) {
           if (seat.uid == carried.uid) {
             playsHere = seat.playsHere;
+            session = seat.sessions;
+            silentSeconds = seat.silentSeconds;
             linked = seat.joined && !seat.lost && !seat.gone;
+            absenceCounts = AbsenceCounts(seat, live.shownBeat, waitOver);
           }
         }
         // Only on arriving: a link that went quiet still counts as playing here until it times out, and by then the
         // player may be served elsewhere.
-        const bool cameHere = playsHere && !carried.playedHere;
-        carried.playedHere = playsHere;
-        if (cameHere && carried.hostClient != live.clientIndex) {
+        const bool newSession = playsHere && carried.playedSession != session;
+        carried.playedSession = playsHere ? session : carried.playedSession;
+        // Issue #721: two hosts' words in one beat can leave the game with the other one, though the player is here.
+        const bool elsewhere =
+          live.manager->CarriedElsewhere(static_cast<moho::CommandSourceId>(carried.source)) && !newSession;
+        if (!elsewhere || !playsHere) {
+          carried.elsewhereAt = -1.0;
+        } else if (carried.elsewhereAt < 0.0) {
+          carried.elsewhereAt = now;
+        }
+        constexpr double kElsewhereSeconds = 1.0;
+        constexpr double kStillHeardSeconds = 0.6; // its game says something every quarter second
+        const bool stillHere = carried.elsewhereAt >= 0.0 && now - carried.elsewhereAt >= kElsewhereSeconds &&
+          silentSeconds < kStillHeardSeconds;
+        if (elsewhere && !playsHere) {
+          // What it sent here last goes to the host it is at now, from its own game.
+          live.hosting->net->Intake().Forget(carried.uid);
+        }
+        if (stillHere || (newSession && carried.hostClient != live.clientIndex)) {
+          carried.elsewhereAt = -1.0;
           // It came to this player: an empty turn under its source says so to every simulating player.
           const moho::CClientManagerImpl::CarriedOrders scope(
-            *live.manager, static_cast<moho::CommandSourceId>(carried.source)
+            *live.manager,
+            static_cast<moho::CommandSourceId>(carried.source),
+            moho::CClientManagerImpl::CarriedOrders::EPurpose::Arrival
           );
           Say(
             "LIVE: carried player {} plays from this player's views at beat {}: this player speaks for it",
@@ -1628,11 +1804,16 @@ namespace scfa::headless
             live.shownBeat
           );
         }
+        if (playsHere && carried.toldSession != session) {
+          TellOrdersIn(live, carried, session);
+        }
         if (carried.hostClient != live.clientIndex) {
           continue;
         }
         // Issue #725: a player on its way to its own seat is not gone.
-        if (linked || live.manager->TakeoverPending(static_cast<moho::CommandSourceId>(carried.source))) {
+        if (
+          linked || !absenceCounts || live.manager->TakeoverPending(static_cast<moho::CommandSourceId>(carried.source))
+        ) {
           carried.lastLinkAt = now;
           continue;
         }
@@ -1655,8 +1836,10 @@ namespace scfa::headless
       std::fflush(stdout);
     }
 
-    // The carried players' orders that are due, for those this player carries: one unit moved per order, each order
-    // in place of the unit's earlier ones, so a unit walks for as long as orders for it arrive.
+    /**
+     * The carried players' orders that are due, for those this player carries: one unit moved per order, each order
+     * in place of the unit's earlier ones, so a unit walks for as long as orders for it arrive.
+     */
     void GiveCarriedOrders(
       SLive& live,
       const double now
@@ -1723,6 +1906,61 @@ namespace scfa::headless
     }
   } // namespace
 
+  namespace
+  {
+    [[nodiscard]] bool StillPlays(
+      SLive& live,
+      const SPeer& peer
+    )
+    {
+      if (peer.ejected || live.manager == nullptr) {
+        return !peer.ejected; // before the game everybody does
+      }
+      moho::IClient* const client = live.manager->GetClientWithData(peer.uid);
+      return client != nullptr && client->NoEjectionPending();
+    }
+
+    /**
+     * This player's own window: a new one for one that crashed, and the end of the game for one that was closed.
+     */
+    void LookAtWindow(
+      SLive& live
+    )
+    {
+      if (!live.window || live.done) {
+        return;
+      }
+      std::string cantGoOn;
+      for (const auto& peer : live.peers) {
+        const bool onOwnLink = peer->connected.load();
+        if (peer->tunnelled.load() && peer->link && onOwnLink != peer->onOwnLink) {
+          peer->onOwnLink = onOwnLink;
+          Say(
+            "LIVE: player {} is reached {} (beat {})",
+            peer->uid,
+            onOwnLink ? "over a link of this program's own" : "through this PC's game again",
+            live.shownBeat
+          );
+        }
+        if (peer->tunnelled.load() && !onOwnLink && StillPlays(live, *peer)) {
+          cantGoOn = std::format("player {} was reached through it only", peer->uid);
+        }
+      }
+      const CGameWindow::SNews news = live.window->Look(cantGoOn);
+      if (news.what == CGameWindow::ENews::None) {
+        return;
+      }
+      for (const auto& peer : live.peers) {
+        peer->tunnelled.store(false); // the lobby's links went with the window
+      }
+      Say("LIVE: {} (beat {})", news.text, live.shownBeat);
+      std::fflush(stdout);
+      if (news.what == CGameWindow::ENews::Gone) {
+        live.done = true;
+      }
+    }
+  } // namespace
+
   void LIVE_OnFrame(
     moho::ISTIDriver& driver
   )
@@ -1734,6 +1972,7 @@ namespace scfa::headless
     if (live.hosting) {
       live.hosting->driverMade.store(true, std::memory_order_release);
     }
+    LookAtWindow(live);
     const double now = SecondsSince(live.playStart);
     if (now >= live.nextLinkLog) {
       WriteLinkLine(live, now);
@@ -1750,7 +1989,8 @@ namespace scfa::headless
         live.done = true;
       }
       // A window that only went quiet (minimised, hung, its link cut) leaves this program in the game: it is this
-      // PC's part of the simulation, and it ends with the game's process (platform::process::Child).
+      // PC's part of the simulation. It ends with the game's process (platform::process::Child), or, with
+      // --live-window, when that was closed; for one that crashed it starts another (`LookAtWindow`).
     }
     if (live.hosting) {
       // The carried players' speed limits go into this player's own speed report, so the lockstep game paces to them.
@@ -1942,19 +2182,25 @@ namespace scfa::headless
 
   bool LIVE_PlayersLoaded()
   {
-    if (!sLive || !sLive->hosting || sLive->options.waitPlayersSeconds <= 0.0) {
+    // A player that takes its seat in a running game has no first beat to hold.
+    if (!sLive || !sLive->hosting || sLive->takesSeat || sLive->options.waitPlayersSeconds <= 0.0) {
       return true;
     }
     SLive& live = *sLive;
+    LookAtWindow(live);
     SHosting& hosting = *live.hosting;
     const double waited = SecondsSince(hosting.since);
     std::string missing;
-    for (const server::CServerNet::SSeatState& seat : hosting.net->Seats()) {
+    const std::vector<server::CServerNet::SSeatState> seats = hosting.net->Seats();
+    if (seats.empty() && waited < live.options.waitPlayersSeconds) {
+      return false; // its thread hasn't looked at them yet
+    }
+    for (const server::CServerNet::SSeatState& seat : seats) {
       bool mine = hosting.ownSeat && seat.uid == live.options.uid;
       for (const SCarried& carried : live.carried) {
-        mine = mine || (carried.uid == seat.uid && carried.hostClient == live.clientIndex);
+        mine = mine || (carried.uid == seat.uid && carried.hostClient == live.clientIndex && !carried.left);
       }
-      if (mine && !seat.loaded) {
+      if (mine && FirstBeatWaitsFor(seat)) {
         missing += (missing.empty() ? "" : ", ") + std::to_string(seat.uid);
       }
     }
@@ -2021,15 +2267,28 @@ namespace scfa::headless
     for (const SCarried& carried : live.carried) {
       Say(
         "LIVE: carried player {}: {} orders given by this player, {} due with no unit, {} unit(s) at the end, "
-        "carried by client {} at the end, taken over at beat {}, its units moved {:.1f} while this player carried it",
+        "carried by client {} at the end, taken over at beat {}, its units moved {:.1f} while this player carried it, "
+        "{} orders of its own in the game",
         carried.uid,
         carried.ordersGiven,
         carried.ordersSkipped,
         carried.units.size(),
         carried.hostClient,
         carried.takenOverAtBeat,
-        carried.movedCarriedHere
+        carried.movedCarriedHere,
+        live.manager->mCarriedOrdersIn[carried.source & 0xFFu].load(std::memory_order_relaxed)
       );
+    }
+    if (live.takesSeat) { // it hosts no carried player, but the save told it how many of their orders are in
+      for (unsigned int source = 0; source < 255u; ++source) {
+        if (live.manager->mCarriedSources.Contains(source)) {
+          Say(
+            "LIVE: carried player of command source {}: {} orders of its own in the game",
+            source,
+            live.manager->mCarriedOrdersIn[source].load(std::memory_order_relaxed)
+          );
+        }
+      }
     }
     if (live.beatLog != nullptr) {
       std::fclose(live.beatLog);

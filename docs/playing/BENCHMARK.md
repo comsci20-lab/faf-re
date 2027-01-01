@@ -22,7 +22,7 @@ Meanwhile there is no frame rate limit and no vertical sync, and the render reso
 | **Frames per second** | all frames, divided by the time they took |
 | **99 of 100 frames reach** | the frame rate of the slow frames, the same number as **1% low** on the [performance panel](PERFORMANCE_PANEL.md). Far below the row above it: the game stutters |
 | **Longest frame** | the worst single stutter |
-| **Held back by** | **graphics card**: a lower Render resolution or fewer effects help. **processor**: they don't. **display**: the system shows no more frames than the display has (or half as many), so the card may be faster than this. **not known**: Direct3D 9 and 11 don't tell |
+| **Held back by** | **graphics card**: a lower 3D resolution or fewer effects help. **processor**: they don't. **display**: the system shows no more frames than the display has (or half as many), so the card may be faster than this. **not known**: Direct3D 9 and 11 don't tell |
 | **Game speed** | only when the game itself ran slower than it should, which happens when the processor can't keep up with the units |
 | **Frames per second last time** | the run before this one, to see what a changed option did. When its renderer, window or render resolution was another, the line under it says which |
 

@@ -25,7 +25,9 @@ namespace scfa::replays
   public:
     Span(long long first, std::optional<long long> last, Checksums recorded);
 
-    /** Whether the game came as far as the stretch goes. */
+    /**
+     * Whether the game came as far as the stretch goes.
+     */
     [[nodiscard]] bool Reached(const Course& course, std::optional<long long> beats) const;
 
     /**
@@ -43,7 +45,9 @@ namespace scfa::replays
     std::vector<long long> compared;
   };
 
-  /** One game of which a stretch is played. */
+  /**
+   * One game of which a stretch is played.
+   */
   struct StretchedGame
   {
     long long id = 0;
@@ -54,7 +58,9 @@ namespace scfa::replays
     std::optional<Span> span;
     long long start = 0; ///< the beat of the saved point that it is played from
     std::optional<long long> resumed;
-    /** A point that headless says it saved: its beat, its size and its size packed. */
+    /**
+     * A point that headless says it saved: its beat, its size and its size packed.
+     */
     struct Point
     {
       long long beat = 0;
@@ -93,27 +99,43 @@ namespace scfa::replays
 
     Stretch(Settings settings, FreeDisk freeDisk);
 
-    /** Cuts the recording, unpacks the point that the game starts from, and returns headless's options. */
+    /**
+     * Cuts the recording, unpacks the point that the game starts from, and returns headless's options.
+     */
     [[nodiscard]] Words Begin(StretchedGame& game, const std::string& stream, Words& notes);
-    /** Takes in a line of headless about points. */
+    /**
+     * Takes in a line of headless about points.
+     */
     static void Read(StretchedGame& game, std::string_view line);
-    /** Of a game that ended by itself, headless seeing no difference. Never pass: that is a whole game's. */
+    /**
+     * Of a game that ended by itself, headless seeing no difference. Never pass: that is a whole game's.
+     */
     [[nodiscard]] static std::string Verdict(StretchedGame& game, Course& course);
-    /** Keeps the point of a game that has ended, unless the game differed before it. */
+    /**
+     * Keeps the point of a game that has ended, unless the game differed before it.
+     */
     void End(StretchedGame& game, Course& course);
 
-    /** Sets what the result of a stretch says beside that of a whole game. */
+    /**
+     * Sets what the result of a stretch says beside that of a whole game.
+     */
     void AddTo(JsonNode& entry, const StretchedGame& game) const;
-    /** One line for the reader about a result. */
+    /**
+     * One line for the reader about a result.
+     */
     [[nodiscard]] std::string Told(const JsonNode& entry) const;
-    /** One line when all games have ended: what the points took, or why there is none. */
+    /**
+     * One line when all games have ended: what the points took, or why there is none.
+     */
     [[nodiscard]] std::string Report() const;
 
     [[nodiscard]] const Settings& Asked() const
     {
       return settings_;
     }
-    /** What was set aside so far and not given back. */
+    /**
+     * What was set aside so far and not given back.
+     */
     [[nodiscard]] std::int64_t Used() const
     {
       return room_ - left_;
@@ -144,13 +166,19 @@ namespace scfa::replays
     Words unsaved_; ///< of each game without its point: which, and why
   };
 
-  /** Free bytes for this user on the disk of <folder>. */
+  /**
+   * Free bytes for this user on the disk of <folder>.
+   */
   [[nodiscard]] std::int64_t FreeDiskAt(const fs::path& folder);
 
-  /** Has the system stop headless, and this program, from filling the disk with one file. Not on Windows. */
+  /**
+   * Has the system stop headless, and this program, from filling the disk with one file. Not on Windows.
+   */
   void LimitFiles(const fs::path& folder);
 
-  /** What decides the content of a game's points: everything that the game is played with. */
+  /**
+   * What decides the content of a game's points: everything that the game is played with.
+   */
   class PointNames
   {
   public:

@@ -29,7 +29,7 @@ Every version stands once, in [`cmake/settings/tools.cmake`](../../cmake/setting
 |---|---|---|
 | the toolchain files, `ccache`, the linters, `format` | `scfa_tool_of` in [`ScfaTools.cmake`](../../cmake/ScfaTools.cmake) | configure refuses a compiler, glibc or NDK that is older than `RELEASE` |
 | [`ScfaDependencies.cmake`](../../cmake/ScfaDependencies.cmake) and others that fetch a library | `scfa_library_of` in [`ScfaTools.cmake`](../../cmake/ScfaTools.cmake) | fetches, compares the digest, unpacks and patches |
-| [the Android app](../../android/app/build.gradle.kts), [`map_java.py`](../../android/map_java.py), [`website.py`](../../tools/docs/website.py) | read the row as text | the SDK, Java, and the library that draws diagrams |
+| [the Android app](../../android/app/build.gradle.kts), [`website.py`](../../tools/docs/website.py) | read the row as text | the SDK, the Java release, and the library that draws diagrams |
 | [`tools/linux/toolchain.sh`](../../tools/linux/toolchain.sh) | read the row as text | installs what is missing or too old |
 | the workflows | the actions in [`.github/actions`](../../.github/actions) | install what a build needs and name the caches |
 | a script | `cmake "-DTOOL=LINUX llvm RELEASE" -P cmake/ScfaTools.cmake` | prints one value |
@@ -80,8 +80,10 @@ flowchart LR
 | the CMake that runs `scfa` is itself too old | it only fetches the right one, which then runs the command. That works from the CMake on that [`ScfaPolicy.cmake`](../../cmake/ScfaPolicy.cmake) names first | a step of [`build-settings.yml`](../../.github/workflows/build-settings.yml) |
 | a build folder of another LLVM | it is configured anew, with `--fresh`, and compiled anew | `scfa_other_compiler` in [`steps.cmake`](../../cmake/launch/steps.cmake) |
 | LLVM's archives for Windows and Linux | the small one is packed with a window of 1 GB, which CMake does not open. A computer with the program `zstd` takes that one, every other the larger `.tar.xz` | `bring_tools` |
+| LLVM's archive for macOS | it is Homebrew's, with the places of Homebrew's packages in it. Its programs and libraries get names that hold from where they lie, those of the sanitizers too | `bring_tools`; on a Mac `sanitizers_start` |
 | Xcode is too old | nobody but Apple's installer brings one: the configure stops and says where the newest is, or for a package with the version of a release, which SDK its Xcode has to have | [`macos-clang-arm64.cmake`](../../cmake/toolchains/macos-clang-arm64.cmake) |
 | Visual Studio is too old | the configure stops; `scfa fetch` in a terminal offers to start its installer, which asks for an administrator | [`windows.cmake`](../../cmake/launch/systems/windows.cmake) |
+| `build.ps1` | it takes the tools from `scfa fetch`, and sets a build folder up anew that was made with one that is gone or was replaced since, or whose last setup did not finish | `Add-BuildToolPath`, `Test-OldToolset` and `Test-UnfinishedSetup` in [`build.ps1`](../../build.ps1), by hand |
 | `cmake --preset ...` without `scfa` | an older CMake or compiler stops the configure. `scfa fetch` prints the folders of the right ones | the first `CMakeLists.txt` |
 
 ## The compiler of the Mac
@@ -139,7 +141,7 @@ Four parts of the simulation have no version, as they are our own code, and stan
 | Part | Why it is as it is | What would allow another |
 |---|---|---|
 | [math as on the x87](X87_MATH.md) | the original computes with it, and a library's `sin` or `pow` gives other last bits | equal results over all inputs, or [this sweep](../../tools/mathsweep) and the recorded games |
-| [Lua](../../src/lua) and [its numbers as text](../../src/lua/LuaNumberText.h) | mods see its order of tables and its text of numbers | the same results from the game's and the mods' scripts, in recorded games |
+| [Lua](../../src/lua) and [its numbers as text](../../src/platform/NumberText.h) | mods see its order of tables and its text of numbers | the same results from the game's and the mods' scripts, in recorded games |
 | [random numbers](../../src/moho/sim/CMersenneTwister.h) and [the checksum](../../src/scfa/core/algorithms/MD5.h) | the original's players compare them on each beat | none while they do: both sides have to change together |
 | the format of recorded and saved games | the original wrote those that people have | reading the old ones stays |
 
@@ -148,6 +150,7 @@ Four parts of the simulation have no version, as they are our own code, and stan
 | Test in [`ToolRules.cpp`](../../tests/launch/ToolRules.cpp) | Fails when |
 |---|---|
 | `VersionsStandInOneFile` | a version stands in a second place; a workflow installs a package, a compiler or a list of dependencies by hand, or uses an action without its commit |
+| `TheBuildStartsNoProgramWithoutAReason` | the build looks for a program, or starts one, that has no row with its reason in `kPrograms`: whoever builds the game would have to install it |
 | `WorkflowsWriteNoOption` | a workflow gives a build an option that belongs to [`cmake/settings`](../../cmake/settings) |
 | `Programs.ABuildTakesTheFirstToolThatIsNewEnough` | a folder that is too old hides a newer one, a release candidate counts as its release, or a package with the version of a release is made with another tool than `RELEASE` |
 | `Programs.ABuildFindsTheXcodeWithItsCompiler` | a Mac has an Xcode that is new enough, and a build takes the active one that is too old ([#827](https://github.com/Draiget/scfa-re/issues/827)) |

@@ -20,7 +20,9 @@ namespace
   constexpr const char* kKeymap = "src/editor/ui/EdKeymap.cpp";
   constexpr const char* kFaf = "tests/lua/faf-keymap/";
 
-  /** Whether a keyboard of 60 % has the last key of `chord` ("Ctrl+Shift+S", "Ctrl-T"). */
+  /**
+   * Whether a keyboard of 60 % has the last key of `chord` ("Ctrl+Shift+S", "Ctrl-T").
+   */
   bool IsPresent(
     const std::string& chord
   )
@@ -32,7 +34,9 @@ namespace
     return std::regex_match(chord, present);
   }
 
-  /** `chord` with its modifiers in one order and joined by one sign: "Shift-Ctrl-A" and "Ctrl+Shift+A" are the same. */
+  /**
+   * `chord` with its modifiers in one order and joined by one sign: "Shift-Ctrl-A" and "Ctrl+Shift+A" are the same.
+   */
   std::string Canonical(
     const std::string& chord
   )
@@ -137,7 +141,9 @@ namespace
     return breaches;
   }
 
-  /** The page's table of the editor and the editor's commands name the same keys, in both directions. */
+  /**
+   * The page's table of the editor and the editor's commands name the same keys, in both directions.
+   */
   Breaches KeysThatThePageHasOtherwise(
     const Texts& texts
   )
@@ -202,7 +208,9 @@ namespace
     return breaches;
   }
 
-  /** What runs over a play (RunsOverGame) takes no chord that the game has: FAF's key maps, and Enter for the chat. */
+  /**
+   * What runs over a play (RunsOverGame) takes no chord that the game has: FAF's key maps, and Enter for the chat.
+   */
   Breaches EditorKeysThatTheGameHas(
     const Texts& texts
   )

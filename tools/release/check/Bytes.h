@@ -17,14 +17,18 @@ namespace scfa::release
 {
   using Words = std::vector<std::string>;
 
-  /** Why a file could not be looked at. Nothing is published then: what nobody looked at is not right. */
+  /**
+   * Why a file could not be looked at. Nothing is published then: what nobody looked at is not right.
+   */
   class Failure : public std::runtime_error
   {
   public:
     using std::runtime_error::runtime_error;
   };
 
-  /** The number at <at>, low byte first, as the programs of every system that we release for have it. */
+  /**
+   * The number at <at>, low byte first, as the programs of every system that we release for have it.
+   */
   template <std::unsigned_integral Whole>
   [[nodiscard]] Whole NumberAt(
     std::string_view bytes,

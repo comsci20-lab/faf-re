@@ -39,7 +39,9 @@ namespace gc_reference
 
   Snapshot sSnapshot; // the sim thread's
   long sCollections = 0;
-  /// The state whose collection this thread is checking, or null. Per thread, as other threads collect meanwhile.
+  /**
+   * The state whose collection this thread is checking, or null. Per thread, as other threads collect meanwhile.
+   */
   constinit thread_local const global_State* tChecked = nullptr;
   constinit thread_local const global_State* tSwept = nullptr; // the same, from the mark's end to the sweep's
 
@@ -57,7 +59,9 @@ namespace gc_reference
 
   void Compute(lua_State* state);
 
-  /// An upvalue still on its thread's list. Its header keeps it at any time, and no sweep asks for it there.
+  /**
+   * An upvalue still on its thread's list. Its header keeps it at any time, and no sweep asks for it there.
+   */
   [[nodiscard]] bool IsOpenUpvalue(
     const GCObject* const object
   ) noexcept
@@ -65,7 +69,9 @@ namespace gc_reference
     return object->gch.tt == LUA_TUPVALUE && object->uv.v != &object->uv.value;
   }
 
-  /// Before the mark of a sim collection.
+  /**
+   * Before the mark of a sim collection.
+   */
   void Begin(
     lua_State* const state
   )
@@ -143,7 +149,9 @@ namespace gc_reference
       return index < 0 ? lu_byte{0} : snapshot.before[static_cast<std::size_t>(index)];
     }
 
-    /// LuaPlusGCFunction's walk, for a thread whose LuaState is the root one.
+    /**
+     * LuaPlusGCFunction's walk, for a thread whose LuaState is the root one.
+     */
     void MarkLuaPlusObjects(
       lua_State* const thread
     )
@@ -292,7 +300,9 @@ namespace gc_reference
       return !Reached(thread) && (Before(thread) & 0xF9u) == 0u;
     }
 
-    /// Until nothing is left, the values of the upvalues that outlive their threads included.
+    /**
+     * Until nothing is left, the values of the upvalues that outlive their threads included.
+     */
     void Drain()
     {
       do {
@@ -616,7 +626,9 @@ namespace gc_reference
     }
   }
 
-  /// Names the functions among `living` that use one of the `upvalues` of threads freed just now.
+  /**
+   * Names the functions among `living` that use one of the `upvalues` of threads freed just now.
+   */
   void ReportOutliving(
     std::vector<GCObject*> upvalues,
     const std::vector<GCObject*>& living
@@ -644,7 +656,9 @@ namespace gc_reference
     }
   }
 
-  /// After the sweep, before the finalizers: the lists are the old ones, in their order, without what was to go.
+  /**
+   * After the sweep, before the finalizers: the lists are the old ones, in their order, without what was to go.
+   */
   void AfterSweep(
     lua_State* const state
   )

@@ -22,7 +22,9 @@ namespace
   Terminate gSystemQuits = nullptr; // SDL's terminate:
   void (*gPlayerQuits)() = nullptr;
 
-  /** The reason in the Apple event that is being handled, if there is one. */
+  /**
+   * The reason in the Apple event that is being handled, if there is one.
+   */
   [[nodiscard]] std::optional<std::uint32_t> ReasonOfTheEvent()
   {
     const id managers = reinterpret_cast<id>(objc_getClass("NSAppleEventManager"));

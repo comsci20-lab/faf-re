@@ -22,7 +22,9 @@
 
 namespace
 {
-  /** What the system says of the calling thread; more is sooner. */
+  /**
+   * What the system says of the calling thread; more is sooner.
+   */
   int Urgency()
   {
 #if SCFA_PLATFORM_WINDOWS
@@ -35,7 +37,9 @@ namespace
 #endif
   }
 
-  /** Whether whoever started the tests lowered them already, as `nice` does. */
+  /**
+   * Whether whoever started the tests lowered them already, as `nice` does.
+   */
   bool StartedLower()
   {
 #if SCFA_PLATFORM_WINDOWS
@@ -47,7 +51,9 @@ namespace
 #endif
   }
 
-  /** Puts the calling thread where the frame's is. */
+  /**
+   * Puts the calling thread where the frame's is.
+   */
   void AsTheFrame()
   {
 #if SCFA_PLATFORM_MACOS // quality-of-service classes
@@ -87,7 +93,9 @@ TEST(
   }).join();
 }
 
-// On Windows these come from one pool, and the device's pipelines, which a frame may wait for, are built on it.
+/**
+ * On Windows these come from one pool, and the device's pipelines, which a frame may wait for, are built on it.
+ */
 TEST(
   GiveWay,
   ALaterJobOfTheSamePoolHasItsFullPriority

@@ -21,7 +21,9 @@ namespace scfa::replays
     constexpr int kMostDeadStarts = 3; ///< in a row, then something is wrong with the program or its files
     constexpr int kMostErrors = 30;    ///< in a row, a second apart
 
-    /** What git says to <words>; nothing when it can't. */
+    /**
+     * What git says to <words>; nothing when it can't.
+     */
     std::string Git(
       const Words& words
     )

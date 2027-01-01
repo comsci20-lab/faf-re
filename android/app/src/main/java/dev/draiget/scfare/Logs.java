@@ -86,7 +86,9 @@ final class Logs {
         return new File(context.getFilesDir(), "shared-logs");
     }
 
-    /** Before the engine starts: the last run's log becomes the previous one, which a start after a crash still has. */
+    /**
+     * Before the engine starts: the last run's log becomes the previous one, which a start after a crash still has.
+     */
     static synchronized void keepPrevious(Context context) {
         File current = current(context);
         File folder = current.getParentFile();
@@ -140,7 +142,9 @@ final class Logs {
         }, "share logs").start();
     }
 
-    /** Keep client grants separate from Share log. Crash dumps and exit reports stay in the manual share. */
+    /**
+     * Keep client grants separate from Share log. Crash dumps and exit reports stay in the manual share.
+     */
     static File clientFolder(Context context) {
         return new File(context.getFilesDir(), "client-logs");
     }
@@ -169,7 +173,9 @@ final class Logs {
         return null;
     }
 
-    /** A zip of the logs and the ends there are, in place of the earlier ones; null when there are none. */
+    /**
+     * A zip of the logs and the ends there are, in place of the earlier ones; null when there are none.
+     */
     private static File zipLogs(Context context) throws IOException {
         File folder = shared(context);
         File[] earlier = folder.listFiles();

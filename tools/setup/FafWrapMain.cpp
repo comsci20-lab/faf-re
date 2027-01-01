@@ -20,7 +20,9 @@
 
 namespace
 {
-  /** The exit code when no game could be started. */
+  /**
+   * The exit code when no game could be started.
+   */
   constexpr int kNotStarted = 2;
 
   int Number(
@@ -56,8 +58,18 @@ namespace
     };
   }
 
+  void Log(
+    const std::filesystem::path& folder,
+    const std::string& text
+  )
+  {
+    std::ofstream(folder / "scfa-faf-wrap.log", std::ios::binary | std::ios::app)
+      << scfa::setup::UtcNow() << " " << text << "\n";
+  }
+
   std::expected<int, std::string> RunGame(
-    const scfa::fafwrap::Plan& plan
+    const scfa::fafwrap::Plan& plan,
+    const std::filesystem::path& folder
   )
   {
     std::wstring line;
@@ -77,7 +89,8 @@ namespace
     const HANDLE job = ::CreateJobObjectW(nullptr, nullptr);
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    ::SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
+    const bool ends = job != nullptr &&
+      ::SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits)) != FALSE;
 
     // The client's own outputs and working folder, as without the wrapper.
     STARTUPINFOW startup{};
@@ -92,9 +105,15 @@ namespace
         )) {
       return std::unexpected("Windows error " + std::to_string(::GetLastError()));
     }
-    ::AssignProcessToJobObject(job, game.hProcess);
+    if (!ends || ::AssignProcessToJobObject(job, game.hProcess) == FALSE) { // better than no game
+      Log(folder, "the game runs on when this program is ended: Windows error " + std::to_string(::GetLastError()));
+    }
     ::AllowSetForegroundWindow(game.dwProcessId); // the client's right to open a window in front, handed on
-    ::ResumeThread(game.hThread);
+    if (::ResumeThread(game.hThread) == static_cast<DWORD>(-1)) {
+      const DWORD refused = ::GetLastError();
+      ::TerminateProcess(game.hProcess, static_cast<UINT>(kNotStarted)); // it hasn't run: nobody would see it
+      return std::unexpected("Windows error " + std::to_string(refused));
+    }
     ::WaitForSingleObject(game.hProcess, INFINITE);
     DWORD code = kNotStarted;
     ::GetExitCodeProcess(game.hProcess, &code);
@@ -102,15 +121,6 @@ namespace
     limits.BasicLimitInformation.LimitFlags = 0;
     ::SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
     return static_cast<int>(code);
-  }
-
-  void Log(
-    const std::filesystem::path& folder,
-    const std::string& text
-  )
-  {
-    std::ofstream(folder / "scfa-faf-wrap.log", std::ios::binary | std::ios::app)
-      << scfa::setup::UtcNow() << " " << text << "\n";
   }
 } // namespace
 
@@ -137,7 +147,7 @@ int WINAPI wWinMain(
   }
   const std::string exe = moho::PathToUtf8(plan->exe);
   Log(folder, plan->reason + ": " + exe + " " + scfa::fafwrap::LogArgs(plan->args));
-  const auto code = RunGame(*plan);
+  const auto code = RunGame(*plan, folder);
   if (!code) {
     Log(folder, "couldn't start " + exe + ": " + code.error());
     return kNotStarted;

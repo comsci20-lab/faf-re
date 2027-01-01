@@ -3,18 +3,24 @@
 // Host tests of the cheaper forms of the full-view passes: the engine's HLSL runs on a software Direct3D 11 device
 // (WARP) once as it was and once as the switch makes it, over the same made-up frame, and the two pictures are
 // compared. ren_SkySimRows, ren_CloudsSkipEmpty, ren_CloudsQuads, ren_AtmospherePack, ren_AtmosphereQuads,
-// ren_AtmosphereSunTiles, ren_HdrUiCut, ren_HdrUiRect, ren_OutputDirect, ren_TaaTiles, ren_WeatherSurfaceTiles,
-// ren_WeatherSnowQuads, ren_GrassCullView, ren_GrassCarpetFar, ren_GrassDecalCopies, ren_GrassFrameDirect.
+// ren_AtmosphereSunTiles, ren_AtmosphereLean, ren_HdrUiCut, ren_HdrUiRect, ren_OutputDirect, ren_TaaTiles,
+// ren_TaaTextures, ren_WeatherSurfaceTiles, ren_WeatherSnowQuads, ren_GrassCullView, ren_GrassCarpetFar,
+// ren_GrassDecalCopies, ren_GrassFrameDirect, ren_GrassBladeIndices, ren_GrassCarpetTiles, ren_ShadingRate,
+// ren_FxaaQuads, ren_AoEveryOther, ren_AoOpenTiles, ren_WeatherSnowRate, and what ren_AoProbe measures with.
 
 #define NOMINMAX
 #include <d3d11.h>
+#include <d3d11shader.h>
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 #include <DirectXMath.h>
 #include <DirectXPackedVector.h>
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <limits>
@@ -23,20 +29,28 @@
 #include <sstream>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
 
+#include "moho/render/AmbientOcclusionShader.h"
+#include "moho/render/AoEveryOther.h"
+#include "moho/render/AoOpenTiles.h"
 #include "moho/render/AtmosphereShader.h"
+#include "moho/render/GrassBlades.h"
 #include "moho/render/GrassCoverBounds.h"
 #include "moho/render/GrassCoverShader.h"
 #include "moho/render/HdrShader.h"
 #include "moho/render/FxaaShader.h"
 #include "moho/render/PostShader.h"
 #include "moho/render/QuadShare.h"
+#include "moho/render/ShadingRateShader.h"
 #include "moho/render/SkyRows.h"
+#include "moho/render/SnowBlocks.h"
 #include "moho/render/SkySimShader.h"
 #include "moho/render/TemporalAAShader.h"
+#include "moho/render/UnitMotionGrid.h"
 #include "moho/render/WeatherShader.h"
 #include "moho/render/WeatherSnow.h"
 #include "moho/render/lights/GroundOverShader.h"
@@ -45,7 +59,9 @@ using Microsoft::WRL::ComPtr;
 
 namespace
 {
-  // Odd sizes, and a view that lies inside its target.
+  /**
+   * Odd sizes, and a view that lies inside its target.
+   */
   constexpr int kWidth = 213;
   constexpr int kHeight = 121;
   constexpr int kLeft = 5;
@@ -75,14 +91,25 @@ namespace
     ComPtr<ID3D11UnorderedAccessView> write;
   };
 
+  /**
+   * A texture the size of the target that a compute program writes.
+   */
+  struct WrittenTexture
+  {
+    ComPtr<ID3D11Texture2D> texture;
+    ComPtr<ID3D11ShaderResourceView> read;
+    ComPtr<ID3D11UnorderedAccessView> write;
+  };
+
   struct Bindings
   {
     std::vector<float> constants;
     ID3D11ShaderResourceView* reads[8]{};
-    ID3D11UnorderedAccessView* writes[2]{};
+    ID3D11UnorderedAccessView* writes[4]{};
     int left = kLeft; // the view's place in the target
     int top = kTop;
     UINT vertices = 3U; // of a draw
+    float shift = 0.0f; // of its viewport to the right and down: half a pixel in the engine
   };
 
   class Gpu
@@ -125,7 +152,9 @@ namespace
       return code;
     }
 
-    /** A structured buffer of `elements` of `stride` bytes; without `data` it holds no numbers. */
+    /**
+     * A structured buffer of `elements` of `stride` bytes; without `data` it holds no numbers.
+     */
     [[nodiscard]] Buffer MakeBuffer(
       const std::uint32_t stride,
       const std::size_t elements,
@@ -150,18 +179,64 @@ namespace
     [[nodiscard]] ComPtr<ID3D11ShaderResourceView> MakeTexture(
       const DXGI_FORMAT format,
       const std::uint32_t texelBytes,
-      const void* const data
+      const void* const data,
+      const int width = kTargetWidth,
+      const int height = kTargetHeight
     )
     {
       D3D11_TEXTURE2D_DESC desc = TargetDesc(format, D3D11_BIND_SHADER_RESOURCE);
+      desc.Width = static_cast<UINT>(width);
+      desc.Height = static_cast<UINT>(height);
       D3D11_SUBRESOURCE_DATA initial{};
       initial.pSysMem = data;
-      initial.SysMemPitch = kTargetWidth * texelBytes;
+      initial.SysMemPitch = static_cast<UINT>(width) * texelBytes;
       ComPtr<ID3D11Texture2D> texture;
       ComPtr<ID3D11ShaderResourceView> read;
       device->CreateTexture2D(&desc, &initial, &texture);
       device->CreateShaderResourceView(texture.Get(), nullptr, &read);
       return read;
+    }
+
+    [[nodiscard]] WrittenTexture MakeWrittenTexture(
+      const DXGI_FORMAT format
+    )
+    {
+      const D3D11_TEXTURE2D_DESC desc = TargetDesc(format, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS);
+      WrittenTexture made;
+      device->CreateTexture2D(&desc, nullptr, &made.texture);
+      device->CreateShaderResourceView(made.texture.Get(), nullptr, &made.read);
+      device->CreateUnorderedAccessView(made.texture.Get(), nullptr, &made.write);
+      return made;
+    }
+
+    /**
+     * The texels of a written texture, `T` a channel, four a texel.
+     */
+    template <class T>
+    [[nodiscard]] std::vector<T> ReadTexels(
+      const WrittenTexture& written
+    )
+    {
+      D3D11_TEXTURE2D_DESC desc{};
+      written.texture->GetDesc(&desc);
+      desc.BindFlags = 0U;
+      desc.Usage = D3D11_USAGE_STAGING;
+      desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+      ComPtr<ID3D11Texture2D> staging;
+      device->CreateTexture2D(&desc, nullptr, &staging);
+      context->CopyResource(staging.Get(), written.texture.Get());
+      std::vector<T> values;
+      D3D11_MAPPED_SUBRESOURCE mapped{};
+      if (SUCCEEDED(context->Map(staging.Get(), 0U, D3D11_MAP_READ, 0U, &mapped))) {
+        for (UINT y = 0U; y < desc.Height; ++y) {
+          const auto* const row = reinterpret_cast<const T*>(
+            static_cast<const std::uint8_t*>(mapped.pData) + static_cast<std::size_t>(y) * mapped.RowPitch
+          );
+          values.insert(values.end(), row, row + static_cast<std::size_t>(desc.Width) * 4U);
+        }
+        context->Unmap(staging.Get(), 0U);
+      }
+      return values;
     }
 
     void Dispatch(
@@ -184,12 +259,14 @@ namespace
       context->CSSetShader(shader.Get(), nullptr, 0U);
       context->CSSetConstantBuffers(0, 1, constants.GetAddressOf());
       context->CSSetShaderResources(0, 8, bindings.reads);
-      context->CSSetUnorderedAccessViews(0, 2, bindings.writes, nullptr);
+      context->CSSetUnorderedAccessViews(0, 4, bindings.writes, nullptr);
       context->Dispatch(static_cast<UINT>(across + 7) / 8U, static_cast<UINT>(down + 7) / 8U, groupsDeep);
       context->ClearState();
     }
 
-    /** Draws a pass over the view (these rows and columns of it) of a target that starts as `before`. */
+    /**
+     * Draws a pass over the view (these rows and columns of it) of a target that starts as `before`.
+     */
     [[nodiscard]] std::vector<Colour> Draw(
       const std::string& source,
       const char* const vertexEntry,
@@ -252,8 +329,8 @@ namespace
       context->OMSetRenderTargets(1, targetWrite.GetAddressOf(), nullptr);
       context->OMSetBlendState(blendState.Get(), nullptr, 0xFFFFFFFFU);
       const D3D11_VIEWPORT viewport{
-        static_cast<float>(bindings.left + firstColumn),
-        static_cast<float>(bindings.top + firstRow),
+        static_cast<float>(bindings.left + firstColumn) + bindings.shift,
+        static_cast<float>(bindings.top + firstRow) + bindings.shift,
         static_cast<float>(endColumn - firstColumn),
         static_cast<float>(endRow - firstRow),
         0.0f,
@@ -356,7 +433,9 @@ namespace
     return sGpu;
   }
 
-  /** A number from 0 to 1 that looks random, the same on every run. */
+  /**
+   * A number from 0 to 1 that looks random, the same on every run.
+   */
   [[nodiscard]] float Noise(
     const std::uint32_t seed
   )
@@ -395,7 +474,9 @@ namespace
 
   constexpr float kEye[3] = {120.0f, 60.0f, 90.0f};
 
-  /** A camera over the ground, looking down by `pitch`; `moved` is how far its eye lies beside kEye. */
+  /**
+   * A camera over the ground, looking down by `pitch`; `moved` is how far its eye lies beside kEye.
+   */
   struct Camera
   {
     DirectX::XMMATRIX viewProjection{};
@@ -417,7 +498,8 @@ namespace
     }
   };
 
-  /** The depth of the whole target: level ground at 0, sky past its end, and blocks standing nearer in front of both.
+  /**
+   * The depth of the whole target: level ground at 0, sky past its end, and blocks standing nearer in front of both.
    */
   [[nodiscard]] std::vector<float> MakeDepth(
     const Camera& camera
@@ -449,7 +531,9 @@ namespace
     return depth;
   }
 
-  /** A picture of smooth shapes with hard edges and some grain, 0 to 1. */
+  /**
+   * A picture of smooth shapes with hard edges and some grain, 0 to 1.
+   */
   [[nodiscard]] std::vector<Colour> MakePicture(
     const std::uint32_t seed
   )
@@ -472,7 +556,9 @@ namespace
     return picture;
   }
 
-  /** The picture in 8 bits a channel, as a window's target holds it. */
+  /**
+   * The picture in 8 bits a channel, as a window's target holds it.
+   */
   [[nodiscard]] std::vector<Colour> Rounded(
     std::vector<Colour> picture
   )
@@ -485,7 +571,9 @@ namespace
     return picture;
   }
 
-  /** The view's part of a picture row by row, as the anti-aliasing's buffer holds it. */
+  /**
+   * The view's part of a picture row by row, as the anti-aliasing's buffer holds it.
+   */
   [[nodiscard]] std::vector<Colour> ViewOf(
     const std::vector<Colour>& picture
   )
@@ -593,6 +681,40 @@ namespace
     TheGpu().Dispatch(kSky, "NoiseCellsCS", make, 128, 128, 16U);
     return noise;
   }
+
+  // --- views of a target ---------------------------------------------------------------------------------------------
+
+  /**
+   * A view in the target: where it starts and how large it is.
+   */
+  struct PostView
+  {
+    int left, top, width, height;
+  };
+
+  /**
+   * The largest difference of two pictures over the whole target, in steps of 255.
+   */
+  [[nodiscard]] float StepsApart(
+    const std::vector<Colour>& a,
+    const std::vector<Colour>& b
+  )
+  {
+    if (a.size() != b.size() || a.empty()) {
+      return 1.0e9f;
+    }
+    float worst = 0.0f;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+      worst = std::max(worst, Difference(a[i], b[i]));
+    }
+    return worst * 255.0f;
+  }
+
+  /**
+   * A whole window (even origin), a view of a split screen at an odd place, one at an even place with odd sides.
+   */
+  constexpr PostView kPostViews[] =
+    {{0, 0, kTargetWidth, kTargetHeight}, {kLeft, kTop, kWidth, kHeight}, {6, 4, 201, 97}};
 } // namespace
 
 // Under the sky's rows the shader gives exactly the black that is filled there, and some of the view lies there.
@@ -625,8 +747,10 @@ TEST(
   }
 }
 
-// Leaving out the places where the noise can't make a cloud changes no bit of the march, whatever share of the sky the
-// clouds cover.
+/**
+ * Leaving out the places where the noise can't make a cloud changes no bit of the march, whatever share of the sky the
+ * clouds cover.
+ */
 TEST(
   FrameChainShaderTests,
   CloudsWithoutTheirEmptyPlacesAreTheSame
@@ -672,7 +796,9 @@ TEST(
   }
 }
 
-// The blend up with samples shared by 2x2 pixels gives what reading all of them at every pixel gives.
+/**
+ * The blend up with samples shared by 2x2 pixels gives what reading all of them at every pixel gives.
+ */
 TEST(
   FrameChainShaderTests,
   CloudsBlendedInQuadsAreTheSame
@@ -716,7 +842,9 @@ TEST(
   EXPECT_LT(worst, 0.4f / 255.0f); // a pixel at the edge of a cloud may be left out on one side: under 1/1000 cover
 }
 
-// The clouds marched and blended in their rows alone are the clouds of the whole view.
+/**
+ * The clouds marched and blended in their rows alone are the clouds of the whole view.
+ */
 TEST(
   FrameChainShaderTests,
   TheCloudsShowOnlyInTheirRows
@@ -756,8 +884,10 @@ TEST(
   }
 }
 
-// The clouds' shadows without the places where no cloud can be are those of every place, over hills with things
-// standing on them, from the heights the game's camera takes at 3840x2160.
+/**
+ * The clouds' shadows without the places where no cloud can be are those of every place, over hills with things
+ * standing on them, from the heights the game's camera takes at 3840x2160.
+ */
 TEST(
   FrameChainShaderTests,
   CloudShadowsWithoutTheEmptyAreTheSame
@@ -867,8 +997,10 @@ TEST(
 
 namespace
 {
-  /** Height fog and haze over the terrain of MakeDepth, light and shade in patches, before a sky ring of `sky` if
-   * given. */
+  /**
+   * Height fog and haze over the terrain of MakeDepth, light and shade in patches, before a sky ring of `sky` if
+   * given.
+   */
   struct FogScene
   {
     static constexpr int kAcross = (kWidth + 1) / 2;
@@ -919,7 +1051,9 @@ namespace
       c.resize(c.size() + 256U, 0.0f);
     }
 
-    /** The samples `compute` makes, `each` elements of `stride` bytes for one. */
+    /**
+     * The samples `compute` makes, `each` elements of `stride` bytes for one.
+     */
     [[nodiscard]] Buffer Terms(
       const char* const compute,
       const std::uint32_t stride,
@@ -934,7 +1068,8 @@ namespace
       march.reads[6] = depthRead.Get();
       march.writes[0] = terms.write.Get();
       Buffer bounds;
-      if (std::string(compute).find("Tiles") != std::string::npos) {
+      const std::string entry(compute);
+      if (entry.find("Tiles") != std::string::npos || entry.find("Lean") != std::string::npos) {
         bounds = Bounds();
         march.reads[0] = bounds.read.Get();
       }
@@ -942,7 +1077,9 @@ namespace
       return terms;
     }
 
-    /** The highest and the lowest sun height of each tile (ren_AtmosphereSunTiles). */
+    /**
+     * The highest and the lowest sun height of each tile (ren_AtmosphereSunTiles).
+     */
     [[nodiscard]] Buffer Bounds() const
     {
       const int across = (static_cast<int>(bindings.constants[48]) + 7) / 8;
@@ -955,7 +1092,9 @@ namespace
       return bounds;
     }
 
-    /** The blend `pixel` of `terms`, with the view at (`left`, `top`) of the target. */
+    /**
+     * The blend `pixel` of `terms`, with the view at (`left`, `top`) of the target.
+     */
     [[nodiscard]] std::vector<Colour> Blended(
       const Buffer& terms,
       const char* const pixel,
@@ -975,7 +1114,9 @@ namespace
     }
   };
 
-  /** What a blend adds to the picture and takes from it. */
+  /**
+   * What a blend adds to the picture and takes from it.
+   */
   [[nodiscard]] Colour Added(
     const Colour& v
   )
@@ -1007,7 +1148,9 @@ TEST(
   EXPECT_LT(worst, 0.25f / 255.0f);
 }
 
-// The samples read once for four pixels give the fog that every pixel gathers alone, up to the rounding of the sums.
+/**
+ * The samples read once for four pixels give the fog that every pixel gathers alone, up to the rounding of the sums.
+ */
 TEST(
   FrameChainShaderTests,
   FogInQuadsIsTheSameFog
@@ -1040,8 +1183,10 @@ TEST(
   EXPECT_LT(worst, 1.0e-5f);
 }
 
-// Packed samples shared by the four pixels of a block: the fog of packed samples that every pixel gathers alone, up to
-// the rounding of the sums, and that of the wide samples to well under a step of an 8-bit picture.
+/**
+ * Packed samples shared by the four pixels of a block: the fog of packed samples that every pixel gathers alone, up to
+ * the rounding of the sums, and that of the wide samples to well under a step of an 8-bit picture.
+ */
 TEST(
   FrameChainShaderTests,
   PackedFogInQuadsIsTheSameFog
@@ -1073,14 +1218,57 @@ TEST(
   EXPECT_LT(packing, 0.25f / 255.0f);
 }
 
-// Sun heights looked up only where the tiles' highest and lowest leave a step open give the same samples, bit for bit:
-// for patches of light and shade, for hills, on a map whose last tiles are cut, and with the sun down.
+/**
+ * The fog whose rows are traded whole (ren_LightFuse) is that of the pixels that trade every sum, also in the columns
+ * and rows at the view's edge, where samples past it are its last ones again.
+ */
+TEST(
+  FrameChainShaderTests,
+  PackedFogByRowsIsTheSameFog
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  const FogScene fog;
+  const Buffer terms = fog.Terms("AtmospherePackedCS", 12U, 1);
+  const std::vector<Colour> every = fog.Blended(terms, "AtmosphereCompositePackedInQuadsPS", kLeft + 1, kTop + 1);
+  const std::vector<Colour> rows = fog.Blended(terms, "AtmosphereCompositePackedByRowsPS", kLeft + 1, kTop + 1);
+  ASSERT_FALSE(rows.empty());
+  ASSERT_EQ(every.size(), rows.size());
+  float inside = 0.0f;
+  float edge = 0.0f;
+  int foggy = 0;
+  int foggyEdge = 0;
+  for (int y = 0; y < kHeight; ++y) {
+    for (int x = 0; x < kWidth; ++x) {
+      const std::size_t at = Place(x, y) + kTargetWidth + 1U;
+      const bool atEdge = x < 4 || y < 4 || x >= kWidth - 4 || y >= kHeight - 4;
+      float& worst = atEdge ? edge : inside;
+      worst = std::max(worst, Difference(Added(every[at]), Added(rows[at])));
+      (atEdge ? foggyEdge : foggy) += every[at].a > 0.05f ? 1 : 0;
+    }
+  }
+  std::printf("packed fog by rows: %.4f of 255 apart, %.4f at the edge\n", inside * 255, edge * 255);
+  EXPECT_GT(foggy, kWidth * kHeight / 4);
+  EXPECT_GT(foggyEdge, kWidth);
+  // Every sample beyond an edge used to count for a ten-thousandth, which could tint a pixel by half a step.
+  EXPECT_LT(inside, 0.5f / 255.0f);
+  EXPECT_LT(edge, 0.5f / 255.0f);
+}
+
+/**
+ * Sun heights looked up only where the tiles' highest and lowest leave a step open give the same samples, bit for bit:
+ * for patches of light and shade, for hills, on a map whose last tiles are cut, and with the sun down.
+ */
 TEST(
   FrameChainShaderTests,
   FogByTilesIsTheSameFog
 )
 {
   ASSERT_NE(TheGpu().device, nullptr);
+  EXPECT_EQ(moho::JitterPlaces(1.0f), 8U);
+  EXPECT_EQ(moho::JitterPlaces(2.0f / 3.0f), 18U);
+  EXPECT_EQ(moho::JitterPlaces(0.5f), 32U);
+  EXPECT_EQ(moho::JitterPlaces(1.0f / 3.0f), 8U);
   struct Case
   {
     const char* name;
@@ -1125,7 +1313,84 @@ TEST(
   }
 }
 
-// Where the pass is left out as empty, drawing it changes no pixel; just inside either limit it still shows.
+/**
+ * ren_AtmosphereLean: what the steps along a view share worked out once gives the same samples as working it out at
+ * each, up to rounding.
+ */
+TEST(
+  FrameChainShaderTests,
+  FogMarchedLeanIsTheSameFog
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  // where the parts of the constants start, after the matrix
+  constexpr std::size_t kSun = 28U;
+  constexpr std::size_t kFog = 40U;
+  constexpr std::size_t kGrid = 44U;
+  constexpr std::size_t kGridSize = 48U;
+  constexpr std::size_t kHaze = 60U;
+  constexpr std::size_t kHazeColour = 64U;
+  struct Case
+  {
+    const char* name;
+    std::vector<std::pair<std::size_t, float>> set;
+  };
+  const std::vector<Case> cases{
+    {"as it is", {}},
+    {"no computed sky", {{kHaze + 1U, 0.0f}}},
+    {"no HDR", {{kHazeColour + 3U, 1.0f}}},
+    {"no haze", {{kHaze, 0.0f}}},
+    {"no shafts", {{kSun + 3U, 0.0f}}},
+    {"thick fog", {{kFog, 0.2f}}},
+    {"the ground far under the fog's base",
+     {{kFog + 1U, kEye[1] - 2.0f}, {kFog + 2U, 1.5f}, {kFog + 3U, kEye[1] + 7.0f}}},
+    {"the camera in the fog", {{kFog + 1U, kEye[1] - 6.0f}, {kFog + 3U, kEye[1] + 66.0f}}},
+    {"the map's edge in view", {{kGrid, kEye[0] + 20.0f}, {kGrid + 1U, kEye[2] + 40.0f}}},
+    {"water", {{kGridSize + 2U, 2.0f}}},
+    {"few steps", {{kGridSize + 3U, 4.0f}}},
+  };
+  constexpr float kStep = 1.0f / 255.0f;
+  for (const Case& test : cases) {
+    FogScene fog;
+    for (const auto& [place, value] : test.set) {
+      fog.bindings.constants[place] = value;
+    }
+    const auto want = TheGpu().Read<Colour>(fog.Terms("AtmosphereTilesCS", 16U, 2));
+    const auto got = TheGpu().Read<Colour>(fog.Terms("AtmosphereLeanCS", 16U, 2));
+    ASSERT_EQ(want.size(), got.size());
+    int apart = 0;
+    int foggy = 0;
+    for (std::size_t i = 0; i < want.size(); i += 2U) {
+      apart += Difference(want[i], got[i]) < 0.05f * kStep ? 0 : 1; // also one that is no number
+      apart += want[i + 1U].r == got[i + 1U].r ? 0 : 1;             // how far away it is
+      foggy += want[i].a > 0.02f ? 1 : 0;
+    }
+    EXPECT_EQ(apart, 0) << test.name;
+    EXPECT_GT(foggy, FogScene::kAcross * FogScene::kDown / 10) << test.name;
+
+    const auto wantHalves = TheGpu().Read<std::uint16_t>(fog.Terms("AtmospherePackedTilesCS", 12U, 1));
+    const auto gotHalves = TheGpu().Read<std::uint16_t>(fog.Terms("AtmospherePackedLeanCS", 12U, 1));
+    ASSERT_EQ(wantHalves.size(), gotHalves.size());
+    int packedApart = 0;
+    for (std::size_t i = 0; i < wantHalves.size(); ++i) {
+      if (i % 6U < 4U) { // the light and the opacity; the last two are the distance
+        const float a = DirectX::PackedVector::XMConvertHalfToFloat(wantHalves[i]);
+        const float b = DirectX::PackedVector::XMConvertHalfToFloat(gotHalves[i]);
+        packedApart += std::abs(a - b) < std::max(0.3f * kStep, a / 512.0f) ? 0 : 1; // one step of the halves
+      } else {
+        packedApart += wantHalves[i] == gotHalves[i] ? 0 : 1;
+      }
+    }
+    EXPECT_EQ(packedApart, 0) << test.name;
+  }
+  // the fall-off is taken from step to step only where it stays a number a float can hold
+  static_assert(moho::AtmosphereFallFits(256.0f, 8.0f));
+  static_assert(!moho::AtmosphereFallFits(256.0f, 0.5f));
+}
+
+/**
+ * Where the pass is left out as empty, drawing it changes no pixel; just inside either limit it still shows.
+ */
 TEST(
   FrameChainShaderTests,
   FogLeftOutIsEmpty
@@ -1153,8 +1418,10 @@ TEST(
   }
 }
 
-// Whatever way the view looks past a low sun, fog in an HDR view is no brighter than the sky at its horizon, and the
-// sun's colour stays in it. Without HDR it is lit as before: over that sky, up to the composite's limit of white.
+/**
+ * Whatever way the view looks past a low sun, fog in an HDR view is no brighter than the sky at its horizon, and the
+ * sun's colour stays in it. Without HDR it is lit as before: over that sky, up to the composite's limit of white.
+ */
 TEST(
   FrameChainShaderTests,
   FogStaysUnderTheSky
@@ -1198,8 +1465,10 @@ TEST(
   }
 }
 
-// Before a night sky fog darkens what is behind it no more than fog of that sky's own colour would, to under a step of
-// an 8-bit picture: blue light held to the brightest channel of the sky is a little darker than the sky.
+/**
+ * Before a night sky fog darkens what is behind it no more than fog of that sky's own colour would, to under a step of
+ * an 8-bit picture: blue light held to the brightest channel of the sky is a little darker than the sky.
+ */
 TEST(
   FrameChainShaderTests,
   FogAtNightIsNoDarkerThanTheSky
@@ -1238,10 +1507,14 @@ TEST(
 
 namespace
 {
-  /** As the ground of a map lights itself. */
+  /**
+   * As the ground of a map lights itself.
+   */
   constexpr const char* kGroundOver = "c = DynLightsOver(c, own, light, own * dynGroundBright.yzw);";
 
-  /** Grey ground of `own` colour that shows `lit`, under a warm light of each strength, drawn by the lines `over`. */
+  /**
+   * Grey ground of `own` colour that shows `lit`, under a warm light of each strength, drawn by the lines `over`.
+   */
   [[nodiscard]] std::vector<Colour> LitGround(
     const float own,
     const float lit,
@@ -1344,8 +1617,10 @@ TEST(
   }
 }
 
-// Snow by night: a light takes it a little over half way up to the look the snow pass gives it at noon. The lines are
-// the snow pass's own.
+/**
+ * Snow by night: a light takes it a little over half way up to the look the snow pass gives it at noon. The lines are
+ * the snow pass's own.
+ */
 TEST(
   FrameChainShaderTests,
   LightsShowSnowAtNightWellBelowNoon
@@ -1378,8 +1653,10 @@ TEST(
   }
 }
 
-// A composite that does not hand its own colour out, under modern lighting: that lighting adds the map's light up in
-// linear light, so by night the division by the classic sum gives a colour several times too bright.
+/**
+ * A composite that does not hand its own colour out, under modern lighting: that lighting adds the map's light up in
+ * linear light, so by night the division by the classic sum gives a colour several times too bright.
+ */
 TEST(
   FrameChainShaderTests,
   LightsShowAModernCompositeAtNightAsByDay
@@ -1410,8 +1687,10 @@ TEST(
 
 // --- the interface in an HDR frame -------------------------------------------------------------------------------
 
-// Marked and cut in a rectangle round what changed, over a mask filled with "nothing changed", mask and frame are those
-// of the whole view.
+/**
+ * Marked and cut in a rectangle round what changed, over a mask filled with "nothing changed", mask and frame are those
+ * of the whole view.
+ */
 TEST(
   FrameChainShaderTests,
   TheInterfaceMarkedInItsRectangleIsMarkedTheSame
@@ -1479,7 +1758,9 @@ TEST(
   EXPECT_EQ(different, 0);
 }
 
-// Darkening cuts the pixels that multiplying cuts, to 1 where that gave up to 1/255 less, and leaves the others alone.
+/**
+ * Darkening cuts the pixels that multiplying cuts, to 1 where that gave up to 1/255 less, and leaves the others alone.
+ */
 TEST(
   FrameChainShaderTests,
   DarkeningCutsWhatMultiplyingDid
@@ -1542,8 +1823,10 @@ TEST(
 
 // --- the finished picture -----------------------------------------------------------------------------------------
 
-// FXAA straight into the frame copy and sharpening from there: the picture and the glow amount are those of the two
-// passes that each read a copy of the window.
+/**
+ * FXAA straight into the frame copy and sharpening from there: the picture and the glow amount are those of the two
+ * passes that each read a copy of the window.
+ */
 TEST(
   FrameChainShaderTests,
   FxaaIntoTheFrameCopyIsFxaaIntoTheWindow
@@ -1605,8 +1888,10 @@ TEST(
   }
 }
 
-// Sharpening and grading of a copy that holds the picture inside the view only: the same picture as from a copy of the
-// window, the glow amount beside it, and nothing read from beside the view.
+/**
+ * Sharpening and grading of a copy that holds the picture inside the view only: the same picture as from a copy of the
+ * window, the glow amount beside it, and nothing read from beside the view.
+ */
 TEST(
   FrameChainShaderTests,
   SharpeningTheFrameCopyIsSharpeningTheWindow
@@ -1676,7 +1961,9 @@ TEST(
   }
 }
 
-// The anti-aliasing gives the same picture and distances with a group's neighbourhoods read once.
+/**
+ * The anti-aliasing gives the same picture and distances with a group's neighbourhoods read once.
+ */
 TEST(
   FrameChainShaderTests,
   TheResolveFromTilesIsTheResolve
@@ -1720,7 +2007,8 @@ TEST(
     bindings.reads[6] = depthRead.Get();
     for (const bool words16 : {false, true}) {
       bindings.reads[0] = (words16 ? packed : wide).read.Get();
-      const std::string source = std::string(words16 ? "#define TAA_PACKED 1\n" : "") + moho::kTemporalAAShaderSource;
+      const std::string source =
+        std::string(words16 ? "#define TAA_PACKED 1\n#define TAA_SHARP 1\n" : "") + moho::kTemporalAAShaderSource;
       const auto resolve = [&](const std::string& text, std::vector<float>& distance) {
         const Buffer out = TheGpu().MakeBuffer(words16 ? 8U : 16U, history.size());
         const Buffer outDistance = TheGpu().MakeBuffer(4U, history.size());
@@ -1765,13 +2053,974 @@ TEST(
   }
 }
 
+/**
+ * ren_TaaTextures: the picture the resolve writes itself is the one the draw over the view copied from the history, and
+ * the history stays as it was; pixels beside the view are left alone.
+ */
+TEST(
+  FrameChainShaderTests,
+  TheResolveWritesTheFrameTheDrawCopied
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  using namespace DirectX;
+  const Camera now(0.4f);
+  const Camera last(0.4f, 1.5f);
+  const std::vector<float> depth = MakeDepth(now);
+  const ComPtr<ID3D11ShaderResourceView> depthRead =
+    TheGpu().MakeTexture(DXGI_FORMAT_R32_FLOAT, sizeof(float), depth.data());
+  const std::vector<Colour> frame = Rounded(MakePicture(1U));
+  const ComPtr<ID3D11ShaderResourceView> frameRead =
+    TheGpu().MakeTexture(DXGI_FORMAT_R32G32B32A32_FLOAT, sizeof(Colour), frame.data());
+  const std::vector<std::uint32_t> words = Packed(ViewOf(MakePicture(2U)));
+  const std::size_t pixels = static_cast<std::size_t>(kWidth) * kHeight;
+  const std::vector<float> distances(pixels, 60.0f);
+  const Buffer history = TheGpu().MakeBuffer(8U, pixels, words.data());
+  const Buffer distance = TheGpu().MakeBuffer(4U, pixels, distances.data());
+  XMFLOAT4X4 rows{};
+  XMStoreFloat4x4(&rows, now.viewProjection);
+  Bindings bindings;
+  std::vector<float>& c = bindings.constants;
+  Append(c, now.inverse);
+  Append(c, last.viewProjection);
+  Append(c, {kLeft, kTop, kWidth, kHeight});
+  Append(c, {0.9f, 1.0f, 0.0f, 0.0f});
+  Append(c, {kLeft, kTop, kWidth, kHeight});
+  Append(c, {0.2f, -0.3f, 0.0f, 0.0f});
+  Append(c, {rows.m[0][3], rows.m[1][3], rows.m[2][3], rows.m[3][3]});
+  Append(c, {kEye[0], kEye[1], kEye[2], 1.0f});
+  bindings.reads[0] = history.read.Get();
+  bindings.reads[1] = distance.read.Get();
+  bindings.reads[4] = frameRead.Get();
+  bindings.reads[6] = depthRead.Get();
+  const std::string source =
+    std::string("#define TAA_PACKED 1\n#define TAA_SHARP 1\n#define TAA_TILES 1\n") + moho::kTemporalAAShaderSource;
+  const auto resolve = [&](const std::string& text, ID3D11UnorderedAccessView* const picture) {
+    const Buffer out = TheGpu().MakeBuffer(8U, pixels);
+    const Buffer outDistance = TheGpu().MakeBuffer(4U, pixels);
+    Bindings bound = bindings;
+    bound.writes[0] = out.write.Get();
+    bound.writes[1] = outDistance.write.Get();
+    bound.writes[2] = picture;
+    TheGpu().Dispatch(text, "TaaCS", bound, kWidth, kHeight);
+    return out;
+  };
+  const Buffer want = resolve(source, nullptr);
+  const WrittenTexture written = TheGpu().MakeWrittenTexture(DXGI_FORMAT_R8G8B8A8_UNORM);
+  const Buffer got = resolve("#define TAA_FRAME_OUT 1\n" + source, written.write.Get());
+  EXPECT_EQ(TheGpu().Read<std::uint32_t>(want), TheGpu().Read<std::uint32_t>(got));
+
+  Bindings copied = bindings;
+  copied.reads[0] = want.read.Get();
+  const std::vector<Colour> drawn =
+    TheGpu().Draw(source, "TaaCompositeVS", "TaaCompositePS", copied, Filled({0.0f, 0.0f, 0.0f, 0.0f}));
+  const std::vector<std::uint8_t> texels = TheGpu().ReadTexels<std::uint8_t>(written);
+  ASSERT_EQ(drawn.size() * 4U, texels.size());
+  ASSERT_FALSE(drawn.empty());
+  float worst = 0.0f;
+  int shown = 0;
+  for (std::size_t i = 0; i < drawn.size(); ++i) {
+    const float channels[4] = {drawn[i].r, drawn[i].g, drawn[i].b, drawn[i].a};
+    for (std::size_t channel = 0; channel < 4U; ++channel) {
+      const float texel = static_cast<float>(texels[i * 4U + channel]);
+      worst = std::max(worst, std::abs(channels[channel] * 255.0f - texel));
+      shown += texel > 0.0f ? 1 : 0;
+    }
+  }
+  EXPECT_LE(worst, 0.51f); // the nearest of the 255 steps, as a draw into the frame rounds
+  EXPECT_GT(shown, kWidth * kHeight);
+}
+
+TEST(
+  FrameChainShaderTests,
+  TheResolveWritesTexturesOnlyWhereTheCardCan
+)
+{
+  EXPECT_EQ(moho::TaaTexturesFor(1, true), 1);
+  EXPECT_EQ(moho::TaaTexturesFor(1, false), 0);
+  EXPECT_EQ(moho::TaaTexturesFor(0, true), 0);
+  EXPECT_EQ(moho::TaaTexturesFor(-1, true), 0);
+}
+
 namespace
 {
-  // ren_WeatherSurfaceTiles: a map of 256 x 256 units with hills, a lake and things standing on it.
+  /**
+   * What a world of fine lines shows at a place, in pixels of the view.
+   */
+  [[nodiscard]] float FineLines(
+    const float x,
+    const float y
+  )
+  {
+    return 0.5f + 0.16f * std::sin(x * 2.05f + y * 0.31f) + 0.16f * std::sin(y * 1.85f - x * 0.45f) +
+      0.14f * (std::fmod(x * 0.12f + y * 0.03f + 100.0f, 1.0f) < 0.5f ? 1.0f : -1.0f);
+  }
+
+  constexpr int kResolveFrames = 60;
+
+  /**
+   * How far a picture is from the wanted one, and how much a pixel changes from one frame to the next, in 255ths.
+   */
+  struct ResolveResult
+  {
+    double error;
+    double step;
+  };
+
+  /**
+   * How far the resolve's picture is from the world at the view's own size after 60 frames in which the camera moves by
+   * `pan` pixels each: the root of the mean square, in 255ths. The world is drawn at `share` of the size.
+   * `uncovered`: something bright covered the whole view and left that many frames ago. `contrast`: of the lines.
+   */
+  [[nodiscard]] ResolveResult ResolveError(
+    const std::string& defines,
+    const float share,
+    const std::uint32_t places,
+    const float pan,
+    const int uncovered = kResolveFrames,
+    const float contrast = 1.0f
+  )
+  {
+    using namespace DirectX;
+    constexpr int kFrames = kResolveFrames;
+    const auto world = [contrast](const float x, const float y) {
+      return 0.4f + (FineLines(x, y) - 0.5f) * contrast;
+    };
+    const auto halton = [](std::uint32_t index, const std::uint32_t base) {
+      float fraction = 1.0f;
+      float result = 0.0f;
+      for (; index > 0U; index /= base) {
+        fraction /= static_cast<float>(base);
+        result += fraction * static_cast<float>(index % base);
+      }
+      return result;
+    };
+    const float lowWidth = std::floor(static_cast<float>(kWidth) * share);
+    const float lowHeight = std::floor(static_cast<float>(kHeight) * share);
+    // A flat world, one unit a pixel, seen without perspective: x to the right, y up.
+    const XMMATRIX inverse = XMMatrixScaling(0.5f * kWidth, 0.5f * kHeight, 1.0f);
+    const std::vector<float> depth(static_cast<std::size_t>(kTargetWidth * kTargetHeight), 0.5f);
+    const ComPtr<ID3D11ShaderResourceView> depthRead =
+      TheGpu().MakeTexture(DXGI_FORMAT_R32_FLOAT, sizeof(float), depth.data());
+    constexpr std::size_t kPixels = static_cast<std::size_t>(kWidth) * kHeight;
+    Buffer history = TheGpu().MakeBuffer(16U, kPixels);
+    Buffer distance = TheGpu().MakeBuffer(4U, kPixels);
+    std::vector<Colour> before;
+    for (int frame = 0; frame < kFrames; ++frame) {
+      const float jitterX = halton(static_cast<std::uint32_t>(frame) % places + 1U, 2U) - 0.5f;
+      const float jitterY = halton(static_cast<std::uint32_t>(frame) % places + 1U, 3U) - 0.5f;
+      const float eye = pan * static_cast<float>(frame);
+      std::vector<Colour> drawn(static_cast<std::size_t>(kTargetWidth * kTargetHeight));
+      for (int y = 0; y < static_cast<int>(lowHeight); ++y) {
+        for (int x = 0; x < static_cast<int>(lowWidth); ++x) {
+          const float shown = world(
+            eye + (static_cast<float>(x) + 0.5f - jitterX) * kWidth / lowWidth,
+            (static_cast<float>(y) + 0.5f - jitterY) * kHeight / lowHeight
+          );
+          const float value = frame < kFrames - uncovered ? 0.8f : shown;
+          drawn[Place(x, y)] = {value, value, value, 0.0f};
+        }
+      }
+      const ComPtr<ID3D11ShaderResourceView> drawnRead =
+        TheGpu().MakeTexture(DXGI_FORMAT_R32G32B32A32_FLOAT, sizeof(Colour), drawn.data());
+      const Buffer out = TheGpu().MakeBuffer(16U, kPixels);
+      const Buffer outDistance = TheGpu().MakeBuffer(4U, kPixels);
+      Bindings bindings;
+      std::vector<float>& c = bindings.constants;
+      Append(c, inverse);
+      Append(c, XMMatrixMultiply(XMMatrixTranslation(pan - eye, 0.0f, 0.0f), XMMatrixInverse(nullptr, inverse)));
+      Append(c, {kLeft, kTop, kWidth, kHeight});
+      Append(c, {0.9f, frame > 0 ? 1.0f : 0.0f, share < 1.0f ? 1.0f : 0.0f, 0.0f});
+      Append(c, {kLeft, kTop, lowWidth, lowHeight});
+      Append(c, {jitterX, jitterY, 1.0f, 0.0f});
+      Append(c, {0.0f, 0.0f, 0.0f, 1.0f});
+      Append(c, {eye, 0.0f, 0.0f, 0.0f});
+      Append(c, {0.0f, 0.0f, 0.0f, 0.0f});
+      bindings.reads[0] = history.read.Get();
+      bindings.reads[1] = distance.read.Get();
+      bindings.reads[4] = drawnRead.Get();
+      bindings.reads[6] = depthRead.Get();
+      bindings.writes[0] = out.write.Get();
+      bindings.writes[1] = outDistance.write.Get();
+      TheGpu().Dispatch(defines + moho::kTemporalAAShaderSource, "TaaCS", bindings, kWidth, kHeight);
+      if (frame == kFrames - 1) {
+        before = TheGpu().Read<Colour>(history);
+      }
+      history = out;
+      distance = outDistance;
+    }
+    const std::vector<Colour> result = TheGpu().Read<Colour>(history);
+    double sum = 0.0;
+    double steps = 0.0;
+    int count = 0;
+    for (int y = 12; y < kHeight - 12; ++y) {
+      for (int x = 12; x < kWidth - 12; ++x) {
+        // What a pixel of the full size holds: the mean over its square.
+        float want = 0.0f;
+        for (int part = 0; part < 64; ++part) {
+          want += world(
+                    pan * static_cast<float>(kFrames - 1) + static_cast<float>(x) +
+                      (static_cast<float>(part % 8) + 0.5f) / 8.0f,
+                    static_cast<float>(y) + (static_cast<float>(part / 8) + 0.5f) / 8.0f
+                  ) /
+            64.0f;
+        }
+        const std::size_t at = static_cast<std::size_t>(y * kWidth + x);
+        const double apart = result[at].r - want;
+        sum += apart * apart;
+        const double step = result[at].r - before[at].r;
+        steps += step * step;
+        ++count;
+      }
+    }
+    return {255.0 * std::sqrt(sum / count), 255.0 * std::sqrt(steps / count)};
+  }
+} // namespace
+
+// ren_TaaSharp: what the resolve makes of a world of fine lines is nearer to the world at the view's own size than it
+// was, drawn at two thirds, a half and a third, while the camera stands and while it moves by a part of a pixel a
+// frame.
+TEST(
+  FrameChainShaderTests,
+  TheSharpResolveIsNearerToTheFullSize
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  EXPECT_EQ(moho::JitterPlaces(1.0f), 8U);
+  EXPECT_EQ(moho::JitterPlaces(2.0f / 3.0f), 18U);
+  EXPECT_EQ(moho::JitterPlaces(0.5f), 32U);
+  EXPECT_EQ(moho::JitterPlaces(1.0f / 3.0f), 8U);
+  struct Case
+  {
+    float share;
+    float pan;
+    double most; // of the error the plain resolve leaves
+    int uncovered = kResolveFrames;
+  };
+  for (const Case& each :
+       {Case{2.0f / 3.0f, 0.0f, 0.7},
+        Case{2.0f / 3.0f, 0.37f, 0.8},
+        Case{0.5f, 0.0f, 0.8},
+        Case{0.5f, 0.37f, 0.8},
+        Case{1.0f / 3.0f, 0.0f, 0.9},
+        Case{1.0f / 3.0f, 0.37f, 1.0},
+        Case{1.0f / 3.0f, 0.0f, 1.1, 12},
+        Case{1.0f, 0.0f, 0.9},
+        Case{1.0f, 0.37f, 0.8},
+        // what a unit that left leaves behind may grow by a tenth
+        Case{2.0f / 3.0f, 0.0f, 1.1, 3},
+        Case{1.0f, 0.0f, 1.1, 3},
+        Case{2.0f / 3.0f, 0.0f, 1.1, 12},
+        Case{1.0f, 0.0f, 1.1, 12}}) {
+    const float contrast = each.uncovered < kResolveFrames ? 0.3f : 1.0f;
+    const ResolveResult plain = ResolveError("", each.share, 8U, each.pan, each.uncovered, contrast);
+    const ResolveResult sharp = ResolveError(
+      "#define TAA_SHARP 1\n", each.share, moho::JitterPlaces(each.share), each.pan, each.uncovered, contrast
+    );
+    std::printf(
+      "share %.2f, %.2f pixels a frame, uncovered for %d: %.1f of 255 plain, %.1f sharp\n",
+      each.share,
+      each.pan,
+      each.uncovered,
+      plain.error,
+      sharp.error
+    );
+    EXPECT_LT(sharp.error, plain.error * each.most) << "share " << each.share << " pan " << each.pan;
+    if (each.pan == 0.0f && each.uncovered == kResolveFrames) {
+      EXPECT_LT(sharp.step, plain.step * 1.05) << "it flickers more at share " << each.share;
+    }
+  }
+}
+
+namespace
+{
+  /**
+   * Ripples three to six pixels apart, as wind-blown snow has, at a place in pixels of the view.
+   */
+  [[nodiscard]] float Ripples(
+    const float x,
+    const float y
+  )
+  {
+    return 0.75f + 0.05f * std::sin(1.1f * x + 0.4f * y) + 0.04f * std::sin(0.5f * x - 1.3f * y) +
+      (std::fmod(x * 0.12f + y * 0.03f + 100.0f, 1.0f) < 0.5f ? 0.02f : -0.02f);
+  }
+
+  enum class Shaded
+  {
+    EveryPixel,
+    Blocks,       // of 2x2, one pixel's colour in turn, and the resolve knows
+    BlocksUntold, // the resolve takes them for every pixel's own
+  };
+
+  /**
+   * The view after `frames` frames in which the camera moves by `pan` pixels each.
+   */
+  [[nodiscard]] std::vector<Colour> ResolvedRipples(
+    const std::string& defines,
+    const Shaded shaded,
+    const float pan,
+    const int frames
+  )
+  {
+    using namespace DirectX;
+    const auto halton = [](std::uint32_t index, const std::uint32_t base) {
+      float fraction = 1.0f;
+      float result = 0.0f;
+      for (; index > 0U; index /= base) {
+        fraction /= static_cast<float>(base);
+        result += fraction * static_cast<float>(index % base);
+      }
+      return result;
+    };
+    // A flat world, one unit a pixel, seen without perspective: x to the right, y up.
+    const XMMATRIX inverse = XMMatrixScaling(0.5f * kWidth, 0.5f * kHeight, 1.0f);
+    const std::vector<float> depth(static_cast<std::size_t>(kTargetWidth * kTargetHeight), 0.5f);
+    const ComPtr<ID3D11ShaderResourceView> depthRead =
+      TheGpu().MakeTexture(DXGI_FORMAT_R32_FLOAT, sizeof(float), depth.data());
+    constexpr std::size_t kPixels = static_cast<std::size_t>(kWidth) * kHeight;
+    Buffer history = TheGpu().MakeBuffer(16U, kPixels);
+    Buffer distance = TheGpu().MakeBuffer(4U, kPixels);
+    for (int frame = 0; frame < frames; ++frame) {
+      const std::uint32_t number = static_cast<std::uint32_t>(frame);
+      const float jitterX = halton(number % 8U + 1U, 2U) - 0.5f;
+      const float jitterY = halton(number % 8U + 1U, 3U) - 0.5f;
+      const float eye = pan * static_cast<float>(frame);
+      const moho::snowblocks::Place place = moho::snowblocks::PlaceOf(number);
+      std::vector<Colour> drawn(static_cast<std::size_t>(kTargetWidth * kTargetHeight));
+      for (int y = 0; y < kHeight; ++y) {
+        for (int x = 0; x < kWidth; ++x) {
+          int ofX = x;
+          int ofY = y;
+          if (shaded != Shaded::EveryPixel) {
+            // blocks lie at even places of the target, not of the view
+            ofX = (kLeft + x) / 2 * 2 + static_cast<int>(place.x) - kLeft;
+            ofY = (kTop + y) / 2 * 2 + static_cast<int>(place.y) - kTop;
+          }
+          const float shown =
+            Ripples(eye + static_cast<float>(ofX) + 0.5f - jitterX, static_cast<float>(ofY) + 0.5f - jitterY);
+          const float value = std::round(shown * 255.0f) / 255.0f;
+          drawn[Place(x, y)] = {value, value, value, 0.0f};
+        }
+      }
+      const ComPtr<ID3D11ShaderResourceView> drawnRead =
+        TheGpu().MakeTexture(DXGI_FORMAT_R32G32B32A32_FLOAT, sizeof(Colour), drawn.data());
+      const Buffer out = TheGpu().MakeBuffer(16U, kPixels);
+      const Buffer outDistance = TheGpu().MakeBuffer(4U, kPixels);
+      Bindings bindings;
+      std::vector<float>& c = bindings.constants;
+      Append(c, inverse);
+      Append(c, XMMatrixMultiply(XMMatrixTranslation(pan - eye, 0.0f, 0.0f), XMMatrixInverse(nullptr, inverse)));
+      Append(c, {kLeft, kTop, kWidth, kHeight});
+      Append(
+        c, {0.9f, frame > 0 ? 1.0f : 0.0f, 0.0f, shaded == Shaded::Blocks ? moho::snowblocks::Packed(place) : 0.0f}
+      );
+      Append(c, {kLeft, kTop, kWidth, kHeight});
+      Append(c, {jitterX, jitterY, 1.0f, 0.0f});
+      Append(c, {0.0f, 0.0f, 0.0f, 1.0f});
+      Append(c, {eye, 0.0f, 0.0f, 0.0f});
+      Append(c, {0.0f, 0.0f, 0.0f, 0.0f});
+      Append(c, {0.0f, 0.0f, 0.0f, 0.0f});
+      bindings.reads[0] = history.read.Get();
+      bindings.reads[1] = distance.read.Get();
+      bindings.reads[4] = drawnRead.Get();
+      bindings.reads[6] = depthRead.Get();
+      bindings.writes[0] = out.write.Get();
+      bindings.writes[1] = outDistance.write.Get();
+      TheGpu().Dispatch(defines + moho::kTemporalAAShaderSource, "TaaCS", bindings, kWidth, kHeight);
+      history = out;
+      distance = outDistance;
+    }
+    return TheGpu().Read<Colour>(history);
+  }
+
+  /**
+   * The mean step between neighbours in a row, and how far `picture` is from `wanted`, in 255ths, inside the view.
+   */
+  [[nodiscard]] std::pair<double, double> DetailAndError(
+    const std::vector<Colour>& picture,
+    const std::vector<Colour>& wanted
+  )
+  {
+    double detail = 0.0;
+    double error = 0.0;
+    int count = 0;
+    for (int y = 12; y < kHeight - 12; ++y) {
+      for (int x = 12; x < kWidth - 12; ++x) {
+        const std::size_t at = static_cast<std::size_t>(y * kWidth + x);
+        detail += std::fabs(picture[at + 1U].r - picture[at].r);
+        error += std::fabs(picture[at].r - wanted[at].r);
+        ++count;
+      }
+    }
+    return {255.0 * detail / count, 255.0 * error / count};
+  }
+} // namespace
+
+// ren_WeatherSnowRate: a block of 2x2 pixels shows the colour of one of them, another one each frame, and the resolve
+// puts together a picture as fine as from every pixel's own colours, also while the camera moves. Without telling it,
+// more than a tenth of the fine detail is gone for good.
+TEST(
+  WeatherSnowBlocks,
+  TheResolvePutsThePixelsTogether
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  for (const float pan : {0.0f, 0.21f, 1.4f}) {
+    for (const int frames : {8, 16, 32, 64}) {
+      const std::string sharp = "#define TAA_SHARP 1\n";
+      const std::vector<Colour> every = ResolvedRipples(sharp, Shaded::EveryPixel, pan, frames);
+      const std::vector<Colour> tiles = ResolvedRipples("#define TAA_TILES 1\n" + sharp, Shaded::Blocks, pan, frames);
+      ASSERT_EQ(every.size(), static_cast<std::size_t>(kWidth) * kHeight);
+      ASSERT_EQ(tiles.size(), every.size());
+      const double all = DetailAndError(every, every).first;
+      const auto [told, toldError] = DetailAndError(tiles, every);
+      const auto [untold, untoldError] =
+        DetailAndError(ResolvedRipples(sharp, Shaded::BlocksUntold, pan, frames), every);
+      std::printf(
+        "%.2f pixels a frame, %2d frames: %3.0f %% of the detail, off by %.2f of 255; untold %3.0f %%, %.2f\n",
+        pan,
+        frames,
+        100.0 * told / all,
+        toldError,
+        100.0 * untold / all,
+        untoldError
+      );
+      if (frames >= 32) {
+        EXPECT_GT(told, 0.93 * all) << pan;
+        EXPECT_LT(told, 1.07 * all) << pan;
+        EXPECT_LT(untold, 0.88 * all) << pan;
+        EXPECT_LT(toldError, 0.55 * untoldError) << pan;
+      } else {
+        EXPECT_GT(told, 0.8 * all) << pan;
+      }
+      if (frames == 16) {
+        // each pixel reading its own neighbours comes to the same
+        const std::vector<Colour> alone = ResolvedRipples(sharp, Shaded::Blocks, pan, frames);
+        ASSERT_EQ(alone.size(), tiles.size());
+        EXPECT_LT(DetailAndError(alone, tiles).second, 0.01) << pan;
+      }
+    }
+  }
+}
+
+namespace
+{
+  /**
+   * How far the resolve's picture is from the wanted one, in 255ths, on a unit, along its outline and behind it.
+   */
+  struct UnitResult
+  {
+    double inside = 0.0;
+    double outline = 0.0;
+    double behind = 0.0;
+  };
+
+  /**
+   * A unit with fine lines on it that drives to the right by `speed` pixels a frame, over ground that stands still, 100
+   * units under the camera; the unit is `kTall` high. `known`: the resolve is told how it moved. `openMiddle`: the
+   * middle of the unit is open and shows still ground there, at half its height, as between a walker's legs; `behind`
+   * is then that ground.
+   */
+  [[nodiscard]] UnitResult DrivingUnitError(
+    const float share,
+    const float speed,
+    const bool known,
+    const std::string& defines = "",
+    const bool openMiddle = false
+  )
+  {
+    using namespace DirectX;
+    constexpr float kAbove = 100.0f; // the camera over the ground, which shows a pixel for each unit there
+    constexpr float kTall = 1.5f;
+    constexpr float kHalfWide = 22.0f;
+    constexpr float kHalfDeep = 14.0f;
+    constexpr float kNearest = 50.0f;
+    constexpr float kFarthest = 200.0f;
+    // The camera looks straight down from over the middle: the world's x to the right, z down the picture, y up.
+    const XMMATRIX projection = XMMatrixPerspectiveOffCenterLH(
+      -0.5f * kWidth * kNearest / kAbove,
+      0.5f * kWidth * kNearest / kAbove,
+      0.5f * kHeight * kNearest / kAbove,
+      -0.5f * kHeight * kNearest / kAbove,
+      kNearest,
+      kFarthest
+    );
+    const XMMATRIX turned(
+      1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f
+    );
+    const XMMATRIX inverse =
+      XMMatrixInverse(nullptr, XMMatrixMultiply(turned, projection)); // without the camera's place
+    const XMMATRIX view =
+      XMMatrixMultiply(XMMatrixTranslation(0.0f, -kAbove, 0.0f), XMMatrixMultiply(turned, projection));
+    XMFLOAT4X4 rows{};
+    XMStoreFloat4x4(&rows, view);
+    XMFLOAT4X4 lens{};
+    XMStoreFloat4x4(&lens, projection);
+    const auto depthOf = [&lens](const float z) {
+      return (z * lens.m[2][2] + lens.m[3][2]) / z;
+    };
+    const auto middleAt = [speed](const int frame) {
+      return speed * (static_cast<float>(frame) - 0.5f * static_cast<float>(kResolveFrames));
+    };
+    // What shows at a place of the view, in pixels from its middle; `depth` where it lies.
+    const auto look = [&](const float x, const float y, const int frame, float& depth) {
+      if (openMiddle) {
+        const float z = kAbove - 0.5f * kTall;
+        const float across = x * z / kAbove;
+        const float down = y * z / kAbove;
+        if (std::abs(across - middleAt(frame)) < 0.6f * kHalfWide && std::abs(down) < 0.6f * kHalfDeep) {
+          depth = depthOf(z);
+          return 0.25f + FineLines(across * 1.1f, down * 1.1f);
+        }
+      }
+      const float across = x * (kAbove - kTall) / kAbove - middleAt(frame);
+      const float down = y * (kAbove - kTall) / kAbove;
+      const bool unit = std::abs(across) < kHalfWide && std::abs(down) < kHalfDeep;
+      depth = depthOf(unit ? kAbove - kTall : kAbove);
+      return unit ? 0.25f + FineLines(across * 1.1f, down * 1.1f) : 0.3f + 0.2f * (FineLines(y, x) - 0.5f);
+    };
+    const std::uint32_t places = moho::JitterPlaces(share);
+    const auto halton = [](std::uint32_t index, const std::uint32_t base) {
+      float fraction = 1.0f;
+      float result = 0.0f;
+      for (; index > 0U; index /= base) {
+        fraction /= static_cast<float>(base);
+        result += fraction * static_cast<float>(index % base);
+      }
+      return result;
+    };
+    const float lowWidth = std::floor(static_cast<float>(kWidth) * share);
+    const float lowHeight = std::floor(static_cast<float>(kHeight) * share);
+    constexpr std::size_t kPixels = static_cast<std::size_t>(kWidth) * kHeight;
+    const bool packed = defines.find("TAA_PACKED") != std::string::npos;
+    Buffer history = TheGpu().MakeBuffer(packed ? 8U : 16U, kPixels);
+    Buffer distance = TheGpu().MakeBuffer(4U, kPixels);
+    for (int frame = 0; frame < kResolveFrames; ++frame) {
+      const float jitterX = halton(static_cast<std::uint32_t>(frame) % places + 1U, 2U) - 0.5f;
+      const float jitterY = halton(static_cast<std::uint32_t>(frame) % places + 1U, 3U) - 0.5f;
+      std::vector<Colour> drawn(static_cast<std::size_t>(kTargetWidth * kTargetHeight));
+      std::vector<float> depth(drawn.size(), 0.0f);
+      for (int y = 0; y < static_cast<int>(lowHeight); ++y) {
+        for (int x = 0; x < static_cast<int>(lowWidth); ++x) {
+          const float value = look(
+            (static_cast<float>(x) + 0.5f - jitterX) * kWidth / lowWidth - 0.5f * kWidth,
+            (static_cast<float>(y) + 0.5f - jitterY) * kHeight / lowHeight - 0.5f * kHeight,
+            frame,
+            depth[Place(x, y)]
+          );
+          drawn[Place(x, y)] = {value, value, value, 0.0f};
+        }
+      }
+      const ComPtr<ID3D11ShaderResourceView> drawnRead =
+        TheGpu().MakeTexture(DXGI_FORMAT_R32G32B32A32_FLOAT, sizeof(Colour), drawn.data());
+      const ComPtr<ID3D11ShaderResourceView> depthRead =
+        TheGpu().MakeTexture(DXGI_FORMAT_R32_FLOAT, sizeof(float), depth.data());
+      const auto placeAt = [&middleAt](const int then) {
+        return moho::UnitPlace{
+          {middleAt(then), 0.0f, 0.0f}, {{{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}}}
+        };
+      };
+      moho::UnitMotionGrid grid;
+      grid.Begin(rows.m, {0.0f, kAbove, 0.0f}, kWidth, kHeight);
+      grid.Add(
+        placeAt(frame),
+        placeAt(frame - 1),
+        {middleAt(frame), 0.5f * kTall, 0.0f},
+        {kHalfWide, 0.5f * kTall, kHalfDeep},
+        [openMiddle](float, float) {
+        return openMiddle ? 0.5f * kTall : 0.0f;
+      }
+      );
+      const bool moves = grid.Finish() && known;
+      const std::vector<float> unit(28U);
+      const std::vector<std::uint32_t> none(1U);
+      const Buffer units =
+        TheGpu().MakeBuffer(112U, 1U, moves ? static_cast<const void*>(grid.Units().data()) : unit.data());
+      const Buffer unitTiles = moves ? TheGpu().MakeBuffer(4U, grid.Tiles().size(), grid.Tiles().data())
+                                     : TheGpu().MakeBuffer(4U, 1U, none.data());
+      const Buffer out = TheGpu().MakeBuffer(packed ? 8U : 16U, kPixels);
+      const Buffer outDistance = TheGpu().MakeBuffer(4U, kPixels);
+      Bindings bindings;
+      std::vector<float>& c = bindings.constants;
+      Append(c, inverse);
+      Append(c, view);
+      Append(c, {kLeft, kTop, kWidth, kHeight});
+      Append(c, {0.9f, frame > 0 ? 1.0f : 0.0f, share < 1.0f ? 1.0f : 0.0f, 0.0f});
+      Append(c, {kLeft, kTop, lowWidth, lowHeight});
+      Append(c, {jitterX, jitterY, 1.0f, 0.0f});
+      Append(c, {0.0f, -1.0f, 0.0f, kAbove});
+      Append(c, {0.0f, kAbove, 0.0f, 0.0f});
+      Append(c, {kLeft, kTop, lowWidth, lowHeight});
+      Append(
+        c,
+        {static_cast<float>(moho::UnitMotionGrid::kSquare),
+         static_cast<float>(grid.Columns()),
+         moves ? 1.0f : 0.0f,
+         0.0f}
+      );
+      bindings.reads[0] = history.read.Get();
+      bindings.reads[1] = distance.read.Get();
+      bindings.reads[2] = units.read.Get();
+      bindings.reads[3] = unitTiles.read.Get();
+      bindings.reads[4] = drawnRead.Get();
+      bindings.reads[6] = depthRead.Get();
+      bindings.writes[0] = out.write.Get();
+      bindings.writes[1] = outDistance.write.Get();
+      TheGpu().Dispatch(
+        defines + "#define TAA_SHARP 1\n" + moho::kTemporalAAShaderSource, "TaaCS", bindings, kWidth, kHeight
+      );
+      history = out;
+      distance = outDistance;
+    }
+    std::vector<Colour> result;
+    if (packed) {
+      for (const std::array<std::uint16_t, 4>& pixel : TheGpu().Read<std::array<std::uint16_t, 4>>(history)) {
+        const auto channel = [&pixel](const std::size_t at) {
+          return static_cast<float>(pixel[at]) / 65535.0f;
+        };
+        result.push_back({channel(0U), channel(1U), channel(2U), channel(3U)});
+      }
+    } else {
+      result = TheGpu().Read<Colour>(history);
+    }
+    constexpr int kLast = kResolveFrames - 1;
+    double sums[3]{};
+    int counts[3]{};
+    for (int y = 4; y < kHeight - 4; ++y) {
+      for (int x = 4; x < kWidth - 4; ++x) {
+        float want = 0.0f;
+        for (int part = 0; part < 64; ++part) {
+          float unused = 0.0f;
+          want += look(
+                    static_cast<float>(x) + (static_cast<float>(part % 8) + 0.5f) / 8.0f - 0.5f * kWidth,
+                    static_cast<float>(y) + (static_cast<float>(part / 8) + 0.5f) / 8.0f - 0.5f * kHeight,
+                    kLast,
+                    unused
+                  ) /
+            64.0f;
+        }
+        // How far the pixel lies outside the unit (below 0 inside), in pixels.
+        const float grow = kAbove / (kAbove - kTall);
+        const float across = static_cast<float>(x) + 0.5f - 0.5f * kWidth - middleAt(kLast) * grow;
+        const float down = static_cast<float>(y) + 0.5f - 0.5f * kHeight;
+        const float away = std::max(std::abs(across) - kHalfWide * grow, std::abs(down) - kHalfDeep * grow);
+        int part = -1;
+        if (openMiddle) {
+          const bool middle = std::abs(across) < 0.6f * kHalfWide - 3.0f && std::abs(down) < 0.6f * kHalfDeep - 3.0f;
+          const bool edge = std::abs(across) < 0.6f * kHalfWide + 3.0f && std::abs(down) < 0.6f * kHalfDeep + 3.0f;
+          part = middle ? 2 : (edge ? 1 : (away < -2.0f ? 0 : -1));
+        } else if (away < -2.0f) {
+          part = 0;
+        } else if (away < 1.0f) {
+          part = 1;
+        } else if (across < 0.0f && away < 14.0f && std::abs(down) < kHalfDeep) {
+          part = 2;
+        }
+        if (part >= 0) {
+          const double apart = result[static_cast<std::size_t>(y * kWidth + x)].r - want;
+          sums[part] += apart * apart;
+          ++counts[part];
+        }
+      }
+    }
+    const auto root = [&](const int part) {
+      return 255.0 * std::sqrt(sums[part] / std::max(counts[part], 1));
+    };
+    return {root(0), root(1), root(2)};
+  }
+} // namespace
+
+// ren_TaaMotion: a unit that drives keeps the lines it shows as well as the ground does, because its pixels read their
+// history where the unit was; its outline and the ground that it leaves are no worse.
+TEST(
+  FrameChainShaderTests,
+  ADrivingUnitKeepsItsLines
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  // The other variants of the resolve draw the same picture.
+  const UnitResult plain = DrivingUnitError(1.0f, 1.7f, true);
+  for (const char* const variant : {"TAA_TILES", "TAA_PACKED", "TAA_DEPTH_APART"}) {
+    const UnitResult other = DrivingUnitError(1.0f, 1.7f, true, std::string("#define ") + variant + " 1\n");
+    EXPECT_NEAR(other.inside, plain.inside, 0.5) << variant;
+    EXPECT_NEAR(other.outline, plain.outline, 0.5) << variant;
+    EXPECT_NEAR(other.behind, plain.behind, 0.5) << variant;
+  }
+  for (const float speed : {0.4f, 1.7f}) {
+    for (const float share : {1.0f, 0.5f}) {
+      const UnitResult without = DrivingUnitError(share, speed, false, "", true);
+      const UnitResult with = DrivingUnitError(share, speed, true, "", true);
+      std::printf(
+        "open, share %.2f, %.1f pixels a frame: on it %.1f -> %.1f, edge %.1f -> %.1f, still middle %.1f -> %.1f\n",
+        share,
+        speed,
+        without.inside,
+        with.inside,
+        without.outline,
+        with.outline,
+        without.behind,
+        with.behind
+      );
+      EXPECT_LT(with.inside, without.inside * 0.6) << "open, share " << share << " speed " << speed;
+      EXPECT_LT(with.outline, without.outline) << "open, share " << share << " speed " << speed;
+      EXPECT_LT(with.behind, without.behind * 1.2) << "open, share " << share << " speed " << speed;
+    }
+  }
+  for (const float share : {1.0f, 0.5f}) {
+    for (const float speed : {0.0f, 0.4f, 1.7f}) {
+      const UnitResult without = DrivingUnitError(share, speed, false);
+      const UnitResult with = DrivingUnitError(share, speed, true);
+      std::printf(
+        "share %.2f, %.1f pixels a frame: on it %.1f -> %.1f, outline %.1f -> %.1f, behind %.1f -> %.1f\n",
+        share,
+        speed,
+        without.inside,
+        with.inside,
+        without.outline,
+        with.outline,
+        without.behind,
+        with.behind
+      );
+      EXPECT_LT(with.behind, without.behind * 1.1) << "share " << share << " speed " << speed;
+      if (speed == 0.0f) {
+        EXPECT_EQ(with.inside, without.inside);
+      } else {
+        EXPECT_LT(with.inside, without.inside * 0.6) << "share " << share << " speed " << speed;
+        EXPECT_LT(with.outline, without.outline * 0.75) << "share " << share << " speed " << speed;
+      }
+    }
+  }
+}
+
+/**
+ * Which tiles ren_ShadingRate shades coarsely: those that show ground whole under snow alone. Not steep land, not the
+ * strip at the water, not where a hole reaches down to it, and nothing beyond the map or in the sky.
+ */
+TEST(
+  FrameChainShaderTests,
+  OnlyGroundWholeUnderSnowIsShadedCoarsely
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  using namespace DirectX;
+  constexpr float kFar = 90.0f;
+  constexpr int kSnowMap = 512;
+  constexpr float kWater = 4.0f;
+  const Camera now(0.4f);
+  XMFLOAT4X4 rows{};
+  XMStoreFloat4x4(&rows, now.viewProjection);
+
+  // Where in the world a pixel of the view lies.
+  const auto worldAt = [&](const float x, const float y) {
+    XMFLOAT3 along{};
+    XMStoreFloat3(
+      &along,
+      XMVector3TransformCoord(XMVectorSet(x / kWidth * 2.0f - 1.0f, 1.0f - y / kHeight * 2.0f, 0.5f, 1.0f), now.inverse)
+    );
+    const float grow = kFar / (along.x * rows.m[0][3] + along.y * rows.m[1][3] + along.z * rows.m[2][3]);
+    return XMFLOAT3{kEye[0] + along.x * grow, kEye[1] + along.y * grow, kEye[2] + along.z * grow};
+  };
+  const auto land = [](const float low, const float rise) {
+    std::vector<std::uint16_t> heights(static_cast<std::size_t>(kSnowMap * kSnowMap));
+    for (std::size_t i = 0; i < heights.size(); ++i) {
+      heights[i] = static_cast<std::uint16_t>((low + rise * static_cast<float>(i % kSnowMap)) * 128.0f);
+    }
+    return heights;
+  };
+
+  // `side`: pixels a side of a tile; `shrink`: history pixels a drawn pixel (ren_RenderScale).
+  for (const auto& [side, shrink] : {std::pair{16, 1}, std::pair{8, 1}, std::pair{16, 2}}) {
+    const int tilesX = (kLeft + kWidth / shrink + side - 1) / side;
+    const int tilesY = (kTop + kHeight / shrink + side - 1) / side;
+    const std::uint32_t rowWords = static_cast<std::uint32_t>(tilesX + 3) / 4U;
+    const auto rates = [&](
+                         const std::vector<std::uint16_t>& snowed,
+                         const std::vector<float>& distances,
+                         const float map = kSnowMap,
+                         const float rate = 10.0f
+                       ) {
+      const Buffer distance = TheGpu().MakeBuffer(4U, distances.size(), distances.data());
+      const Buffer heights = TheGpu().MakeBuffer(4U, snowed.size() / 2U, snowed.data());
+      const Buffer out = TheGpu().MakeBuffer(4U, static_cast<std::size_t>(rowWords) * static_cast<std::size_t>(tilesY));
+      Bindings bindings;
+      std::vector<float>& c = bindings.constants;
+      Append(c, now.inverse);
+      Append(c, {rows.m[0][3], rows.m[1][3], rows.m[2][3], rows.m[3][3]});
+      Append(c, {kEye[0], kEye[1], kEye[2], rate});
+      Append(c, {kWidth, kHeight, kWidth - 1.0f, kHeight - 1.0f});
+      Append(c, {kLeft, kTop, static_cast<float>(kWidth / shrink), static_cast<float>(kHeight / shrink)});
+      Append(c, {kWater, map, map, 1.0f});
+      Append(
+        c,
+        {std::bit_cast<float>(static_cast<std::uint32_t>(tilesX)),
+         std::bit_cast<float>(static_cast<std::uint32_t>(tilesY)),
+         std::bit_cast<float>(rowWords),
+         std::bit_cast<float>(static_cast<std::uint32_t>(side))}
+      );
+      bindings.reads[0] = distance.read.Get();
+      bindings.reads[1] = heights.read.Get();
+      bindings.writes[0] = out.write.Get();
+      TheGpu().Dispatch(moho::kShadingRateShaderSource, "ShadingRateCS", bindings, static_cast<int>(rowWords), tilesY);
+      std::vector<int> tiles;
+      for (const std::uint32_t word : TheGpu().Read<std::uint32_t>(out)) {
+        for (int i = 0; i < 4; ++i) {
+          tiles.push_back(static_cast<int>((word >> (i * 8)) & 0xFFU));
+        }
+      }
+      return tiles;
+    };
+    const auto place = [&](const int x, const int y) {
+      return static_cast<std::size_t>(y) * rowWords * 4U + static_cast<std::size_t>(x);
+    };
+    const auto coarse = [&](const std::vector<int>& tiles, const int rate = 10) {
+      int count = 0;
+      for (int y = 0; y < tilesY; ++y) {
+        for (int x = 0; x < tilesX; ++x) {
+          count += tiles[place(x, y)] == rate ? 1 : 0;
+        }
+      }
+      return count;
+    };
+
+    const std::vector<float> flat(static_cast<std::size_t>(kWidth * kHeight), kFar);
+    const int all = tilesX * tilesY;
+    EXPECT_EQ(coarse(rates(land(10.0f, 0.0f), flat)), all) << side << " " << shrink;
+    EXPECT_EQ(coarse(rates(land(10.0f, 0.0f), flat, kSnowMap, 5.0f), 5), all);
+    EXPECT_EQ(coarse(rates(land(10.0f, 0.4f), flat)), all);
+    EXPECT_EQ(coarse(rates(land(10.0f, 0.45f), flat)), 0) << "steep";
+    EXPECT_EQ(coarse(rates(land(3.0f, 0.0f), flat)), 0) << "under water";
+    EXPECT_EQ(coarse(rates(land(kWater + 0.4f, 0.0f), flat)), 0) << "at the water";
+    EXPECT_GT(coarse(rates(land(kWater + 0.95f, 0.0f), flat)), all / 2) << "a plain just above the water";
+    EXPECT_EQ(coarse(rates(land(kWater + 1.3f, 0.0f), flat)), all) << "above all the waves keep bare";
+    EXPECT_EQ(coarse(rates(land(10.0f, 0.0f), flat, 8.0f)), 0) << "beyond the map";
+    EXPECT_EQ(coarse(rates(land(10.0f, 0.0f), std::vector<float>(flat.size(), 2.0e6f))), 0) << "the sky";
+    EXPECT_EQ(coarse(rates(land(10.0f, 0.0f), std::vector<float>(flat.size(), 0.0f))), 0) << "nothing known";
+
+    // A hole keeps the tiles that show it fine, and those alone.
+    const int holeX = tilesX / 2;
+    const int holeY = tilesY / 2;
+    const XMFLOAT3 shown = worldAt(
+      ((static_cast<float>(holeX) + 0.5f) * static_cast<float>(side) - kLeft) * static_cast<float>(shrink),
+      ((static_cast<float>(holeY) + 0.5f) * static_cast<float>(side) - kTop) * static_cast<float>(shrink)
+    );
+    std::vector<std::uint16_t> holed = land(10.0f, 0.0f);
+    for (int z = -3; z <= 3; ++z) {
+      for (int x = -3; x <= 3; ++x) {
+        holed[static_cast<std::size_t>((static_cast<int>(shown.z) + z) * kSnowMap + static_cast<int>(shown.x) + x)] =
+          256U;
+      }
+    }
+    const std::vector<int> round = rates(holed, flat);
+    EXPECT_EQ(round[place(holeX, holeY)], 0) << side << " " << shrink;
+    EXPECT_GT(coarse(round), all / 2);
+
+    // One tile shows the sky: that one stays fine, its neighbours don't.
+    std::vector<float> gap = flat;
+    for (int y = 0; y < side * shrink; ++y) {
+      for (int x = 0; x < side * shrink; ++x) {
+        gap[static_cast<std::size_t>(
+          ((holeY * side - kTop) * shrink + y) * kWidth + (holeX * side - kLeft) * shrink + x
+        )] = 2.0e6f;
+      }
+    }
+    const std::vector<int> part = rates(land(10.0f, 0.0f), gap);
+    EXPECT_EQ(part[place(holeX, holeY)], 0);
+    EXPECT_EQ(coarse(part), all - 1);
+  }
+}
+
+/**
+ * ren_RenderScale above 1: the frame is shrunk to the view and the depth is still the larger world's. With a depth of
+ * twice the size whose four pixels say what the view's one does, the picture and the distances are the same.
+ */
+TEST(
+  FrameChainShaderTests,
+  TheResolveReadsTheDepthOfALargerWorld
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  using namespace DirectX;
+  const Camera now(0.4f);
+  const Camera last(0.4f, 1.5f);
+  const std::vector<float> depth = MakeDepth(now);
+  const std::vector<Colour> frame = Rounded(MakePicture(1U));
+  const std::vector<Colour> history = ViewOf(MakePicture(2U));
+  std::vector<float> distances(history.size());
+  for (std::size_t i = 0; i < distances.size(); ++i) {
+    distances[i] = 20.0f + 100.0f * Noise(static_cast<std::uint32_t>(i / 40U));
+  }
+  // The larger depth holds the view at another place than the frame does; what lies round it is no depth of the view.
+  constexpr int kFromLeft = 6;
+  constexpr int kFromTop = 4;
+  constexpr int kDeepWidth = 2 * kWidth + 16;
+  constexpr int kDeepHeight = 2 * kHeight + 12;
+  std::vector<float> deep(static_cast<std::size_t>(kDeepWidth) * kDeepHeight, 0.0f);
+  for (int y = 0; y < 2 * kHeight; ++y) {
+    for (int x = 0; x < 2 * kWidth; ++x) {
+      deep[static_cast<std::size_t>(kFromTop + y) * kDeepWidth + kFromLeft + x] = depth[Place(x / 2, y / 2)];
+    }
+  }
+  const ComPtr<ID3D11ShaderResourceView> depthRead =
+    TheGpu().MakeTexture(DXGI_FORMAT_R32_FLOAT, sizeof(float), depth.data());
+  const ComPtr<ID3D11ShaderResourceView> deepRead =
+    TheGpu().MakeTexture(DXGI_FORMAT_R32_FLOAT, sizeof(float), deep.data(), kDeepWidth, kDeepHeight);
+  const ComPtr<ID3D11ShaderResourceView> frameRead =
+    TheGpu().MakeTexture(DXGI_FORMAT_R32G32B32A32_FLOAT, sizeof(Colour), frame.data());
+  ASSERT_NE(deepRead, nullptr);
+  const Buffer historyBuffer = TheGpu().MakeBuffer(16U, history.size(), history.data());
+  const Buffer distanceBuffer = TheGpu().MakeBuffer(4U, distances.size(), distances.data());
+
+  XMFLOAT4X4 rows{};
+  XMStoreFloat4x4(&rows, now.viewProjection);
+  Bindings bindings;
+  std::vector<float>& c = bindings.constants;
+  Append(c, now.inverse);
+  Append(c, last.viewProjection);
+  Append(c, {kLeft, kTop, kWidth, kHeight});
+  Append(c, {0.9f, 1.0f, 0.0f, 0.0f});
+  Append(c, {kLeft, kTop, kWidth, kHeight});
+  Append(c, {0.2f, -0.3f, 1.0f, 0.0f});
+  Append(c, {rows.m[0][3], rows.m[1][3], rows.m[2][3], rows.m[3][3]});
+  Append(c, {kEye[0], kEye[1], kEye[2], 0.0f});
+  Append(c, {kFromLeft, kFromTop, 2.0f * kWidth, 2.0f * kHeight});
+  bindings.reads[0] = historyBuffer.read.Get();
+  bindings.reads[1] = distanceBuffer.read.Get();
+  bindings.reads[4] = frameRead.Get();
+  const auto resolve = [&](const char* const define, ID3D11ShaderResourceView* const read, std::vector<float>& reach) {
+    const Buffer out = TheGpu().MakeBuffer(16U, history.size());
+    const Buffer outDistance = TheGpu().MakeBuffer(4U, history.size());
+    Bindings bound = bindings;
+    bound.reads[6] = read;
+    bound.writes[0] = out.write.Get();
+    bound.writes[1] = outDistance.write.Get();
+    TheGpu().Dispatch(std::string(define) + moho::kTemporalAAShaderSource, "TaaCS", bound, kWidth, kHeight);
+    reach = TheGpu().Read<float>(outDistance);
+    return TheGpu().Read<float>(out);
+  };
+  std::vector<float> wantDistance;
+  std::vector<float> gotDistance;
+  const std::vector<float> want = resolve("", depthRead.Get(), wantDistance);
+  const std::vector<float> got = resolve("#define TAA_DEPTH_APART 1\n", deepRead.Get(), gotDistance);
+  EXPECT_EQ(want, got);
+  EXPECT_EQ(wantDistance, gotDistance);
+  // Read as if it had the view's size, the larger depth gives another picture: the test can tell.
+  std::vector<float> wrongDistance;
+  (void)resolve("", deepRead.Get(), wrongDistance);
+  EXPECT_NE(wantDistance, wrongDistance);
+}
+
+namespace
+{
+  /**
+   * ren_WeatherSurfaceTiles: a map of 256 x 256 units with hills, a lake and things standing on it.
+   */
   constexpr int kMap = 256;
   constexpr float kWaterLevel = 3.0f;
 
-  /** One view of the map and the weather over it. */
+  /**
+   * One view of the map and the weather over it.
+   */
   struct WeatherCase
   {
     const char* name;
@@ -1822,7 +3071,9 @@ namespace
     return std::lerp(over, under, z - baseZ) + strays;
   }
 
-  /** How far along the ray from `eye` the first dome or box stands, or `along` when none is nearer. */
+  /**
+   * How far along the ray from `eye` the first dome or box stands, or `along` when none is nearer.
+   */
   [[nodiscard]] float WeatherThings(
     const std::vector<std::uint16_t>& raw,
     const float (&eye)[3],
@@ -1872,7 +3123,9 @@ namespace
     return nearest;
   }
 
-  /** The largest difference of a colour between two pictures, in display levels, and how many pixels differ by more. */
+  /**
+   * The largest difference of a colour between two pictures, in display levels, and how many pixels differ by more.
+   */
   struct WeatherOff
   {
     float largest = 0.0f;
@@ -1934,9 +3187,11 @@ void SlopeErrorCS(uint3 id : SV_DispatchThreadID)
   EXPECT_LT(largest, 1.5e-4f);
 }
 
-// An upright wall looks up as much as down, and the last bit of its slope decides which: the passes that need a slope
-// must round alike, which a driver only promises for arithmetic marked precise. The software device rounds every pass
-// alike and would not show the difference.
+/**
+ * An upright wall looks up as much as down, and the last bit of its slope decides which: the passes that need a slope
+ * must round alike, which a driver only promises for arithmetic marked precise. The software device rounds every pass
+ * alike and would not show the difference.
+ */
 TEST(
   WeatherSurfaceTiles,
   SlopesRoundAlikeInEveryPass
@@ -1971,8 +3226,10 @@ void SlopeOnlyCS(uint3 id : SV_DispatchThreadID)
   EXPECT_GT(exact, 20);
 }
 
-// The surface worked out from the marks, in the marked tiles alone and drawn at once, leaves the frame as the whole
-// view worked out pixel by pixel and drawn whole does.
+/**
+ * The surface worked out from the marks, in the marked tiles alone and drawn at once, leaves the frame as the whole
+ * view worked out pixel by pixel and drawn whole does.
+ */
 TEST(
   WeatherSurfaceTiles,
   SamePicture
@@ -2191,14 +3448,31 @@ TEST(
     }
     // a step of the layers is one display level, one of the added light two
     EXPECT_LT(off.largest, 3.1f);
+
+    // ren_WeatherSurfaceInDraw: the same worked out in the draw, by the program that knows neither rain nor lightning
+    if (now.wet <= 0.0f && now.flash <= 0.0f) {
+      Bindings inDraw = draw;
+      inDraw.reads[0] = nullptr;
+      const std::vector<Colour> atOnce = gpu.Draw(
+        "#define WEATHER_SNOW_ALONE 1\n" + source, "SurfaceTilesVS", "SurfaceDrawnPS", inDraw, frame, Blend::Over
+      );
+      ASSERT_EQ(atOnce.size(), kTexels);
+      const WeatherOff apart = CompareWeather(drawn, atOnce);
+      std::printf("  in the draw: largest difference %.3f of 255, %d over half\n", apart.largest, apart.pixels);
+      EXPECT_LT(apart.largest, 3.1f);
+      EXPECT_LT(apart.pixels, kWidth * kHeight / 100);
+      EXPECT_LT(CompareWeather(expected, atOnce).largest, 3.1f);
+    }
   }
 }
 
 // --- the snow on the ground ---------------------------------------------------------------------------------------
 namespace
 {
-  /** What the ground's snow reads of terrain.fx, made up: a mesh of a grid's triangles over hills, a normal map with
-   * ripples, a shadow with soft edges. The view is `View.x` wide and `View.y` high at one unit from the eye. */
+  /**
+   * What the ground's snow reads of terrain.fx, made up: a mesh of a grid's triangles over hills, a normal map with
+   * ripples, a shadow with soft edges. The view is `View.x` wide and `View.y` high at one unit from the eye.
+   */
   constexpr char kSnowGround[] = R"hlsl(
 #pragma pack_matrix(row_major)
 float4x4 ViewProjection;
@@ -2227,7 +3501,8 @@ struct VS_OUTPUT
 float4 SampleScreen(int unused, float4 at)
 {
     const float3 n = normalize(float3(0.2 * sin(at.x * 2.1) + 0.05 * sin(at.y * 9.0), 1.0, 0.2 * cos(at.y * 1.7)));
-    return float4(SunUp.w > 0.5 ? n * 0.5 + 0.5 : 0.5, 1.0);
+    // without a branch: with one, the Direct3D 11 compiler took a ground without normals for one with them
+    return float4(n * 0.5 * SunUp.w + 0.5, 1.0);
 }
 float ComputeShadow(float4 at)
 {
@@ -2267,7 +3542,9 @@ VS_OUTPUT GroundVS(uint id : SV_VertexID)
     float limit = 0.6f; // levels of 255
   };
 
-  /** What the HDR pass's curve (`packed` as WeatherSnowParams.w) shows of a picture; the picture itself without one. */
+  /**
+   * What the HDR pass's curve (`packed` as WeatherSnowParams.w) shows of a picture; the picture itself without one.
+   */
   [[nodiscard]] std::vector<Colour> Developed(
     std::vector<Colour> picture,
     const float packed
@@ -2291,7 +3568,9 @@ VS_OUTPUT GroundVS(uint id : SV_VertexID)
     return picture;
   }
 
-  /** The snow's text without the techniques, which only the effect layers read. */
+  /**
+   * The snow's text without the techniques, which only the effect layers read.
+   */
   [[nodiscard]] std::string WithoutTechnique(
     const std::string_view source
   )
@@ -2300,14 +3579,207 @@ VS_OUTPUT GroundVS(uint id : SV_VertexID)
   }
 } // namespace
 
-// The snow drawn from noises a block of pixels shares is the snow that works out every noise at every pixel, close to
-// the ground and far from it, thawing, along water, without a normal map, on a 4K screen's pixels and larger ones.
+namespace
+{
+  /**
+   * The camera, the ground and the light of a case, for a view of `across` by `down` pixels.
+   */
+  [[nodiscard]] Bindings SnowScene(
+    const SnowCase& now,
+    const int across = kWidth,
+    const int down = kHeight
+  )
+  {
+    using namespace DirectX;
+    constexpr std::uint32_t kCells = 160U;
+    constexpr float kAt[3] = {417.3f, 6.0f + 2.0f * static_cast<float>(kCells / 32U), 288.9f};
+    const XMVECTOR towards =
+      XMVectorSet(0.4f * std::cos(now.pitch), -std::sin(now.pitch), 0.9165f * std::cos(now.pitch), 0.0f);
+    const XMVECTOR eye = XMVectorSubtract(XMVectorSet(kAt[0], kAt[1], kAt[2], 1.0f), XMVectorScale(towards, now.away));
+    const XMMATRIX view = XMMatrixLookToLH(eye, towards, XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f));
+    const XMMATRIX projection = XMMatrixPerspectiveLH(
+      now.pixel * static_cast<float>(across), now.pixel * static_cast<float>(down), 1.0f, 3000.0f
+    );
+    const float wide = 2.0f * now.away * now.pixel * static_cast<float>(kWidth) / std::sin(now.pitch) + 20.0f;
+    const float cell = std::max(1.0f, wide / static_cast<float>(kCells));
+    const float corner = 0.5f * cell * static_cast<float>(kCells);
+    XMFLOAT3 at{};
+    XMStoreFloat3(&at, eye);
+    Bindings bindings;
+    Append(bindings.constants, XMMatrixMultiply(view, projection));
+    Append(bindings.constants, {kAt[0] - corner, kAt[2] - corner, cell, static_cast<float>(kCells)});
+    Append(bindings.constants, {at.x, at.y, at.z, now.water});
+    Append(bindings.constants, {0.48f, 0.64f, 0.6f, now.map ? 1.0f : 0.0f});
+    Append(bindings.constants, {1.35f, 1.2f, 1.0f, 1.3f});
+    Append(bindings.constants, {0.1f, 0.12f, 0.16f, 0.0f});
+    Append(bindings.constants, {0.2f, 0.22f, 0.3f, 0.0f});
+    Append(bindings.constants, {0.0f, now.snow, 0.0f, 0.0f});    // WeatherGround
+    Append(bindings.constants, {0.0f, 0.866f, 0.5f, now.curve}); // WeatherSnowParams
+    Append(bindings.constants, {1.0f, 0.98f, 0.95f, 0.0f});      // WeatherSnowTint
+    bindings.vertices = 6U * kCells * kCells;
+    return bindings;
+  }
+} // namespace
+
+// No pixel of a tile taken as whole under snow lies where the snow thins, on banks and bumps that fall to the water as
+// steeply as such a tile may: the check looks at points of the ground, the snow goes by the height of each pixel. Seen
+// from low down with up to 0.8 world units a pixel; further out the points lie so far apart that single pixels slip by.
+TEST(
+  FrameChainShaderTests,
+  NoBankAtTheWaterIsTakenAsWholeUnderSnow
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  using namespace DirectX;
+  constexpr int kSnowMap = 512;
+  constexpr float kWater = 4.0f;
+  constexpr int kSide = 16;
+  constexpr int kTilesX = (kLeft + kWidth + kSide - 1) / kSide;
+  constexpr int kTilesY = (kTop + kHeight + kSide - 1) / kSide;
+  constexpr std::uint32_t kRowWords = static_cast<std::uint32_t>(kTilesX + 3) / 4U;
+  const Camera now(0.4f);
+  XMFLOAT4X4 rows{};
+  XMStoreFloat4x4(&rows, now.viewProjection);
+  const std::string source = std::string(moho::kShadingRateShaderSource) + R"(
+RWStructuredBuffer<uint> Found : register(u1); // pixels in tiles taken as whole, those of them where the snow thins
+[numthreads(8, 8, 1)]
+void PixelsCS(uint3 id : SV_DispatchThreadID)
+{
+    const uint2 tile = (id.xy + uint2(Drawn.xy)) / Tiles.w;
+    float3 world;
+    if (any(id.xy >= uint2(View.xy)) || ((RatesOut[tile.y * Tiles.z + tile.x / 4] >> (tile.x % 4 * 8)) & 0xFF) == 0 ||
+        !WorldAt(float2(id.xy) + 0.5, world)) {
+        return;
+    }
+    const int2 cell = int2(world.xz);
+    const float2 part = world.xz - cell;
+    const float height = lerp(lerp(HeightAt(cell), HeightAt(cell + int2(1, 0)), part.x),
+                              lerp(HeightAt(cell + int2(0, 1)), HeightAt(cell + 1), part.x), part.y);
+    uint before;
+    InterlockedAdd(Found[0], 1, before);
+    if (WeatherSnowPatch(height - Snow.x, WeatherSnowShoreBand, 1.0, 1.0 - Snow.w, WeatherSnowDrift(world.xz)) < 1.0) {
+        InterlockedAdd(Found[1], 1, before);
+    }
+}
+)";
+  std::uint32_t taken = 0U;
+  for (const float away : {30.0f, 60.0f, 90.0f}) {
+    const std::vector<float> distances(static_cast<std::size_t>(kWidth * kHeight), away);
+    const Buffer distance = TheGpu().MakeBuffer(4U, distances.size(), distances.data());
+    for (const float slope : {0.05f, 0.15f, 0.3f, 0.42f}) {
+      for (int lie = 0; lie < 6; ++lie) {
+        // Waves of land whose sides have that slope, turned a little further each time; every other one with flat tops.
+        const float turned = 0.3f + 0.5f * static_cast<float>(lie);
+        const float half = std::max(3.0f, 1.6f / slope);
+        std::vector<std::uint16_t> land(static_cast<std::size_t>(kSnowMap * kSnowMap));
+        for (int z = 0; z < kSnowMap; ++z) {
+          for (int x = 0; x < kSnowMap; ++x) {
+            const float on =
+              static_cast<float>(x) * std::cos(turned) + static_cast<float>(z) * std::sin(turned) + 1000.0f;
+            const float up = std::abs(std::fmod(on, 2.0f * half) - half) * slope;
+            const float height = kWater + (lie % 2 == 0 ? 0.4f + up : std::min(0.4f + up, 1.35f));
+            land[static_cast<std::size_t>(z * kSnowMap + x)] = static_cast<std::uint16_t>(height * 128.0f);
+          }
+        }
+        const Buffer heights = TheGpu().MakeBuffer(4U, land.size() / 2U, land.data());
+        for (const float amount : {1.0f, 0.95f}) {
+          const std::vector<std::uint32_t> none(static_cast<std::size_t>(kRowWords) * kTilesY, 0U);
+          const Buffer out = TheGpu().MakeBuffer(4U, none.size(), none.data());
+          const Buffer found = TheGpu().MakeBuffer(4U, 2U, none.data());
+          Bindings bindings;
+          std::vector<float>& c = bindings.constants;
+          Append(c, now.inverse);
+          Append(c, {rows.m[0][3], rows.m[1][3], rows.m[2][3], rows.m[3][3]});
+          Append(c, {kEye[0], kEye[1], kEye[2], 10.0f});
+          Append(c, {kWidth, kHeight, kWidth - 1.0f, kHeight - 1.0f});
+          Append(c, {kLeft, kTop, kWidth, kHeight});
+          Append(c, {kWater, kSnowMap, kSnowMap, amount});
+          Append(
+            c,
+            {std::bit_cast<float>(static_cast<std::uint32_t>(kTilesX)),
+             std::bit_cast<float>(static_cast<std::uint32_t>(kTilesY)),
+             std::bit_cast<float>(kRowWords),
+             std::bit_cast<float>(static_cast<std::uint32_t>(kSide))}
+          );
+          bindings.reads[0] = distance.read.Get();
+          bindings.reads[1] = heights.read.Get();
+          bindings.writes[0] = out.write.Get();
+          bindings.writes[1] = found.write.Get();
+          TheGpu().Dispatch(source.c_str(), "ShadingRateCS", bindings, static_cast<int>(kRowWords), kTilesY);
+          TheGpu().Dispatch(source.c_str(), "PixelsCS", bindings, kWidth, kHeight);
+          const std::vector<std::uint32_t> pixels = TheGpu().Read<std::uint32_t>(found);
+          EXPECT_EQ(pixels[1], 0U) << "of " << pixels[0] << ", slope " << slope << ", lie " << lie << ", from " << away
+                                   << ", snow " << amount;
+          taken += pixels[0];
+        }
+      }
+    }
+  }
+  EXPECT_GT(taken, static_cast<std::uint32_t>(4 * kWidth * kHeight)) << "enough tiles for the test to mean something";
+}
+
+/**
+ * Where the check of ren_ShadingRate takes level ground as whole under snow, the snow hides it whole however strongly
+ * the relief of the ground's layers tilts what it lies on: near the water it stays thin longest there.
+ */
+TEST(
+  FrameChainShaderTests,
+  GroundTakenAsSnowedIsHiddenWhole
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  constexpr int kPlaces = 16384; // on a line across the map
+  constexpr int kLevels = 64;    // heights over the water, 0.025 apart
+  const std::string source = kSnowGround + WithoutTechnique(moho::kWeatherSnowSource) + R"(
+RWStructuredBuffer<uint> Found : register(u0); // for a height: places taken as whole, and those that are not
+[numthreads(8, 8, 1)]
+void RuleCS(uint3 id : SV_DispatchThreadID)
+{
+    float2 xz = float2(id.x * 0.37, id.x * 0.0113 + 5.0);
+    float over = id.y * 0.025;
+    float drift = WeatherSnowDrift(xz);
+    for (int full = 0; full < 2; ++full) {
+        float amount = full ? 1.0 : 0.95;
+        if (WeatherSnowPatch(over, WeatherSnowShoreBand, 1.0, 1.0 - amount, drift) >= 1.15) {
+            bool whole = true;
+            for (int i = 0; i <= 20; ++i) {
+                float up = 1.0 - i * 0.00265; // WeatherSnowGround leaves level ground no less than 0.947
+                float fringe;
+                float3 n = float3(sqrt(saturate(1.0 - up * up)), up, 0.0);
+                float3 p = float3(xz.x, WaterElevation + over, xz.y);
+                whole = whole && WeatherSnowCoverAt(p, n, 1.0, amount, 0.1, drift, fringe) > 0.999;
+            }
+            uint before;
+            InterlockedAdd(Found[id.y * 2 + (whole ? 0 : 1)], 1, before);
+        }
+    }
+}
+)";
+  const std::vector<std::uint32_t> none(2U * kLevels, 0U);
+  const Buffer out = TheGpu().MakeBuffer(4U, none.size(), none.data());
+  Bindings bindings;
+  bindings.constants.assign(256U, 0.0f); // WaterElevation 0
+  bindings.writes[0] = out.write.Get();
+  TheGpu().Dispatch(source.c_str(), "RuleCS", bindings, kPlaces, kLevels);
+  const std::vector<std::uint32_t> found = TheGpu().Read<std::uint32_t>(out);
+  constexpr std::uint32_t kAll = 2U * kPlaces;
+  for (std::size_t level = 0; level < kLevels; ++level) {
+    EXPECT_EQ(found[level * 2U + 1U], 0U) << "thin snow taken as whole at " << 0.025 * static_cast<double>(level);
+  }
+  EXPECT_EQ(found[16U * 2U], 0U) << "0.4 over the water";
+  EXPECT_GT(found[38U * 2U], kAll * 3U / 4U) << "0.95 over the water";
+  EXPECT_EQ(found[52U * 2U], kAll) << "1.3 over the water";
+}
+
+/**
+ * The snow drawn from noises a block of pixels shares is the snow that works out every noise at every pixel, close to
+ * the ground and far from it, thawing, along water, without a normal map, on a 4K screen's pixels and larger ones.
+ */
 TEST(
   WeatherSnowQuads,
   SamePicture
 )
 {
-  using namespace DirectX;
   Gpu& gpu = TheGpu();
   ASSERT_NE(gpu.device, nullptr);
   const std::string source = kSnowGround + WithoutTechnique(moho::kWeatherSnowSource) + moho::kQuadShareShaderHelpers +
@@ -2341,34 +3813,9 @@ TEST(
     {"low, 1080 rows", 70.0f, 0.2f, 2.0f * kFine, 0.8f},
     {"low, far", 235.0f, 0.2f, kFine, 0.8f},
   };
-  constexpr std::uint32_t kCells = 160U;
-  constexpr float kAt[3] = {417.3f, 6.0f + 2.0f * static_cast<float>(kCells / 32U), 288.9f};
   for (const SnowCase& now : cases) {
     SCOPED_TRACE(now.name);
-    const XMVECTOR towards =
-      XMVectorSet(0.4f * std::cos(now.pitch), -std::sin(now.pitch), 0.9165f * std::cos(now.pitch), 0.0f);
-    const XMVECTOR eye = XMVectorSubtract(XMVectorSet(kAt[0], kAt[1], kAt[2], 1.0f), XMVectorScale(towards, now.away));
-    const XMMATRIX view = XMMatrixLookToLH(eye, towards, XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f));
-    const XMMATRIX projection = XMMatrixPerspectiveLH(
-      now.pixel * static_cast<float>(kWidth), now.pixel * static_cast<float>(kHeight), 1.0f, 3000.0f
-    );
-    const float wide = 2.0f * now.away * now.pixel * static_cast<float>(kWidth) / std::sin(now.pitch) + 20.0f;
-    const float cell = std::max(1.0f, wide / static_cast<float>(kCells));
-    const float corner = 0.5f * cell * static_cast<float>(kCells);
-    XMFLOAT3 at{};
-    XMStoreFloat3(&at, eye);
-    Bindings bindings;
-    Append(bindings.constants, XMMatrixMultiply(view, projection));
-    Append(bindings.constants, {kAt[0] - corner, kAt[2] - corner, cell, static_cast<float>(kCells)});
-    Append(bindings.constants, {at.x, at.y, at.z, now.water});
-    Append(bindings.constants, {0.48f, 0.64f, 0.6f, now.map ? 1.0f : 0.0f});
-    Append(bindings.constants, {1.35f, 1.2f, 1.0f, 1.3f});
-    Append(bindings.constants, {0.1f, 0.12f, 0.16f, 0.0f});
-    Append(bindings.constants, {0.2f, 0.22f, 0.3f, 0.0f});
-    Append(bindings.constants, {0.0f, now.snow, 0.0f, 0.0f});    // WeatherGround
-    Append(bindings.constants, {0.0f, 0.866f, 0.5f, now.curve}); // WeatherSnowParams
-    Append(bindings.constants, {1.0f, 0.98f, 0.95f, 0.0f});      // WeatherSnowTint
-    bindings.vertices = 6U * kCells * kCells;
+    const Bindings bindings = SnowScene(now);
     const std::vector<Colour> bare(
       static_cast<std::size_t>(kTargetWidth * kTargetHeight), Colour{0.15f, 0.12f, 0.08f, 0.0f}
     );
@@ -2399,6 +3846,81 @@ TEST(
   }
 }
 
+/**
+ * A colour of the snow worked out for a block of 2x2 pixels is the one its named pixel has with every pixel worked out:
+ * a picture of half the size stands in for the blocks, its pixels told that they are two wide.
+ */
+TEST(
+  WeatherSnowBlocks,
+  TheColourIsThatOfOnePixel
+)
+{
+  Gpu& gpu = TheGpu();
+  ASSERT_NE(gpu.device, nullptr);
+  const std::string source = kSnowGround + WithoutTechnique(moho::kWeatherSnowSource) + moho::kQuadShareShaderHelpers +
+    WithoutTechnique(moho::kWeatherSnowLeanSource) +
+    "\nfloat4 QuadsPS(VS_OUTPUT input) : SV_Target { return WeatherSnowLeanPS(input); }"
+    "\nfloat4 BlocksPS(VS_OUTPUT input) : SV_Target { input.mPos.xy *= 2.0; return WeatherSnowLeanPS(input); }";
+  constexpr int kAcross = kWidth / 2;
+  constexpr int kDown = kHeight / 2;
+  constexpr float kFine = 0.00033f;
+  const SnowCase cases[] = {
+    {"mid", 70.0f, 1.0f, kFine, 1.0f},
+    {"half far", 130.0f, 1.1f, kFine, 1.0f},
+    {"low", 70.0f, 0.4f, kFine, 1.0f},
+  };
+  const std::vector<Colour> bare(
+    static_cast<std::size_t>(kTargetWidth * kTargetHeight), Colour{0.15f, 0.12f, 0.08f, 0.0f}
+  );
+  for (const SnowCase& now : cases) {
+    SCOPED_TRACE(now.name);
+    Bindings bindings = SnowScene(now, 2 * kAcross, 2 * kDown);
+    const std::size_t placeAt = bindings.constants.size();
+    Append(bindings.constants, {0.0f, 0.0f, 0.0f, 0.0f}); // WeatherSnowPlace
+    const std::vector<Colour> every =
+      gpu.Draw(source, "GroundVS", "QuadsPS", bindings, bare, Blend::Alpha, 0, 2 * kDown, 0, 2 * kAcross);
+    ASSERT_EQ(every.size(), bare.size());
+    // how far the blocks are from the pixel at (x, y) of each, in levels of 255
+    const auto apart = [&](const std::vector<Colour>& blocks, const std::uint32_t x, const std::uint32_t y) {
+      double sum = 0.0;
+      for (int row = 0; row < kDown; ++row) {
+        for (int column = 0; column < kAcross; ++column) {
+          const Colour& pixel = every[Place(2 * column + static_cast<int>(x), 2 * row + static_cast<int>(y))];
+          sum += std::fabs(blocks[Place(column, row)].g - pixel.g);
+        }
+      }
+      return 255.0 * sum / (kDown * kAcross);
+    };
+    const auto draw = [&](const float x, const float y) {
+      bindings.constants[placeAt] = x;
+      bindings.constants[placeAt + 1U] = y;
+      return gpu.Draw(source, "GroundVS", "BlocksPS", bindings, bare, Blend::Alpha, 0, kDown, 0, kAcross);
+    };
+    const std::vector<Colour> middle = draw(0.0f, 0.0f);
+    ASSERT_EQ(middle.size(), bare.size());
+    for (std::uint32_t frame = 0U; frame < 4U; ++frame) {
+      const moho::snowblocks::Place place = moho::snowblocks::PlaceOf(frame);
+      const std::vector<Colour> blocks =
+        draw(moho::snowblocks::FromMiddle(place.x), moho::snowblocks::FromMiddle(place.y));
+      ASSERT_EQ(blocks.size(), bare.size());
+      const double named = apart(blocks, place.x, place.y);
+      const double other = apart(blocks, 1U - place.x, 1U - place.y);
+      const double plain = apart(middle, place.x, place.y);
+      std::printf(
+        "%-9s pixel %u %u: %.3f of 255 from its own colour, %.3f from the opposite pixel's; the middle's %.3f\n",
+        now.name,
+        place.x,
+        place.y,
+        named,
+        other,
+        plain
+      );
+      EXPECT_LT(named, 0.5 * plain);
+      EXPECT_LT(named, 0.3 * other);
+    }
+  }
+}
+
 // --- the grass ------------------------------------------------------------------------------------------------------
 
 namespace
@@ -2410,7 +3932,9 @@ namespace
   constexpr std::uint32_t kGrassTufts = 1U << 17U;
   constexpr std::uint32_t kGrassBehind = 65536U + 32768U; // room for stones and plants behind the tufts
 
-  /** Hills between about 18 and 34 with steep sides, in 1/128 units as the engine holds them. */
+  /**
+   * Hills between about 18 and 34 with steep sides, in 1/128 units as the engine holds them.
+   */
   [[nodiscard]] const std::vector<std::uint16_t>& FieldHeights()
   {
     static const std::vector<std::uint16_t> sHeights = [] {
@@ -2451,8 +3975,10 @@ namespace
     float heading;
   };
 
-  // From high up, close, low over the hills with sky, straight down, among the hills, and where the carpet begins in
-  // the middle of the view.
+  /**
+   * From high up, close, low over the hills with sky, straight down, among the hills, and where the carpet begins in
+   * the middle of the view.
+   */
   constexpr GrassScene kGrassScenes[] = {
     {{128.0f, 70.0f, 60.0f}, 1.0f, 0.3f},
     {{128.0f, 70.0f, 128.0f}, 1.0f, 2.4f},
@@ -2476,7 +4002,9 @@ namespace
     float half = 0.0f;
     float carpetFrom = 0.0f;
 
-    // places in the constants, in floats
+    /**
+     * places in the constants, in floats
+     */
     static constexpr std::size_t kGrid = 40;
     static constexpr std::size_t kLook = 56;
 
@@ -2567,7 +4095,9 @@ namespace
     }
   };
 
-  /** Everything the grass's passes read but the frame. */
+  /**
+   * Everything the grass's passes read but the frame.
+   */
   struct GrassInputs
   {
     Buffer heights;
@@ -2613,7 +4143,9 @@ namespace
     }
   };
 
-  /** The lit ground: meadow, dry earth and white patches, some of it brighter than a window can show. */
+  /**
+   * The lit ground: meadow, dry earth and white patches, some of it brighter than a window can show.
+   */
   [[nodiscard]] std::vector<Colour> GroundPicture()
   {
     std::vector<Colour> picture;
@@ -2650,7 +4182,9 @@ namespace
     std::size_t groups = 0;
   };
 
-  /** Runs the engine's rings over the ground as GrassCover::Render does, all of each square or what the view shows. */
+  /**
+   * Runs the engine's rings over the ground as GrassCover::Render does, all of each square or what the view shows.
+   */
   [[nodiscard]] GrassLists ListGrass(
     const GrassScene& scene,
     const GrassView& view,
@@ -2662,7 +4196,7 @@ namespace
     Gpu& gpu = TheGpu();
     const Buffer tufts = gpu.MakeBuffer(32U, kGrassTufts + kGrassBehind);
     D3D11_BUFFER_DESC desc{};
-    desc.ByteWidth = 9U * 16U;
+    desc.ByteWidth = 11U * 16U;
     desc.BindFlags = D3D11_BIND_UNORDERED_ACCESS;
     desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS;
     Buffer args;
@@ -2670,7 +4204,7 @@ namespace
     D3D11_UNORDERED_ACCESS_VIEW_DESC raw{};
     raw.Format = DXGI_FORMAT_R32_TYPELESS;
     raw.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
-    raw.Buffer.NumElements = 9U * 4U;
+    raw.Buffer.NumElements = 11U * 4U;
     raw.Buffer.Flags = D3D11_BUFFER_UAV_FLAG_RAW;
     gpu.device->CreateUnorderedAccessView(args.buffer.Get(), &raw, &args.write);
 
@@ -2724,7 +4258,7 @@ namespace
       kGrassTufts + 65536U + 16384U,
       kGrassTufts + kGrassBehind,
     };
-    const std::size_t countAt[5] = {1U, 5U, 13U, 21U, 29U};
+    const std::size_t countAt[5] = {37U, 5U, 13U, 21U, 29U};
     for (std::size_t k = 0; k < 5U; ++k) {
       const std::size_t count = counts[countAt[k]];
       EXPECT_LE(starts[k] + count, starts[k + 1U]) << "the list ran over, so what is in it depends on the order";
@@ -2771,8 +4305,64 @@ TEST(
   }
 }
 
-// The part left out holds no meadow past the tufts, and what the pass needs of the ground's colour is the same kept
-// before the tufts as read from a copy without them.
+/**
+ * A tuft drawn by its indices, which name each corner of a blade once, is the tuft drawn vertex by vertex.
+ */
+TEST(
+  GrassBladeIndices,
+  SamePicture
+)
+{
+  constexpr auto kIndices = moho::GrassTuftIndices();
+  EXPECT_NE(kGrass.find("#define GRASS_BLADES " + std::to_string(moho::kGrassBlades) + "\n"), std::string::npos);
+  EXPECT_NE(
+    kGrass.find("#define GRASS_BLADE_VERTS " + std::to_string(moho::kGrassBladeVertices) + "\n"), std::string::npos
+  );
+  std::vector<std::uint16_t> once(kIndices.begin(), kIndices.end());
+  std::sort(once.begin(), once.end());
+  once.erase(std::unique(once.begin(), once.end()), once.end());
+  EXPECT_EQ(once.size(), moho::kGrassBlades * 7U);
+
+  // the vertex shader as a draw of one instance a tuft calls it, with the number itself and with the index
+  std::string source = kGrass + "\nstatic const uint kIndices[90] = {";
+  for (const std::uint16_t index : kIndices) {
+    source += std::to_string(index) + ", ";
+  }
+  source += "};\nGrassVertex PlainVS(uint v : SV_VertexID) { return GrassVS(v % 90, v / 90); }"
+            "\nGrassVertex IndexedVS(uint v : SV_VertexID) { return GrassVS(kIndices[v % 90], v / 90); }";
+  Gpu& gpu = TheGpu();
+  const std::vector<Colour> picture = GroundPicture();
+  const ComPtr<ID3D11ShaderResourceView> frame = gpu.MakeTexture(DXGI_FORMAT_R32G32B32A32_FLOAT, 16U, picture.data());
+  for (const int place : {2, 8, 9}) {
+    const GrassScene& scene = kGrassScenes[place];
+    const GrassView view(scene, true);
+    const GrassInputs inputs(view);
+    const std::vector<GrassTuft> tufts = ListGrass(scene, view, inputs, frame.Get(), true).lists[0];
+    ASSERT_GT(tufts.size(), 100U);
+    const Buffer list = gpu.MakeBuffer(32U, tufts.size(), tufts.data());
+    Bindings bindings;
+    bindings.constants = view.constants;
+    bindings.reads[0] = list.read.Get();
+    bindings.vertices = 90U * static_cast<UINT>(std::min<std::size_t>(tufts.size(), 3000U));
+    const std::vector<Colour> plain = gpu.Draw(source, "PlainVS", "GrassPS", bindings, picture);
+    const std::vector<Colour> indexed = gpu.Draw(source, "IndexedVS", "GrassPS", bindings, picture);
+    ASSERT_EQ(plain.size(), picture.size());
+    ASSERT_EQ(indexed.size(), picture.size());
+    float worst = 0.0f;
+    std::size_t drawn = 0;
+    for (std::size_t i = 0; i < plain.size(); ++i) {
+      worst = std::max(worst, Difference(plain[i], indexed[i]));
+      drawn += Difference(plain[i], picture[i]) > 0.0f ? 1U : 0U;
+    }
+    EXPECT_GT(drawn, 100U);
+    EXPECT_EQ(worst, 0.0f) << "eye " << scene.eye[1];
+  }
+}
+
+/**
+ * The part left out holds no meadow past the tufts, and what the pass needs of the ground's colour is the same kept
+ * before the tufts as read from a copy without them.
+ */
 TEST(
   GrassCarpetFar,
   SamePicture
@@ -2847,7 +4437,95 @@ TEST(
   EXPECT_GE(cut, 4);
 }
 
-// The marks of the decals are the same from the target itself, whatever light it holds, as from its copy in 8 bits.
+/**
+ * Drawn in the tiles that hold some carpet, the meadow past the tufts is the one drawn over the whole of its part: with
+ * the ground's colour kept and read, over the map's layers, over ground white with snow, and without layers.
+ */
+TEST(
+  GrassCarpetTiles,
+  SamePicture
+)
+{
+  Gpu& gpu = TheGpu();
+  const std::vector<Colour> lit = Filled({0.5f, 0.5f, 0.5f, 0.0f});
+  const std::size_t blocks = static_cast<std::size_t>((kWidth + 1) / 2) * ((kHeight + 1) / 2);
+  const int across = (kWidth + 15) / 16;
+  // what an earlier frame left: carpet everywhere and every tile marked
+  const std::vector<std::uint32_t> old(
+    blocks * 2U + static_cast<std::size_t>(across * ((kHeight + 15) / 16)), 0x3F20C0FFU
+  );
+  std::vector<Colour> snowy = GroundPicture();
+  for (int y = 0; y < kTargetHeight; ++y) {
+    for (int x = 0; x < kTargetWidth; ++x) {
+      if ((x / 41 + y / 37) % 3 != 0) {
+        snowy[static_cast<std::size_t>(y * kTargetWidth + x)] = {0.9f, 0.91f, 0.92f, 0.0f};
+      }
+    }
+  }
+  std::size_t empty = 0;
+  std::size_t shown = 0;
+  for (const std::vector<Colour>& picture : {GroundPicture(), snowy}) {
+    const ComPtr<ID3D11ShaderResourceView> frame = gpu.MakeTexture(DXGI_FORMAT_R32G32B32A32_FLOAT, 16U, picture.data());
+    for (const int kind : {0, 1, 2}) { // layers with the colour kept, layers with it read, no layers
+      for (const GrassScene& scene : kGrassScenes) {
+        const GrassView view(scene, kind != 2);
+        const GrassInputs inputs(view);
+        const float lowest = static_cast<float>(std::ranges::min(FieldHeights())) / 128.0f;
+        const moho::GrassCarpetCut part = moho::GrassCarpetFarPart(
+          &view.fromClip.m[0][0], scene.eye[1], std::max(lowest, kFieldWater), view.carpetFrom, kWidth, kHeight
+        );
+        if (part.last == 0) {
+          continue;
+        }
+        const int down = moho::GrassCarpetBlockRows(part.last, kHeight);
+        const auto run = [&](const bool tiles) {
+          const Buffer carpet = gpu.MakeBuffer(4U, old.size(), old.data());
+          Bindings bindings;
+          bindings.constants = view.constants;
+          bindings.constants[GrassView::kLook + 1U] = 0.7f;
+          bindings.constants[GrassView::kGrid] = kind == 0 ? 1.0f : 0.0f;
+          bindings.constants[GrassView::kGrid + 1U] = static_cast<float>(part.rows);
+          bindings.constants.insert(bindings.constants.end(), &part.without[0][0], &part.without[0][0] + 64);
+          bindings.writes[0] = carpet.write.Get();
+          inputs.Bind(bindings, frame.Get());
+          if (kind == 0) {
+            gpu.Dispatch(kGrass, "GrassCarpetGroundCS", bindings, (kWidth + 1) / 2, down);
+          }
+          gpu.Dispatch(kGrass, tiles ? "GrassCarpetTilesCS" : "GrassCarpetCS", bindings, (kWidth + 1) / 2, down);
+          const int rows = (down + 7) / 8;
+          if (tiles) {
+            const std::vector<std::uint32_t> made = gpu.Read<std::uint32_t>(carpet);
+            const auto marks = made.begin() + static_cast<std::ptrdiff_t>(blocks * 2U);
+            empty += static_cast<std::size_t>(std::count(marks, marks + across * rows, 0U));
+          }
+          Bindings draw;
+          draw.constants = bindings.constants;
+          draw.reads[0] = carpet.read.Get();
+          draw.vertices = tiles ? static_cast<UINT>(across * rows) * 6U : moho::GrassCarpetCut::kBands * 12U;
+          return gpu.Draw(
+            kGrass, tiles ? "GrassCarpetTilesVS" : "GrassCarpetVS", "GrassCarpetPS", draw, lit, Blend::Multiply
+          );
+        };
+        const std::vector<Colour> before = run(false);
+        const std::vector<Colour> after = run(true);
+        ASSERT_EQ(before.size(), after.size());
+        float worst = 0.0f;
+        for (std::size_t i = 0; i < before.size(); ++i) {
+          worst = std::max(worst, Difference(before[i], after[i]));
+          shown += Difference(before[i], lit[i]) > 0.0f ? 1U : 0U;
+        }
+        EXPECT_LE(worst * 255.0f, 0.5f) << "eye " << scene.eye[1] << ", pitch " << scene.pitch << ", kind " << kind;
+      }
+    }
+  }
+  std::printf("%zu tiles without carpet, %zu pixels of meadow\n", empty, shown);
+  EXPECT_GT(empty, 100U);
+  EXPECT_GT(shown, 1000U);
+}
+
+/**
+ * The marks of the decals are the same from the target itself, whatever light it holds, as from its copy in 8 bits.
+ */
 TEST(
   GrassDecalCopies,
   SameMarks
@@ -2898,4 +4576,729 @@ TEST(
   EXPECT_GT(marked, old.size() / 10U);
   EXPECT_LT(marked, old.size());
   EXPECT_LE(worst, 1.0e-4f);
+}
+
+/**
+ * ren_AoProbe: 1 reads as many depths as the occlusion's kernel does, all within four pixels of the point; 2 reads one
+ * and leaves every point unoccluded at its own distance.
+ */
+TEST(
+  FrameChainShaderTests,
+  TheOcclusionProbesReadWhatTheySay
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  const std::string plain = moho::kAmbientOcclusionShaderSource;
+  const std::string close = "#define SCFA_AO_PROBE 1\n" + plain;
+  const std::string one = "#define SCFA_AO_PROBE 2\n" + plain;
+  const auto reads = [](const std::string& source) {
+    const ComPtr<ID3DBlob> code = Gpu::Compile(source, "AoCS", "cs_5_0");
+    ComPtr<ID3D11ShaderReflection> reflection;
+    D3DReflect(code->GetBufferPointer(), code->GetBufferSize(), IID_PPV_ARGS(&reflection));
+    D3D11_SHADER_DESC shader{};
+    reflection->GetDesc(&shader);
+    return shader.TextureLoadInstructions;
+  };
+  EXPECT_GT(reads(plain), 12U); // the kernel's samples alone
+  EXPECT_EQ(reads(close), reads(plain));
+  EXPECT_EQ(reads(one), 1U);
+
+  constexpr int kAcross = (kWidth + 1) / 2;
+  constexpr int kDown = (kHeight + 1) / 2;
+  constexpr int kPointX = 52; // the point looked at
+  constexpr int kPointY = 30;
+  // Rough ground straight ahead, 20 units a depth of 1; `changed` moves what lies five pixels and more from the point.
+  const auto depths = [](const bool changed) {
+    std::vector<float> depth;
+    for (int y = 0; y < kTargetHeight; ++y) {
+      for (int x = 0; x < kTargetWidth; ++x) {
+        const bool beyond = std::abs(x - kLeft - 2 * kPointX) > 4 || std::abs(y - kTop - 2 * kPointY) > 4;
+        const auto noise = static_cast<float>((x * 73 + y * 151 + x * y * 7) % 97) / 97.0f;
+        depth.push_back(0.5f + 0.02f * noise - (changed && beyond ? 0.03f : 0.0f));
+      }
+    }
+    return depth;
+  };
+  Bindings bindings;
+  bindings.constants.assign(148U, 0.0f); // AoConstants of AmbientOcclusionRenderer.cpp
+  const auto set = [&bindings](const std::size_t first, const std::initializer_list<float> values) {
+    std::copy(values.begin(), values.end(), bindings.constants.begin() + static_cast<std::ptrdiff_t>(first));
+  };
+  set(0U, {10.0f, 0.0f, 0.0f, 0.0f, 0.0f, 6.0f, 0.0f, 0.0f, 0.0f, 0.0f, 20.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f});
+  set(16U, {kLeft, kTop, kWidth, kHeight, kAcross, kDown, 1.0f / kAcross, 1.0f / kDown});
+  set(24U, {kEye[0], kEye[1], kEye[2], 0.0f, 2.0f, 1.0f, 50.0f, 0.1f, 100.0f, 200.0f, 0.0f, 0.75f});
+  const auto run = [&](const std::string& source, const std::vector<float>& depth) {
+    const ComPtr<ID3D11ShaderResourceView> read =
+      TheGpu().MakeTexture(DXGI_FORMAT_R32_FLOAT, sizeof(float), depth.data());
+    const Buffer terms = TheGpu().MakeBuffer(8U, static_cast<std::size_t>(kAcross) * kDown * 3U);
+    bindings.reads[6] = read.Get();
+    bindings.writes[0] = terms.write.Get();
+    TheGpu().Dispatch(source, "AoCS", bindings, kAcross, kDown);
+    return TheGpu().Read<DirectX::XMFLOAT2>(terms);
+  };
+  constexpr std::size_t kPoint = static_cast<std::size_t>(kPointY) * kAcross + kPointX;
+  const std::vector<float> ground = depths(false);
+  const std::vector<float> moved = depths(true);
+  EXPECT_GT(std::abs(run(plain, ground)[kPoint].x - run(plain, moved)[kPoint].x), 0.01f); // the kernel looks further
+  EXPECT_EQ(run(close, ground)[kPoint].x, run(close, moved)[kPoint].x);
+  EXPECT_LT(run(close, ground)[kPoint].x, 1.0f); // and the near samples do occlude
+
+  const std::vector<DirectX::XMFLOAT2> kernel = run(plain, ground);
+  const std::vector<DirectX::XMFLOAT2> single = run(one, ground);
+  constexpr std::size_t kPoints = static_cast<std::size_t>(kAcross) * kDown;
+  for (std::size_t i = 0; i < kPoints; ++i) {
+    ASSERT_EQ(single[i].x, 1.0f) << i;
+    ASSERT_NEAR(single[i].y, kernel[i].y, 1.0e-3f) << i;
+    ASSERT_NEAR(single[kPoints + 2U * i].x, kernel[kPoints + 2U * i].x, 1.0e-3f) << i;
+    ASSERT_EQ(single[kPoints + 2U * i + 1U].y, single[i].y) << i;
+  }
+}
+
+/**
+ * ren_AoEveryOther: a frame of the standard occlusion that works out half of its points and takes the others from the
+ * frame before.
+ */
+namespace
+{
+  constexpr int kPointsAcross = (kWidth + 1) / 2;
+  constexpr int kPointsDown = (kHeight + 1) / 2;
+  constexpr std::size_t kAllPoints = static_cast<std::size_t>(kPointsAcross) * kPointsDown;
+  constexpr float kMark = 0.125f; // a light no point has: it shows what was taken over
+  constexpr float kNoSky = 1.0e9f;
+
+  using Points = std::vector<DirectX::XMFLOAT2>; // light and distance
+
+  /**
+   * Open ground with a box on it, sky behind, from a camera at `eye`.
+   */
+  struct OcclusionScene
+  {
+    moho::AoView view;
+    std::vector<float> depth;
+    std::vector<float> constants; // AoConstants of AmbientOcclusionRenderer.cpp
+    int across = kPointsAcross;
+    int down = kPointsDown;
+
+    [[nodiscard]] std::size_t Points() const
+    {
+      return static_cast<std::size_t>(across) * static_cast<std::size_t>(down);
+    }
+
+    /**
+     * The constants of a draw whose marks have this number (ren_AoOpenTiles), 0 for none.
+     */
+    [[nodiscard]] std::vector<float> Marked(
+      const float mark
+    ) const
+    {
+      std::vector<float> marked = constants;
+      marked[27] = mark;
+      return marked;
+    }
+
+    /**
+     * The elements the terms take, with the marks where there are any.
+     */
+    [[nodiscard]] std::size_t Elements(
+      const float mark
+    ) const
+    {
+      const std::uint32_t marks =
+        moho::AoMarkElements(static_cast<std::uint32_t>(across), static_cast<std::uint32_t>(down));
+      return Points() * 3U + (mark > 0.0f ? marks : 0U);
+    }
+  };
+
+  [[nodiscard]] OcclusionScene MakeOcclusionScene(
+    const float eyeX,
+    const float boxX,
+    const PostView& place = {kLeft, kTop, kWidth, kHeight}
+  )
+  {
+    using namespace DirectX;
+    static const int sCamera = 0;
+    const std::array<float, 3> eye{eyeX, 30.0f, 470.0f};
+    const XMVECTOR forward = XMVector3Normalize(XMVectorSet(0.0f, -0.45f, 1.0f, 0.0f));
+    const XMVECTOR up = XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f);
+    const XMMATRIX projection =
+      XMMatrixPerspectiveFovLH(0.9f, static_cast<float>(place.width) / static_cast<float>(place.height), 1.0f, 2000.0f);
+    const XMMATRIX turned = XMMatrixLookToLH(XMVectorZero(), forward, up) * projection;
+    const XMMATRIX inverse = XMMatrixInverse(nullptr, turned);
+    const XMMATRIX whole = XMMatrixLookToLH(XMVectorSet(eye[0], eye[1], eye[2], 1.0f), forward, up) * projection;
+
+    const auto width = static_cast<float>(place.width);
+    const auto height = static_cast<float>(place.height);
+    OcclusionScene scene;
+    scene.across = (place.width + 1) / 2;
+    scene.down = (place.height + 1) / 2;
+    scene.depth.assign(static_cast<std::size_t>(kTargetWidth * kTargetHeight), 1.0f);
+    const float low[3] = {boxX, 0.0f, 505.0f};
+    const float high[3] = {boxX + 6.0f, 4.0f, 511.0f};
+    for (int y = 0; y < place.height; ++y) {
+      for (int x = 0; x < place.width; ++x) {
+        const float ndcX = (static_cast<float>(x) + 0.5f) / width * 2.0f - 1.0f;
+        const float ndcY = 1.0f - (static_cast<float>(y) + 0.5f) / height * 2.0f;
+        XMFLOAT3 ray{};
+        XMStoreFloat3(&ray, XMVector3TransformCoord(XMVectorSet(ndcX, ndcY, 1.0f, 1.0f), inverse));
+        const float way[3] = {ray.x, ray.y, ray.z};
+        float along = way[1] < 0.0f ? -eye[1] / way[1] : 2.0f;
+        float in = 0.0f;
+        float out = 2.0f;
+        for (int axis = 0; axis < 3; ++axis) {
+          const float a = (low[axis] - eye[static_cast<std::size_t>(axis)]) / way[axis];
+          const float b = (high[axis] - eye[static_cast<std::size_t>(axis)]) / way[axis];
+          in = std::max(in, std::min(a, b));
+          out = std::min(out, std::max(a, b));
+        }
+        along = in < out ? std::min(along, in) : along;
+        if (along >= 1.0f) {
+          continue; // the sky
+        }
+        const XMVECTOR at = XMVectorSet(way[0] * along, way[1] * along, way[2] * along, 1.0f);
+        scene.depth[static_cast<std::size_t>((y + place.top) * kTargetWidth + x + place.left)] =
+          XMVectorGetZ(XMVector3TransformCoord(at, turned));
+      }
+    }
+
+    scene.view.camera = &sCamera;
+    scene.view.rect = {place.left, place.top, place.width, place.height};
+    scene.view.eye = eye;
+    XMStoreFloat3(reinterpret_cast<XMFLOAT3*>(scene.view.forward.data()), forward);
+    XMStoreFloat4x4(reinterpret_cast<XMFLOAT4X4*>(scene.view.viewProjection.data()), whole);
+    scene.constants.assign(172U, 0.0f);
+    const auto set = [&scene](const std::size_t first, const std::initializer_list<float> values) {
+      std::ranges::copy(values, scene.constants.begin() + static_cast<std::ptrdiff_t>(first));
+    };
+    XMStoreFloat4x4(reinterpret_cast<XMFLOAT4X4*>(scene.constants.data()), inverse);
+    const auto across = static_cast<float>(scene.across);
+    const auto down = static_cast<float>(scene.down);
+    set(16U, {static_cast<float>(place.left), static_cast<float>(place.top), width, height});
+    set(20U, {across, down, 1.0f / across, 1.0f / down});
+    set(24U, {eye[0], eye[1], eye[2], 0.0f, 2.0f, 1.0f, XMVectorGetY(projection.r[1]) * height * 0.25f, 0.25f});
+    set(32U, {120.0f, 260.0f, 0.0f, 0.75f});
+    std::ranges::copy(scene.view.viewProjection, scene.constants.begin() + 36);
+    set(52U, {0.4f, 0.75f, 0.53f, 0.35f, 1.5f, 0.25f, 0.75f, 0.0f}); // the sun, the contact shadow, foliage
+    return scene;
+  }
+
+  /**
+   * The terms of all points. With `mark` the marks too (ren_AoOpenTiles), over what `left` holds.
+   */
+  [[nodiscard]] Points EveryPoint(
+    const OcclusionScene& scene,
+    const float mark = 0.0f,
+    const Points& left = {}
+  )
+  {
+    const std::string source =
+      std::string(mark > 0.0f ? "#define SCFA_AO_OPEN_TILES 1\n" : "") + moho::kAmbientOcclusionShaderSource;
+    const ComPtr<ID3D11ShaderResourceView> depth =
+      TheGpu().MakeTexture(DXGI_FORMAT_R32_FLOAT, sizeof(float), scene.depth.data());
+    const Buffer terms =
+      left.empty() ? TheGpu().MakeBuffer(8U, scene.Elements(mark)) : TheGpu().MakeBuffer(8U, left.size(), left.data());
+    Bindings bindings;
+    bindings.constants = scene.Marked(mark);
+    bindings.reads[6] = depth.Get();
+    bindings.writes[0] = terms.write.Get();
+    TheGpu().Dispatch(source, "AoCS", bindings, scene.across, scene.down);
+    return TheGpu().Read<DirectX::XMFLOAT2>(terms);
+  }
+
+  /**
+   * The frames of one view with ren_AoEveryOther 1, as AmbientOcclusionRenderer draws them.
+   */
+  class EveryOtherFrames
+  {
+  public:
+    /**
+     * The next frame. With `mark`, the light of every point the last one left is kMark; with `number`, the frame's
+     * marks have that one (ren_AoOpenTiles).
+     */
+    [[nodiscard]] Points Draw(
+      const OcclusionScene& scene,
+      const bool mark = false,
+      const float number = 0.0f
+    )
+    {
+      const std::string source = std::string(number > 0.0f ? "#define SCFA_AO_OPEN_TILES 1\n" : "") +
+        "#define SCFA_AO_EVERY_OTHER 1\n" + moho::kAmbientOcclusionShaderSource;
+      const std::uint32_t half = moho::AoHalfAcross(static_cast<std::uint32_t>(scene.across));
+      mLast = mHistory.Next(scene.view, ++mFrame);
+      const std::size_t kept = static_cast<std::size_t>(half) * static_cast<std::size_t>(scene.down);
+      Points left = mKept[mLast.writes ^ 1U];
+      left.resize(kept, {std::numeric_limits<float>::quiet_NaN(), 0.0f});
+      if (mark) {
+        for (DirectX::XMFLOAT2& point : left) {
+          point.x = kMark;
+        }
+      }
+      const Buffer last = TheGpu().MakeBuffer(8U, kept, left.data());
+      const Buffer keep = TheGpu().MakeBuffer(8U, kept);
+      const Buffer terms = TheGpu().MakeBuffer(8U, scene.Elements(number));
+      const ComPtr<ID3D11ShaderResourceView> depth =
+        TheGpu().MakeTexture(DXGI_FORMAT_R32_FLOAT, sizeof(float), scene.depth.data());
+      Bindings bindings;
+      bindings.constants = scene.Marked(number);
+      std::ranges::copy(mLast.lastFromHere, bindings.constants.begin() + 148);
+      std::ranges::copy(mLast.step, bindings.constants.begin() + 164);
+      bindings.constants[167] = mLast.takesOver ? 1.0f : 0.0f;
+      bindings.constants[168] = static_cast<float>(mLast.turn);
+      bindings.reads[3] = last.read.Get();
+      bindings.reads[6] = depth.Get();
+      bindings.writes[0] = terms.write.Get();
+      bindings.writes[1] = keep.write.Get();
+      TheGpu().Dispatch(source, "AoEveryOtherCS", bindings, static_cast<int>(half), scene.down);
+      mKept[mLast.writes] = TheGpu().Read<DirectX::XMFLOAT2>(keep);
+      return TheGpu().Read<DirectX::XMFLOAT2>(terms);
+    }
+
+    /**
+     * Whether the last frame worked out the point in any case.
+     */
+    [[nodiscard]] bool Fresh(
+      const std::size_t point
+    ) const
+    {
+      return moho::AoPointIsFresh(
+        static_cast<std::uint32_t>(point % kPointsAcross), static_cast<std::uint32_t>(point / kPointsAcross), mLast.turn
+      );
+    }
+
+    /**
+     * What the last frame left of a point it worked out, for the next one.
+     */
+    [[nodiscard]] DirectX::XMFLOAT2 Kept(
+      const std::size_t point
+    ) const
+    {
+      const std::size_t row = point / kPointsAcross;
+      return mKept[mLast.writes][row * moho::AoHalfAcross(kPointsAcross) + point % kPointsAcross / 2U];
+    }
+
+    [[nodiscard]] bool TakesOver() const
+    {
+      return mLast.takesOver;
+    }
+
+  private:
+    moho::AoHistory mHistory;
+    moho::AoTurn mLast;
+    std::uint64_t mFrame = 0U;
+    Points mKept[2];
+  };
+
+  /**
+   * How many numbers of the two differ in any bit.
+   */
+  [[nodiscard]] std::size_t Unlike(
+    const Points& a,
+    const Points& b
+  )
+  {
+    std::size_t unlike = a.size() == b.size() ? 0U : 1U;
+    for (std::size_t i = 0; i < std::min(a.size(), b.size()); ++i) {
+      unlike += std::bit_cast<std::uint64_t>(a[i]) != std::bit_cast<std::uint64_t>(b[i]) ? 1U : 0U;
+    }
+    return unlike;
+  }
+} // namespace
+
+// Camera and scene at rest: the buffer the blur reads holds the same bits, whichever half a frame works out.
+TEST(
+  OcclusionEveryOther,
+  AStillSceneIsTheSame
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  const OcclusionScene scene = MakeOcclusionScene(500.0f, 497.0f);
+  const Points every = EveryPoint(scene);
+  std::size_t dark = 0U;
+  std::size_t sky = 0U;
+  for (std::size_t i = 0; i < kAllPoints; ++i) {
+    dark += every[i].x < 0.98f ? 1U : 0U;
+    sky += every[i].y >= kNoSky ? 1U : 0U;
+  }
+  EXPECT_GT(dark, 30U);
+  EXPECT_GT(sky, 30U);
+  EveryOtherFrames frames;
+  for (int frame = 0; frame < 4; ++frame) {
+    EXPECT_EQ(Unlike(frames.Draw(scene), every), 0U) << frame;
+    EXPECT_EQ(frames.TakesOver(), frame > 0);
+  }
+}
+
+/**
+ * What a frame took over is not there for the next one: marked light is gone a frame later, and only points between
+ * the fresh ones ever have it.
+ */
+TEST(
+  OcclusionEveryOther,
+  NothingIsTakenOverTwice
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  const OcclusionScene scene = MakeOcclusionScene(500.0f, 497.0f);
+  const Points every = EveryPoint(scene);
+  EveryOtherFrames frames;
+  (void)frames.Draw(scene);
+  for (int turn = 0; turn < 2; ++turn) {
+    const Points marked = frames.Draw(scene, true);
+    std::size_t others = 0U;
+    std::size_t taken = 0U;
+    for (std::size_t i = 0; i < kAllPoints; ++i) {
+      if (frames.Fresh(i)) { // the sky too, or an older frame's value would lie there
+        ASSERT_EQ(frames.Kept(i).x, every[i].x) << i;
+        ASSERT_EQ(frames.Kept(i).y, every[i].y) << i;
+      }
+      if (marked[i].y >= kNoSky) {
+        continue;
+      }
+      if (frames.Fresh(i)) {
+        ASSERT_NE(marked[i].x, kMark) << i;
+      } else {
+        ++others;
+        taken += marked[i].x == kMark ? 1U : 0U;
+      }
+    }
+    EXPECT_GT(others, kAllPoints / 4U);
+    EXPECT_GT(taken * 100U, others * 95U);            // half of the work is spared,
+    EXPECT_EQ(Unlike(frames.Draw(scene), every), 0U); // and what was taken over ends with its frame
+  }
+}
+
+/**
+ * Where a box came or went, the points are worked out: none has the light of what was there before.
+ */
+TEST(
+  OcclusionEveryOther,
+  WhatCameIntoViewIsWorkedOut
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  const OcclusionScene before = MakeOcclusionScene(500.0f, 497.0f);
+  const OcclusionScene after = MakeOcclusionScene(500.0f, 504.0f);
+  const Points was = EveryPoint(before);
+  const Points every = EveryPoint(after);
+  EveryOtherFrames frames;
+  (void)frames.Draw(before);
+  const Points marked = frames.Draw(after, true);
+  ASSERT_TRUE(frames.TakesOver());
+  std::size_t uncovered = 0U;
+  for (int y = 1; y + 1 < kPointsDown; ++y) {
+    for (int x = 1; x + 1 < kPointsAcross; ++x) {
+      const std::size_t i = static_cast<std::size_t>(y * kPointsAcross + x);
+      // Another surface there and at all points around it.
+      bool other = true;
+      for (int beside = 0; beside < 9; ++beside) {
+        const auto at = static_cast<std::size_t>((y + beside / 3 - 1) * kPointsAcross + x + beside % 3 - 1);
+        other = other && std::abs(was[at].y - every[at].y) > 0.02f * every[at].y;
+      }
+      if (other) {
+        ++uncovered;
+        ASSERT_EQ(marked[i].x, every[i].x) << x << ' ' << y;
+      }
+    }
+  }
+  EXPECT_GT(uncovered, 50U);
+}
+
+/**
+ * A camera that moves: most points are still taken over, each keeps its own distance, and their light is close to what
+ * the kernel gives there.
+ */
+TEST(
+  OcclusionEveryOther,
+  AMovingCameraFindsTheSameSurfaces
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  EveryOtherFrames plain;
+  EveryOtherFrames marking;
+  float eye = 500.0f;
+  for (int frame = 0; frame < 4; ++frame, eye += 0.37f) {
+    const OcclusionScene scene = MakeOcclusionScene(eye, 497.0f);
+    const Points every = EveryPoint(scene);
+    const Points points = plain.Draw(scene);
+    const Points marked = marking.Draw(scene, frame > 0);
+    std::size_t others = 0U;
+    std::size_t taken = 0U;
+    double apart = 0.0;
+    for (std::size_t i = 0; i < kAllPoints; ++i) {
+      ASSERT_EQ(points[i].y, every[i].y) << i;
+      if (plain.Fresh(i)) {
+        ASSERT_EQ(points[i].x, every[i].x) << i;
+      } else if (every[i].y < kNoSky) {
+        ++others;
+        taken += marked[i].x == kMark ? 1U : 0U;
+        apart += std::abs(points[i].x - every[i].x);
+      }
+    }
+    if (frame > 0) {
+      std::printf(
+        "%zu of %zu taken over, their light %.4f off on average\n", taken, others, apart / static_cast<double>(others)
+      );
+      EXPECT_GT(taken * 100U, others * 85U);
+      EXPECT_LT(apart / static_cast<double>(others), 0.01);
+    }
+  }
+}
+
+/**
+ * ren_AoOpenTiles: the occlusion's blur over the parts of the view that the kernel marked, against the same blur over
+ * all of it.
+ */
+namespace
+{
+  /**
+   * The picture's numbers as a half-float target holds them.
+   */
+  [[nodiscard]] std::vector<std::array<DirectX::PackedVector::HALF, 4>> Halves(
+    const std::vector<Colour>& picture
+  )
+  {
+    std::vector<std::array<DirectX::PackedVector::HALF, 4>> halves;
+    halves.reserve(picture.size());
+    for (const Colour& c : picture) {
+      using DirectX::PackedVector::XMConvertFloatToHalf;
+      halves.push_back(
+        {XMConvertFloatToHalf(c.r), XMConvertFloatToHalf(c.g), XMConvertFloatToHalf(c.b), XMConvertFloatToHalf(c.a)}
+      );
+    }
+    return halves;
+  }
+
+  /**
+   * `terms` put on `frame`: over the whole view, or with `mark` over the parts whose mark has that number.
+   */
+  [[nodiscard]] std::vector<Colour> Occluded(
+    const OcclusionScene& scene,
+    const Points& terms,
+    const std::vector<Colour>& frame,
+    const float mark,
+    const float shift
+  )
+  {
+    const std::array<int, 4>& place = scene.view.rect;
+    const bool inQuads = moho::QuadsShareSamples(place[0], place[1], 2, 0, 0);
+    const std::string source = std::string(mark > 0.0f ? "#define SCFA_AO_OPEN_TILES 1\n" : "") +
+      (inQuads ? std::string("#define SCFA_AO_QUADS 1\n") + moho::kQuadShareShaderHelpers : std::string()) +
+      moho::kAmbientOcclusionShaderSource;
+    const Buffer input = TheGpu().MakeBuffer(8U, terms.size(), terms.data());
+    Bindings bindings;
+    bindings.constants = scene.Marked(mark);
+    bindings.reads[0] = input.read.Get();
+    bindings.left = place[0];
+    bindings.top = place[1];
+    bindings.shift = shift;
+    if (mark > 0.0f) {
+      bindings.vertices =
+        moho::AoTileVertices(static_cast<std::uint32_t>(scene.across), static_cast<std::uint32_t>(scene.down));
+    }
+    return TheGpu().Draw(
+      source,
+      mark > 0.0f ? "AoTilesVS" : "AoCompositeVS",
+      inQuads ? "AoCompositeInQuadsPS" : "AoCompositePS",
+      bindings,
+      frame,
+      Blend::Multiply,
+      0,
+      place[3],
+      0,
+      place[2]
+    );
+  }
+
+  /**
+   * The marks that the terms call for: each 8x8 pixels with one that reads a point with less than all of the light.
+   */
+  [[nodiscard]] std::vector<bool> MarksFor(
+    const OcclusionScene& scene,
+    const Points& terms
+  )
+  {
+    const auto across = static_cast<int>(moho::AoMarks(static_cast<std::uint32_t>(scene.across)));
+    std::vector<bool> marks(scene.Elements(1.0f) - scene.Elements(0.0f), false);
+    for (int y = 0; y < scene.down; ++y) {
+      for (int x = 0; x < scene.across; ++x) {
+        for (int read = 0; read < 16; ++read) {
+          const int column = std::clamp(x + read % 4 - 1, 0, scene.across - 1);
+          const int row = std::clamp(y + read / 4 - 1, 0, scene.down - 1);
+          if (terms[static_cast<std::size_t>(row * scene.across + column)].x != 1.0f) {
+            marks[static_cast<std::size_t>(y / 4 * across + x / 4)] = true;
+          }
+        }
+      }
+    }
+    return marks;
+  }
+
+  /**
+   * The checks for one view: the marks are the ones the terms call for, and the picture is that of the whole draw.
+   */
+  void ExpectSameInTiles(
+    const OcclusionScene& scene,
+    const Points& terms,
+    const float mark
+  )
+  {
+    const std::vector<bool> wanted = MarksFor(scene, terms);
+    ASSERT_EQ(terms.size(), scene.Points() * 3U + wanted.size());
+    std::size_t marked = 0U;
+    for (std::size_t i = 0; i < wanted.size(); ++i) {
+      const bool set = terms[scene.Points() * 3U + i].x == mark;
+      ASSERT_EQ(set, wanted[i]) << "mark " << i;
+      marked += set ? 1U : 0U;
+    }
+    EXPECT_GT(marked, 4U);
+    EXPECT_LT(marked * 2U, wanted.size()); // most of the scene is open ground and sky
+
+    // The frame's own numbers are half floats, so a factor that is 1 but for its last bit leaves them as they are.
+    std::vector<Colour> frame = MakePicture(8U);
+    for (Colour& c : frame) {
+      for (float* const channel : {&c.r, &c.g, &c.b, &c.a}) {
+        using namespace DirectX::PackedVector;
+        *channel = XMConvertHalfToFloat(XMConvertFloatToHalf(*channel));
+      }
+    }
+    const std::array<int, 4>& place = scene.view.rect;
+    const auto before = Halves(frame);
+    for (const float shift : {0.0f, 0.5f}) {
+      const auto whole = Halves(Occluded(scene, terms, frame, 0.0f, shift));
+      const auto tiles = Halves(Occluded(scene, terms, frame, mark, shift));
+      ASSERT_EQ(whole.size(), before.size());
+      ASSERT_EQ(tiles.size(), before.size());
+      std::size_t darkened = 0U;
+      for (int y = 0; y < kTargetHeight; ++y) {
+        for (int x = 0; x < kTargetWidth; ++x) {
+          const auto at = static_cast<std::size_t>(y * kTargetWidth + x);
+          const bool inside = x >= place[0] && y >= place[1] && x < place[0] + place[2] && y < place[1] + place[3];
+          ASSERT_EQ(tiles[at], inside ? whole[at] : before[at]) << x << ' ' << y << " shifted by " << shift;
+          darkened += tiles[at] != before[at] ? 1U : 0U;
+        }
+      }
+      EXPECT_GT(darkened, 100U);
+    }
+  }
+
+  /**
+   * A view at an odd place, whose pixels blur one by one, two at even places, whose blocks share their reads, and two
+   * beside each other; no size is a multiple of a tile.
+   */
+  constexpr PostView kOcclusionViews[] =
+    {{kLeft, kTop, kWidth, kHeight}, {6, 4, 201, 97}, {2, 8, 211, 118}, {0, 0, 110, 125}, {110, 0, 109, 125}};
+} // namespace
+
+// Every point worked out, in a buffer where each mark of the draw before is still set.
+TEST(
+  OcclusionOpenTiles,
+  MarkedPartsGiveThePictureOfTheWholeView
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  moho::AoMarkCount count(6U);
+  for (const PostView& view : kOcclusionViews) {
+    SCOPED_TRACE(testing::Message() << "view at " << view.left << ' ' << view.top);
+    const OcclusionScene scene = MakeOcclusionScene(500.0f, 497.0f, view);
+    const Points left(scene.Elements(1.0f), {count.Next(), 0.0f});
+    const float mark = count.Next();
+    const Points terms = EveryPoint(scene, mark, left);
+    const Points plain = EveryPoint(scene);
+    EXPECT_EQ(Unlike(Points(terms.begin(), terms.begin() + static_cast<std::ptrdiff_t>(plain.size())), plain), 0U);
+    ASSERT_NO_FATAL_FAILURE(ExpectSameInTiles(scene, terms, mark));
+  }
+}
+
+/**
+ * ren_AoEveryOther: what a frame takes over from the one before sets its marks too.
+ */
+TEST(
+  OcclusionOpenTiles,
+  PointsTakenOverAreMarked
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  for (const PostView& view : kOcclusionViews) {
+    SCOPED_TRACE(testing::Message() << "view at " << view.left << ' ' << view.top);
+    const OcclusionScene scene = MakeOcclusionScene(500.0f, 497.0f, view);
+    EveryOtherFrames plain;
+    EveryOtherFrames marking;
+    moho::AoMarkCount count;
+    for (int frame = 0; frame < 3; ++frame) {
+      const float mark = count.Next();
+      const Points terms = marking.Draw(scene, false, mark);
+      const Points without = plain.Draw(scene);
+      EXPECT_EQ(marking.TakesOver(), frame > 0);
+      EXPECT_EQ(
+        Unlike(Points(terms.begin(), terms.begin() + static_cast<std::ptrdiff_t>(without.size())), without), 0U
+      );
+      ASSERT_NO_FATAL_FAILURE(ExpectSameInTiles(scene, terms, mark));
+    }
+  }
+}
+
+/**
+ * ren_FxaaQuads: a block's four pixels sharing the reads that look for an edge smooth the picture as if each did all of
+ * them, over soft shapes, over noise around the least contrast that counts, and over sharp shapes full of ties.
+ */
+TEST(
+  FrameChainShaderTests,
+  FxaaInBlocksIsFxaaPixelByPixel
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  std::vector<Colour> faint = MakePicture(6U);
+  std::vector<Colour> sharp = faint;
+  for (int y = 0; y < kTargetHeight; ++y) {
+    for (int x = 0; x < kTargetWidth; ++x) {
+      const auto at = static_cast<std::size_t>(y * kTargetWidth + x);
+      const float grain = 0.45f + 0.11f * Noise(static_cast<std::uint32_t>(at) + 77U);
+      faint[at] = {grain, grain, grain, faint[at].a};
+      const bool lit = (x + y / 3) % 17 < 6 || (x - 60) * (x - 60) + (y - 50) * (y - 50) < 900 || (x ^ y) % 13 == 0;
+      sharp[at] = lit ? Colour{1.0f, 0.8f, 0.2f, 0.4f} : Colour{0.1f, 0.2f, 0.3f, 0.0f};
+    }
+  }
+  const std::string plain = moho::kFxaaShaderSource;
+  const std::string blocks = std::string("#define FXAA_QUADS 1\n") + moho::kQuadShareShaderHelpers + plain;
+  const std::pair<const char*, std::vector<Colour>> pictures[] = {
+    {"soft", Rounded(MakePicture(5U))}, {"faint", Rounded(faint)}, {"sharp", Rounded(sharp)}
+  };
+  for (const auto& [name, picture] : pictures) {
+    const ComPtr<ID3D11ShaderResourceView> read =
+      TheGpu().MakeTexture(DXGI_FORMAT_R32G32B32A32_FLOAT, sizeof(Colour), picture.data());
+    for (const PostView& view : kPostViews) {
+      if (!moho::QuadsShareSamples(view.left, view.top, 2, 0, 0)) {
+        continue; // such a view keeps the plain pass
+      }
+      Bindings bindings;
+      bindings.left = view.left;
+      bindings.top = view.top;
+      bindings.reads[4] = read.Get();
+      Append(bindings.constants, {1.0f / kTargetWidth, 1.0f / kTargetHeight, kTargetWidth, kTargetHeight});
+      const auto draw = [&](const std::string& source) {
+        return TheGpu().Draw(source, "FxaaVS", "FxaaPS", bindings, picture, Blend::None, 0, view.height, 0, view.width);
+      };
+      const std::vector<Colour> each = draw(plain);
+      const std::vector<Colour> shared = draw(blocks);
+      ASSERT_EQ(each.size(), picture.size());
+      ASSERT_EQ(shared.size(), picture.size());
+      std::size_t smoothed = 0U;
+      std::size_t apart = 0U;
+      for (std::size_t i = 0; i < each.size(); ++i) {
+        smoothed += Difference(each[i], picture[i]) > 0.5f / 255.0f ? 1U : 0U;
+        apart += Difference(each[i], shared[i]) > 0.5f / 255.0f ? 1U : 0U;
+      }
+      std::printf(
+        "%s, view at %d %d: %zu of %zu pixels smoothed, largest difference %.4f steps, %zu pixels over half a step\n",
+        name,
+        view.left,
+        view.top,
+        smoothed,
+        static_cast<std::size_t>(view.width) * static_cast<std::size_t>(view.height),
+        StepsApart(shared, each),
+        apart
+      );
+      EXPECT_GT(smoothed, 1000U) << name;
+      EXPECT_LT(StepsApart(shared, each), 1.0f) << name << " at " << view.left;
+    }
+  }
 }

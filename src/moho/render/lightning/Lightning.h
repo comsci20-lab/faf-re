@@ -36,32 +36,48 @@ namespace moho
   class Lightning
   {
   public:
-    /** What the surface pass needs of the strikes: each one's place and strength. */
+    /**
+     * What the surface pass needs of the strikes: each one's place and strength.
+     */
     struct GroundLight
     {
       float place[4] = {0.0f, 0.0f, 0.0f, 0.0f}; // where it hit, then how strong its light is now (0: none)
     };
     static constexpr std::size_t kGroundLights = 2U;
 
-    /** The storm is over or another game began: no strike is left. */
+    /**
+     * The storm is over or another game began: no strike is left.
+     */
     void Reset() noexcept;
-    /** Makes the program and the buffer for a renderer with vertex pulling; without them no bolt is drawn. */
+    /**
+     * Makes the program and the buffer for a renderer with vertex pulling; without them no bolt is drawn.
+     */
     void Prepare(scfa::gal::Device& device);
 
-    /** Once a frame, before Watch: `wall` seconds passed and the game's clock reads `gameSeconds`. */
+    /**
+     * Once a frame, before Watch: `wall` seconds passed and the game's clock reads `gameSeconds`.
+     */
     void Advance(float wall, double gameSeconds);
-    /** The strikes a view sees begin now, while a storm is on: `storm` is how far it has set in, 0 to 1. */
+    /**
+     * The strikes a view sees begin now, while a storm is on: `storm` is how far it has set in, 0 to 1.
+     */
     void Watch(const GeomCamera3& camera, float zoom, float storm, std::uint32_t seed);
 
-    /** The light over the whole picture now, 0 to 1. */
+    /**
+     * The light over the whole picture now, 0 to 1.
+     */
     [[nodiscard]] float SkyLight() const noexcept
     {
       return mSkyLight;
     }
-    /** The strongest strikes' light on the land; strength 0 where there is none. */
+    /**
+     * The strongest strikes' light on the land; strength 0 where there is none.
+     */
     [[nodiscard]] std::array<GroundLight, kGroundLights> LandLight() const noexcept;
 
-    /** The bolts of this view, tested against the bound depth, added to the bound colour. */
+    /**
+     * The bolts of this view, tested against the bound depth, added to the bound colour.
+     */
     void Render(const GeomCamera3& camera, float zoom, int width, int height, CD3DPrimBatcher* batcher);
 
   private:
@@ -73,7 +89,9 @@ namespace moho
       bool uploaded = false;
     };
 
-    /** The path of every strike alight, worked out when it began. */
+    /**
+     * The path of every strike alight, worked out when it began.
+     */
     void BuildPaths();
     void RenderQuads(const GeomCamera3& camera, float show, int height, CD3DPrimBatcher& batcher);
 

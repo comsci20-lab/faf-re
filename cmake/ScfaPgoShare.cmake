@@ -23,6 +23,11 @@ include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 # docs/reference/SWITCHES.md, "A profile applies in every checkout".
 set(SCFA_PGO_FUNCTIONS_FOUND 50)
 
+# With fewer than so many a release warns that its profile has aged. Measured with headless for Linux x64 in two games that
+# no profile was recorded from: the one that fits 91 % takes 3 % more instructions than the one that fits 99 %, that of 53 %
+# takes 7 % more, and no profile 14 to 15 % (https://github.com/Draiget/scfa-re/issues/1070).
+set(SCFA_PGO_FUNCTIONS_FRESH 90)
+
 # Sets <out> to TRUE when <file>, from the root of the checkout on, is one of the sources that are looked at. Its name
 # decides, so that the choice is the same in every checkout and stays when other files come and go.
 function(_scfa_pgo_is_sample out file)

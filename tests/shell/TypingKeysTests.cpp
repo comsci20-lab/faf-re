@@ -15,14 +15,18 @@ namespace
   using platform::window::sdl::FindTypingKey;
   using platform::window::sdl::kTypingKeys;
 
-  /** The signs in the order of kTypingKeys: the digits' row, three rows of letters, and the other places. */
+  /**
+   * The signs in the order of kTypingKeys: the digits' row, three rows of letters, and the other places.
+   */
   struct Layout
   {
     const char* name;
     std::u32string signs; ///< a blank: the keyboard has no such key
   };
 
-  // The letters' rows of a keyboard whose letters are where a US one has them.
+  /**
+   * The letters' rows of a keyboard whose letters are where a US one has them.
+   */
   const std::u32string kDigits = U"1234567890";
   const std::u32string kQwerty = kDigits + U"qwertyuiopasdfghjklzxcvbnm";
   const std::u32string kQwertz = kDigits + U"qwertzuiopasdfghjklyxcvbnm";
@@ -66,7 +70,9 @@ namespace
     return codes;
   }
 
-  /** The codes that FAF's keyNames.lua has a name for, which the key settings need. */
+  /**
+   * The codes that FAF's keyNames.lua has a name for, which the key settings need.
+   */
   bool HasName(
     const int code
   )

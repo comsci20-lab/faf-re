@@ -26,7 +26,9 @@ namespace scfa::gal::vulkan
       : mLongestUnsaved(longestUnsaved)
     {}
 
-    /** A device starts: its file has `size` bytes of the cache (0: none) as of `now`. */
+    /**
+     * A device starts: its file has `size` bytes of the cache (0: none) as of `now`.
+     */
     void Start(
       const std::size_t size,
       const Clock::time_point now
@@ -38,7 +40,9 @@ namespace scfa::gal::vulkan
       mLastSaved = now;
     }
 
-    /** The cache measured `size` bytes at `now`: true when the file is to be written now. */
+    /**
+     * The cache measured `size` bytes at `now`: true when the file is to be written now.
+     */
     [[nodiscard]] bool Due(
       const std::size_t size,
       const Clock::time_point now
@@ -59,7 +63,9 @@ namespace scfa::gal::vulkan
       return false;
     }
 
-    /** The file has the cache's `size` bytes. */
+    /**
+     * The file has the cache's `size` bytes.
+     */
     void Saved(
       const std::size_t size
     ) noexcept
@@ -68,7 +74,9 @@ namespace scfa::gal::vulkan
       mLastSize = size;
     }
 
-    /** The file could not be written at `now`: the next try waits `kQuiet`. */
+    /**
+     * The file could not be written at `now`: the next try waits `kQuiet`.
+     */
     void Failed(
       const Clock::time_point now
     ) noexcept

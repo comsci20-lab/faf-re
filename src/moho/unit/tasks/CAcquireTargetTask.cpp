@@ -222,9 +222,11 @@ namespace
 
 namespace moho
 {
-  // Both listener subobjects' `sType` lanes and their weak-link-clearing
-  // constructors are `ManyToOneListener<TEvent>`'s own, in
-  // moho/misc/ManyToOneBroadcaster.h, rather than two copies here.
+  /**
+   * Both listener subobjects' `sType` lanes and their weak-link-clearing
+   * constructors are `ManyToOneListener<TEvent>`'s own, in
+   * moho/misc/ManyToOneBroadcaster.h, rather than two copies here.
+   */
   scfa::RType* CAcquireTargetTask::sType = nullptr;
   scfa::RType* CAcquireTargetTask::sPointerType = nullptr;
 

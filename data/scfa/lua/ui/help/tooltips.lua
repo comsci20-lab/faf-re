@@ -136,20 +136,20 @@ do
         })
     end
     Tooltips.options_menu_scale = LangTip(
-        "Pre-game menu scale",
+        "Pre-game menu size",
         "Resizes the game browser, menus and lobby. Text follows this size by default."
     )
     Tooltips.options_menu_text_scale = LangTip(
         "Pre-game text size",
-        "Sets the text size in menus and the lobby, up to 150% of the menu scale to fit the rows."
+        "Sets the text size in menus and the lobby, up to 150% of the menu size to fit the rows."
     )
     Tooltips.options_ui_scale = LangTip(
-        "In-game UI scale",
+        "Interface size",
         "Resizes the interface in matches and replays. Choosing a different size overrides display scaling."
     )
     if not Tooltips.options_ui_scale_auto then
         Tooltips.options_ui_scale_auto = LangTip(
-            "Match in-game UI to display scale",
+            "Interface size follows the display",
             "The in-game interface follows the display scale when you move between monitors."
         )
     end

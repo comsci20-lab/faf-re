@@ -33,10 +33,15 @@ install -m 0755 "$root/dependencies/dxc-linux/lib/libdxcompiler.so" "$root/depen
 cp -r "$root/data/scfa" "$stage/"
 install -m 0644 "$build/scfa-lua.nx2" "$stage/"
 cp -R "$build/licenses" "$stage/" # cmake/ScfaLicences.cmake
-# The interface textures, when the build could draw them (it needs Chrome) or got them (SCFA_UI_TEXTURES_FILE, as in a
-# release, whose container has no Chrome). check-package.sh lets no release go without them.
-if [ -f "$build/scfa-ui.nx2" ]; then install -m 0644 "$build/scfa-ui.nx2" "$stage/"; fi
+install -m 0644 "$build/scfa-ui.nx2" "$stage/" # cmake/ScfaUiArchive.cmake
 install -m 0755 "$here/scfa-launch" "$stage/scfa-launch"
+# The oldest and the newest game version of FAF that this engine plays: scfa-launch reads it when FAF's client starts it.
+tr -d '\r' < "$root/src/moho/sim/FafGameVersionNumber.h" |
+  sed -n 's/^#define SCFA_FAF_GAME_VERSION_\(OLDEST\|LATEST\) \([0-9]*\)$/\2/p' | paste -sd ' ' > "$stage/faf-game-versions"
+grep -qxE '[0-9]+ [0-9]+' "$stage/faf-game-versions" || {
+  echo "package.sh: src/moho/sim/FafGameVersionNumber.h does not name the two versions" >&2
+  exit 1
+}
 # The picture of setup's entries in the menu and on the desktop, and of the game's window. As it is: the build's container
 # has no tool that makes a smaller one.
 install -m 0644 "$root/docs/images/logo.png" "$stage/scfa-re.png"

@@ -15,14 +15,18 @@ namespace scfa::gal
 {
   namespace
   {
-    // The b0 block of both programs.
+    /**
+     * The b0 block of both programs.
+     */
     struct FitConstants
     {
       float area[4];    ///< the window's pixels that show the picture: x, y, width, height
       float picture[4]; ///< the picture's width and height, and one divided by each
     };
 
-    // Pixel places come from SV_Position floored, as Vulkan draws through a viewport that is shifted by half a pixel.
+    /**
+     * Pixel places come from SV_Position floored, as Vulkan draws through a viewport that is shifted by half a pixel.
+     */
     constexpr char kFitSource[] = R"hlsl(
 cbuffer FitConstants : register(b0)
 {

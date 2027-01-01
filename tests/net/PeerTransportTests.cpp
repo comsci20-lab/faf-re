@@ -47,8 +47,10 @@ namespace
     std::println("{} {}", ok ? "ok  " : "FAIL", what);
   }
 
-  // Any type outside 200..209: those are connection events the receiving
-  // side makes up, and DispatchFromInput drops them from the stream.
+  /**
+   * Any type outside 200..209: those are connection events the receiving
+   * side makes up, and DispatchFromInput drops them from the stream.
+   */
   constexpr unsigned kMessageType = 100;
   constexpr int kMessages = 300;
 
@@ -70,7 +72,9 @@ namespace
     }
   };
 
-  // Hands every datagram to the other connector as if it came from `from`.
+  /**
+   * Hands every datagram to the other connector as if it came from `from`.
+   */
   struct Pipe final : INetPeerTransport
   {
     CNetUDPConnector* to = nullptr;
@@ -96,8 +100,10 @@ namespace
     return std::string(side) + " message " + std::to_string(i) + std::string(static_cast<std::size_t>(i % 200), 'x');
   }
 
-  // Connects a (Connect) and b (Accept) at the given addresses, sends
-  // kMessages each way, and ends both connectors.
+  /**
+   * Connects a (Connect) and b (Accept) at the given addresses, sends
+   * kMessages each way, and ends both connectors.
+   */
   bool Exchange(
     CNetUDPConnector* a,
     CNetUDPConnector* b,

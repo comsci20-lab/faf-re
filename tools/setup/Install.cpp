@@ -24,10 +24,14 @@ namespace scfa::setup
   {
     using scfa::online::JsonNode;
 
-    /** The release's own release.json, kept with its signature next to the exe (tools/release/check/Manifest.h). */
+    /**
+     * The release's own release.json, kept with its signature next to the exe (tools/release/check/Manifest.h).
+     */
     constexpr char kReleaseManifestName[] = "release.json";
 
-    /** The names of FAF's faf-uid program an older setup put next to the engine and recorded in extras. */
+    /**
+     * The names of FAF's faf-uid program an older setup put next to the engine and recorded in extras.
+     */
     constexpr const char* kRetiredUid[] = {"faf-uid.exe", "faf-uid"};
 
     bool Contains(
@@ -45,7 +49,9 @@ namespace scfa::setup
       return moho::PathFromUtf8(relative);
     }
 
-    /** Renames an install's state from the installer's old name to the current one. */
+    /**
+     * Renames an install's state from the installer's old name to the current one.
+     */
     void AdoptLegacyState(
       const std::filesystem::path& dir
     )
@@ -113,7 +119,9 @@ namespace scfa::setup
       return {};
     }
 
-    /** The folders the files lived in go, deepest first, while they are empty. */
+    /**
+     * The folders the files lived in go, deepest first, while they are empty.
+     */
     void RemoveEmptyDirs(
       const std::filesystem::path& root,
       const std::vector<std::string>& files
@@ -154,7 +162,9 @@ namespace scfa::setup
       });
     }
 
-    /** A .tar.gz read as it is inflated: exactly `size` bytes at a time. */
+    /**
+     * A .tar.gz read as it is inflated: exactly `size` bytes at a time.
+     */
     class GzipReader
     {
     public:
@@ -177,7 +187,9 @@ namespace scfa::setup
         return mOk;
       }
 
-      /** `size` bytes into `out`; false when the stream ends or is damaged first. */
+      /**
+       * `size` bytes into `out`; false when the stream ends or is damaged first.
+       */
       bool Read(
         char* out,
         std::size_t size

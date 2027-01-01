@@ -19,7 +19,9 @@
 namespace moho
 {
   inline constexpr int kDynamicLightSlots = 96;
-  // Added in our engine implementation (ren_DynamicLightTiles): the view in tiles, one bit each, a row in two words.
+  /**
+   * Added in our engine implementation (ren_DynamicLightTiles): the view in tiles, one bit each, a row in two words.
+   */
   inline constexpr int kDynamicLightTileColumns = 64;
   inline constexpr int kDynamicLightTileRows = 40;
   inline constexpr int kDynamicLightTileWords = kDynamicLightTileRows * 2;

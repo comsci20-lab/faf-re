@@ -12,7 +12,9 @@ namespace scfa::remote::wire
 {
   namespace
   {
-    // Past these a lane is damaged: a beat makes no more decals or sounds than this.
+    /**
+     * Past these a lane is damaged: a beat makes no more decals or sounds than this.
+     */
     constexpr std::uint32_t kMaxCount = 1u << 20;
     constexpr std::uint32_t kWhole = 1u;
 

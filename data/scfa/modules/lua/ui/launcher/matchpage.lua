@@ -4,7 +4,9 @@
 -- (searching, a match found, cancelled). A match found starts as any FAF game does (game_launch).
 
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
+local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local Group = import('/lua/maui/group.lua').Group
+local UIUtil = import('/lua/ui/uiutil.lua')
 local Prefs = import('/lua/user/prefs.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
@@ -20,11 +22,11 @@ local Scale = Theme.Scale
 local kFactions = { { 'uef', 'UEF' }, { 'aeon', 'Aeon' }, { 'cybran', 'Cybran' }, { 'seraphim', 'Seraphim' } }
 local kFactionsPref = 'scfa_mm_factions'
 
---- A queue's card: its size, where its parts stand (x positions of the three figures in `columns`) and their text sizes.
+--- A queue's card: its size and text layout; on desktop its width stretches to fill the full row symmetrically.
 local kCard = {
-    width = 380, height = 196, gap = 16, left = 20,
-    name = 20, nameTop = 18, kind = 12, kindTop = 52,
-    figure = 26, figureTop = 80, caption = 10, captionTop = 116, columns = { 20, 140, 260 },
+    minWidth = 320, height = 212, gap = 16, left = 20,
+    name = 20, nameTop = 18, kind = 12, kindTop = 50,
+    figure = 26, figureTop = 96, caption = 10, captionTop = 132,
     captions = { Mark('Searching'), Mark('Next round'), Mark('Your rating') },
 }
 --- In a low window (a phone's) two rows of three fit, each as wide as the page leaves it.
@@ -251,7 +253,9 @@ function Build(launcher, page)
         top = function() return title.Bottom() + Scale(26) end
     end
 
-    -- The factions the matchmaker may give: at least one, kept in the profile.
+    -- The factions the matchmaker may give: at least one, kept in the profile, each with its badge and faction light.
+    local Palette = import('/scfa/modules/lua/ui/remaster/vector.lua').Palette
+    local Signs = import('/scfa/modules/lua/ui/remaster/signs.lua')
     local factionsCaption = Theme.Caption(page, T('Factions you play'))
     LayoutHelpers.AtLeftIn(factionsCaption, page, 0)
     factionsCaption.Top:Set(top)
@@ -259,10 +263,29 @@ function Build(launcher, page)
     local before = nil
     for _, faction in kFactions do
         local key = faction[1]
-        local choice = Theme.Choice(page, faction[2], low and 88 or 120, function(self)
+        local choice = Theme.Choice(page, faction[2], low and 96 or 126, function(self)
             view:ToggleFaction(key)
         end)
         choice.key = key
+        local drawn = Signs.Badge(key, Scale(18))
+        local iconPath = drawn or UIUtil.UIFile('/faction_icon-sm/' .. key .. '_ico.dds')
+        if iconPath and (drawn or DiskGetFileInfo(iconPath)) then
+            choice.icon = Bitmap(choice, iconPath)
+            choice.icon:DisableHitTest()
+            LayoutHelpers.SetDimensions(choice.icon, 18, 18)
+            Theme.CenterPair(choice, choice.icon, choice.text, 6)
+        end
+        local palette = Palette(key)
+        local glow, core, dim, soft = 'ff' .. palette.glow, 'ff' .. palette.core, 'ff' .. palette.dim, 'ff' .. palette.soft
+        choice.Paint = function(self, over)
+            local lit = self.selected and true or false
+            self:SetColors(Theme.WithAlpha(glow, lit and 0.24 or (over and 0.12 or 0.04)),
+                lit and core or (over and glow or Theme.WithAlpha(dim, 0.55)))
+            Theme.SetColor(self.text, lit and 'ffffffff' or (over and soft or C.subtle))
+            if self.icon then
+                self.icon:SetAlpha(lit and 1 or (over and 0.8 or 0.42))
+            end
+        end
         if before then
             local after = before
             choice.Left:Set(function() return after.Right() + Scale(low and 6 or 8) end)
@@ -388,12 +411,27 @@ function Build(launcher, page)
     view.empty.Top:Set(area.Top)
 
     local m = low and kLowCard or kCard
+    view.queueCount = import('/lua/lazyvar.lua').Create(4)
     local function PerRow()
-        return m.perRow or math.max(1, math.floor((area.Width() + Scale(m.gap)) / Scale(m.width + m.gap)))
+        if m.perRow then
+            return m.perRow
+        end
+        local maxFit = math.max(1, math.floor((area.Width() + Scale(m.gap)) / Scale(m.minWidth + m.gap)))
+        local count = view.queueCount() or 4
+        if count == 4 then
+            if maxFit >= 4 then return 4 end
+            if maxFit >= 2 then return 2 end
+            return 1
+        end
+        return math.min(math.max(1, count), math.min(4, maxFit))
+    end
+    local function CardWidth()
+        local cols = PerRow()
+        return math.floor((area.Width() - (cols - 1) * Scale(m.gap)) / cols)
     end
     --- From one card's left edge to the next one's.
     local function Pitch()
-        return m.width and Scale(m.width + m.gap) or math.floor((area.Width() + Scale(m.gap)) / m.perRow)
+        return CardWidth() + Scale(m.gap)
     end
 
     --- A queue's card: its name, kind, searching players, the countdown to its round, the player's rating, Search.
@@ -404,7 +442,7 @@ function Build(launcher, page)
         end
         card = Theme.Panel(area, C.raised, C.line)
         LayoutHelpers.SetHeight(card, m.height)
-        card.Width:Set(function() return m.width and Scale(m.width) or (Pitch() - Scale(m.gap)) end)
+        card.Width:Set(CardWidth)
         local slot = index - 1
         card.Left:Set(function() return area.Left() + math.mod(slot, PerRow()) * Pitch() end)
         card.Top:Set(function() return area.Top() + math.floor(slot / PerRow()) * Scale(m.height + m.gap) end)
@@ -416,27 +454,46 @@ function Build(launcher, page)
         card.edge.Width:Set(Scale(3))
         card.name = Theme.Title(card, '', m.name, C.text)
         LayoutHelpers.AtLeftTopIn(card.name, card, m.left, m.nameTop)
-        card.kind = Theme.Cell(card, m.kind, C.muted)
+        if low then
+            card.kind = Theme.Cell(card, m.kind, C.muted)
+        else
+            card.kind = Theme.Paragraph(card, m.kind, C.muted)
+            card.kind.maxLines = 2
+        end
         card.kind.Left:Set(function() return card.Left() + Scale(m.left) end)
         card.kind.Right:Set(function() return card.Right() - Scale(low and 8 or 16) end)
         card.kind.Top:Set(function() return card.Top() + Scale(m.kindTop) end)
+        local colShares = { 0, 0.36, 0.70 }
         for i, part in { 'players', 'pop', 'rating' } do
+            local colIndex = i
             local figure = Theme.Text(card, '', m.figure, part == 'rating' and C.gold or C.text, true)
-            LayoutHelpers.AtLeftTopIn(figure, card, m.columns[i], m.figureTop)
-            LayoutHelpers.AtLeftTopIn(Theme.Text(card, Theme.Upper(T(m.captions[i])), m.caption, C.muted, true), card, m.columns[i],
-                m.captionTop)
+            local cap = Theme.Text(card, Theme.Upper(T(m.captions[i])), m.caption, C.muted, true)
+            if low then
+                LayoutHelpers.AtLeftTopIn(figure, card, m.columns[colIndex], m.figureTop)
+                LayoutHelpers.AtLeftTopIn(cap, card, m.columns[colIndex], m.captionTop)
+            else
+                local function ColLeft()
+                    return card.Left() + Scale(m.left) + math.floor((card.Width() - Scale(m.left * 2)) * colShares[colIndex])
+                end
+                figure.Left:Set(ColLeft)
+                figure.Top:Set(function() return card.Top() + Scale(m.figureTop) end)
+                cap.Left:Set(ColLeft)
+                cap.Top:Set(function() return card.Top() + Scale(m.captionTop) end)
+            end
             card[part] = figure
         end
         card.button = Theme.Button(card, T('Search'), function()
             if card.queue then
                 view:Toggle(card.queue)
             end
-        end, 'primary', low and { width = 76, height = 32 } or { width = m.width - 40, icon = 'search', height = 34 })
+        end, 'secondary', low and { width = 76, height = 32 } or { icon = 'search', height = 36 })
         if low then
             LayoutHelpers.AtRightIn(card.button, card, 8)
             LayoutHelpers.AtBottomIn(card.button, card, 8)
         else
-            LayoutHelpers.AtLeftIn(card.button, card, 20)
+            card.button.Left:Set(function() return card.Left() + Scale(20) end)
+            card.button.Right:Set(function() return card.Right() - Scale(20) end)
+            card.button.Width:Set(function() return card.button.Right() - card.button.Left() end)
             LayoutHelpers.AtBottomIn(card.button, card, 16)
         end
         view.cards[index] = card
@@ -748,16 +805,31 @@ function Build(launcher, page)
             end
             return a.name < b.name
         end)
+        local qCount = table.getn(queues)
+        if qCount > 0 and self.queueCount() ~= qCount then
+            self.queueCount:Set(qCount)
+        end
         for i, queue in queues do
             local card = Card(i)
             card.queue = queue
             local name, ratingType, kind, short = QueueInfo(queue.name)
             Theme.SetText(card.name, name)
-            Theme.SetText(card.kind, low and short or (kind .. '  -  ' .. T('%d vs %d', queue.teamSize, queue.teamSize)))
+            local kindText = low and short or (kind .. '  -  ' .. T('%d vs %d', queue.teamSize, queue.teamSize))
+            if low then
+                Theme.SetText(card.kind, kindText)
+            else
+                local kindWidth = card.kind.Width()
+                if card.kindShown ~= kindText or card.kindWidth ~= kindWidth then
+                    card.kindShown, card.kindWidth = kindText, kindWidth
+                    card.kind:SetText(kindText, C.muted)
+                end
+            end
             Theme.SetText(card.players, tostring(queue.players))
             Theme.SetText(card.pop, Clock(queue.popIn))
             local rating = me.ratings and me.ratings[ratingType]
-            Theme.SetText(card.rating, rating and tostring(math.floor(rating.rating or 0)) or '-')
+            local rated = rating and rating.rating ~= nil
+            Theme.SetText(card.rating, rated and tostring(math.floor(rating.rating)) or '—')
+            Theme.SetColor(card.rating, rated and C.gold or C.subtle)
             card.edge:SetSolidColor(queue.searching and C.good or C.accent)
             card:SetColors(queue.searching and Theme.WithAlpha(C.good, 0.14) or C.raised, queue.searching and C.good or C.line)
             card.button:SetLabel(queue.searching and (low and T('Stop') or T('Stop searching')) or

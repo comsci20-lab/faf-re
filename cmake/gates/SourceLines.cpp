@@ -12,7 +12,9 @@ namespace scfa::gates::source
 {
   namespace
   {
-    /** git in the checkout, whoever owns it, with paths as they are. */
+    /**
+     * git in the checkout, whoever owns it, with paths as they are.
+     */
     Words Git(
       const std::string& root
     )
@@ -20,7 +22,9 @@ namespace scfa::gates::source
       return {"git", "-c", "safe.directory=*", "-c", "core.quotePath=off", "-C", root};
     }
 
-    /** What <command> prints, split at the zero bytes of git's -z. */
+    /**
+     * What <command> prints, split at the zero bytes of git's -z.
+     */
     Words NamesFrom(
       System& system,
       Words command,
@@ -40,7 +44,9 @@ namespace scfa::gates::source
       return names;
     }
 
-    /** The word is given to a shell and to git: letters of a commit's name alone, and no option. */
+    /**
+     * The word is given to a shell and to git: letters of a commit's name alone, and no option.
+     */
     void MustNameACommit(
       std::string_view word
     )
@@ -54,7 +60,9 @@ namespace scfa::gates::source
       }
     }
 
-    /** The number at the start of <text>, nothing when there is none. */
+    /**
+     * The number at the start of <text>, nothing when there is none.
+     */
     std::optional<std::size_t> NumberAt(
       std::string_view text
     )
@@ -64,7 +72,9 @@ namespace scfa::gates::source
       return error == std::errc{} ? std::optional(number) : std::nullopt;
     }
 
-    /** The first line and the count of one side of a "@@ -1,2 +3,4 @@" line, <side> being '-' or '+'. */
+    /**
+     * The first line and the count of one side of a "@@ -1,2 +3,4 @@" line, <side> being '-' or '+'.
+     */
     std::pair<std::size_t, std::size_t> SideOf(
       std::string_view hunk,
       char side

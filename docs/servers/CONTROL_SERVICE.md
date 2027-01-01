@@ -281,9 +281,9 @@ The fields, in their order:
 - `tournament`, `created_by` (`uid`, `name`), `map`, `options`;
 - `seats`: `seat`, `kind`, `name`, `uid`, `open`, `ai`, `faction`, `team`. `open` marks a human seat asked for without a player, which has no `uid`: the host's stand-in uid for it is no FAF id and never makes a viewer that seat's player;
 - `observers` (`name`, `uid`, `referee`), `observer_delay_seconds`, `created`, `started_at`, `exit`;
-- `status`, from the lobby server while it runs: `phase`, `host`, `beat`, `tick`, `paused`, `started`, `countdown_seconds`, and each seat's `uid`, `name`, `joined`, `loaded`, `lost`, `gone`, `away`, `ping_ms`, `ready`, `slot`;
+- `status`, from the lobby server while it runs: `phase`, `host`, `beat`, `tick`, `paused`, `started`, `countdown_seconds`, and each seat's `uid`, `name`, `joined`, `loaded`, `lost`, `gone`, `away`, `ping_ms` (null until its connection is measured), `ready`, `slot`;
 - `stale`, `updated`;
-- `you`: the viewer's `seat` and `join` line, or `watch` line;
+- `you`: the viewer's `seat` and `join` line, or `watch` line. In a running game also `lost` (the server lost the player's connection and keeps the seat), `return_seconds` (what is left of the time the player may be away from the match, all absences together; missing when the host's report is stale or its server is older) and `gone` (the seat is given up; with `return_seconds` 0, because that time was used up). Only the player themselves is told how long their seat waits;
 - `can_operate`, `can_stop`.
 
 Those who run the lobby, and the player whose request made it, also get every seat's `join` and observer's `watch` line, the whole `status` (with each seat's mods, load and network figures) and `host_record`: the host's record as it came (CPUs, port, warnings, live use).

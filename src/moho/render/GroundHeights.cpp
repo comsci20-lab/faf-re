@@ -14,7 +14,9 @@ namespace moho
 {
   namespace
   {
-    // The heights are uploaded again at most this often while the field changes (craters, foundations).
+    /**
+     * The heights are uploaded again at most this often while the field changes (craters, foundations).
+     */
     constexpr auto kUploadInterval = std::chrono::milliseconds(500);
     constexpr std::int32_t kMaxHeightSamples = 1025;
   } // namespace

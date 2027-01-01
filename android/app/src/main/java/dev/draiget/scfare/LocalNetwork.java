@@ -17,7 +17,9 @@ final class LocalNetwork {
     private LocalNetwork() {
     }
 
-    /** Whether the app may reach the local network. Before Android 17 every app may. */
+    /**
+     * Whether the app may reach the local network. Before Android 17 every app may.
+     */
     static boolean allowed(Context context) {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN
             || context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED;
@@ -31,12 +33,16 @@ final class LocalNetwork {
         return context.getSharedPreferences(SETTINGS, Context.MODE_PRIVATE).getBoolean(REFUSED, false);
     }
 
-    /** Has Android ask. The answer comes to the activity's onRequestPermissionsResult, at once when it asks no more. */
+    /**
+     * Has Android ask. The answer comes to the activity's onRequestPermissionsResult, at once when it asks no more.
+     */
     static void ask(Activity activity, int requestCode) {
         activity.requestPermissions(new String[] {Manifest.permission.ACCESS_LOCAL_NETWORK}, requestCode);
     }
 
-    /** Remembers whether it was a no. Android gives no results when the question went away without an answer. */
+    /**
+     * Remembers whether it was a no. Android gives no results when the question went away without an answer.
+     */
     static void remember(Context context, int[] results) {
         if (results.length > 0) {
             context.getSharedPreferences(SETTINGS, Context.MODE_PRIVATE).edit()

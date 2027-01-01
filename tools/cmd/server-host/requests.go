@@ -25,6 +25,15 @@ type RequestBody struct {
 	Code    string         `json:"code"` // the access code, when the pool asks for one
 	// FAF's game version that the players have; a host with other game data refuses. 0: they don't say.
 	GameVersion int `json:"game_version"`
+	// LobbyOnly: only the lobby runs here. Whoever asked starts a game server with its launch and hands the players over
+	// (launch.go, the ops handoff and handoff_failed).
+	LobbyOnly bool `json:"lobby_only"`
+	// Launch is such a lobby's launch, to be played here with no lobby: it says the map, the seats and the options, so
+	// those are left out.
+	Launch string `json:"launch"`
+
+	// service: asked with the host's own token, by the control service for the players of many rooms.
+	service bool
 }
 
 // PlayerRequest is one request as the host keeps it.
@@ -166,6 +175,8 @@ func (m *manager) requestEnded(l *Lobby) {
 		if l.GameVersion != 0 && m.settings != nil {
 			go m.settings.refresh() // its server may have refused game data that changed since the last look
 		}
+	} else if l.LobbyOnly {
+		reason = stoppedBy(l.outDir)
 	}
 	r.setEnded("ended", reason)
 }
@@ -204,7 +215,7 @@ func (m *manager) allowAttempt(ip string, now time.Time) bool {
 func (m *manager) submitRequest(body RequestBody, ip string) (*RequestView, int, error) {
 	now := time.Now()
 	m.mu.Lock()
-	allowed := m.allowAttempt(ip, now)
+	allowed := body.service || m.allowAttempt(ip, now)
 	pool := m.pool.clone()
 	m.mu.Unlock()
 	if !allowed {
@@ -229,6 +240,21 @@ func (m *manager) submitRequest(body RequestBody, ip string) (*RequestView, int,
 	if have := m.settings.gameVersion(); body.GameVersion != 0 && have != 0 && have != body.GameVersion {
 		return nil, http.StatusConflict, fmt.Errorf("this host has game version %d, and the players have %d", have, body.GameVersion)
 	}
+	if body.Launch != "" {
+		if body.LobbyOnly || body.Map != "" || len(body.Seats) > 0 || len(body.Options) > 0 {
+			return nil, http.StatusBadRequest, errors.New("a launch says the map, the seats and the options, and has had its lobby")
+		}
+		config, err := readLaunch(body.Launch)
+		if err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		if body.Map, body.Seats, body.Options, err = launchGame(config); err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		if len(body.Seats) == 0 {
+			return nil, http.StatusBadRequest, errors.New("the launch has no players")
+		}
+	}
 	seats := append([]Seat(nil), body.Seats...)
 	if len(seats) == 0 {
 		seats = []Seat{{Kind: "human"}, {Kind: "human"}} // the player and one open seat
@@ -239,7 +265,7 @@ func (m *manager) submitRequest(body RequestBody, ip string) (*RequestView, int,
 	if seats[0].Kind != "human" {
 		return nil, http.StatusBadRequest, errors.New("seat 1 is the requesting player's: a human")
 	}
-	if humans := humanSeats(seats); humans < minPoolPlayers {
+	if humans := humanSeats(seats); humans < minPoolPlayers && body.Launch == "" {
 		return nil, http.StatusBadRequest, fmt.Errorf("a game on this server is for %d or more players (AI seats may fill the rest); this one has %d", minPoolPlayers, humans)
 	}
 	if seats[0].Name == "" {
@@ -247,13 +273,15 @@ func (m *manager) submitRequest(body RequestBody, ip string) (*RequestView, int,
 	}
 	options := map[string]any{}
 	for k, v := range pool.Options {
-		options[k] = v
+		if body.Launch == "" { // its lobby had them
+			options[k] = v
+		}
 	}
 	for k, v := range body.Options {
 		options[k] = v
 	}
 	req := CreateRequest{Name: player + "'s game", Map: body.Map, Options: options, Seats: seats, Control: "player", Kind: "custom",
-		LobbyMinutes: pool.LobbyMinutes, GameVersion: body.GameVersion}
+		LobbyMinutes: pool.LobbyMinutes, GameVersion: body.GameVersion, LobbyOnly: body.LobbyOnly, launch: body.Launch}
 	check := req.clone()
 	mp, err := m.validate(&check)
 	// A map this host doesn't have may come from FAF's vault: the request waits for its download, then is placed.
@@ -269,7 +297,7 @@ func (m *manager) submitRequest(body RequestBody, ip string) (*RequestView, int,
 		return nil, http.StatusBadRequest, err
 	}
 	if mp.ID != "" {
-		if err := poolFits(pool, len(seats), mp); err != nil {
+		if err := poolFits(pool, &req, mp); err != nil {
 			return nil, http.StatusBadRequest, err
 		}
 	}
@@ -277,6 +305,9 @@ func (m *manager) submitRequest(body RequestBody, ip string) (*RequestView, int,
 	m.pumpMu.Lock()
 	m.mu.Lock()
 	for _, r := range m.requests {
+		if body.service || body.Launch != "" {
+			break // the service keeps its rooms itself, and a launch's player may still be in their lobby here
+		}
 		if r.ip == ip && strings.EqualFold(r.Player, player) && !terminal(m.requestView(r).State) {
 			m.mu.Unlock()
 			m.pumpMu.Unlock()
@@ -323,10 +354,13 @@ func (m *manager) submitRequest(body RequestBody, ip string) (*RequestView, int,
 }
 
 // poolFits refuses a game larger than the whole pool, which would wait forever.
-func poolFits(pool Pool, seats int, mp Map) error {
+func poolFits(pool Pool, req *CreateRequest, mp Map) error {
+	if req.LobbyOnly {
+		return nil // one core, and a pool has that
+	}
 	cores := pool.Cores
 	if cores == 0 {
-		cores = estimateFor(seats, mp.KM).SuggestedCores
+		cores = estimateFor(len(req.Seats), mp.KM).SuggestedCores
 	}
 	if cores > len(pool.CPUs) {
 		return fmt.Errorf("this game takes %d cores and the player pool has %d CPUs", cores, len(pool.CPUs))
@@ -362,7 +396,7 @@ func (m *manager) placeAfterDownload(r *PlayerRequest, req CreateRequest, d *Map
 	check := req.clone()
 	mp, err := m.validate(&check)
 	if err == nil {
-		err = poolFits(pool, len(req.Seats), mp)
+		err = poolFits(pool, &req, mp)
 	}
 	if err == nil && !pool.Enabled {
 		err = errors.New("player hosting is off on this host")

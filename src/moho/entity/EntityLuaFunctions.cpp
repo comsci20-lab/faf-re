@@ -1,13 +1,16 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/entity/EntityPrivate.h"
+#include "legacy/math/X87Math.h"
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/sim/FafGameVersion.h"
 #include "platform/NanSign.h"
 
 namespace
 {
-  // _c_CreateEntity global Lua factory.
+  /**
+   * _c_CreateEntity global Lua factory.
+   */
   constexpr const char* kCreateEntityName = "_c_CreateEntity";
   constexpr const char* kCreateEntityHelpText = "_c_CreateEntity(spec)";
 } // namespace
@@ -161,11 +164,7 @@ namespace
     if (!statItem) {
       return;
     }
-#if SCFA_PLATFORM_WINDOWS
-    statItem->AddPrimaryBits(delta);
-#else
-    statItem->mPrimaryValueBits += static_cast<std::int32_t>(delta);
-#endif
+    statItem->AddPrimaryBits(static_cast<std::int32_t>(delta));
   }
 
   void AccumulateArmyRealtimeStat(
@@ -789,7 +788,9 @@ namespace moho
     return &binder;
   }
 
-  /** Global Lua `_c_CreateEntity(spec)` factory. */
+  /**
+   * Global Lua `_c_CreateEntity(spec)` factory.
+   */
   int cfunc__c_CreateEntityL(
     LuaPlus::LuaState* const state
   )
@@ -816,7 +817,7 @@ namespace moho
         } else {
           const LuaPlus::LuaObject ownerLuaObject(ownerObject);
           Entity* const owner = SCR_FromLua_EntityOpt(ownerLuaObject);
-          armyIndex = (owner != nullptr) ? owner->ArmyRef->mConstDat.mArmyIndex : 255;
+          armyIndex = (owner != nullptr && owner->ArmyRef != nullptr) ? owner->ArmyRef->mConstDat.mArmyIndex : 255;
         }
       } else if (lua_type(rawState, armyObject.m_stackIndex) != LUA_TNIL) {
         armyIndex = armyObject.GetInteger() - 1;
@@ -1155,7 +1156,7 @@ namespace moho
         boneIdentifier.TypeError("integer");
       }
 
-      const int boneIndex = static_cast<int>(lua_tonumber(rawState, 2));
+      const int boneIndex = fa::TruncateToInt(lua_tonumber(rawState, 2));
       const int minBoneIndex = allowNil ? -1 : 0;
       isValid = (boneIndex >= minBoneIndex) && (boneIndex < entity->GetBoneCount());
     } else if (lua_isstring(rawState, 2) != 0) {
@@ -1262,7 +1263,7 @@ namespace moho
       boneIndexArg.TypeError("integer");
     }
 
-    const int boneIndex = static_cast<int>(lua_tonumber(rawState, 2));
+    const int boneIndex = fa::TruncateToInt(lua_tonumber(rawState, 2));
     const char* const boneName =
       (entity != nullptr && boneIndex >= 0) ? entity->GetBoneName(static_cast<std::uint32_t>(boneIndex)) : nullptr;
     if (boneName != nullptr) {
@@ -2332,8 +2333,9 @@ namespace moho
     const LuaPlus::LuaObject entityObject(LuaPlus::LuaStackObject(state, 1));
     Entity* const entity = SCR_FromLua_Entity(entityObject, state);
 
-    const int desiredShooterCap = entity->BluePrint->mDesiredShooterCap;
-    const bool reached = static_cast<int>(entity->mShooters.Size()) >= desiredShooterCap;
+    // An entity a script made has no blueprint, so no cap either.
+    const bool reached = entity->BluePrint != nullptr &&
+      static_cast<int>(entity->mShooters.Size()) >= entity->BluePrint->mDesiredShooterCap;
     lua_pushboolean(rawState, reached ? 1 : 0);
     return 1;
   }
@@ -2506,7 +2508,9 @@ namespace moho
     return cfunc_EntityAddLocalImpulseL(moho::SCR_ResolveBindingState(luaContext));
   }
 
-  /** Forwards local impulse+point to entity physics body state when present. */
+  /**
+   * Forwards local impulse+point to entity physics body state when present.
+   */
   int cfunc_EntityAddLocalImpulseL(
     LuaPlus::LuaState* const state
   )

@@ -1718,7 +1718,9 @@ namespace scfa::gal
     static_cast<void>(mCursor.InitCursor());
   }
 
-  /** bool Tail-delegates to retained cursor show/hide loop control (`CursorD3D10::ShowCursor`). */
+  /**
+   * bool Tail-delegates to retained cursor show/hide loop control (`CursorD3D10::ShowCursor`).
+   */
   int DeviceD3D10::ShowCursor(
     const bool show
   )

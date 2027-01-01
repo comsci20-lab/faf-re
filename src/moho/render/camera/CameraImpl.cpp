@@ -1326,7 +1326,9 @@ void moho::CameraImpl::ClampTargetPos()
 
 namespace moho
 {
-  /// FAF FA-Binary-Patches #170 switch: 1 brings back the terrain snap of the free camera's focus.
+  /**
+   * FAF FA-Binary-Patches #170 switch: 1 brings back the terrain snap of the free camera's focus.
+   */
   bool cam_FreeClampFocus = false;
   TConVar<bool> gTConVar_cam_FreeClampFocus(
     "cam_FreeClampFocus",
@@ -1699,9 +1701,11 @@ void moho::CameraImpl::Frame(
 
 namespace
 {
-  // Hermite basis polynomials evaluated at parameter `t` in [0,1] - 3t^2 + 1
-  // (start value) h10 =      t^3 - 2t^2 + t (start tangent) h01 =      t^3 -
-  // t^2     (end tangent) h11 = -2t^3 + 3t^2       (end value)
+  /**
+   * Hermite basis polynomials evaluated at parameter `t` in [0,1] - 3t^2 + 1
+   * (start value) h10 =      t^3 - 2t^2 + t (start tangent) h01 =      t^3 -
+   * t^2     (end tangent) h11 = -2t^3 + 3t^2       (end value)
+   */
   struct CameraHermiteWeights
   {
     float startValue;
@@ -1724,8 +1728,10 @@ namespace
     return weights;
   }
 
-  // Signals the camera's embedded `CScriptEvent` (a `CTaskEvent`) sub-object at
-  // That a timed transition has completed.
+  /**
+   * Signals the camera's embedded `CScriptEvent` (a `CTaskEvent`) sub-object at
+   * That a timed transition has completed.
+   */
   void EventSetSignaledCameraTransition(
     moho::CameraImpl& camera,
     const bool signaled
@@ -1976,8 +1982,10 @@ namespace
 
 namespace
 {
-  // Added in our engine implementation (`ui_IconRecords`): see
-  // CAM_FrustumUnitsRebuildCount. Main thread only.
+  /**
+   * Added in our engine implementation (`ui_IconRecords`): see
+   * CAM_FrustumUnitsRebuildCount. Main thread only.
+   */
   std::uint64_t gFrustumUnitsRebuilds = 0u;
 } // namespace
 

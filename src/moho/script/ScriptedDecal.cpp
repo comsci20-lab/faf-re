@@ -33,8 +33,10 @@
 
 using namespace moho;
 
-// Added in our engine implementation: helpers shared with the file these
-// functions came from.
+/**
+ * Added in our engine implementation: helpers shared with the file these
+ * functions came from.
+ */
 namespace
 {
   constexpr const char* kDestroyedGameObjectError = "Game object has been discarded";

@@ -94,7 +94,9 @@ namespace
     return files;
   }
 
-  /** beats.csv without the stored size, which another version of zlib changes. */
+  /**
+   * beats.csv without the stored size, which another version of zlib changes.
+   */
   std::string WithoutStoredBytes(
     const std::string& table
   )
@@ -133,7 +135,9 @@ namespace
     }
   }
 
-  /** A game of two in which the second player's health value differed at beat 300. */
+  /**
+   * A game of two in which the second player's health value differed at beat 300.
+   */
   void WriteDump(
     const std::string& zipPath,
     const std::string& uploadPath
@@ -229,7 +233,9 @@ namespace
     return bytes;
   }
 
-  /** What a packet body holds in all of its handshakes. */
+  /**
+   * What a packet body holds in all of its handshakes.
+   */
   template <class Body>
   void ExpectHandshake(
     const Body& body,

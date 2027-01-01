@@ -35,18 +35,24 @@ namespace scfa::remote::client
       : mBuffer(buffer)
     {}
 
+    /**
+     * A view: `arrived` and `readGap` as `CInterpBuffer::OnView` takes them.
+     */
     void OnView(
       const std::int32_t beat,
       const double serverSeconds,
-      const double now,
-      const bool ticked
+      const double arrived,
+      const bool ticked,
+      const double readGap = 0.0
     )
     {
       mGameTick.OnView(beat, ticked, -1);
-      Queue(mBuffer.OnView(beat, serverSeconds, now), serverSeconds, ticked);
+      Queue(mBuffer.OnView(beat, serverSeconds, arrived, true, readGap), serverSeconds, ticked);
     }
 
-    /** The first beat, as soon as there is one; with `hold`, once the buffer has its depth. Whether it was taken. */
+    /**
+     * The first beat, as soon as there is one; with `hold`, once the buffer has its depth. Whether it was taken.
+     */
     template <typename TTaken>
     [[nodiscard]] bool Start(
       const double now,
@@ -81,7 +87,10 @@ namespace scfa::remote::client
       const std::int32_t tickAtFrameStart = mTick;
       const std::int32_t targetTick = mTick + static_cast<std::int32_t>(std::floor(mSinceTick));
       bool waited = false;
-      for (int applied = 0; applied < 100 && mTick < targetTick; ++applied) {
+      mCaughtUp = false;
+      UpdateCatchUp();
+      for (int applied = 0; applied < 100 && (mTick < targetTick || mCatchingUp); ++applied) {
+        mCaughtUp = mCaughtUp || mCatchingUp;
         if (mQueue.empty()) {
           if (mStanding) {
             break;
@@ -96,12 +105,23 @@ namespace scfa::remote::client
           break;
         }
         Take(now, taken);
+        UpdateCatchUp();
       }
       mSinceTick = std::clamp(mSinceTick - static_cast<double>(mTick - tickAtFrameStart), 0.0, 1.0);
       return waited;
     }
 
-    /** The game stands on the screen. */
+    /**
+     * The last frame took a backlog of views at once (`CatchUpBeats`): the session's clock starts its mean afresh.
+     */
+    [[nodiscard]] bool CaughtUp() const noexcept
+    {
+      return mCaughtUp;
+    }
+
+    /**
+     * The game stands on the screen.
+     */
     [[nodiscard]] bool Standing() const noexcept
     {
       return mStanding;
@@ -115,6 +135,14 @@ namespace scfa::remote::client
     )
     {
       mQueue.push_back(SItem{stamp, mGameTick.Stamp(stamp.tick, stamp.advanced), serverSeconds, ticked});
+    }
+
+    void UpdateCatchUp() noexcept
+    {
+      mCatchingUp =
+        CatchUpBeats(
+          static_cast<std::int32_t>(mQueue.size()), mBuffer.TargetDepth(), mBuffer.Config().catchUpBeats, mCatchingUp
+        ) > 0;
     }
 
     template <typename TTaken>
@@ -139,6 +167,8 @@ namespace scfa::remote::client
     std::int32_t mTick = 0; // the session's
     bool mLastWasTick = true;
     bool mStanding = false;
+    bool mCatchingUp = false;
+    bool mCaughtUp = false;
     double mSinceTick = 0.0; // beats of display time since the last tick
   };
 } // namespace scfa::remote::client

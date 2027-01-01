@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "moho/math/VMatrix4.h"
+#include "moho/render/LightLayerPlan.h"
 #include "moho/render/SkyRows.h"
 
 namespace scfa::gal
@@ -55,7 +56,9 @@ namespace moho
      */
     bool Render(const GeomCamera3& camera, const SkyDome& dome, float seconds, int x, int y, int width, int height);
 
-    /** Whether the last `Render` found the map's ground in every pixel of its view, so no sky needs drawing. */
+    /**
+     * Whether the last `Render` found the map's ground in every pixel of its view, so no sky needs drawing.
+     */
     [[nodiscard]] bool IsHidden() const noexcept
     {
       return mHidden;
@@ -72,8 +75,20 @@ namespace moho
      * constants. Call it after the opaque meshes, before effects and water, with the view's viewport set.
      */
     void RenderCloudShadows(const GeomCamera3& camera, const Shadow* shadow, bool keepSun);
-    /** After it (with `keepSun`, or with clouds' shadows): per 2x2 pixels how much they darken the ground and whether
-     * the sun's shadow map leaves it lit; null when it didn't run. */
+    /**
+     * `ren_LightFuse`: works the shadows of the next `RenderCloudShadows` out ahead of it, with the same arguments, so
+     * a draw between the two can take them along.
+     */
+    void PrepareCloudShadows(const GeomCamera3& camera, const Shadow* shadow, bool keepSun);
+    /**
+     * The shadows prepared for the view at (`x`, `y`), one sample every second pixel, for the caller to multiply the
+     * frame with in place of `RenderCloudShadows`; null when there are none for it.
+     */
+    [[nodiscard]] scfa::gal::GpuBuffer* TakeCloudShadows(int x, int y, int width, int height) noexcept;
+    /**
+     * After it (with `keepSun`, or with clouds' shadows): per 2x2 pixels how much they darken the ground and whether
+     * the sun's shadow map leaves it lit; null when it didn't run.
+     */
     [[nodiscard]] scfa::gal::GpuBuffer* SunOnGround() const noexcept
     {
       return mSunOnGround ? mShadowTerms.get() : nullptr;
@@ -83,7 +98,9 @@ namespace moho
      * map `shadowViewProjection` draws, from its first corner along u, then v; all 0 without clouds' shadows.
      */
     [[nodiscard]] std::array<float, 16> CloudsOverShadowMap(const VMatrix4& shadowViewProjection) const;
-    /** Whether `RenderCloudShadows` draws anything this frame. */
+    /**
+     * Whether `RenderCloudShadows` draws anything this frame.
+     */
     [[nodiscard]] bool HasCloudShadows() const noexcept;
 
     /**
@@ -95,9 +112,15 @@ namespace moho
 
   private:
     [[nodiscard]] bool IsSupported();
-    /** Draws `call` over the rows from `first` to `end` of the view the last `Render` was for, then sets it whole
-     * again. */
+    /**
+     * Draws `call` over the rows from `first` to `end` of the view the last `Render` was for, then sets it whole
+     * again.
+     */
     void DrawRows(const scfa::gal::GpuDrawCall& call, int first, int end);
+    /**
+     * Writes mShadowTerms for this frame's camera. True when they hold clouds' shadows, not the sun's alone.
+     */
+    [[nodiscard]] bool WriteShadowTerms(const GeomCamera3& camera, const Shadow* shadow, bool keepSun);
 
     scfa::gal::Device* mDevice = nullptr;
     bool mSupported = false;
@@ -124,6 +147,7 @@ namespace moho
     std::shared_ptr<scfa::gal::GpuBuffer> mShadowTerms;
     std::uint32_t mShadowTermsCapacity = 0U;
     bool mSunOnGround = false;
+    CloudShadowPass mShadowPass; // whether mShadowTerms holds clouds' shadows that are not on the frame
     std::uint32_t mCloudTermsCapacity = 0U;
     std::vector<std::uint8_t> mLastConstants; // the last Render's constants, for RenderClouds
     std::shared_ptr<scfa::gal::GpuBuffer> mTransmittance;

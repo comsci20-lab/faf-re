@@ -39,7 +39,9 @@ namespace
     ExpectCorner(CornerAt(*place, kSmall, kScreen), 1190.0f, 508.0f);
   }
 
-  // A double click on the handle, and one that does nothing, must not pin the panel where it stands.
+  /**
+   * A double click on the handle, and one that does nothing, must not pin the panel where it stands.
+   */
   TEST(
     PerformancePlace,
     AClickAloneMovesNothing
@@ -68,7 +70,9 @@ namespace
     ExpectCorner(CornerAt(*drag.To(1000.0f, 520.0f, kSmall, kScreen), kSmall, kScreen), 1190.0f, 508.0f);
   }
 
-  // The large window opens where there is room for it, and folds back to where the small one was.
+  /**
+   * The large window opens where there is room for it, and folds back to where the small one was.
+   */
   TEST(
     PerformancePlace,
     TheLargeWindowDoesNotMoveThePlaceOfTheSmallOne

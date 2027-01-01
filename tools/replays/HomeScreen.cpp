@@ -50,7 +50,9 @@ namespace scfa::replays
       return '[' + std::string(filled, '#') + std::string(width - filled, '.') + ']';
     }
 
-    /** What the last fetch does, and for two minutes what it did. */
+    /**
+     * What the last fetch does, and for two minutes what it did.
+     */
     Words Fetched(
       const Home& home,
       long long gameVersion
@@ -109,7 +111,9 @@ namespace scfa::replays
       return lines;
     }
 
-    /** The last lines of the log but those of results, which stand above. */
+    /**
+     * The last lines of the log but those of results, which stand above.
+     */
     Words LogOf(
       const Home& home,
       std::size_t count

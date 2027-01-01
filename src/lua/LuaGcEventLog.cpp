@@ -21,9 +21,11 @@
 
 namespace
 {
-  /// One live global_State. The engine runs a handful of VMs at a time (user
-  /// UI, sim, lobby, and short-lived ones such as blueprint loading), so a
-  /// small fixed table scanned linearly is enough.
+  /**
+   * One live global_State. The engine runs a handful of VMs at a time (user
+   * UI, sim, lobby, and short-lived ones such as blueprint loading), so a
+   * small fixed table scanned linearly is enough.
+   */
   struct GcEventLogEntry
   {
     std::atomic<const global_State*> state{nullptr};
@@ -234,7 +236,9 @@ namespace
     return static_cast<int>(index);
   }
 
-  /// Totals over every timed collection (sim thread only, so no locking).
+  /**
+   * Totals over every timed collection (sim thread only, so no locking).
+   */
   struct GcTimingTotals
   {
     unsigned collections = 0;

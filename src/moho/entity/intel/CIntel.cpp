@@ -54,8 +54,10 @@ namespace
     }
   }
 
-  // `CIntel::Update` decides whether a handle has to be re-rastered by calling `Vector3<float>::CompareArrays` on the
-  // new and last positions: a 12-byte memcmp, i.e. `moho::math::Vector3f::operator!=`.
+  /**
+   * `CIntel::Update` decides whether a handle has to be re-rastered by calling `Vector3<float>::CompareArrays` on the
+   * new and last positions: a 12-byte memcmp, i.e. `moho::math::Vector3f::operator!=`.
+   */
   [[nodiscard]] bool PositionChanged(
     const moho::CIntelPosHandle& handle,
     const moho::math::Vector3f& position
@@ -225,7 +227,7 @@ namespace moho
     const std::int32_t tick
   )
   {
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_IntelSettledSkip
     DropSettled();
 #endif
 
@@ -260,7 +262,7 @@ namespace moho
   )
   {
     const scfa::RRef ownerRef{};
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_IntelSettledSkip
     DropSettled();
 #endif
     for (std::size_t i = 0; i < kHandleCount; ++i) {
@@ -310,7 +312,7 @@ namespace moho
     Sim* const sim
   )
   {
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_IntelSettledSkip
     DropSettled();
 #endif
     switch (intelType) {

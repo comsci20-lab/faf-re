@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 
 #include "LuaTestSupport.h"
+#include "moho/render/OptionNames.h"
 
 namespace
 {
@@ -51,7 +52,7 @@ namespace
         battle = { Leave = function(method, args)
           if inBattle then table.insert(left, method) return true end
           return false
-        end }
+        end, Settled = function() return settled ~= false end }
         function GetEngineInfo() return { Version = running } end
         system = { canInstall = true, why = '' }
         function ScfaUpdate_System() return system end
@@ -103,7 +104,9 @@ namespace
     );
   }
 
-  // A changelog entry's type is a badge picture on the release page (tools/release/check/ReleaseNotes.cpp).
+  /**
+   * A changelog entry's type is a badge picture on the release page (tools/release/check/ReleaseNotes.cpp).
+   */
   TEST_F(
     LuaLauncherUpdates,
     ABadgeBeforeAnEntryShowsAsItsWord
@@ -126,7 +129,9 @@ namespace
     );
   }
 
-  // 2026.11.016's players are told about 017 although their build can't install it.
+  /**
+   * 2026.11.016's players are told about 017 although their build can't install it.
+   */
   TEST_F(
     LuaLauncherUpdates,
     ADirtyBuildIsStillOfferedNewerReleases
@@ -137,7 +142,9 @@ namespace
     EXPECT_EQ(Str("return NewerTags('', {'2026.11.017'})"), "");
   }
 
-  // The notice that was clicked repaints itself after its click, on the launcher's screen.
+  /**
+   * The notice that was clicked repaints itself after its click, on the launcher's screen.
+   */
   TEST_F(
     LuaLauncherUpdates,
     RestartNowLeavesTheScreenUntilItsNoticeIsDone
@@ -261,8 +268,10 @@ namespace
     EXPECT_EQ(Str("return notes[6]"), "Update not downloaded");
   }
 
-  // A download that gave up waiting for the connection keeps what came: the release list is read again in five
-  // minutes, not the hour, and the download goes on. A download that failed otherwise (a checksum) waits the hour.
+  /**
+   * A download that gave up waiting for the connection keeps what came: the release list is read again in five
+   * minutes, not the hour, and the download goes on. A download that failed otherwise (a checksum) waits the hour.
+   */
   TEST_F(
     LuaLauncherUpdates,
     ADownloadThatGaveUpOnTheConnectionGoesOnSoon
@@ -283,7 +292,9 @@ namespace
     EXPECT_EQ(Num("return updates.nextCheck"), 300.0);
   }
 
-  // ScfaUpdate_Start refuses a second release once setup waits to install the first.
+  /**
+   * ScfaUpdate_Start refuses a second release once setup waits to install the first.
+   */
   TEST_F(
     LuaLauncherUpdates,
     ALaterReleaseWaitsForTheOneSetupInstalls
@@ -307,7 +318,9 @@ namespace
     EXPECT_EQ(Str("return updates.staging"), "2026.11.017");
   }
 
-  // An app that installs others needs a right for it, which a phone's installer warns of: the browser has it.
+  /**
+   * An app that installs others needs a right for it, which a phone's installer warns of: the browser has it.
+   */
   TEST_F(
     LuaLauncherUpdates,
     APhoneGetsTheReleasesAppInTheBrowser
@@ -337,8 +350,10 @@ namespace
     EXPECT_EQ(Str("return updates:DownloadAddress(release)"), "the page");
   }
 
-  // FAF's GetVersion writes a log line on every call, and the launcher's status bar asks for the version on every
-  // refresh (twice a second): the launcher reads it through GetVersionData, which writes nothing.
+  /**
+   * FAF's GetVersion writes a log line on every call, and the launcher's status bar asks for the version on every
+   * refresh (twice a second): the launcher reads it through GetVersionData, which writes nothing.
+   */
   TEST_F(
     LuaLauncherUpdates,
     TheGameVersionIsReadWithoutALogLine
@@ -598,7 +613,9 @@ namespace
     EXPECT_EQ(Num("return applies"), 0.0);
   }
 
-  // The launcher's HostRequest as far as the update is concerned: BeforeMatch first, then the host.
+  /**
+   * The launcher's HostRequest as far as the update is concerned: BeforeMatch first, then the host.
+   */
   class LuaLauncherMatchCheck : public LuaLauncherGameFiles
   {
   protected:
@@ -624,7 +641,28 @@ namespace
     }
   };
 
-  // FAF may have released a game version since the last check: hosting checks first, and hosts once it is done.
+  /**
+   * Checking FAF's game files before hosting or joining asks the launcher to show the menu film as a fallback.
+   */
+  TEST_F(
+    LuaLauncherMatchCheck,
+    CheckBeforeMatchRequestsMenuMovie
+  )
+  {
+    Run(R"(
+      Checked('current 3841')
+      films = 0
+      launcher.EnsureMenuMovie = function() films = films + 1 end
+      now = 301
+      ok = launcher:HostRequest({ title = 'film-check' })
+    )");
+    EXPECT_TRUE(Bool("return ok"));
+    EXPECT_EQ(Num("return films"), 1.0);
+  }
+
+  /**
+   * FAF may have released a game version since the last check: hosting checks first, and hosts once it is done.
+   */
   TEST_F(
     LuaLauncherMatchCheck,
     AnOldCheckRunsAgainBeforeTheGame
@@ -642,8 +680,10 @@ namespace
     EXPECT_EQ(Num("return checks"), 2.0); // the host after the check finds the files fresh
   }
 
-  // Each featured mod has files of its own: a check of FAF's usual ones says nothing about co-op's, which the game can
-  // go to while it runs.
+  /**
+   * Each featured mod has files of its own: a check of FAF's usual ones says nothing about co-op's, which the game can
+   * go to while it runs.
+   */
   TEST_F(
     LuaLauncherMatchCheck,
     AnotherModsFilesAreCheckedBeforeTheGame
@@ -657,7 +697,9 @@ namespace
     EXPECT_EQ(Str("return hosted"), "f"); // and the usual ones stay checked
   }
 
-  // Before the first check of the session is done, a host waits for it rather than starting another.
+  /**
+   * Before the first check of the session is done, a host waits for it rather than starting another.
+   */
   TEST_F(
     LuaLauncherMatchCheck,
     AHostWaitsForTheRunningCheck
@@ -669,7 +711,9 @@ namespace
     EXPECT_EQ(Str("return hosted"), "r");
   }
 
-  // The check before the game finds a new version: it goes into place, and the front end built on it hosts.
+  /**
+   * The check before the game finds a new version: it goes into place, and the front end built on it hosts.
+   */
   TEST_F(
     LuaLauncherMatchCheck,
     ANewVersionFoundBeforeTheGameGoesInFirst
@@ -683,7 +727,9 @@ namespace
     EXPECT_FALSE(Bool("return hosted ~= nil"));
   }
 
-  // FAF's files can't be checked (no answer): no game on files that may be another version than the other players'.
+  /**
+   * FAF's files can't be checked (no answer): no game on files that may be another version than the other players'.
+   */
   TEST_F(
     LuaLauncherMatchCheck,
     AFailedCheckStartsNoGame
@@ -698,7 +744,9 @@ namespace
     EXPECT_EQ(Num("return checks"), 2.0);
   }
 
-  // On a replay's own files or without FAF's init file no check can run: the game goes on as before.
+  /**
+   * On a replay's own files or without FAF's init file no check can run: the game goes on as before.
+   */
   TEST_F(
     LuaLauncherMatchCheck,
     NoCheckPossibleLetsTheGameGoOn
@@ -710,8 +758,10 @@ namespace
     EXPECT_EQ(Str("return hosted"), "p");
   }
 
-  // FAF plays a game version newer than the newest whose engine patches this build carries: its exe has patches
-  // this one lacks, so a game with its players would desync. No host, join or search; the reason says what to do.
+  /**
+   * FAF plays a game version newer than the newest whose engine patches this build carries: its exe has patches
+   * this one lacks, so a game with its players would desync. No host, join or search; the reason says what to do.
+   */
   TEST_F(
     LuaLauncherMatchCheck,
     ANewerGameVersionThanTheBuildSupportsStartsNoGame
@@ -731,7 +781,9 @@ namespace
     EXPECT_EQ(Str("return hosted"), "c");
   }
 
-  // A host that waited for the check and is then refused tells the player why: the dialog that asked is closed.
+  /**
+   * A host that waited for the check and is then refused tells the player why: the dialog that asked is closed.
+   */
   TEST_F(
     LuaLauncherMatchCheck,
     ARefusalAfterTheCheckIsANotice
@@ -809,7 +861,9 @@ namespace
       updates:PollGameFiles())");
     EXPECT_EQ(Num("return checks"), 1.0);
   }
-  // Every launcher file compiles in the game's Lua: one that doesn't takes the whole launcher with it.
+  /**
+   * Every launcher file compiles in the game's Lua: one that doesn't takes the whole launcher with it.
+   */
   class LuaLauncherFiles : public scfa_lua_tests::LuaFixture
   {};
 
@@ -832,8 +886,10 @@ namespace
     EXPECT_GT(files, 20);
   }
 
-  // The battle behind the launcher (battle.lua): silent unless Options > Battle sound plays it, and the player's
-  // volumes back once it ends.
+  /**
+   * The battle behind the launcher (battle.lua): silent unless Options > Battle sound plays it, and the player's
+   * volumes back once it ends.
+   */
   class LuaLauncherBattleSound : public scfa_lua_tests::LuaFixture
   {
   protected:
@@ -987,8 +1043,10 @@ namespace
     EXPECT_NEAR(Num("return volumes.VO"), 0.4, 1e-6);
   }
 
-  // Backdrop mode (ren_Backdrop: fewer frames, a smaller render scale while the launcher covers the battle) ends with
-  // the battle, whichever way it ends, so the front end and the next game are drawn in full.
+  /**
+   * Backdrop mode (ren_Backdrop: fewer frames, a smaller render scale while the launcher covers the battle) ends with
+   * the battle, whichever way it ends, so the front end and the next game are drawn in full.
+   */
   TEST_F(
     LuaLauncherBattleSound,
     LeavingTheBattleEndsBackdropMode
@@ -1034,7 +1092,8 @@ namespace
         if path == '/scfa/modules/lua/ui/restart.lua' then return { Listed = function(data) return data end } end
         return path == '/scfa/modules/lua/ui/uiscale.lua' and { Steps = { 1, 2, 2.5 }, OnMenuChosen = menuChanged } or {}
       end
-      options = { ui = { items = { { key = 'ui_scale', custom = { states = { { key = 2 } } } } } } }
+      options = { ui = { items = { { key = 'ui_scale', custom = { states = { { key = 2 } } } } } },
+                  sound = { items = { { key = 'music_volume' }, { key = 'fx_volume' } } } }
     )");
     for (const char* file : {"/../../../../lua/options/options.lua", "/optionspage.lua"}) {
       std::ifstream in(std::string(SCFA_LAUNCHER_LUA_DIR) + file, std::ios::binary);
@@ -1094,14 +1153,14 @@ namespace
         iceSizes[size.key] = size.text
       end
     )");
-    EXPECT_EQ(Str("return iceSizes[0]"), "Match in-game UI scale");
+    EXPECT_EQ(Str("return iceSizes[0]"), "Match interface size");
     EXPECT_EQ(Str("return iceSizes[50]"), "50%");
     EXPECT_EQ(Str("return iceSizes[100]"), "100%");
     EXPECT_EQ(Str("return iceSizes[300]"), "300%");
     EXPECT_TRUE(Bool("return menu.scfa_menu_toasts.default and menu.scfa_menu_desktop.default"));
     EXPECT_TRUE(Bool("return menu.scfa_discord_status.default and menu.scfa_discord_join.default"));
     EXPECT_TRUE(Bool("return menu.scfa_steam_status ~= nil and menu.scfa_steam_overlay ~= nil"));
-    // The pre-game sizes go to Menu Settings, the in-game UI scale stays under Interface.
+    // The pre-game sizes go to Menu Settings, the interface's size stays under Interface.
     EXPECT_TRUE(Bool("return menu.menu_scale ~= nil and menu.menu_text_scale ~= nil and menu.ui_scale == nil"));
     // Each has the steps a touch screen adds to the 200 % it ends at, once.
     Run(R"(
@@ -1115,9 +1174,86 @@ namespace
     EXPECT_EQ(Str("return Largest(menu.menu_text_scale)"), "2 250%");
     EXPECT_TRUE(Bool("return view.menu.items[1].type == 'header' and view.menu.items[2].key == 'menu_scale'"));
     EXPECT_TRUE(Bool("return menu.scfa_menu_battle and menu.scfa_auto_update and menu.scfa_reduce_motion ~= nil"));
+    // The launcher's music, under the volume that it shares with games, on unless turned off. Apply gives the launcher
+    // the new value at once, as it is stored only after that; the start of the game leaves it to the launcher.
+    Run("music = view.sound.items[2]");
+    EXPECT_EQ(Str("return music.key"), "scfa_menu_music");
+    EXPECT_TRUE(Bool("return music.default == true and view.sound.items[3].key == 'fx_volume'"));
+    Run(R"(
+      local launcher = { SetMusic = function(self, on) table.insert(told, on) end }
+      told, shown = {}, launcher
+      function import(path)
+        assert(path == '/scfa/modules/lua/ui/launcher/launcher.lua', path)
+        return { Current = function() return shown end }
+      end
+      music.set('scfa_menu_music', false, true)
+      assert(table.getn(told) == 0)
+      music.set('scfa_menu_music', false, false)
+      music.set('scfa_menu_music', true, false)
+      assert(table.getn(told) == 2 and told[1] == false and told[2] == true)
+      shown = false -- in a match there is no launcher
+      music.set('scfa_menu_music', false, false)
+    )");
   }
 
-  // A phone's browser gets the releases: "Update automatically" would do nothing there.
+  /**
+   * Issue #1113: a row that options.lua builds or names says with its title what it changes. The registry's rows are
+   * asked in tests/render/VisualPresetRegistryTests.cpp; FAF's own rows have the titles of the game's translations.
+   */
+  TEST_F(
+    LuaLauncherFiles,
+    EveryRowBuiltInLuaSaysWhatItChanges
+  )
+  {
+    std::ifstream in(std::string(SCFA_LAUNCHER_LUA_DIR) + "/../../../../lua/options/options.lua", std::ios::binary);
+    ASSERT_TRUE(in.good());
+    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    Run(R"(
+      function GetDisplayScale() return 1 end
+      function Touch_Screen() return true end
+      function ScfaUpdate_System() return {} end
+      function FafOnline_DesktopNotice() end
+      function ConTextMatches(command) return { command } end
+      function WARN() end
+      function import()
+        local function no() return false end
+        local function yes() return true end
+        return { Steps = { 1, 2 }, Default = no, Choosable = yes, Supported = yes }
+      end
+      local function Tab(key) return { items = { { key = key, custom = { states = { { key = 2 } } } } } } end
+      options = { ui = Tab('ui_scale'), video = Tab('graphics_api'), gameplay = Tab('repeatbuild'),
+                  sound = Tab('music_volume') }
+      options.video.items[2] = { key = 'primary_adapter', custom = { states = {} } }
+    )");
+    Run(source);
+    Run(R"(
+      rows = {}
+      for _, tab in options do
+        for _, item in tab.items do
+          if item.title and item.type ~= 'header' then table.insert(rows, item) end
+        end
+      end
+    )");
+    const int count = static_cast<int>(Num("return table.getn(rows)"));
+    EXPECT_GT(count, 45) << "the blocks of options.lua did not run";
+    int sizes = 0;
+    for (int row = 1; row <= count; ++row) {
+      const std::string item = "rows[" + std::to_string(row) + "]";
+      const std::string title = Str("return " + item + ".title");
+      const std::string quantity = Str("return " + item + ".quantity or ''");
+      EXPECT_TRUE(quantity.empty() || quantity == "size") << title << ": unknown quantity " << quantity;
+      sizes += quantity == "size" ? 1 : 0;
+      const std::string_view fault = moho::render::TitleFault(
+        title, quantity == "size" ? moho::render::Quantity::Size : moho::render::Quantity::Other
+      );
+      EXPECT_EQ(fault, "") << title;
+    }
+    EXPECT_EQ(sizes, 5); // the interface's, whether it follows the display, the menus', their text's, the ICE panel's
+  }
+
+  /**
+   * A phone's browser gets the releases: "Update automatically" would do nothing there.
+   */
   TEST_F(
     LuaLauncherFiles,
     APhoneHasNoOptionToUpdateByItself
@@ -1146,7 +1282,9 @@ namespace
     }
   }
 
-  // The Android app's menus are always Modern (look.lua Choosable), so it has no Launcher look option.
+  /**
+   * The Android app's menus are always Modern (look.lua Choosable), so it has no Launcher look option.
+   */
   TEST_F(
     LuaLauncherFiles,
     APhoneHasNoLauncherLookOption
@@ -1180,8 +1318,10 @@ namespace
     }
   }
 
-  // Options > Gameplay > Queue Over Reclaim: shown only when the engine has ui_QueueOverReclaim, right after Planned
-  // Factory Pre-orders, and anything but 1 sets the switch off.
+  /**
+   * Options > Gameplay > Queue Over Reclaim: shown only when the engine has ui_QueueOverReclaim, right after Planned
+   * Factory Pre-orders, and anything but 1 sets the switch off.
+   */
   TEST_F(
     LuaLauncherFiles,
     QueueOverReclaimFollowsFactoryPreordersOnlyWhenTheEngineHasTheSwitch
@@ -1232,9 +1372,11 @@ namespace
     );
   }
 
-  // Options > Gameplay > Queue Over Dying Structures: right after Queue Over Reclaim, only when the engine has
-  // ui_QueueOverDying (one with Queue Over Reclaim alone shows only that), off by default, and anything but 1 sets the
-  // switch off.
+  /**
+   * Options > Gameplay > Queue Over Dying Structures: right after Queue Over Reclaim, only when the engine has
+   * ui_QueueOverDying (one with Queue Over Reclaim alone shows only that), off by default, and anything but 1 sets the
+   * switch off.
+   */
   TEST_F(
     LuaLauncherFiles,
     QueueOverDyingFollowsQueueOverReclaimOnlyWhenTheEngineHasTheSwitch
@@ -1299,8 +1441,10 @@ namespace
     EXPECT_EQ(Str("return table.concat(commands, ';')"), "ui_QueueOverDying 1;ui_QueueOverDying 0;ui_QueueOverDying 0");
   }
 
-  // Options > Gameplay > Snap Blocked Buildings: after the two above, only when the engine has the switch and no touch
-  // screen's fingers play, off by default, and anything but 1 sets the switch off.
+  /**
+   * Options > Gameplay > Snap Blocked Buildings: after the two above, only when the engine has the switch and no touch
+   * screen's fingers play, off by default, and anything but 1 sets the switch off.
+   */
   TEST_F(
     LuaLauncherFiles,
     SnapBlockedBuildingsIsOfferedWithTheSwitchAndNotForFingers
@@ -1362,8 +1506,10 @@ namespace
     );
   }
 
-  // Options > Gameplay > Faster Unit Response: only when the engine has the switch, on by default, and at the start
-  // only Off is set, so a /con on the command line isn't undone.
+  /**
+   * Options > Gameplay > Faster Unit Response: only when the engine has the switch, on by default, and at the start
+   * only Off is set, so a /con on the command line isn't undone.
+   */
   TEST_F(
     LuaLauncherFiles,
     FasterUnitResponseIsOnUnlessThePlayerTurnsItOff
@@ -1413,8 +1559,10 @@ namespace
     EXPECT_EQ(Str("return table.concat(commands, ';')"), "net_ClientPredict 0;net_ClientPredict 0;net_ClientPredict 1");
   }
 
-  // Options > Interface > Show Lifebars Only When Damaged: after FAF's own life bar options, off until the player turns
-  // it on, and anything but 1 sets the switch off.
+  /**
+   * Options > Interface > Show Lifebars Only When Damaged: after FAF's own life bar options, off until the player turns
+   * it on, and anything but 1 sets the switch off.
+   */
   TEST_F(
     LuaLauncherFiles,
     LifebarsOnlyWhenDamagedFollowsFafsLifebarOptionsAndIsOffByDefault
@@ -1462,8 +1610,10 @@ namespace
     EXPECT_EQ(Str("return Where()"), place);
   }
 
-  // Added in our engine implementation (issue #712): an option left at Auto is off in a run FAF's client started, and
-  // a profile's saved old defaults become the new ones once, keeping what the player chose.
+  /**
+   * Added in our engine implementation (issue #712): an option left at Auto is off in a run FAF's client started, and
+   * a profile's saved old defaults become the new ones once, keeping what the player chose.
+   */
   TEST_F(
     LuaLauncherFiles,
     AutoOptionsAreOffInFafClientStartsAndOldDefaultsAreConvertedOnce
@@ -1530,7 +1680,7 @@ namespace
     Run("low.hidden_units = 'silhouette'");
     EXPECT_TRUE(Bool("return MigrateSavedDefaults(low) == false and low.hidden_units == 'silhouette'"));
 
-    // Frametime is gone (issue #1186): with vertical sync off it was the limit while Frame Rate Limit was Off.
+    // Frametime is gone (issue #1186): with vertical sync off it was the limit while Frame rate limit was Off.
     const auto limit = [&](const std::string& options) {
       Run("frames = { " + options + " } MigrateSavedDefaults(frames)");
       return Str("return tostring(frames.fps_limit)");
@@ -1548,6 +1698,41 @@ namespace
     EXPECT_EQ(limit("vsync = 0, fps_limit = 'off'"), "off");
     Run("frames.frametime = 10 frames.fps_limit = 'off'");
     EXPECT_TRUE(Bool("return MigrateSavedDefaults(frames) == false and frames.fps_limit == 'off'")) << "once";
+
+    // Target frame rate belongs to Adaptive now (issue #1113). A rate held under a size becomes Adaptive up to that
+    // size; Off and Automatic, which every profile holds as its default, become 60; Automatic keeps its few pixels.
+    const auto adaptive = [&](const std::string& options) {
+      Run("frames = { " + options + " } MigrateSavedDefaults(frames)");
+      return Str(
+        "return tostring(frames.render_scale)..' '..tostring(frames.render_scale_fps)..' '"
+        "..tostring(frames.render_scale_highest)"
+      );
+    };
+    EXPECT_EQ(adaptive("render_scale = 150, render_scale_fps = 120"), "0 120 150");
+    EXPECT_EQ(adaptive("render_scale = 75, render_scale_fps = 144"), "0 144 100");
+    EXPECT_EQ(adaptive("render_scale = -1, render_scale_fps = 60"), "0 60 100");
+    EXPECT_EQ(adaptive("render_scale = 0, render_scale_fps = 90"), "0 90 0");
+    EXPECT_EQ(adaptive("render_scale = 0, render_scale_fps = -1"), "0 60 0");
+    EXPECT_EQ(adaptive("render_scale = 150, render_scale_fps = 0"), "150 60 nil");
+    EXPECT_EQ(adaptive("render_scale = -1, render_scale_fps = 0"), "-1 60 nil");
+    EXPECT_EQ(adaptive("render_scale = 0, render_scale_fps = -1, fps_limit = 'fps120'"), "0 120 0") << "the limit";
+    EXPECT_EQ(adaptive("render_scale = 150, render_scale_fps = 60, graphics_api = 'd3d11'"), "150 60 nil")
+      << "nothing was held there";
+    EXPECT_EQ(adaptive("vsync = 0"), "nil nil nil");
+    EXPECT_EQ(adaptive("render_scale = 150, render_scale_fps = 60, render_scale_highest = 100"), "150 60 100")
+      << "a profile that has the new rows";
+    // GetCurrent's copy of a profile was taken before and holds the new row's default already: the same values again.
+    Run("saved1 = { render_scale = 200, render_scale_fps = 60 } MigrateSavedDefaults(saved1)");
+    EXPECT_EQ(adaptive("render_scale = 200, render_scale_fps = 60, render_scale_highest = 100"), "0 60 200");
+    Run("frames.render_scale = 100");
+    EXPECT_TRUE(Bool("return MigrateSavedDefaults(frames) == false and frames.render_scale == 100")) << "once";
+    EXPECT_EQ(adaptive("render_scale = 200, render_scale_fps = 60, render_scale_highest = 100"), "200 60 100");
+    Run("saved1 = { render_scale = 200, render_scale_fps = 60 } MigrateSavedDefaults(saved1)");
+    EXPECT_EQ(adaptive("render_scale = -1, render_scale_fps = 60, render_scale_highest = 100"), "-1 60 100")
+      << "a new profile made after another one was moved over";
+    // The device's class changed in the same start, and GetCurrent's copy has that class's size already.
+    Run("saved1 = { render_scale = 100, render_scale_fps = -1 } MigrateSavedDefaults(saved1)");
+    EXPECT_EQ(adaptive("render_scale = 0, render_scale_fps = -1, render_scale_highest = 0"), "0 60 0");
 
     // The Android app turns a saved Remastered UI look Off (the old default) On, once; a later Off is the player's.
     Run(R"(
@@ -1574,13 +1759,17 @@ namespace
     std::string message;
     EXPECT_EQ(Load(source, &message), 0) << message;
   }
-  // A launcher shown just before a handed-over game's launch starts its battle a moment later; by then the game's
-  // lobby may be up, and the battle's session would end it. No battle while a FAF match is underway.
+  /**
+   * A launcher shown just before a handed-over game's launch starts its battle a moment later; by then the game's
+   * lobby may be up, and the battle's session would end it. No battle while a FAF match is underway.
+   */
   TEST_F(
     LuaLauncherBattleSound,
     NoBattleWhileAFafMatchIsUnderway
   )
   {
+    EXPECT_FALSE(Bool("return MayStart()")); // one runs already
+    Run("inBattle = false");
     EXPECT_TRUE(Bool("return MayStart()")); // no online status at all: the battle may start
     Run("status = { match = 'idle' } function FafOnline_Status() return status end");
     EXPECT_TRUE(Bool("return MayStart()"));
@@ -1594,7 +1783,9 @@ namespace
     EXPECT_FALSE(Bool("return MayStart()"));
   }
 
-  // The lobby screen, the restore lobby and the game's panels compile in the game's Lua too.
+  /**
+   * The lobby screen, the restore lobby and the game's panels compile in the game's Lua too.
+   */
   TEST_F(
     LuaLauncherFiles,
     EveryLobbyAndGamePanelFileCompiles
@@ -1616,8 +1807,10 @@ namespace
     EXPECT_GT(files, 3);
   }
 
-  // A joining player's view of a restored game (issues #576, #580): the save's map and time, every seat, and whether
-  // this player has the save, as the lobby screen shows them.
+  /**
+   * A joining player's view of a restored game (issues #576, #580): the save's map and time, every seat, and whether
+   * this player has the save, as the lobby screen shows them.
+   */
   class LuaRestoreView : public scfa_lua_tests::LuaFixture
   {
   protected:
@@ -1686,7 +1879,9 @@ namespace
     EXPECT_TRUE(Bool("return View(L) == nil"));
   }
 
-  // The host's copy of a save this player hasn't got is only fetched after the player's own yes.
+  /**
+   * The host's copy of a save this player hasn't got is only fetched after the player's own yes.
+   */
   class LuaRestoreConsent : public LuaRestoreView
   {
   protected:

@@ -42,15 +42,21 @@ namespace scfa::predict_replay
 
     constexpr double kPi = std::numbers::pi_v<double>;
     constexpr double kRadToDeg = 180.0 / kPi;
-    // Matches `DisplayModel.cpp` / `wld_SkewRateAdjustBase` / `wld_SkewRateAdjustMax`.
+    /**
+     * Matches `DisplayModel.cpp` / `wld_SkewRateAdjustBase` / `wld_SkewRateAdjustMax`.
+     */
     constexpr double kSkewBase = 1.03;
     constexpr double kSkewMax = 1.15;
-    // Matches `NetworkSimDriver.h:372` and `NetworkSimDriver.cpp:906-907`.
+    /**
+     * Matches `NetworkSimDriver.h:372` and `NetworkSimDriver.cpp:906-907`.
+     */
     constexpr std::size_t kLeadWindow = 32;
     constexpr std::int32_t kLeadSettleTicks = 5;
     constexpr std::int32_t kLeadFarBeats = 3;
 
-    // Numeric enum values matching `src/moho/command/SSTICommandIssueData.h` and `src/moho/ai/EAiTargetType.h`.
+    /**
+     * Numeric enum values matching `src/moho/command/SSTICommandIssueData.h` and `src/moho/ai/EAiTargetType.h`.
+     */
     constexpr std::int32_t kTargetEntity = 0x1;
     constexpr std::int32_t kTargetGround = 0x2;
 
@@ -68,16 +74,18 @@ namespace scfa::predict_replay
     constexpr std::int32_t kCmdAggressiveMove = 0x23;
     constexpr std::int32_t kCmdFormAggressiveMove = 0x24;
 
-    // Reaction & artifact thresholds (documented here for reproducibility).
-    // - Move reaction: from command send time `S` to first advancing display tick where a stationary unit
-    //   (`baseSpeed < 0.05 u/beat`) moves >= 0.08 u or turns >= 5 deg toward the target, or an already-moving
-    //   unit changes velocity vector by >= max(0.05, 0.2 * baseSpeed) or turns >= 8 deg toward the target.
-    // - Stop reaction: for units moving at >= 0.05 u/beat at send time `S`, first advancing display tick where
-    //   displayed speed drops to <= 0.75 * baseSpeed (or < 0.02 u/beat).
-    // - Slide: strictly `groundFollow && !hover && !reversing` with step >= 0.03 u and |angle(step, fwd)| > 20 deg.
-    // - Back: step >= 0.03 u moving opposite to truth velocity (`dot < -0.2`) or reversing direction against prior
-    //   displayed step (`dot < -0.3`) while truth did not reverse.
-    // - Turn violation: strictly `turnRateDegrees > 0` with `|dYawDeg| > turnRate * dt + 0.5 deg`.
+    /**
+     * Reaction & artifact thresholds (documented here for reproducibility).
+     * - Move reaction: from command send time `S` to first advancing display tick where a stationary unit
+     *   (`baseSpeed < 0.05 u/beat`) moves >= 0.08 u or turns >= 5 deg toward the target, or an already-moving
+     *   unit changes velocity vector by >= max(0.05, 0.2 * baseSpeed) or turns >= 8 deg toward the target.
+     * - Stop reaction: for units moving at >= 0.05 u/beat at send time `S`, first advancing display tick where
+     *   displayed speed drops to <= 0.75 * baseSpeed (or < 0.02 u/beat).
+     * - Slide: strictly `groundFollow && !hover && !reversing` with step >= 0.03 u and |angle(step, fwd)| > 20 deg.
+     * - Back: step >= 0.03 u moving opposite to truth velocity (`dot < -0.2`) or reversing direction against prior
+     *   displayed step (`dot < -0.3`) while truth did not reverse.
+     * - Turn violation: strictly `turnRateDegrees > 0` with `|dYawDeg| > turnRate * dt + 0.5 deg`.
+     */
     constexpr double kStationarySpeed = 0.05;
     constexpr double kMoveReactDisp = 0.08;
     constexpr double kMoveReactYawDeg = 5.0;
@@ -754,7 +762,9 @@ namespace scfa::predict_replay
       return out;
     }
 
-    /** Forward XZ vector from quaternion (w, x, y, z) matching Moho/FA (+Z forward). */
+    /**
+     * Forward XZ vector from quaternion (w, x, y, z) matching Moho/FA (+Z forward).
+     */
     [[nodiscard]] std::array<double, 2> ForwardXZ(
       const SSynthTransform& at
     ) noexcept
@@ -1073,8 +1083,10 @@ namespace scfa::predict_replay
       return static_cast<double>(cur) + rem;
     }
 
-    // Same conversion using ONLY pause history the predictor already received (`predictor.GameBeat`), so querying
-    // `predictor.RawAt` never jumps across an unreceived future pause and accidentally extrapolates hundreds of beats.
+    /**
+     * Same conversion using ONLY pause history the predictor already received (`predictor.GameBeat`), so querying
+     * `predictor.RawAt` never jumps across an unreceived future pause and accidentally extrapolates hundreds of beats.
+     */
     [[nodiscard]] double GameLeadToPredictorRealBeat(
       const COwnUnitPredictor& predictor,
       const std::int32_t displayBeat,

@@ -14,7 +14,9 @@
 namespace
 {
   int gValue = 0;
-  // Each call of the function: its arguments, and the variable's value at that moment.
+  /**
+   * Each call of the function: its arguments, and the variable's value at that moment.
+   */
   std::vector<std::string> gCalls;
 
   void Record(

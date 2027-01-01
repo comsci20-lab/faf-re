@@ -6,6 +6,7 @@ Each switch with the first sentence of its row. The whole row, with its measurem
 
 | Switch | What it does |
 |---|---|
+| `dbg_FrameSampler` | A frame of this many milliseconds and more is looked into: a thread samples the main thread's call stack about once a millisecond, and the log says which functions the samples were in (`[FRAMESAMPLE]`), for the longest ...<br><sub>Default: 0 · At start: `/con`, and Options > Video > Log the cause of stutter (On sets 25) · Applies: live</sub> |
 | `dbg_RulesTraceAlways` | 1 writes the rules checksum's text trace to a temporary file at every session start (13.5 MB, about 0.23 s), as before<br><sub>Default: 0 · At start: `/con` · Applies: session start</sub> |
 | `log_Background` | The `/log` file is written on a thread of its own: a message hands its text to the writer, which writes at once or within 100 ms<br><sub>Default: 1 · At start: `/con`, `/logsync` · Applies: at every flush (`/logsync`: the file stays in the logging thread)</sub> |
 | `sys_FastCores` | Android only: 1 runs the threads that draw and simulate on a phone's fast cores, every CPU but the slowest kind by the kernel's rating (`cpu_capacity`), where those are at least half of them, and leaves the other ...<br><sub>Default: 0 · At start: `/con` · Applies: within a second</sub> |

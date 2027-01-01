@@ -137,7 +137,9 @@ namespace
     EXPECT_TRUE(elsewhere);
   }
 
-  /** A job as small as a std::function keeps inside itself, and copies when it is moved (libc++). */
+  /**
+   * A job as small as a std::function keeps inside itself, and copies when it is moved (libc++).
+   */
   struct SmallJob
   {
     struct Record

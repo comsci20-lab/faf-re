@@ -11,14 +11,16 @@ namespace moho::render
 {
   namespace
   {
-    // The features the presets set, with the state key of Original, of Balanced and of High. Enhanced leaves each at
-    // the default it registers for the running API. High turns every addition on at its best look, short of the two
-    // costliest levels (the 4096 shadow map, every light of Ultra dynamic lights). Balanced stays as close to the
-    // shipped look as it can and keeps only what makes that look cleaner without changing it (anti-aliasing,
-    // sharpening, 4x texture filtering, the half-size water reflection, shadows that stop at hills) and the plain
-    // colour grade, which comes with the sharpening's pass and keeps the ground from looking grey; it turns off what
-    // changes the look or costs the most: the film grade (High), ambient occlusion, the wave simulation, the water's
-    // screen-space reflections, caustics and detail, the near shadow cascades, soft particles and the opt-in effects.
+    /**
+     * The features the presets set, with the state key of Original, of Balanced and of High. Enhanced leaves each at
+     * the default it registers for the running API. High turns every addition on at its best look, short of the two
+     * costliest levels (the 4096 shadow map, every light of Ultra dynamic lights). Balanced stays as close to the
+     * shipped look as it can and keeps only what makes that look cleaner without changing it (anti-aliasing,
+     * sharpening, 4x texture filtering, the half-size water reflection, shadows that stop at hills) and the plain
+     * colour grade, which comes with the sharpening's pass and keeps the ground from looking grey; it turns off what
+     * changes the look or costs the most: the film grade (High), ambient occlusion, the wave simulation, the water's
+     * screen-space reflections, caustics and detail, the near shadow cascades, soft particles and the opt-in effects.
+     */
     struct PresetChoice
     {
       std::string_view key;

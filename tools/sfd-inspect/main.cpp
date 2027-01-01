@@ -26,7 +26,9 @@
 
 using namespace moho::sfd;
 
-// The player reports to the game's log what nobody listens to; this program has no log.
+/**
+ * The player reports to the game's log what nobody listens to; this program has no log.
+ */
 namespace scfa
 {
   void Warnf(const char* fmt, ...);
@@ -53,7 +55,9 @@ namespace
     if (!success)
       throw std::runtime_error(message);
   }
-  // The process's private memory, its commit charge.
+  /**
+   * The process's private memory, its commit charge.
+   */
   std::size_t PrivateBytes()
   {
     PROCESS_MEMORY_COUNTERS counters{};

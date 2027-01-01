@@ -68,7 +68,9 @@ namespace
 {
   using namespace moho::perfpanel;
 
-  /** One frame as the engine makes it, with the mouse moved. True: the panel took the mouse. */
+  /**
+   * One frame as the engine makes it, with the mouse moved. True: the panel took the mouse.
+   */
   bool Frame()
   {
     NoteHeldByLimit();
@@ -136,7 +138,9 @@ namespace
     EXPECT_EQ(scfa::gal::gFrameCounters.displayWaitMs, 0.0f);
   }
 
-  /** The words by which a file of the engine goes round the hooks; empty: it does not. */
+  /**
+   * The words by which a file of the engine goes round the hooks; empty: it does not.
+   */
   [[nodiscard]] std::string WayRound(
     const std::string& text
   )

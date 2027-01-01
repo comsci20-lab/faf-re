@@ -16,6 +16,8 @@ add_executable(scfa_core_tests EXCLUDE_FROM_ALL
   ProbeWatchTests.cpp
   DiskWatchTests.cpp
   ResourceManagerTests.cpp
+  ReplaySourceTests.cpp
+  FreezeWatchTests.cpp # before the crash report's: after a fatal report the writer refuses every other
   CrashReportTests.cpp
   CommandLineRedactTests.cpp
   CrashUploadTests.cpp
@@ -25,6 +27,7 @@ add_executable(scfa_core_tests EXCLUDE_FROM_ALL
   LogTextQueueTests.cpp
   PaceLogTests.cpp
   HeapTests.cpp
+  MemoryRefusalTests.cpp
   FastCoresTests.cpp
   ConsoleTests.cpp
   LocFormatTests.cpp
@@ -36,9 +39,11 @@ add_executable(scfa_core_tests EXCLUDE_FROM_ALL
   FirstUseSettingsTests.cpp
   HitMarkOverlapsTests.cpp
   ListReadAheadTests.cpp
+  ShaderWorkersTests.cpp
   ThreadWorkTests.cpp
   GiveWayTests.cpp
   LoaderLiftWindowsTests.cpp
+  NtfsUpcaseWindowsTests.cpp
   ToolSampleTests.cpp
 )
 target_compile_definitions(scfa_core_tests PRIVATE "SCFA_SAMPLES_DIR=\"${PROJECT_SOURCE_DIR}/tests/samples\"")

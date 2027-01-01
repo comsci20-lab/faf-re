@@ -3,6 +3,7 @@
 #include "moho/sim/SyncWalkChunks.h"
 
 #include <array>
+#include <atomic>
 #include <cstring>
 #include <memory>
 #include <span>
@@ -46,7 +47,51 @@ namespace moho
     &sim_SyncWalkCheck
   );
 
-#if SCFA_ARCH_64BIT
+  bool sim_SkipUnreadSync = true;
+  TConVar<bool> gTConVar_sim_SkipUnreadSync(
+    "sim_SkipUnreadSync",
+    "Headless only, when nothing it was asked for reads them: a beat's packet gets no unit, entity and order records, "
+    "and nothing works out who sees which decal (64-bit; same sim).",
+    &sim_SkipUnreadSync
+  );
+
+  namespace
+  {
+    std::atomic<bool> sSyncRecordsRead{true};
+  }
+
+  void SYNC_SetRecordsRead(
+    const bool read
+  ) noexcept
+  {
+    sSyncRecordsRead.store(read, std::memory_order_relaxed);
+  }
+
+  bool SYNC_RecordsRead() noexcept
+  {
+    return sSyncRecordsRead.load(std::memory_order_relaxed);
+  }
+
+#if SCFA_ARCH_64BIT // sim_SyncWalkChunks
+  std::int32_t SettleDirtyEntities(
+    Sim& sim
+  )
+  {
+    constexpr std::size_t kAhead = 8u;
+    const std::span<Entity* const> entities = sim.mDirtyOrder.Entries(); // leaving only empties an entity's place
+    std::int32_t visited = 0;
+    for (std::size_t index = 0; index < entities.size(); ++index) {
+      if (index + kAhead < entities.size() && entities[index + kAhead] != nullptr) {
+        __builtin_prefetch(&entities[index + kAhead]->mQueueRelinkBlocked);
+      }
+      if (Entity* const entity = entities[index]; entity != nullptr) {
+        entity->SettleUnsynced();
+        ++visited;
+      }
+    }
+    return visited;
+  }
+
   namespace
   {
     constexpr std::size_t kGrain = 64u;
@@ -62,7 +107,9 @@ namespace moho
     };
     using SLaneCounts = std::array<std::uint32_t, LANE_Count>;
 
-    /// The records of one unit whose `Sync` touched nothing but itself.
+    /**
+     * The records of one unit whose `Sync` touched nothing but itself.
+     */
     struct SRecord
     {
       const SSTIUnitVariableData* mUnitData;
@@ -73,7 +120,9 @@ namespace moho
       bool mEntityShort;
     };
 
-    /// A run of records with no other entity's in between, and the entity to sync after it (null: the chunk ends).
+    /**
+     * A run of records with no other entity's in between, and the entity to sync after it (null: the chunk ends).
+     */
     struct SStretch
     {
       Entity* mNext;
@@ -92,7 +141,9 @@ namespace moho
       SLaneCounts mCounts; // records of its stretches, and room for one of each kind per entity synced after one
     };
 
-    // Kept from packet to packet: the records of chunk c start at c * kGrain, its stretches at c * (kGrain + 1).
+    /**
+     * Kept from packet to packet: the records of chunk c start at c * kGrain, its stretches at c * (kGrain + 1).
+     */
     std::vector<SRecord> sRecords;
     std::vector<SStretch> sStretches;
     std::vector<SChunk> sChunks;
@@ -223,7 +274,9 @@ namespace moho
       records.reserve(records.size() + count);
     }
 
-    /// sim_SyncWalkCheck: what an entity of the dirty list was before the walk.
+    /**
+     * sim_SyncWalkCheck: what an entity of the dirty list was before the walk.
+     */
     struct SExpected
     {
       Entity* mEntity;
@@ -269,7 +322,9 @@ namespace moho
       }
     }
 
-    /// The first difference between a unit's short record and one made from the unit now.
+    /**
+     * The first difference between a unit's short record and one made from the unit now.
+     */
     [[nodiscard]] const char* ShortUnitDifference(
       const SSTIUnitHotData& sent,
       const SSTIUnitVariableData& data
@@ -302,7 +357,9 @@ namespace moho
         : nullptr;
     }
 
-    /// Walks the packet's four lanes with the dirty list as it was before the walk.
+    /**
+     * Walks the packet's four lanes with the dirty list as it was before the walk.
+     */
     void CheckPacket(
       const SSyncData& syncData
     )

@@ -14,11 +14,17 @@ local said = setmetatable({}, {__mode = 'k'})
 
 --- `control` was opened, and covers its own box; or the box `covers(control)` gives, left, top, right and bottom.
 --- `window`: it is a window of FAF's that the player may keep open. `noMenu`: keep game fingers over it (minimap).
-function Add(control, covers, window, noMenu)
-    said[control] = {covers = covers or false, window = window or false, noMenu = noMenu or false}
+--- `through`: Griff's pieces stay in view under it, as it is for arranging them (hud/editor.lua).
+function Add(control, covers, window, noMenu, through)
+    said[control] = {covers = covers or false, window = window or false, noMenu = noMenu or false,
+        through = through or false}
 end
 
-local function OwnBox(control)
+--- Where a control is on the screen, which is not where its layout has it once the player placed it (hud/places.lua).
+function OnScreen(control)
+    if control.GetScreenRect then
+        return control:GetScreenRect()
+    end
     return control.Left(), control.Top(), control.Right(), control.Bottom()
 end
 
@@ -59,8 +65,8 @@ end
 
 local function AppendOpenBoxes(boxes, windows, skipNoMenu)
     for control, opened in said do
-        if (not skipNoMenu or not opened.noMenu) and Shows(control) then
-            local ok, left, top, right, bottom = pcall(opened.covers or OwnBox, control)
+        if (skipNoMenu and not opened.noMenu or not skipNoMenu and not opened.through) and Shows(control) then
+            local ok, left, top, right, bottom = pcall(opened.covers or OnScreen, control)
             if ok and right > left and bottom > top then
                 table.insert(boxes, left)
                 table.insert(boxes, top)

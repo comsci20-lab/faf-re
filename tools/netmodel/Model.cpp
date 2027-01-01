@@ -50,7 +50,9 @@ namespace scfa::netmodel
       }
     }
 
-    /** The numbers of a list; what is none is left out. */
+    /**
+     * The numbers of a list; what is none is left out.
+     */
     std::vector<double> NumbersOf(
       const std::string& text,
       const char separator
@@ -88,7 +90,9 @@ namespace scfa::netmodel
       return sum;
     }
 
-    /** How many beats a lag is, at least one. */
+    /**
+     * How many beats a lag is, at least one.
+     */
     std::size_t BeatsOf(
       const double lag
     )
@@ -271,7 +275,9 @@ namespace scfa::netmodel
 
   namespace
   {
-    /** The chance that copy k is lost when the ones before it were. */
+    /**
+     * The chance that copy k is lost when the ones before it were.
+     */
     double LossOfCopy(
       const Link& link,
       const Copies& copies,
@@ -417,10 +423,14 @@ namespace scfa::netmodel
      */
     constexpr double kNativeLinkDatagramsPerS = 106.0;
 
-    /** Ticks between the sim's full Lua collections (SimTick.cpp: `mCurTick % 70`). */
+    /**
+     * Ticks between the sim's full Lua collections (SimTick.cpp: `mCurTick % 70`).
+     */
     constexpr std::size_t kGcEveryBeats = 70;
 
-    /** A console variable of the run, a text or a number. */
+    /**
+     * A console variable of the run, a text or a number.
+     */
     double ConsoleValue(
       const JsonNode& run,
       const char* const name,
@@ -566,7 +576,12 @@ namespace scfa::netmodel
     // every 50 ms (the peer's beats and its acks of ours), so 25 ms on average after that.
     const double maskFrom = 3.0 * kBeatMs + link.RoundTrip() + ack;
     for (std::uint32_t i = 0; i < 12; ++i) {
-      const double gap = i == 0 && shipped.fast ? std::fmax(shipped.fastPings * ping, 10.0) : resend(i);
+      double gap = resend(i);
+      if (i == 0 && shipped.fast) {
+        // A peer whose acks come as late as the shipped game's gets time for them (CNetUDPConnection::PatientResendMs).
+        const double patient = shipped.fastAck < shipped.ackDelay ? 0.0 : std::fmin(ping + shipped.ackDelay + 5.0, gap);
+        gap = std::fmax(std::fmax(shipped.fastPings * ping, 10.0), patient);
+      }
       double next = t + gap;
       if (shipped.fast) {
         next = std::fmin(next, std::fmax(t + std::fmax(link.RoundTrip(), 5.0), maskFrom) + 25.0);
@@ -819,7 +834,9 @@ namespace scfa::netmodel
 
   namespace
   {
-    /** Share of values in [e0, e1), [e1, e2), ..., [e_last, inf). */
+    /**
+     * Share of values in [e0, e1), [e1, e2), ..., [e_last, inf).
+     */
     std::vector<double> Bands(
       const std::vector<double>& values,
       const std::vector<double>& edges
@@ -1258,7 +1275,9 @@ namespace scfa::netmodel
     constexpr double kServerPayload = 1168.0;       // a datagram's 1,200 bytes less the channel's header and tag
     constexpr double kServerOverhead = 32.0 + 28.0; // the channel's header and tag, and IP and UDP
 
-    /** Counts of the last SimulateViews, for the diagnostics. */
+    /**
+     * Counts of the last SimulateViews, for the diagnostics.
+     */
     struct WireCounts
     {
       std::size_t lostByDistance = 0;
@@ -1291,7 +1310,9 @@ namespace scfa::netmodel
     };
     thread_local WireTimers gTimers;
 
-    /** Acklam's rational approximation of the inverse normal CDF (good to 1e-9). */
+    /**
+     * Acklam's rational approximation of the inverse normal CDF (good to 1e-9).
+     */
     double InverseNormal(
       const double p
     )
@@ -1344,7 +1365,9 @@ namespace scfa::netmodel
       return InverseNormal(Within(rng.Unit(), 1e-9, 1.0 - 1e-9));
     }
 
-    /** The mean of the logarithms of view sizes whose own mean is `view`. */
+    /**
+     * The mean of the logarithms of view sizes whose own mean is `view`.
+     */
     double MeanLog(
       const double view,
       const double sigma
@@ -1353,7 +1376,9 @@ namespace scfa::netmodel
       return std::log(std::fmax(view, 1.0)) - sigma * sigma / 2.0;
     }
 
-    /** One wire's Gilbert-Elliott chain. */
+    /**
+     * One wire's Gilbert-Elliott chain.
+     */
     struct Chain
     {
       Chain(
@@ -1383,7 +1408,9 @@ namespace scfa::netmodel
       bool independent;
     };
 
-    /** How far behind a datagram may be before it counts as lost, by distance and by time (NetChannel::DetectLoss). */
+    /**
+     * How far behind a datagram may be before it counts as lost, by distance and by time (NetChannel::DetectLoss).
+     */
     struct Allowance
     {
       std::uint32_t persist = 0; // ChannelConfig::reorderPersist
@@ -1392,7 +1419,9 @@ namespace scfa::netmodel
       std::size_t distance = 3;
       std::uint32_t lostSinceSpurious = 0;
 
-      /** One more datagram counted lost; enough of them with none spurious put the allowance back to its start. */
+      /**
+       * One more datagram counted lost; enough of them with none spurious put the allowance back to its start.
+       */
       void NoteLost()
       {
         if (persist == 0) {
@@ -2003,7 +2032,9 @@ namespace scfa::netmodel
 
   namespace
   {
-    /** SimulateViews as the client's display showed it, and each real beat's delay to the screen. */
+    /**
+     * SimulateViews as the client's display showed it, and each real beat's delay to the screen.
+     */
     struct DisplayRun
     {
       DisplayFigures figures;
@@ -2174,7 +2205,9 @@ namespace scfa::netmodel
       return all;
     }
 
-    /** P(Bin(n, p) >= k), summed in logs. */
+    /**
+     * P(Bin(n, p) >= k), summed in logs.
+     */
     double BinomialAtLeast(
       const std::uint32_t n,
       const double p,
@@ -2205,7 +2238,9 @@ namespace scfa::netmodel
       double weight = 0.0;
     };
 
-    /** How many datagrams a view takes, by the log-normal size the server's views have: (datagrams, weight). */
+    /**
+     * How many datagrams a view takes, by the log-normal size the server's views have: (datagrams, weight).
+     */
     std::vector<Weighted> ViewDatagrams(
       const Server& s
     )
@@ -2228,7 +2263,9 @@ namespace scfa::netmodel
       return out;
     }
 
-    /** P(a run of lost datagrams is r long), geometric with mean b: (1 - 1/b)^(r - 1) / b, up to 60. */
+    /**
+     * P(a run of lost datagrams is r long), geometric with mean b: (1 - 1/b)^(r - 1) / b, up to 60.
+     */
     std::vector<Weighted> RunLengths(
       const Link& link
     )
@@ -2371,7 +2408,9 @@ namespace scfa::netmodel
       return d;
     }
 
-    /** An order's way up, then its wait for the next tick and for the frame. */
+    /**
+     * An order's way up, then its wait for the next tick and for the frame.
+     */
     Dist WithTickAndFrame(
       const Dist& up
     )

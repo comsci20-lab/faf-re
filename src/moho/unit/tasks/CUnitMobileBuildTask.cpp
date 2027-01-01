@@ -152,7 +152,9 @@ namespace
     return blueprint->GetSkirtRect(moho::SCoordsVec2{placementPosition.x, placementPosition.z});
   }
 
-  /** The props over the footprint of a building at `position`. */
+  /**
+   * The props over the footprint of a building at `position`.
+   */
   void CollectPropsOnPlace(
     scfa::core::FastVectorN<moho::CollisionResult, 10>& collisions,
     const moho::Sim& sim,

@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <deque>
 #include <limits>
+#include <numeric>
 #include <vector>
 
 #include "remote/client/BeatClock.h"
@@ -17,10 +19,13 @@ namespace scfa::remote::client
 {
   namespace
   {
-    // `wld_SkewRateAdjustBase` and `wld_SkewRateAdjustMax`'s defaults (RuntimeTuningGlobals.cpp).
+    /**
+     * `wld_SkewRateAdjustBase` and `wld_SkewRateAdjustMax`'s defaults (RuntimeTuningGlobals.cpp).
+     */
     constexpr double kSkewBase = 1.03;
     constexpr double kSkewMax = 1.15;
     constexpr double kBeatSeconds = 0.1; // speed 0
+    constexpr std::size_t kClockFrames = 10;
   } // namespace
 
   SDisplayRun RunDisplayModel(
@@ -28,7 +33,9 @@ namespace scfa::remote::client
     const EDisplayPolicy policy,
     const SInterpConfig& config,
     const double frameSeconds,
-    const bool followPace
+    const bool followPace,
+    const std::span<const SLongFrame> longFrames,
+    const bool linkThread
   )
   {
     SDisplayRun run;
@@ -42,6 +49,7 @@ namespace scfa::remote::client
       master.adaptive = false;
       master.floorBeats = 1;
       master.synthBeats = 0;
+      master.catchUpBeats = 0;
       buffer.Configure(master);
     } else {
       buffer.Configure(config);
@@ -63,8 +71,26 @@ namespace scfa::remote::client
     bool stalling = false;
     double stallStart = 0.0;
     double targetSum = 0.0;
-    std::uint64_t advanced = 0; // this frame's beats with display time
-    std::uint64_t real = 0;     // and its views' beats
+    std::uint64_t advanced = 0;  // this frame's beats with display time
+    std::uint64_t real = 0;      // and its views' beats
+    double frame = frameSeconds; // how long the frame before this one took
+    std::size_t nextLong = 0;
+    std::deque<double> frames{frameSeconds};
+    const auto endFrame = [&] {
+      frame = frameSeconds;
+      if (nextLong < longFrames.size() && longFrames[nextLong].atSeconds <= now) {
+        frame = longFrames[nextLong++].seconds;
+      }
+      now += frame;
+      frames.push_back(frame);
+      if (frames.size() > kClockFrames) {
+        frames.pop_front();
+      }
+    };
+    // `CScApp`'s clock in a server game: the mean of the last frames, so a long one is made up for over the next few.
+    const auto clockStep = [&] {
+      return std::accumulate(frames.begin(), frames.end(), 0.0) / static_cast<double>(frames.size());
+    };
 
     const auto take = [&](const CDisplayClock::SItem& item) {
       clock.OnShown(static_cast<std::uint32_t>(item.stamp.beat));
@@ -90,7 +116,13 @@ namespace scfa::remote::client
     while (now <= end) {
       while (next < arrivals.size() && arrivals[next].localSeconds <= now) {
         const SViewArrival& arrival = arrivals[next++];
-        display.OnView(arrival.beat, arrival.serverSeconds, arrival.localSeconds, arrival.ticked);
+        display.OnView(
+          arrival.beat,
+          arrival.serverSeconds,
+          linkThread ? arrival.localSeconds : now,
+          arrival.ticked,
+          linkThread ? 0.0 : frame
+        );
         clock.OnFrame(
           static_cast<std::uint32_t>(arrival.beat),
           0,
@@ -102,7 +134,7 @@ namespace scfa::remote::client
       if (!started) {
         // `WLD_DoInitializing`: the first beat, as soon as there is one.
         started = display.Start(now, policy != EDisplayPolicy::Master, take);
-        now += frameSeconds;
+        endFrame();
         continue;
       }
 
@@ -113,7 +145,10 @@ namespace scfa::remote::client
       const double rate = std::clamp(std::pow(kSkewBase, -speed), 1.0 / kSkewMax, kSkewMax) * pace;
       advanced = 0;
       real = 0;
-      const bool wanted = display.Frame(now, rate * frameSeconds / kBeatSeconds, take);
+      const bool wanted = display.Frame(now, rate * clockStep() / kBeatSeconds, take);
+      if (display.CaughtUp()) {
+        frames.clear();
+      }
 
       if (wanted) {
         ++run.stallFrames;
@@ -135,7 +170,7 @@ namespace scfa::remote::client
       const std::int32_t target = policy == EDisplayPolicy::Master ? 1 : buffer.TargetDepth();
       targetSum += static_cast<double>(target);
       run.mostTarget = std::max(run.mostTarget, target);
-      now += frameSeconds;
+      endFrame();
     }
     if (stalling) {
       run.stallSeconds += now - stallStart;

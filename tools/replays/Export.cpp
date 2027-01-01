@@ -32,7 +32,9 @@ namespace scfa::replays
       return Api(options.Has("--token") ? PathOf(options.Get("--token")) : InCheckout("tmp/claude/faf_api_token.json"));
     }
 
-    /** The one that a game names under <name>, or null. */
+    /**
+     * The one that a game names under <name>, or null.
+     */
     JsonNode Related(
       const JsonNode& game,
       const std::string& name

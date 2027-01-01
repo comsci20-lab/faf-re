@@ -34,7 +34,9 @@ desyncs of the report is refused. Each chart is written twice, for the light and
 
     // ---- Numbers ----
 
-    /** 43,091 */
+    /**
+     * 43,091
+     */
     std::string Grouped(
       long long number
     )
@@ -83,7 +85,9 @@ desyncs of the report is refused. Each chart is written twice, for the light and
       std::string_view aqua;
       std::string_view yellow;
 
-      /** The colour of a cause, by its name in the file. */
+      /**
+       * The colour of a cause, by its name in the file.
+       */
       [[nodiscard]] std::string_view Named(
         std::string_view colour
       ) const
@@ -141,7 +145,9 @@ desyncs of the report is refused. Each chart is written twice, for the light and
       return out;
     }
 
-    /** How a text stands: its size, whether it is bold, and what of it is at its place. */
+    /**
+     * How a text stands: its size, whether it is bold, and what of it is at its place.
+     */
     struct Style
     {
       int size = 13;
@@ -214,7 +220,9 @@ desyncs of the report is refused. Each chart is written twice, for the light and
         );
       }
 
-      /** The end of a bar: round where the bar ends, and square at the line that it starts from. */
+      /**
+       * The end of a bar: round where the bar ends, and square at the line that it starts from.
+       */
       void BarEnd(
         double x,
         double y,
@@ -289,7 +297,9 @@ desyncs of the report is refused. Each chart is written twice, for the light and
       double width = 0;
     };
 
-    /** One whole as a bar of blocks. Returns where each block is. */
+    /**
+     * One whole as a bar of blocks. Returns where each block is.
+     */
     std::vector<Span> DrawBlocks(
       Svg& svg,
       double width,
@@ -330,7 +340,9 @@ desyncs of the report is refused. Each chart is written twice, for the light and
       long long played = 0; ///< with the errors
     };
 
-    /** The replays of one line of a chart: those with as many players, or as long a game. */
+    /**
+     * The replays of one line of a chart: those with as many players, or as long a game.
+     */
     struct Row
     {
       std::string label;
@@ -346,7 +358,9 @@ desyncs of the report is refused. Each chart is written twice, for the light and
       std::string color;
     };
 
-    /** What a person wrote about the run. */
+    /**
+     * What a person wrote about the run.
+     */
     struct About
     {
       std::string run;
@@ -423,7 +437,9 @@ desyncs of the report is refused. Each chart is written twice, for the light and
 
     constexpr int kWidth = 880;
 
-    /** All replays that were played, and below them, larger, the ones that did not pass. */
+    /**
+     * All replays that were played, and below them, larger, the ones that did not pass.
+     */
     std::string Overview(
       const Theme& theme,
       const About& about,

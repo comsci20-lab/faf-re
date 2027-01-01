@@ -41,6 +41,7 @@
 #include "moho/unit/core/UnitWeakPtrReflection.h"
 #include "moho/unit/core/SUnitConstructionParams.h"
 #include "moho/unit/core/Unit.h"
+#include "moho/unit/UnitTickStamps.h"
 
 using namespace moho;
 
@@ -221,8 +222,10 @@ namespace
     return sType;
   }
 
-  // The serializer works on the `Broadcaster` secondary base. So this is a base
-  // cast, not pointer arithmetic -- let the compiler compute the adjustment.
+  /**
+   * The serializer works on the `Broadcaster` secondary base. So this is a base
+   * cast, not pointer arithmetic -- let the compiler compute the adjustment.
+   */
   [[nodiscard]] void* BroadcasterSubobjectPtr(
     CUnitCommand* const command
   ) noexcept
@@ -414,12 +417,10 @@ CUnitCommand::CUnitCommand(
 {}
 
 /**
- * Initializes one command from issue payload lanes, updates sim command
- * digest/counter state, and links coordinating-order relationships, using the
- * resolved command id passed by command-db allocation paths.
+ * Initializes one command from issue payload lanes, updates sim command digest/counter state, and links
+ * coordinating-order relationships, using the resolved command id passed by command-db allocation paths. A command is a
+ * script object with its own Lua self, and that is what every `IssueXxx` binding hands back to Lua.
  */
-// A command is a script object with its own Lua self, and that is what every
-// `IssueXxx` binding hands back to Lua.
 CUnitCommand::CUnitCommand(
   Sim* const sim,
   const SSTICommandIssueData& issueData,
@@ -750,6 +751,7 @@ void CUnitCommand::RemoveUnit(
       CountedObject* formationObject = static_cast<CountedObject*>(mFormationInstance);
       ReleaseIntrusiveRefcountedObject(formationObject);
       mFormationInstance = nullptr;
+      UNIT_NoteInputObject(this);
     }
   }
 
@@ -775,6 +777,7 @@ void CUnitCommand::RemoveUnit(
       CountedObject* formationObject = static_cast<CountedObject*>(mFormationInstance);
       ReleaseIntrusiveRefcountedObject(formationObject);
       mFormationInstance = nullptr;
+      UNIT_NoteInputObject(this);
     }
   }
 }
@@ -805,6 +808,7 @@ void CUnitCommand::FormRemoveUnit(
   CountedObject* formationObject = static_cast<CountedObject*>(formationInstance);
   ReleaseIntrusiveRefcountedObject(formationObject);
   command->mFormationInstance = nullptr;
+  UNIT_NoteInputObject(command);
 }
 
 /**
@@ -973,6 +977,7 @@ void CUnitCommand::Move(
   }
 
   AssignFormationInstanceRef(command->mFormationInstance, newFormation);
+  UNIT_NoteInputObject(command);
   if (command->mFormationInstance != nullptr) {
     command->mFormationInstance->SetScale(command->mConstDat.unk1);
   }
@@ -1081,6 +1086,7 @@ CUnitCommand::~CUnitCommand()
  */
 void CUnitCommand::DestroyInternal()
 {
+  UNIT_NoteInputObject(this);
   // The ferry beacon this command spawned. The overlay this replaced
   // read the lane as a `WeakPtr<Entity>`, which handed `Destroy` the `Unit`
   // address itself, eight bytes short of the `Entity` subobject.
@@ -1161,6 +1167,10 @@ void CUnitCommand::RefreshPublishedCommandEvent(
     return;
   }
 
+  if (syncData == nullptr) {
+    return; // sim_SkipUnreadSync: the rest only describes the command to a client
+  }
+
   publishedUnitEntityIds.clear();
   for (Entity* const entry : mUnitSet.mVec) {
     Unit* const unit = static_cast<Unit*>(entry);
@@ -1197,10 +1207,6 @@ void CUnitCommand::RefreshPublishedCommandEvent(
 }
 
 /**
- * Adds a one-way coordinating-order link from this command to `other` when
- * command types are compatible.
- */
-/**
  * see the declaration. The construction payload comes from the layer-0 `SUnitConstructionParams` constructor, which
  * yields identity orientation, the caller position, no link source, `mComplete = 1` and `mFixElevation = 0`.
  */
@@ -1222,6 +1228,10 @@ Unit* CUnitCommand::CreateFerryBeacon(
   return command.mUnit.GetObjectPtr();
 }
 
+/**
+ * Adds a one-way coordinating-order link from this command to `other` when
+ * command types are compatible.
+ */
 void CUnitCommand::CoordinateWith(
   CUnitCommand* const other
 )

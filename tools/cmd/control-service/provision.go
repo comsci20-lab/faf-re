@@ -323,7 +323,7 @@ func (pv *provisioner) regionHosts(region string) []regionHost {
 		}
 		rh := regionHost{name: h.Name, made: strings.HasPrefix(h.Name, pv.cfg.Prefix) && p.h.cfg.Operator == provisionedOperator,
 			reachable: h.Reachable, games: h.PoolGames + h.PoolQueued + h.Lobbies, version: h.GameVersion}
-		if h.PlayerHosting {
+		if h.PlayerHosting && pv.s.takesGames(h.Name) {
 			rh.free = max(h.PoolMaxGames-h.PoolGames-h.PoolQueued, 0)
 		}
 		out = append(out, rh)

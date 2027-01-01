@@ -5,19 +5,22 @@
 #include <string>
 #include <concepts>
 #include <type_traits>
+#include "legacy/math/X87Math.h"
 #include "lua/LuaRuntimeTypes.h"
 
-/// Added in our engine implementation (replay keyframes), see LuaObject.cpp.
+/**
+ * Added in our engine implementation (replay keyframes), see LuaObject.cpp.
+ */
 extern "C" void lua_collectkeepingweaktables(lua_State* state);
 
 extern "C" {
 /**
  * Added in our engine implementation, headless `--bone-stats` (dedicated-server plan
- * WP8.5): when set, `luaD_precall` calls it with every C function it is about to run.
- * Null in the game.
+ * WP8.5): while it is set, it is called with every C function that a script is about to
+ * run. Null in the game, where nothing asks for it.
  */
 using LuaCFunctionCallHook = void (*)(int (*function)(lua_State*));
-extern LuaCFunctionCallHook gLuaCFunctionCallHook;
+void LUA_SetCFunctionCallHook(LuaCFunctionCallHook hook) noexcept;
 }
 
 namespace scfa
@@ -431,6 +434,11 @@ namespace LuaPlus
     [[nodiscard]] const TObject* RawSlotByName(const char* name) const;
 
     /**
+     * Added in our engine implementation: `RawSlotByName` for a table that has no LuaObject.
+     */
+    [[nodiscard]] static const TObject* RawSlotByName(lua_State* state, Table* table, const char* name);
+
+    /**
      * Looks up a string key in a table object using the VM's interned-string
      * table path, then returns the raw table slot value as a LuaObject.
      */
@@ -597,9 +605,6 @@ namespace LuaPlus
     [[nodiscard]] scfa::RRef GetUserData() const;
 
     /**
-     * Value getters
-     */
-    /**
      * Validates bound state ownership, raises Lua type error for non-nil/non-boolean
      * lanes, and returns Lua truthiness for nil/boolean payloads.
      */
@@ -743,7 +748,9 @@ namespace LuaPlus
      */
     explicit LuaState(LuaState* parentState);
 
-    /// Selects the constructor that leaves the wrapper unbound.
+    /**
+     * Selects the constructor that leaves the wrapper unbound.
+     */
     enum Unbound
     {
       UNBOUND
@@ -809,8 +816,10 @@ namespace LuaPlus
     [[nodiscard]]
     LuaObject GetGlobals();
 
-    /// Added in our engine implementation (lua_FastFactoryLookup): `globals[name][index]` read raw; null when the name
-    /// is not interned, `globals[name]` is no table or the slot is nil.
+    /**
+     * Added in our engine implementation (lua_FastFactoryLookup): `globals[name][index]` read raw; null when the name
+     * is not interned, `globals[name]` is no table or the slot is nil.
+     */
     [[nodiscard]] const TObject* RawGlobalIndexSlot(const char* name, int32_t index) const;
 
     /**
@@ -1519,7 +1528,7 @@ namespace LuaPlus
       PushStack(activeState);
       objectArg.PushStack(activeState);
       lua_call(activeState, 1, 1);
-      const int result = static_cast<int>(lua_tonumber(activeState, -1));
+      const int result = fa::TruncateToInt(lua_tonumber(activeState, -1));
       return result;
     }
 

@@ -19,7 +19,9 @@ namespace scfa::netlink
       NoRelay,   // host and reflexive candidates only, whatever the attempt count
     };
     Mode mode = Mode::Auto;
-    // With RelayOnly: only this TURN server's relay ("host:port"); empty: any of them.
+    /**
+     * With RelayOnly: only this TURN server's relay ("host:port"); empty: any of them.
+     */
     std::string turnServer;
 
     bool operator==(
@@ -30,7 +32,9 @@ namespace scfa::netlink
     }
   };
 
-  // "auto", "relay only", "relay via host:port", "no relay".
+  /**
+   * "auto", "relay only", "relay via host:port", "no relay".
+   */
   [[nodiscard]] inline std::string PathChoiceText(
     const PathChoice& choice
   )

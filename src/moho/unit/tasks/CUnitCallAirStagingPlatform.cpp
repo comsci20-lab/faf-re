@@ -23,19 +23,23 @@
 
 namespace
 {
-  // Air-staging-call uses four 64-bit state-vector lanes on the owning unit:
-  //   bit  7  (0x0000000000000080) = UNITSTATE_WaitingForTransport
-  //   bit  8  (0x0000000000000100) = UNITSTATE_TransportLoading
-  //   bit 32  (0x0000000100000000) = UNITSTATE_ForceSpeedThrough
-  //   bit 35  (0x0000000800000000) = UNITSTATE_LandingOnPlatform
-  // The ctor and Execute() previously referred to bit 8 as `TaskPending` and
-  // bit 35 as `AirStagingPending`; the canonical enum names are kept as the
-  // primary constants below to match the rest of the unit-task subsystem.
+  /**
+   * Air-staging-call uses four 64-bit state-vector lanes on the owning unit:
+   *   bit  7  (0x0000000000000080) = UNITSTATE_WaitingForTransport
+   *   bit  8  (0x0000000000000100) = UNITSTATE_TransportLoading
+   *   bit 32  (0x0000000100000000) = UNITSTATE_ForceSpeedThrough
+   *   bit 35  (0x0000000800000000) = UNITSTATE_LandingOnPlatform
+   * The ctor and Execute() previously referred to bit 8 as `TaskPending` and
+   * bit 35 as `AirStagingPending`; the canonical enum names are kept as the
+   * primary constants below to match the rest of the unit-task subsystem.
+   */
   constexpr std::uint64_t kUnitStateMaskWaitingForTransport = 0x0000000000000080ull;
   constexpr std::uint64_t kUnitStateMaskTransportLoading = 0x0000000000000100ull;
   constexpr std::uint64_t kUnitStateMaskForceSpeedThrough = 0x0000000100000000ull;
   constexpr std::uint64_t kUnitStateMaskLandingOnPlatform = 0x0000000800000000ull;
-  // Back-compat aliases retained for unchanged ctor/Execute() bodies.
+  /**
+   * Back-compat aliases retained for unchanged ctor/Execute() bodies.
+   */
   constexpr std::uint64_t kUnitStateMaskTaskPending = kUnitStateMaskTransportLoading;
   constexpr std::uint64_t kUnitStateMaskAirStagingPending = kUnitStateMaskLandingOnPlatform;
 

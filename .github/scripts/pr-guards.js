@@ -7,7 +7,8 @@
 //
 // GUARDED(checks): two things need a maintainer's word when somebody without write access brings them.
 //   1. A change to an existing file of GUARDS: the checks themselves, the settings that decide speed and equal results,
-//      the references that results are compared with, the workflows.
+//      the references that results are compared with, the workflows. A new one too, but below tests/, where only those of
+//      SHOWN_WHEN_NEW count.
 //   2. An added line of SILENCERS anywhere: it switches a check off for one place.
 //   Why: https://github.com/Draiget/scfa-re/blob/master/docs/rules/a-change-to-a-check-needs-a-maintainer.md
 //   To accept: read those changes, then set the label `guards: accepted`. Only people who may triage can set it. A new
@@ -17,7 +18,9 @@ const ACCEPTED = 'guards: accepted';
 const TRUSTED = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
 // Whole folders, so that a file which comes later is guarded without an edit here.
-/** @type {[RegExp, string][]} */
+/**
+ * @type {[RegExp, string][]}
+ */
 const GUARDS = [
   [/^\.github\//, 'a workflow or a script of one'],
   [/^(cmake|launch)\/|^CMake(Presets\.json|Lists\.txt)$|^scfa(\.cmd)?$/, 'how the engine is built, checked and released'],
@@ -25,12 +28,19 @@ const GUARDS = [
   [/^tests\/((math_dump|replay_sets|x87_reference)\/|(?!.*(CMakeLists|README)\.txt$).*\.(txt|tsv|csv|json|sets|dat|bin)$)/, 'results that others are compared with'],
   [/^docs\/rules\//, 'a rule of the project'],
   [/^(tools|tests)\/plan\//, 'what says which checks a change needs'],
+  [/^(tools|tests)\/architecture-guard\//, 'what holds the modules to their architecture'],
+  [/(^|\/)architecture\.module$/, 'the architecture that a module declares'],
   [/^tools\/(parity-data|replay-parity|replays|sync-routing|linux)\//, 'what plays the recorded games, and with which compiler'],
   [/(^|\/)(\.clang-tidy|[._]clang-format|\.shellcheckrc|\.editorconfig|\.gitattributes|\.?ruff\.toml|pyproject\.toml)$/, 'the settings of a linter'],
 ];
 
+// Of these a new file below tests/ is shown too: it permits something, or stands in for a test that finds a fault.
+const SHOWN_WHEN_NEW = /^tests\/architecture-guard\/|(^|\/)architecture\.module$/;
+
 const NEVER_SILENT = 'docs/rules/every-program-fails-early-loudly-and-never-stalls.md';
-/** @type {[RegExp, string, RegExp?][]} */
+/**
+ * @type {[RegExp, string, RegExp?][]}
+ */
 const SILENCERS = [
   [/continue-on-error:\s*true/, `goes on after a failure, against ${NEVER_SILENT}`],
   [/\|\|\s*(true|:)(\s|$)/, `hides a failure, against ${NEVER_SILENT}`],
@@ -70,7 +80,9 @@ const NARROWS = [
 const LISTS = /(^|\/)CMakeLists\.txt$/;
 const SOURCE = /^\s*"?[\w./${}+-]+\.(c|cc|cpp|cxx|m|mm|h|hpp|inl|inc|rc|manifest|asm|S)"?\s*\)?\s*$/;
 
-/** @typedef {ChangedFile & { patch: string }} ShownFile one whose changes GitHub shows */
+/**
+ * @typedef {ChangedFile & { patch: string }} ShownFile one whose changes GitHub shows
+ */
 
 /**
  * The lines of <file>, a list of what is built, that change more than its sources.
@@ -101,7 +113,9 @@ function balanced(lines) {
  * @param {ShownFile} file
  */
 function narrowed(file) {
-  /** @type {string[]} */
+  /**
+   * @type {string[]}
+   */
   const found = [];
   /**
    * @param {string} why
@@ -110,7 +124,9 @@ function narrowed(file) {
   const say = (why, line) => found.push(`${file.filename}: ${why}: ${(line ?? '').trim().slice(0, 120)}`);
   const lines = file.patch.split('\n');
   // The bracket that ends a list moves down when a name is added below.
-  /** @param {string} line */
+  /**
+   * @param {string} line
+   */
   const bare = (line) => line.slice(1).replace(/\)\s*$/, '').trim();
   const added = new Set(lines.filter((line) => line.startsWith('+')).map(bare));
   for (const line of lines) {
@@ -241,7 +257,8 @@ function weakened(files) {
     const names = [file.previous_filename, file.filename].filter((name) => name !== undefined);
     const guard = GUARDS.find(([path]) => names.some((name) => path.test(name)));
     // A new test takes nothing away. A new file elsewhere can: CMake, the linters and GitHub find theirs by themselves.
-    if (guard && !(file.status === 'added' && file.filename.startsWith('tests/'))) {
+    const isNewTest = file.status === 'added' && file.filename.startsWith('tests/') && !SHOWN_WHEN_NEW.test(file.filename);
+    if (guard && !isNewTest) {
       found.push(`${names.join(' -> ')} (${file.status}): ${guard[1]}`);
     }
     if (!isShown(file)) {
@@ -286,7 +303,9 @@ function decide({ association, labels, action, files }) {
   return { found, stops: found.length > 0 && !TRUSTED.has(association) && !accepted, dropLabel: action === 'synchronize' && labels.includes(ACCEPTED) };
 }
 
-/** @param {Run<PullRequestContext>} run */
+/**
+ * @param {Run<PullRequestContext>} run
+ */
 async function run({ github, context, core }) {
   const pull = context.payload.pull_request;
   const where = { owner: context.repo.owner, repo: context.repo.repo };
@@ -327,7 +346,9 @@ if (require.main === module) {
    * @param {{ association?: string, labels?: string[], action?: string }} more
    */
   const stranger = (files, more = {}) => decide({ association: 'CONTRIBUTOR', labels: [], action: 'opened', files, ...more }).stops;
-  /** @type {string[]} */
+  /**
+   * @type {string[]}
+   */
   const wrong = [];
   /**
    * @param {string} what
@@ -349,14 +370,28 @@ if (require.main === module) {
     'cmake/settings/new.cmake', 'CMakeLists.txt', 'tests/launch/new.sh', 'tests/linux/ToolchainCheck.cpp', 'tests/sim_math/known_macos-arm64.txt',
     'tests/sim_math/golden.txt', 'tests/math_types/golden.txt', 'tests/math_dump/retail_values.txt', 'tests/linux/libm_allowlist.txt', 'tests/replay/zoo/golden_26930624.txt',
     'tests/replay_sets/26881085.tsv', 'tools/parity-data/desynced/3841.txt', 'tools/replays/Shard.cpp', 'tools/sync-routing/policy/3841.tsv', 'tools/linux/toolchain.sh', 'cmake/ScfaCompilerCache.cmake',
-    'tools/plan/policy.json', 'tools/plan/Plan.cpp', 'tests/plan/PlanTests.cpp']) {
+    'tools/plan/policy.json', 'tools/plan/Plan.cpp', 'tests/plan/PlanTests.cpp',
+    'tools/architecture-guard/core/checks/structure/place/FileLiesInAPart.cpp', 'tools/architecture-guard/architecture.module',
+    'tools/architecture-guard/CMakeLists.txt', 'tests/architecture-guard/itself/OwnTreeTests.cpp', 'tools/another/architecture.module', 'architecture.module']) {
     expect(`${path} modified`, stranger([from(path, 'modified', 'x')]), true);
   }
   for (const path of ['scfa', 'scfa.cmd', 'tests/launch/EntryRules.cpp', '.github/workflows/command.yml', 'docs/rules/one-command-does-each-task.md']) {
     expect(`${path} modified`, stranger([from(path, 'modified', 'x')]), true);
   }
+  for (const path of ['tests/architecture-guard/growth/New.h', 'tests/architecture-guard/CMakeLists.txt', 'tools/architecture-guard/core/New.cpp',
+    'architecture.module', 'src/new/architecture.module', 'tests/new/architecture.module']) {
+    expect(`${path} added`, stranger([from(path, 'added', 'x')]), true);
+    expect(`${path} removed`, stranger([{ filename: path, status: 'removed', changes: 1, patch: '-x' }]), true);
+    expect(`${path} renamed away`, stranger([{ filename: 'x.md', previous_filename: path, status: 'renamed', changes: 0 }]), true);
+    expect(`${path} renamed to`, stranger([{ filename: path, previous_filename: 'x.md', status: 'renamed', changes: 0 }]), true);
+  }
+  for (const path of ['tests/launch/New.cpp', 'tests/architecture-guards.md', 'tests/new/architecture.module.md']) {
+    expect(`${path} added`, stranger([from(path, 'added', 'x')]), false);
+  }
   for (const path of ['cmake/settings/new.cmake', '.github/workflows/new.yml']) expect(`${path} added`, stranger([from(path, 'added', 'x')]), true);
-  /** @type {[string, string, boolean][]} */
+  /**
+   * @type {[string, string, boolean][]}
+   */
   const lines = [['tools/a/CMakeLists.txt', 'target_compile_options(a PRIVATE -w)', true], ['tools/a.sh', 'if [ -w "$folder" ]; then', false],
     ['tools/a.sh', 'grep -w main', false], ['tools/a/CMakeLists.txt', 'add_compile_options(/W0)', true], ['tools/a.yml', '    if: ${{ false }}', true], ['tools/a.yml', '    if: false', true]];
   for (const [path, line, should] of lines) {

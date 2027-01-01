@@ -74,12 +74,14 @@ function RowScroller(owner, content, opts)
     owner.scrollOffset = owner.scrollOffset or math.max(0, owner.top - 1)
     local wheelStep = opts.wheelStep or 2.5
 
-    local function MaxOffset()
-        return math.max(0, (opts.total() or 0) - (opts.exactShown() or 1))
-    end
-
     local function PitchPx()
         return math.max(1, opts.pitch())
+    end
+
+    local function MaxOffset()
+        local raw = (opts.total() or 0) - (opts.exactShown() or 1)
+        -- Suppress phantom 1-8 px scrollbars caused by fractional row rounding.
+        return raw * PitchPx() > Scale(8) and raw or 0
     end
     owner.PixelsPerRow = PitchPx -- for a finger on it (FollowFinger)
 
@@ -526,6 +528,20 @@ function Tabs(parent, entries, onPick)
     tabs:DisableHitTest()
     LayoutHelpers.SetHeight(tabs, Theme.Low() and 36 or 40)
     tabs.items = {}
+    -- Between two tabs: 28 units, or for a strip that ends at an edge of its own (`tabs.fits`) as many as there is room
+    -- for in this language, down to 10.
+    local function Gap()
+        if not tabs.fits then
+            return Scale(28)
+        end
+        local words = 0
+        for _, tab in tabs.items do
+            local count = tab.count.Width()
+            words = words + tab.label.Width() + (count > 0 and count + Scale(8) or 0)
+        end
+        local room = (tabs.Right() - tabs.Left() - words) / math.max(1, table.getn(tabs.items) - 1)
+        return math.max(Scale(10), math.min(Scale(28), math.floor(room)))
+    end
     for i, entry in entries do
         local key = entry[1]
         local tab = Group(tabs)
@@ -546,7 +562,7 @@ function Tabs(parent, entries, onPick)
             tab.Left:Set(tabs.Left)
         else
             local before = tabs.items[i - 1]
-            tab.Left:Set(function() return before.Right() + Scale(28) end)
+            tab.Left:Set(function() return before.Right() + Gap() end)
         end
         -- The quiet line the mouse lights under a tab not chosen, where the strip's own line would lie.
         tab.underline = Theme.Lightable(Theme.Underline(tab, true))
@@ -693,6 +709,17 @@ function ListAndDetails(page, top, over, width, opts)
     area.Top:Set(Under)
     area.Bottom:Set(function() return page.Bottom() - Scale(opts.foot or 0) end)
     Theme.SizeFromEdges(area)
+    if opts.backing then
+        local back = Theme.Panel(area, Theme.WithAlpha('ff04080a', 0.56), C.line, 'panel')
+        back.Left:Set(area.Left)
+        back.Right:Set(area.Right)
+        back.Top:Set(function() return area.Top() - Scale(6) end)
+        back.Bottom:Set(function() return area.Bottom() + Scale(4) end)
+        Theme.SizeFromEdges(back)
+        back.Depth:Set(function() return area.Depth() end)
+        back:DisableHitTest()
+        area.backing = back
+    end
     return area, detail
 end
 
@@ -1329,7 +1356,7 @@ end
 --- A player as the launcher shows one everywhere: flag, the picture FAF gave the player (avatars.lua), [clan] and
 --- name, the name clickable (onClick(login)) when given. :Set{login=, country=, clan=, color=, avatar=} (country,
 --- clan and picture from FAF's lobby when not given; avatar = false for none); :Width() follows. tag.roomRight (an
---- edge, optional): the picture is left out when the name would pass it.
+--- edge, optional): the picture is left out when the name would pass it. :ClipName() cuts the name there as well.
 function PlayerTag(parent, size, onClick)
     local Avatars = import('/scfa/modules/lua/ui/launcher/avatars.lua')
     local tag = Group(parent)
@@ -1380,13 +1407,13 @@ function PlayerTag(parent, size, onClick)
         end
     end
     -- In a column or a row with something after the name (tag.roomRight, the edge the tag may reach): whether flag,
-    -- picture, clan and name fit before it. The picture gives way first, the name never.
+    -- picture, clan and name fit before it. The picture gives way first, the name only after :ClipName().
     local function Fits()
         if not tag.roomRight then
             return true
         end
         local need = (flagPath and Scale(26) or 0) + Scale(avatarHigh * 2 + 6) + tag.clan.Width() +
-            (hasClan and Scale(5) or 0) + tag.name.Width()
+            (hasClan and Scale(5) or 0) + (tag.nameAdvance or tag.name.Width)()
         return tag.Left() + need <= tag.roomRight()
     end
     local function ShowAvatar(self)
@@ -1411,6 +1438,16 @@ function PlayerTag(parent, size, onClick)
             Place()
         end
         Theme.SetVisible(self.avatar, path ~= nil)
+    end
+    tag.ClipName = function(self)
+        local name = self.name
+        Theme.Clip(name)
+        self.nameAdvance = function() return name:GetStringAdvance(self.login or '') + 1 end
+        self.CutName = function(self)
+            local whole = self.nameAdvance()
+            name.Width:Set(function() return math.max(0, math.min(whole, self.roomRight() - name.Left())) end)
+        end
+        self:CutName() -- at once: a cut label without a width of its own takes it from its right edge, and back
     end
     --- Its picture finished downloading (avatars.lua).
     tag.AvatarCame = ShowAvatar
@@ -1454,6 +1491,10 @@ function PlayerTag(parent, size, onClick)
         end
         Theme.SetText(self.name, self.login or '')
         Theme.SetColor(self.name, self.color)
+        if self.CutName and self.cutLogin ~= self.login then
+            self.cutLogin = self.login
+            self:CutName()
+        end
         ShowAvatar(self) -- after the texts: it asks whether it fits beside them
     end
     local area = nil
@@ -1505,14 +1546,40 @@ function OpenModals()
     return count
 end
 
---- Whether a dialog on `root` or a list (Dropdown) is open: a screen that is built again takes both along.
+--- Whether a dialog on `root`, or on anything in it such as a window over a page, or a list (Dropdown) is open: a screen
+--- that is built again takes them along.
 function OpenOver(root)
     for _, cover in OpenCovers() do
-        if not cover.panel or cover.root == root then
+        local at = cover.root
+        if not cover.panel then
             return true
+        end
+        while at do
+            if at == root then
+                return true
+            end
+            at = at.GetParent and at:GetParent()
         end
     end
     return false
+end
+
+-- The row pressed last, of which list, and when.
+local pressed = setmetatable({}, { __mode = 'v' })
+local pressedAt = 0
+
+--- Which click of the mouse a press on the row `key` of `owner` is: 1, or 2 for the second one of a double click. False
+--- when the first one was on something else: a dialog's button closes it at once, and what was behind it gets the second.
+function Clicks(event, owner, key)
+    local now = GetSystemTimeSeconds()
+    local second = event.Type == 'ButtonDClick'
+    local same = pressed.owner == owner and now - pressedAt < 1
+    if second and not same then
+        return false
+    end
+    local count = second and pressed.key == key and 2 or 1
+    pressed.owner, pressed.key, pressedAt = owner, key, now
+    return count
 end
 
 --- Closes the newest open dialog or list, through its cover's Close where it has one, and says whether there was one:
@@ -1558,6 +1625,12 @@ function MenuCoverBoxes()
     return CoverBoxes(true)
 end
 
+--- A dialog's panel as large as asked, in units, and no larger than the screen leaves it.
+function FitModal(panel, width, height)
+    local roomWide, roomHigh = FrameUnits()
+    LayoutHelpers.SetDimensions(panel, math.min(width, roomWide - 16), math.min(height, roomHigh - 16))
+end
+
 --- A dimmed cover over the whole screen that takes every click, with a bracketed panel in its middle, no larger than the
 --- screen leaves it. opts.see: no dimming, and the screen around the panel keeps its clicks; opts.place(panel, rise):
 --- where the panel rests (see Anim.DialogIn); opts.bare: the panel draws nothing of its own, for a caller that draws its
@@ -1590,8 +1663,7 @@ function Modal(root, width, height, opts)
         end
     end
     local panel = opts.bare and Group(cover) or Theme.Panel(cover, C.panel, C.lineStrong, 'pop')
-    local roomWide, roomHigh = FrameUnits()
-    LayoutHelpers.SetDimensions(panel, math.min(width, roomWide - 16), math.min(height, roomHigh - 16))
+    FitModal(panel, width, height)
     LayoutHelpers.AtCenterIn(panel, root)
     panel.Depth:Set(function() return cover.Depth() + 1 end)
     if not opts.bare then
@@ -2193,7 +2265,8 @@ end
 ---
 --- A click on a column's title sorts by it (SortState): by the column's text, or by key(item) of a column with
 --- sort = key. A column with sort = false doesn't. opts.sort = false: no sorting (a list with sections, or of one
---- column); opts.sort = name: remembered under that name. list.items stays in the caller's order, list.shown is the
+--- column); opts.sort = name: remembered under that name; opts.order(items, column, down): the caller's own order, by the
+--- title sorted by (nil: none), in place of the texts'. list.items stays in the caller's order, list.shown is the
 --- order on screen. opts.onHover(item, row): the row under the mouse (nil: none). opts.rowHeight: the units of a row
 --- that is only read (Theme.RowHeight otherwise). A column's least: the units it needs to be of use (when they don't
 --- all fit, columns go from the right).
@@ -2399,6 +2472,10 @@ function VirtualList(parent, columns, onPick, opts)
                 cell = Theme.Tag(row, '', C.muted)
                 cell.Left:Set(leftEdges[c])
                 cell.roomRight = rightEdges[c] -- what the tag may take: its column, as a text cell's
+            elseif column.kind == 'icon' then
+                cell = Theme.Icon(row, column.icon or 'star', 14, column[4] or C.gold)
+                cell.Left:Set(leftEdges[c])
+                cell.roomRight = rightEdges[c]
             else
                 cell = Theme.Cell(row, 13, column[4] or C.text)
                 cell.Left:Set(leftEdges[c])
@@ -2452,9 +2529,11 @@ function VirtualList(parent, columns, onPick, opts)
                 local context = event.Modifiers.Right and opts.onContext
                 if not event.Modifiers.Left and not context then return false end
                 local item = self.item
+                local clicks = Clicks(event, list, item.key)
+                if not clicks then return true end
                 list.selectedKey = item.key
                 list:Paint()
-                onPick(item, not context and event.Type == 'ButtonDClick', self)
+                onPick(item, not context and clicks == 2, self)
                 if context then context(item, self, event) end
                 return true
             end
@@ -2496,7 +2575,9 @@ function VirtualList(parent, columns, onPick, opts)
         end
         arranged, arrangedCount, arrangedBy = self.items, count, by
         self.shown = self.items
-        if by then
+        if opts.order then
+            self.shown = opts.order(self.items, by and self.sort.column or nil, self.sort.down)
+        elseif by then
             for _, column in columns do
                 if column[1] == self.sort.column and column.sort ~= false then
                     local key = column.sort
@@ -2583,6 +2664,18 @@ function VirtualList(parent, columns, onPick, opts)
                     end
                     -- Not in a column left out for want of room.
                     Theme.SetVisible(cell, badge ~= nil and room > 0)
+                elseif column.kind == 'icon' then
+                    local spec = column[3](item)
+                    local cell = row.cells[c]
+                    local room = cell.roomRight() - cell.Left()
+                    if spec and room > 0 then
+                        if type(spec) == 'table' then
+                            cell:SetIcon(spec[1] or column.icon or 'star', spec[2] or column[4] or C.gold)
+                        else
+                            cell:SetIcon(column.icon or 'star', column[4] or C.gold)
+                        end
+                    end
+                    Theme.SetVisible(cell, spec and room > 0 or false)
                 else
                     if column.thumbnail then
                         row.thumbnail:ShowPath(column.thumbnail(item))
@@ -2593,7 +2686,7 @@ function VirtualList(parent, columns, onPick, opts)
             end
         else
             for c, column in columns do
-                if column.kind == 'player' or column.kind == 'badge' then
+                if column.kind == 'player' or column.kind == 'badge' or column.kind == 'icon' then
                     Theme.SetVisible(row.cells[c], false)
                 else
                     if column.thumbnail then
@@ -2811,7 +2904,8 @@ end
 --- icon (texture path), glyph (an icon of the launcher's set), swatch (colour), ticked (true or false: a box before
 --- it), chosen (the one in use: in the accent colour with a tick after it), line (a line over it: a group starts)},
 --- ... }; onPick(item). opts.width
---- (units), opts.maxRows, opts.onDoubleClick(): the click that opened it was a left double click's first.
+--- (units), opts.maxRows, opts.onDoubleClick(): the click that opened it was a left double click's first. It stands
+--- under the anchor's left edge; opts.alignRight: under its right one; opts.mouseX and opts.mouseY: at that point.
 function Dropdown(anchor, items, onPick, opts)
     opts = opts or {}
     local frame = GetFrame(0)
@@ -2823,15 +2917,17 @@ function Dropdown(anchor, items, onPick, opts)
     local count = table.getn(items)
     local frameWidth, frameHeight = FrameUnits()
     local shown = math.min(count, opts.maxRows or 14, math.floor((frameHeight - 8) / rowHeight))
-    local panel = Theme.Panel(catcher, C.panel, C.lineStrong, 'pop')
+    -- Solid: the bright texts of what lies behind can be read through anything less.
+    local panel = Theme.Panel(catcher, Theme.Solid(), C.lineStrong, 'pop')
     panel.Depth:Set(function() return catcher.Depth() + 1 end)
     LayoutHelpers.SetDimensions(panel, math.min(frameWidth, opts.width or
         math.max(120, LayoutHelpers.InvScaleNumber(anchor.Width()))), shown * rowHeight + 8)
-    -- Under the anchor's left edge; moved left when it would run past the screen's right (a status bar's corner), to
-    -- inside the light of a window that fills the screen (Theme.WindowMargin).
+    -- Moved left when it would run past the screen's right (a status bar's corner), to inside the light of a window
+    -- that fills the screen (Theme.WindowMargin).
     local kEdge = 12
     panel.Left:Set(function()
-        return math.max(frame.Left(), math.min(opts.mouseX or anchor.Left(), frame.Right() - Scale(kEdge) - panel.Width()))
+        local left = opts.mouseX or opts.alignRight and anchor.Right() - panel.Width() or anchor.Left()
+        return math.max(frame.Left(), math.min(left, frame.Right() - Scale(kEdge) - panel.Width()))
     end)
     panel.Top:Set(function()
         local below = (opts.mouseY or anchor.Bottom()) + Scale(2)
@@ -2895,6 +2991,7 @@ function Dropdown(anchor, items, onPick, opts)
             end
             if row.box then
                 row.box:SetColors(item and item.ticked and C.accent or C.field, C.lineStrong)
+                Theme.SetVisible(row.box, item ~= nil and item.ticked ~= nil) -- "Clear all" among the choices has none
                 Theme.SetVisible(row.tick, item ~= nil and item.ticked)
             end
         end
@@ -2915,6 +3012,10 @@ function Dropdown(anchor, items, onPick, opts)
         rowScroller:Wheel(event)
     end
     local rowSlots = count > shown and (shown + 1) or shown
+    local hasTicks = false
+    for _, item in items do
+        hasTicks = hasTicks or item.ticked ~= nil
+    end
     for loopRow = 1, rowSlots do
         -- Lua 5.0 keeps one loop variable for every pass: a closure needs its own copy.
         local i = loopRow
@@ -2954,7 +3055,7 @@ function Dropdown(anchor, items, onPick, opts)
             row.line.Width:Set(function() return row.line.Right() - row.line.Left() end)
             row.line.Depth:Set(function() return row.Depth() + 1 end)
         end
-        if items[1] and items[1].ticked ~= nil then
+        if hasTicks then
             row.box = Theme.Panel(row, C.field, C.lineStrong)
             LayoutHelpers.SetDimensions(row.box, 16, 16)
             LayoutHelpers.AtLeftIn(row.box, row, 10)
@@ -3025,6 +3126,64 @@ function Dropdown(anchor, items, onPick, opts)
     list:Paint()
     catcher.Close = Close
     return catcher
+end
+
+--- An empty box under `anchor`, `width` by `height` units, for a page's own controls: a click beside it, Esc or its
+--- anchor going closes it. Returns it: .box holds the controls (.panel would make it a dialog, OpenModals), :Close(),
+--- .onClose.
+function Popover(anchor, width, height)
+    local frame = GetFrame(0)
+    local popover = Theme.Rect(frame, C.clear)
+    LayoutHelpers.FillParent(popover, frame)
+    Theme.SizeFromEdges(popover)
+    popover.Depth:Set(frame:GetTopmostDepth() + 1) -- once: a live topmost depth would count this one itself
+    local panel = Theme.Panel(popover, Theme.Solid(), C.lineStrong, 'pop')
+    panel.Depth:Set(function() return popover.Depth() + 1 end)
+    LayoutHelpers.SetDimensions(panel, width, height)
+    panel.Left:Set(function()
+        return math.max(frame.Left(), math.min(anchor.Left(), frame.Right() - Scale(12) - panel.Width()))
+    end)
+    panel.Top:Set(function()
+        return math.max(frame.Top(), math.min(anchor.Bottom() + Scale(6), frame.Bottom() - Scale(4) - panel.Height()))
+    end)
+    -- What the box itself takes: a click between its controls closes nothing.
+    local ground = Theme.HitArea(panel, function(self, event)
+        return event.Type ~= 'MouseMotion'
+    end)
+    ground.Depth:Set(function() return panel.Depth() + 0.5 end)
+    popover.box = panel
+    popover.Close = function(self)
+        if not IsDestroyed(popover) then
+            popover:Destroy()
+            if popover.onClose then
+                popover.onClose()
+            end
+        end
+    end
+    popover.HandleEvent = function(self, event)
+        if event.Type == 'ButtonPress' or event.Type == 'ButtonDClick' then
+            local x, y = event.MouseX, event.MouseY
+            if x >= panel.Left() and x <= panel.Right() and y >= panel.Top() and y <= panel.Bottom() then
+                return true -- click/double-click landed inside the popover; never dismiss it
+            end
+            popover:Close()
+            return true
+        end
+        return event.Type == 'WheelRotation'
+    end
+    popover:SetNeedsFrameUpdate(true)
+    popover.OnFrame = function(self)
+        local control = anchor
+        while control do
+            if IsDestroyed(control) or control:IsHidden() then
+                popover:Close()
+                return
+            end
+            control = control:GetParent()
+        end
+    end
+    table.insert(covers, popover)
+    return popover
 end
 
 --- Stands `controls` in rows over `area` from its top left, `between` units apart, as many to a row as fit; the rows

@@ -18,14 +18,18 @@
 
 namespace scfa::replays
 {
-  /** Fetches recordings beside whatever else the program does. */
+  /**
+   * Fetches recordings beside whatever else the program does.
+   */
   class Fetching
   {
   public:
     using MakeFaf = std::function<std::unique_ptr<Faf>(double pauseSeconds)>;
 
     Fetching(const Home& home, MakeFaf faf);
-    /** Waits for the file that is coming just now. */
+    /**
+     * Waits for the file that is coming just now.
+     */
     ~Fetching();
 
     void Start(long long count);
@@ -50,27 +54,37 @@ namespace scfa::replays
   class HomeRunner
   {
   public:
-    /** @param aloud Whether it prints its log too. */
+    /**
+     * @param aloud Whether it prints its log too.
+     */
     HomeRunner(Home home, bool aloud, Fetching::MakeFaf faf);
 
-    /** Runs until it is told to stop, or until <quits> says so. The games end with it. */
+    /**
+     * Runs until it is told to stop, or until <quits> says so. The games end with it.
+     */
     void Run(const std::function<bool()>& quits);
 
-    /** One look at everything. Returns whether it shall end. */
+    /**
+     * One look at everything. Returns whether it shall end.
+     */
     [[nodiscard]] bool Step();
 
   private:
     using Watch = std::chrono::steady_clock;
 
     void Say(const std::string& text) const;
-    /** Looks whether another program is to be tested, or a new build of it is there. */
+    /**
+     * Looks whether another program is to be tested, or a new build of it is there.
+     */
     void FindBuild(const HomeConfig& config);
     [[nodiscard]] Build Snapshot(const fs::path& program, bool headless);
     [[nodiscard]] std::string Commit() const;
     void Finish(HomeGame& game, std::string verdict);
     void Keep(const HomeGame& game, const Ran& result) const;
     void Abort();
-    /** Lets as many go on as <count> says, and suspends the others. Returns whether one more may start. */
+    /**
+     * Lets as many go on as <count> says, and suspends the others. Returns whether one more may start.
+     */
     [[nodiscard]] bool Share(std::size_t count);
     void Launch(const HomeConfig& config, const Control& control);
     void WriteState(bool running) const;

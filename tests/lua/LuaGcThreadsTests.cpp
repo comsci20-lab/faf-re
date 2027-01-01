@@ -29,7 +29,9 @@ namespace
   constexpr const char* kCollect =
     "for i = 1, 20 do held[i] = {i} held[i].x = {} end for i = 1, 5 do local t = {i} t[2] = t end collectgarbage()";
 
-  /** Registered on construction (LogTarget(true)); keeps the logged comparisons' numbers, counts the differences. */
+  /**
+   * Registered on construction (LogTarget(true)); keeps the logged comparisons' numbers, counts the differences.
+   */
   class CheckLog final : public scfa::LogTarget
   {
   public:
@@ -70,7 +72,9 @@ namespace
     ASSERT_EQ(LuaCallProtected(lua, 0, 0), 0);
   }
 
-  /** `rounds` collections of a state marked as the sim's, while another thread collects its own state all the time. */
+  /**
+   * `rounds` collections of a state marked as the sim's, while another thread collects its own state all the time.
+   */
   void CollectOnTwoThreads(
     const int rounds
   )
@@ -113,7 +117,9 @@ namespace
     const bool mLeanCheck = moho::lua_LeanInterpreterCheck;
   };
 
-  // Shows a fault only under the thread checker.
+  /**
+   * Shows a fault only under the thread checker.
+   */
   TEST_F(
     LuaGcThreads,
     TwoStatesCollectAtTheSameTime
@@ -123,8 +129,10 @@ namespace
     CollectOnTwoThreads(200);
   }
 
-  // lua_LeanInterpreterCheck counts what it compares, a field found through __index, on every thread that runs Lua.
-  // Shows a fault only under the thread checker.
+  /**
+   * lua_LeanInterpreterCheck counts what it compares, a field found through __index, on every thread that runs Lua.
+   * Shows a fault only under the thread checker.
+   */
   TEST_F(
     LuaGcThreads,
     TwoThreadsCountTheInterpretersComparisons
@@ -147,8 +155,10 @@ namespace
     }
   }
 
-  // One comparison in 50 is logged, so 1000 of the sim's collections log at least 20, 50 apart; a gap is a comparison
-  // lost to the other thread's collection.
+  /**
+   * One comparison in 50 is logged, so 1000 of the sim's collections log at least 20, 50 apart; a gap is a comparison
+   * lost to the other thread's collection.
+   */
   TEST_F(
     LuaGcThreads,
     EveryCollectionOfTheSimIsComparedWhileAnotherThreadCollects
@@ -164,8 +174,10 @@ namespace
     EXPECT_EQ(log.differences, 0);
   }
 
-  // A sweep on one thread keeps a copy of the list of survivors, in room made for a quarter more than last time.
-  // lua_GcCheck compares the copy with the list after each collection, here with far more survivors, fewer and none.
+  /**
+   * A sweep on one thread keeps a copy of the list of survivors, in room made for a quarter more than last time.
+   * lua_GcCheck compares the copy with the list after each collection, here with far more survivors, fewer and none.
+   */
   TEST_F(
     LuaGcThreads,
     TheSurvivorsAreCopiedWhenTheirNumberJumps

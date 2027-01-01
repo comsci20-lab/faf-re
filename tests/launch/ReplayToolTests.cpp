@@ -12,9 +12,11 @@
 #include "tools/replays/Export.h"
 #include "tools/replays/Plan.h"
 #include "tools/replays/Prewarm.h"
+#include "tools/replays/Probe.h"
 #include "tools/replays/Report.h"
 #include "tools/replays/Shard.h"
 #include "tools/replays/Stage.h"
+#include "tools/replays/Views.h"
 
 #include "moho/sim/SimChecksumMessage.h"
 #include "platform/PlatformDefines.h"
@@ -32,6 +34,7 @@
 #include <cstdlib>
 #include <deque>
 #include <format>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -76,7 +79,9 @@ namespace
 
   const std::string kSomebodys(32, 'b');
 
-  /** The checksums of the players: b and c at beat 500, and what else is given. */
+  /**
+   * The checksums of the players: b and c at beat 500, and what else is given.
+   */
   Checksums Recorded500(
     const Checksums& more = {}
   )
@@ -116,7 +121,9 @@ namespace
     );
   }
 
-  /** The verdict on a game of which headless said <log>. */
+  /**
+   * The verdict on a game of which headless said <log>.
+   */
   std::string Judged(
     const std::string& log,
     const Checksums& recorded = {},
@@ -133,8 +140,10 @@ namespace
     return Shown(verdict ? *verdict : course.WholeGame(1000), course);
   }
 
-  // The sim writes the line in its own words, and the program finds it by them. When only one of the two changed, each
-  // game that differed from its recording passed (https://github.com/Draiget/scfa-re/pull/864).
+  /**
+   * The sim writes the line in its own words, and the program finds it by them. When only one of the two changed, each
+   * game that differed from its recording passed (https://github.com/Draiget/scfa-re/pull/864).
+   */
   TEST_F(
     ReplayTool,
     AGameThatDiffersIsADesync
@@ -153,7 +162,9 @@ namespace
     );
   }
 
-  // Two players whose games had parted already: no build can match both.
+  /**
+   * Two players whose games had parted already: no build can match both.
+   */
   TEST_F(
     ReplayTool,
     ASplitOfTheLiveGameIsNoneOfOurs
@@ -190,8 +201,10 @@ namespace
 
   // ---- A stretch of a game ----
 
-  // What matches is no pass, and only a checksum that both sides have counts. The engine drops one that came too late,
-  // and says nothing that the program reads.
+  /**
+   * What matches is no pass, and only a checksum that both sides have counts. The engine drops one that came too late,
+   * and says nothing that the program reads.
+   */
   TEST_F(
     ReplayTool,
     AStretchThatMatchesIsNoPass
@@ -224,7 +237,9 @@ namespace
     EXPECT_EQ(judge(End(1000), "500 b\n550 d\n", {}), "stretch") << "Other left at beat 500";
   }
 
-  // B's game differs at beat 1000 and is another one from there on, so at 1050 only A counts.
+  /**
+   * B's game differs at beat 1000 and is another one from there on, so at 1050 only A counts.
+   */
   TEST_F(
     ReplayTool,
     WhoHasLeftIsNotCompared
@@ -235,7 +250,9 @@ namespace
     EXPECT_EQ(Span(1000, 1050, recorded).Compare({{1000, "a"}, {1050, "d"}}), 1050);
   }
 
-  /** A run of a stretch from beat 1000 on, whose points may take 10% of a disk with <free> bytes. */
+  /**
+   * A run of a stretch from beat 1000 on, whose points may take 10% of a disk with <free> bytes.
+   */
   struct Points
   {
     Points(
@@ -261,7 +278,9 @@ namespace
       });
     }
 
-    /** Begins a game, and returns headless's options. */
+    /**
+     * Begins a game, and returns headless's options.
+     */
     Words Begin(
       long long id
     )
@@ -271,7 +290,9 @@ namespace
       return stretch->Begin(game, Stream(Beats(1000) + Checksum(0, 'a', 1000)), notes);
     }
 
-    /** What headless is told of the points, or why it saves none. */
+    /**
+     * What headless is told of the points, or why it saves none.
+     */
     std::string Limits(
       long long id
     )
@@ -333,8 +354,10 @@ namespace
     EXPECT_EQ(shared.Limits(0), "1000000000:499999950") << "Others write on the disk as well.";
   }
 
-  // headless packs a point while it saves it and stops at its limit by itself. The program keeps one only when headless
-  // called it whole.
+  /**
+   * headless packs a point while it saves it and stops at its limit by itself. The program keeps one only when headless
+   * called it whole.
+   */
   TEST_F(
     ReplayTool,
     OnlyAWholePointIsKept
@@ -436,8 +459,10 @@ namespace
     ) << full;
   }
 
-  // Whatever a fault of theirs may be: the system stops headless from filling the disk with one file, without a signal
-  // that would end it.
+  /**
+   * Whatever a fault of theirs may be: the system stops headless from filling the disk with one file, without a signal
+   * that would end it.
+   */
   TEST_F(
     ReplayTool,
     TheSystemLimitsTheFilesOfAStretch
@@ -492,8 +517,10 @@ namespace
     return Load(folder / "nothing.zip");
   }
 
-  // A damaged recording says nothing about the game in it. It is fetched again, and one that stays damaged fails the
-  // check by its name, as a version of M28AI that is not there does. Only what can never be played is left out.
+  /**
+   * A damaged recording says nothing about the game in it. It is fetched again, and one that stays damaged fails the
+   * check by its name, as a version of M28AI that is not there does. Only what can never be played is left out.
+   */
   TEST_F(
     ReplayTool,
     ADamagedRecordingIsFetchedAgainOrNamed
@@ -582,7 +609,9 @@ namespace
     EXPECT_EQ(Join(NamesIn(folder / "pool"), " "), "1.scfareplay");
   }
 
-  // Windows only begins to end a program when it is told to, and a big one takes a while.
+  /**
+   * Windows only begins to end a program when it is told to, and a big one takes a while.
+   */
   TEST_F(
     ReplayTool,
     AProgramHasEndedWhenItIsStopped
@@ -602,8 +631,10 @@ namespace
     }
   }
 
-  // A game that differs is stopped there. Its last words are read and its folder goes only when it has ended: until
-  // then Windows lets nobody delete what it writes.
+  /**
+   * A game that differs is stopped there. Its last words are read and its folder goes only when it has ended: until
+   * then Windows lets nobody delete what it writes.
+   */
   TEST_F(
     ReplayTool,
     AGameThatDiffersIsStoppedAndLeavesNothing
@@ -628,6 +659,101 @@ namespace
     EXPECT_TRUE(fs::exists(folder / "results/logs/1.out"));
     EXPECT_EQ(Join(NamesIn(folder / "work/run"), " "), "");
     EXPECT_EQ(Join(NamesIn(folder / "pack/bin"), " "), "init_ci.lua");
+  }
+
+  // ---- A game for each who watches ----
+
+  /**
+   * How many beats follow the end of a recording depends on the time that the threads take. A beat that is missing
+   * before that is a difference like any other.
+   */
+  TEST_F(
+    ReplayTool,
+    OnlyTheBeatsBehindTheEndMayBeMissing
+  )
+  {
+    using Different = std::vector<long long>;
+    const auto different = [](std::string_view one, std::string_view other) {
+      const Different beats = DifferentBeats(BeatsIn(one), BeatsIn(other));
+      EXPECT_EQ(beats, DifferentBeats(BeatsIn(other), BeatsIn(one)));
+      return beats;
+    };
+    EXPECT_EQ(different("1 a\n2 b\n3 c\n", "1 a\n2 b\n3 c\n"), Different{});
+    EXPECT_EQ(different("1 a\n2 b\n3 c\n", "1 a\n2 b\n"), Different{});
+    EXPECT_EQ(different("1 a\n2 b\n3 c\n", "1 a\n3 c\n4 d\n"), Different{2});
+    EXPECT_EQ(different("1 a\n2 b\n3 c\n", "1 a\n2 x\n3 x\n"), (Different{2, 3}));
+
+    const std::string_view answers = "1 0 5 2 a\n1 1 5 3 b\n2 0 5 2 a\n2 1 5 3 c\n";
+    EXPECT_EQ(BeatsOfArmy(answers, 1), (BeatLines{{1, "5 3 b"}, {2, "5 3 c"}}));
+    EXPECT_EQ(BeatsOfArmy(answers, 2), BeatLines{});
+  }
+
+  TEST_F(
+    ReplayTool,
+    WhatDiffersInAPacketIsNamed
+  )
+  {
+    const BeatLines sent = BeatsIn("7 1 0 0 0 1 0 a b c d e f g\n8 1 0 0 0 1 0 a b c d e f g\n");
+    const BeatLines own = BeatsIn("7 1 0 0 0 2 0 a b c d x f g\n8 1 0 0 0 1 0 a b c d x f h\n");
+    EXPECT_EQ(Join(PartsThatDiffer(sent, own, {7, 8}), ", "), "deletes on 2, armies on 1");
+    const std::string_view theirs = "6 c 1 a\n7 c 0010000a a\n7 u 6 a\n7 d 9 a\n";
+    const std::string_view its = "6 c 1 b\n7 c 0010000a b\n7 u 6 a\n7 x 9 a\n";
+    EXPECT_EQ(
+      Join(RecordsThatDiffer(theirs, its, {7}, 9), "; "),
+      "changed: beat 7, create 0010000a; missing: beat 7, erase 9; too many: beat 7, delete 9"
+    );
+    EXPECT_EQ(Join(RecordsThatDiffer(theirs, its, {7}, 1), "; "), "changed: beat 7, create 0010000a; and 2 more");
+  }
+
+  /**
+   * The words of the command, for a game that is the same whoever watches, one that is not, and one that dies.
+   */
+  TEST_F(
+    ReplayTool,
+    AGameThatDependsOnWhoWatchesIsFound
+  )
+  {
+    StandInFaf faf;
+    Save(folder / "cache/1.fafreplay", Recording());
+    Save(folder / "pack/bin/init_ci.lua", kInit);
+    PreparerWithoutMaps preparer(
+      {folder / "pack", folder / "cache", folder / "maps", folder / "m28", folder / "work", 3841}, faf
+    );
+    const auto play = [&](Viewing::Compare compare, const char* args, long long records = 0) {
+      Viewing how;
+      how.headless = PathOf(SCFA_TEST_HEADLESS);
+      how.out = folder / "views";
+      how.compare = compare;
+      how.records = records;
+      how.slots = 2;
+      how.engineArgs = args;
+      testing::internal::CaptureStdout();
+      const bool same = PlayViews(how, {1}, preparer);
+      const std::string said = testing::internal::GetCapturedStdout();
+      EXPECT_EQ(same, said.contains("1 of 1 replays are the same whoever watches")) << said;
+      EXPECT_EQ(Join(NamesIn(folder / "views"), " "), same ? "" : "1");
+      EXPECT_EQ(Join(NamesIn(folder / "work/run"), " "), "");
+      return said;
+    };
+    using enum Viewing::Compare;
+    const std::string kSame = "1: the same for each of 2 armies, on 10 beats\n";
+    EXPECT_PRED_FORMAT2(testing::IsSubstring, kSame, play(Checksums, ""));
+    EXPECT_PRED_FORMAT2(testing::IsSubstring, kSame, play(Packets, ""));
+    EXPECT_PRED_FORMAT2(testing::IsSubstring, "\n  army 1: other checksums on beat 7\n", play(Checksums, "leaks"));
+    EXPECT_PRED_FORMAT2(
+      testing::IsSubstring,
+      "\n  army 1: other packets on beat 8 (deletes on 1)\n    missing: beat 8, delete 0010000b\n",
+      play(Packets, "forgets", 1)
+    );
+    EXPECT_PRED_FORMAT2(
+      testing::IsSubstring,
+      "  army 0: not compared, as the game for nobody failed: it ended with 3 at beat -1\n",
+      play(Checksums, "dies")
+    );
+    EXPECT_PRED_FORMAT2(testing::IsSubstring, "a server would show it something else", play(Answers, "blind"))
+      << "wrong in the same way in each game";
+    EXPECT_PRED_FORMAT2(testing::IsSubstring, "army 0: not compared, as a game wrote no answers\n", play(Answers, ""))
+      << "a build without the server's part";
   }
 
   // ---- Recordings ----
@@ -657,9 +783,147 @@ namespace
     EXPECT_THROW((void)BeatsOf(stream.substr(0, stream.size() - 1)), Failure);
   }
 
+  TEST_F(
+    ReplayTool,
+    ARecordingIsUnpackedForTheOriginalGame
+  )
+  {
+    const std::string stream = Stream();
+    EXPECT_EQ(StreamOf(Recording()), stream);
+    EXPECT_EQ(StreamOf(stream), stream);
+    EXPECT_THROW((void)StreamOf("{\"title\": \"no recording\"}\nxx"), Failure);
+
+    const std::string packed = TextOf(folder / "game.fafreplay");
+    const std::string out = TextOf(folder / "game.scfareplay");
+    Save(PathOf(packed), Recording());
+    EXPECT_EQ(UnpackCommand({"--replay", packed, "--out", out}), 0);
+    EXPECT_EQ(Load(PathOf(out)), stream);
+    EXPECT_EQ(
+      UnpackCommand(
+        {"--replay", packed, "--out", out, "--as-version", "3835", "--map-from", "A_Map", "--map-to", "B_Map"}
+      ),
+      0
+    );
+    const std::string changed = Load(PathOf(out));
+    EXPECT_EQ(changed.size(), stream.size());
+    EXPECT_EQ(ReadHead(changed).version, "Supreme Commander v1.50.3835");
+    EXPECT_EQ(ReadHead(changed).map, "b_map");
+    EXPECT_EQ(BeatsOf(changed), 1000);
+
+    // What would move the bytes behind it is refused, and leaves the file as it was.
+    const auto refused = [&](const Words& more) {
+      Words words = {"--replay", packed, "--out", out};
+      words.insert(words.end(), more.begin(), more.end());
+      EXPECT_THROW((void)UnpackCommand(words), Failure);
+      EXPECT_EQ(Load(PathOf(out)), changed);
+    };
+    refused({"--as-version", "384"});
+    refused({"--as-version", "38x1"});
+    refused({"--map-from", "A_Map", "--map-to", "LongerMap"});
+    refused({"--map-from", "C_Map", "--map-to", "B_Map"}); // it names no such map
+    refused({"--map-from", "A_Map"});
+  }
+
+  /**
+   * Any lobby can write any value into a recording: an odd one is none, and stops nobody from reading the rest.
+   */
+  TEST_F(
+    ReplayTool,
+    ALobbysOddOptionsAreNone
+  )
+  {
+    using std::string_literals::operator""s;
+    const auto cap = [](const std::string& value) {
+      return Written(*ReadHead(Stream(Beats(10), "", Told("UnitCap") + value)).game.Get("unit_cap"));
+    };
+    EXPECT_EQ(cap(Told("1000")), "1000");
+    EXPECT_EQ(cap(Number(1500)), "1500");
+    const std::vector<std::string> odd = {
+      Table(""), "\3\1"s, "\2"s, Told("abc"), Told("inf"), Told("nan"), Number(std::numeric_limits<float>::infinity())
+    };
+    for (const std::string& value : odd) {
+      EXPECT_EQ(cap(value), "null");
+    }
+  }
+
+  /**
+   * The list for training a computer player: what the lobby said of each player, without civilians and names.
+   */
+  TEST_F(
+    ReplayTool,
+    TheListOfGamesNamesNobody
+  )
+  {
+    using std::string_literals::operator""s;
+    const auto player = [](const std::string& name, const std::string& more) {
+      return Sized(Table(Told("PlayerName") + Told(name) + more));
+    };
+    const std::string stream =
+      "Supreme Commander v1.50.3841\0\r\n\0Replay v1.9\r\n/maps/A_Map/a_map.scmap\0\r\n\x1a\0"s + Sized(Table("")) +
+      Sized(Table("")) + "\1Somebody\0"s + Low(0) + "\0\3"s +
+      player(
+        "Somebody",
+        Told("Human") + "\3\1"s + Told("Team") + Number(2) + Told("Faction") + Number(1) + Told("StartSpot") +
+          Number(3) + Told("MEAN") + Number(1234.567F) + Told("DEV") + Number(80) + Told("PL") + Number(994.567F) +
+          Told("NG") + Number(12)
+      ) +
+      "\0\xff"s + player("civilian", Told("Civilian") + "\3\1"s) + "\xff"s +
+      player("AI", Told("Human") + "\3\0"s + Told("Team") + Told("none")) + "\xff"s + Low(7) + Beats(900) + Beats(30);
+    Save(folder / "games" / "12.fafreplay", Recording(stream));
+    Save(folder / "games" / "3.scfareplay", stream);
+    Save(folder / "games" / "4.scfareplay", stream.substr(0, 100)); // cut off
+    Save(folder / "games" / "own.scfareplay", stream);              // no game of FAF
+    Save(folder / "obs" / "3_0.jsonl.gz", "");
+
+    const std::string out = TextOf(folder / "list.jsonl");
+    const std::string games = TextOf(folder / "games");
+    EXPECT_EQ(ManifestCommand({"--replays", games, "--out", out}), 0);
+    const std::string of =
+      ", \"map\": \"/maps/A_Map/a_map.scmap\", \"beats\": 930, \"armies\": [{\"army\": 0, \"team\": 2.0, "
+      "\"faction\": 1.0, \"start\": 3.0, \"mean\": 1234.57, \"dev\": 80.0, \"rating\": 994.57, \"games\": 12.0, "
+      "\"human\": true}, {\"army\": 2, \"team\": null, \"faction\": null, \"start\": null, \"mean\": null, "
+      "\"dev\": null, \"rating\": null, \"games\": null, \"human\": false}]}\n";
+    EXPECT_EQ(Load(PathOf(out)), "{\"id\": 12" + of + "{\"id\": 3" + of);
+    EXPECT_EQ(ManifestCommand({"--replays", games, "--out", out, "--obs", TextOf(folder / "obs")}), 0);
+    EXPECT_EQ(Load(PathOf(out)), "{\"id\": 3" + of);
+    EXPECT_THROW((void)ManifestCommand({"--replays", TextOf(folder / "nowhere"), "--out", out}), Failure);
+  }
+
+  /**
+   * The recording of the sim-speed probe has no commands: the script of its map orders everything, by the options.
+   */
+  TEST_F(
+    ReplayTool,
+    TheProbeIsMadeForHeadless
+  )
+  {
+    Save(folder / "stock" / "scmp_028.scmap", "map");
+    Save(folder / "stock" / "SCMP_028_save.lua", "save");
+    const fs::path recording = PathOf(TextOf(folder / "probe.scfareplay"));
+    const fs::path map = folder / "vault/maps/simprobe";
+    MakeProbe(recording, folder / "vault", folder / "stock");
+    EXPECT_EQ(Load(map / "scfa_probe.scmap"), "map");
+    EXPECT_EQ(Load(map / "scfa_probe_save.lua"), "save");
+    EXPECT_TRUE(fs::exists(map / "scfa_probe_script.lua"));
+    EXPECT_TRUE(fs::exists(map / "scfa_probe_scenario.lua"));
+
+    const std::string stream = Load(recording);
+    const Head head = ReadHead(stream);
+    EXPECT_EQ(head.scenario, "/maps/scmp_028/scmp_028.scmap");
+    EXPECT_EQ(WholeIn(head.game, "armies"), 2);
+    EXPECT_EQ(WholeIn(head.game, "ai_armies"), 0);
+    EXPECT_NE(stream.find(Told("ScenarioFile") + Told("/maps/simprobe/scfa_probe_scenario.lua")), std::string::npos);
+    EXPECT_NE(stream.find(Told("ProbeSteps") + Told("500,1500,3000,5000,8000")), std::string::npos);
+    // Start 5, a baseline of 80 + 2; for each step a tick for each 500 new units, 2, 30, 80 and 2; 40 to spare.
+    EXPECT_EQ(BeatsOf(stream), 5 + 82 + (1 + 2 + 3 + 4 + 6) + 5 * (2 + 30 + 80 + 2) + 40);
+    EXPECT_THROW(MakeProbe(recording, folder / "vault", folder / "vault"), Failure); // no such map there
+  }
+
   // ---- Plans and reports ----
 
-  // The sets that are drawn stay the same ones: a failure that is new then means a change of the engine.
+  /**
+   * The sets that are drawn stay the same ones: a failure that is new then means a change of the engine.
+   */
   TEST_F(
     ReplayTool,
     ASeedDrawsTheReplaysThatItAlwaysDrew
@@ -726,7 +990,9 @@ namespace
       << report.text;
   }
 
-  // The list named only the game once, and any later desync of it passed.
+  /**
+   * The list named only the game once, and any later desync of it passed.
+   */
   TEST_F(
     ReplayTool,
     AKnownDesyncHidesNoOther
@@ -783,7 +1049,9 @@ namespace
       "\n";
   }
 
-  // Only what was played to its end counts, and a change is the one of the replays that both runs timed.
+  /**
+   * Only what was played to its end counts, and a change is the one of the replays that both runs timed.
+   */
   TEST_F(
     ReplayTool,
     ATimedRunIsComparedReplayByReplay
@@ -906,7 +1174,9 @@ namespace
 
   // ---- The corpus ----
 
-  /** Answers in FAF's place, and keeps what it was asked. */
+  /**
+   * Answers in FAF's place, and keeps what it was asked.
+   */
   class StandInApi : public Api
   {
   public:
@@ -967,7 +1237,9 @@ namespace
     EXPECT_EQ(LoadJson(tokens).String("access_token"), "one") << "One that is refused leaves the keys that there are.";
   }
 
-  // A key lasts an hour, and an export asks for longer than that.
+  /**
+   * A key lasts an hour, and an export asks for longer than that.
+   */
   TEST_F(
     ReplayTool,
     AnExportRenewsItsKeyAndABuildListsWhatCanBePlayed

@@ -165,7 +165,9 @@ namespace scfa::remote
       to.mIntelAttributes = from.mIntelAttributes;
     }
 
-    /** `position` encodes to `record`'s position: the record holds the spot the entity stood at its last update. */
+    /**
+     * `position` encodes to `record`'s position: the record holds the spot the entity stood at its last update.
+     */
     [[nodiscard]] bool RecordIsAt(
       const wire::SEntityRecord& record,
       const moho::math::Vector3f& position,
@@ -378,7 +380,9 @@ namespace scfa::remote
       );
     }
 
-    /** The entity block from the view's recon record. */
+    /**
+     * The entity block from the view's recon record.
+     */
     void WriteReconBlock(
       moho::SSTIEntityVariableData& block,
       const moho::SPerArmyReconInfo& recon,
@@ -396,8 +400,10 @@ namespace scfa::remote
       block.mIsDead = recon.mMaybeDead;
     }
 
-    /** What `ApplyVariableData` and `ApplyUnitData` write, from a record they wrote (`wire::HashBlipUpdate` covers the
-     * same). */
+    /**
+     * What `ApplyVariableData` and `ApplyUnitData` write, from a record they wrote (`wire::HashBlipUpdate` covers the
+     * same).
+     */
     void CopyBlipRecord(
       wire::SEntityRecord& record,
       const wire::SEntityRecord& from

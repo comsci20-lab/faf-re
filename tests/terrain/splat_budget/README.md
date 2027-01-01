@@ -10,12 +10,10 @@ allocator or bypass its container assertions. The target is excluded from the de
 scfa test release -R splat_budget
 ```
 
-The commands build x64 alone. For x86, with the README's toolchain requirements:
+On Windows, for the 32-bit game:
 
 ```powershell
-cmake --preset clang-x86-release
-cmake --build --preset clang-x86-release --target scfa_splat_budget_tests
-ctest --test-dir build/clang-x86-release -R '^splat_budget$' --output-on-failure
+scfa test shipped --target windows-x86 -R splat_budget
 ```
 
 No `build.ps1` copy/deploy step is needed. Normal engine runtime libraries must

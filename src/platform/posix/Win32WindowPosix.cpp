@@ -401,7 +401,9 @@ namespace
     return monitors;
   }
 
-  // The squared distance from `point` to `rect` (0 inside).
+  /**
+   * The squared distance from `point` to `rect` (0 inside).
+   */
   long long DistanceSquared(
     const POINT point,
     const RECT& rect
@@ -428,7 +430,9 @@ void platform::posix::SetMonitors(
   }
 }
 
-// A monitor handle is its index plus one.
+/**
+ * A monitor handle is its index plus one.
+ */
 HMONITOR MonitorFromPoint(
   const POINT point,
   const DWORD flags
@@ -816,7 +820,9 @@ BOOL SetWindowPos(
 
 namespace
 {
-  // Set when the window system has events for the main loop (WakeMessageWait).
+  /**
+   * Set when the window system has events for the main loop (WakeMessageWait).
+   */
   HANDLE MessageWakeEvent()
   {
     static const HANDLE event = ::CreateEventW(nullptr, FALSE, FALSE, nullptr);

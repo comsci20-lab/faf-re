@@ -17,13 +17,18 @@ namespace scfa::release::data
 {
   inline constexpr std::string_view kResource = "SCFA_DATA";
 
-  /** The bytes of the resource <name> of the kind RCDATA, nothing without one. @throws Failure when <program> is none.
+  /**
+   * The bytes of the resource <name> of the kind RCDATA, nothing without one. @throws Failure when <program> is none.
    */
   [[nodiscard]] std::optional<std::string_view> Resource(std::string_view program, std::string_view name);
 
-  /** Files by their path from the folder that holds them, with "/". */
+  /**
+   * Files by their path from the folder that holds them, with "/".
+   */
   using Files = std::map<std::string, std::string>;
 
-  /** What <carried>, the files of a program's scfa.nx2, lacks or has differently than <own>, those of the commit. */
+  /**
+   * What <carried>, the files of a program's scfa.nx2, lacks or has differently than <own>, those of the commit.
+   */
   [[nodiscard]] Words Problems(const Files& carried, const Files& own);
 } // namespace scfa::release::data

@@ -15,12 +15,16 @@
 
 namespace
 {
-  /// The scale the UI's Lua was last given (GetDisplayScale or OnDisplayScaleChanged); 0 before.
+  /**
+   * The scale the UI's Lua was last given (GetDisplayScale or OnDisplayScaleChanged); 0 before.
+   */
   float sReportedScale = 0.0f;
 
-  /// The scale of the display the main window is on; before that window exists (the menus' Lua
-  /// starts early), the primary display's. The interface is a part of the picture, so a picture that is enlarged itself
-  /// (issue #879) leaves less of it to do.
+  /**
+   * The scale of the display the main window is on; before that window exists (the menus' Lua
+   * starts early), the primary display's. The interface is a part of the picture, so a picture that is enlarged itself
+   * (issue #879) leaves less of it to do.
+   */
   [[nodiscard]] float CurrentDisplayScale()
   {
     platform::window::Handle window = nullptr;

@@ -19,7 +19,9 @@ using namespace std::chrono_literals;
 
 namespace
 {
-  /** A sender with one owner whose first copy is being sent, and stays so until `finish` is called. */
+  /**
+   * A sender with one owner whose first copy is being sent, and stays so until `finish` is called.
+   */
   struct Sending
   {
     std::unique_ptr<DelayedSender::Owner> owner = std::make_unique<DelayedSender::Owner>();
@@ -28,7 +30,9 @@ namespace
     std::shared_ptr<int> held = std::make_shared<int>(0);
     DelayedSender sender; // last: its thread ends before what it uses
 
-    /** Puts in a copy that is due in an hour. */
+    /**
+     * Puts in a copy that is due in an hour.
+     */
     void Later()
     {
       sender.Schedule(*owner, DelayedSender::Clock::now() + 1h, "later", [held = held](const std::string&) {}, {});
@@ -54,7 +58,9 @@ namespace
       began.get_future().wait();
     }
 
-    /** Closes the owner on a thread of its own, which has to wait for the copy at work. */
+    /**
+     * Closes the owner on a thread of its own, which has to wait for the copy at work.
+     */
     std::thread Close()
     {
       std::thread closer([this] {
@@ -130,7 +136,9 @@ TEST(
   link.sender.Close(other);
 }
 
-// Issue #913: the program stops the sender before its static objects go.
+/**
+ * Issue #913: the program stops the sender before its static objects go.
+ */
 TEST(
   NetlinkDelayedSender,
   AStoppedSenderSendsNothingAndTakesNothing

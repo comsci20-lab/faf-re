@@ -94,7 +94,7 @@ class Prediction(unittest.TestCase):
         self.assertEqual(out["game"]["share"], max(fast["share"], slow["share"]))
         self.assertLessEqual(out["game"]["throughput"], min(fast["throughput"], slow["throughput"]) + 1e-9)
 
-    def test_requested_speed_caps_the_settled_speed(self):
+    def test_requested_speed_caps_the_middle_speed(self):
         out = lobby.predict(self.refs, self.curves[:1], 2, False, 512.0, requested=3)
         self.assertEqual(out["players"][0]["speed"], 3)
 

@@ -128,7 +128,9 @@ namespace
     EXPECT_TRUE(badWidth.ReadBits(33) == 0u && !badWidth.Ok());
   }
 
-  /** The bit-at-a-time writer the wire format was defined with: the byte-wise one must match it. */
+  /**
+   * The bit-at-a-time writer the wire format was defined with: the byte-wise one must match it.
+   */
   [[nodiscard]] std::vector<std::uint8_t> ReferenceWrite(
     const std::vector<std::pair<std::uint32_t, int>>& writes
   )
@@ -369,7 +371,9 @@ namespace
 
   const SFrameCodec kCodec{SPositionQuantizer::ForMap(1024.0f, 1024.0f), 1u << 12};
 
-  /** Random walk of an entity population: creations, removals, partial changes. */
+  /**
+   * Random walk of an entity population: creations, removals, partial changes.
+   */
   class CFrameGenerator
   {
   public:
@@ -759,7 +763,9 @@ namespace
     return DecodeFrame(reader, baseline, codec, out);
   }
 
-  /** What the client does with consecutive decoded frames (WPR.38). */
+  /**
+   * What the client does with consecutive decoded frames (WPR.38).
+   */
   [[nodiscard]] SViewFrame ApplyDelta(
     const SViewFrame& before,
     const SFrameDelta& delta,
@@ -2266,6 +2272,8 @@ namespace
     host.ping = 41.5f;
     host.quiet = 0.25f;
     host.behind = 12.5f;
+    host.away = SRosterEntry::EAway::Returning;
+    host.awaySeconds = 45;
     SRosterEntry joiner = host;
     joiner.index = 1;
     joiner.name = "Joiner";
@@ -2273,6 +2281,8 @@ namespace
     joiner.sources = {1};
     joiner.connected = false;
     joiner.ejectedBy = {0};
+    joiner.away = SRosterEntry::EAway::None;
+    joiner.awaySeconds = 0;
     roster.entries = {host, joiner};
     BitWriter writer;
     roster.Encode(writer);
@@ -2281,16 +2291,22 @@ namespace
     const std::optional<SRoster> back = SRoster::Decode(reader);
     EXPECT_TRUE(back && *back == roster);
     // Issue #797 follow-up: the link lags follow the entries, a count byte and a float each (9 bytes for two). The
-    // message as a server from before them sent it ends there: every field but the lags, which stay 0.
-    const std::size_t entriesOnly = bytes.size() - 9u;
+    // message as a server from before them sent it ends there: every field but the lags, which stay 0. Who is away
+    // comes last, a count byte and one for each here; a server from before that ends at the lags.
+    const std::size_t withLags = bytes.size() - 3u;
+    const std::size_t entriesOnly = withLags - 9u;
     for (std::size_t length = 0; length < bytes.size(); ++length) {
       BitReader cut(std::span<const std::uint8_t>(bytes.data(), length));
       const std::optional<SRoster> part = SRoster::Decode(cut);
-      if (length == entriesOnly) {
+      if (length == entriesOnly || length == withLags) {
         SRoster older = roster;
-        older.entries[0].behind = 0.0f;
-        older.entries[1].behind = 0.0f;
-        EXPECT_TRUE(part && *part == older);
+        older.entries[0].away = SRosterEntry::EAway::None;
+        older.entries[0].awaySeconds = 0;
+        if (length == entriesOnly) {
+          older.entries[0].behind = 0.0f;
+          older.entries[1].behind = 0.0f;
+        }
+        EXPECT_TRUE(part && *part == older) << length;
       } else {
         EXPECT_FALSE(part) << length;
       }
@@ -2304,6 +2320,48 @@ namespace
     SRoster other = roster;
     other.entries[0].ping = 42.0f;
     EXPECT_TRUE(!(other == roster));
+  }
+
+  void TestAwayNotices()
+  {
+    // A player hears of another one who falls out of a server's match, once for each step; never of themselves.
+    using EAway = SRosterEntry::EAway;
+    using scfa::remote::AwayNotices;
+    using scfa::remote::SAwayNotice;
+    using EKind = SAwayNotice::EKind;
+    using Notices = std::vector<SAwayNotice>;
+    SRoster playing{};
+    playing.localIndex = 0;
+    SRosterEntry self{};
+    self.name = "Self";
+    SRosterEntry other{};
+    other.index = 1;
+    other.name = "Other";
+    playing.entries = {self, other};
+    EXPECT_EQ(AwayNotices({}, playing), Notices{}) << "the first roster of a match with everyone in it";
+
+    SRoster lost = playing;
+    lost.entries[1].away = EAway::Lost;
+    lost.entries[1].awaySeconds = 290;
+    EXPECT_EQ(AwayNotices(playing, lost), (Notices{{"Other", EKind::Lost, 290u}}));
+    EXPECT_EQ(AwayNotices({}, lost), (Notices{{"Other", EKind::Lost, 290u}})) << "one who came back meanwhile";
+    SRoster later = lost;
+    later.entries[1].awaySeconds = 280;
+    EXPECT_EQ(AwayNotices(lost, later), Notices{});
+
+    SRoster returning = lost;
+    returning.entries[1].away = EAway::Returning;
+    EXPECT_EQ(AwayNotices(lost, returning), (Notices{{"Other", EKind::Returning, 0u}}));
+    EXPECT_EQ(AwayNotices(returning, playing), (Notices{{"Other", EKind::Back, 0u}}));
+
+    SRoster gone = playing;
+    gone.entries[1].connected = false;
+    EXPECT_EQ(AwayNotices(lost, gone), (Notices{{"Other", EKind::Gone, 0u}}));
+    EXPECT_EQ(AwayNotices(playing, gone), Notices{}) << "one who left was never away";
+
+    SRoster own = playing;
+    own.entries[0].away = EAway::Returning;
+    EXPECT_EQ(AwayNotices(playing, own), Notices{});
   }
 
   void TestSeatRosterMessages()
@@ -2332,6 +2390,13 @@ namespace
     SRoster dropped = roster;
     dropped.entries[0].connected = false;
     EXPECT_FALSE(scfa::remote::SameBesidesTimes(roster, dropped));
+    SRoster away = roster;
+    away.entries[0].away = SRosterEntry::EAway::Lost;
+    away.entries[0].awaySeconds = 100;
+    EXPECT_FALSE(scfa::remote::SameBesidesTimes(roster, away)) << "the others hear of it at once";
+    SRoster later = away;
+    later.entries[0].awaySeconds = 90;
+    EXPECT_TRUE(scfa::remote::SameBesidesTimes(away, later));
 
     const std::string line = "hello";
     const std::span<const std::uint8_t> text(reinterpret_cast<const std::uint8_t*>(line.data()), line.size());
@@ -2517,7 +2582,9 @@ namespace
     }
   }
 
-  /** The cell-at-a-time encoder the grid delta was defined with: the word-skipping one must match it. */
+  /**
+   * The cell-at-a-time encoder the grid delta was defined with: the word-skipping one must match it.
+   */
   [[nodiscard]] std::vector<std::uint8_t> ReferenceGridDelta(
     const SGridBits& current,
     const SGridBits* baseline
@@ -2546,8 +2613,10 @@ namespace
     return Bytes(writer);
   }
 
-  // The view packets' per-view state: inserts, finds and erases against a reference map, in a
-  // table small enough for long probe runs and wrap-around, and over clears.
+  /**
+   * The view packets' per-view state: inserts, finds and erases against a reference map, in a
+   * table small enough for long probe runs and wrap-around, and over clears.
+   */
   void TestFlatMapEraseMatchesMap()
   {
     std::mt19937 rng(20261103u);
@@ -2671,7 +2740,9 @@ namespace
     }
   }
 
-  // Plan WP5.9: per-view ids for blips, foreign projectiles and foreign commands.
+  /**
+   * Plan WP5.9: per-view ids for blips, foreign projectiles and foreign commands.
+   */
   void TestViewIdMap()
   {
     using scfa::remote::CViewIdMap;
@@ -2782,7 +2853,9 @@ namespace
     EXPECT_EQ(theirs.entities[1].id, 0x30500001u);
   }
 
-  /** Records what reaches the sim side of `CInboundIdTranslator`. */
+  /**
+   * Records what reaches the sim side of `CInboundIdTranslator`.
+   */
   class CRecordingSink final : public moho::ICommandSink
   {
   public:
@@ -2919,7 +2992,9 @@ namespace
     void EndGame() override {}
   };
 
-  // Plan WP5.10: a client's commands in its view's ids come out in the sim's; unknown ids drop them.
+  /**
+   * Plan WP5.10: a client's commands in its view's ids come out in the sim's; unknown ids drop them.
+   */
   void TestInboundIds()
   {
     using scfa::remote::CViewIdMap;
@@ -3027,7 +3102,9 @@ namespace
     EXPECT_EQ(intake.BlipTargets(moho::EUnitCommandType::UNITCOMMAND_Guard), 1u);
   }
 
-  // Plan WP5.3: frames against the newest acknowledged one; losses cost freshness only.
+  /**
+   * Plan WP5.3: frames against the newest acknowledged one; losses cost freshness only.
+   */
   void TestFrameWindow()
   {
     using scfa::remote::CClientFrameWindow;
@@ -3089,8 +3166,10 @@ namespace
     EXPECT_FALSE(fresh.Decode(againstBase.Bytes(), codec, out));
   }
 
-  // Acknowledgements that arrive beats late, as over any real link: until the first one comes back the server sends
-  // whole frames, then encodes against the oldest of them the client acknowledged. The client must still hold it.
+  /**
+   * Acknowledgements that arrive beats late, as over any real link: until the first one comes back the server sends
+   * whole frames, then encodes against the oldest of them the client acknowledged. The client must still hold it.
+   */
   void TestFrameWindowLateAcks()
   {
     using scfa::remote::CClientFrameWindow;
@@ -3147,8 +3226,10 @@ namespace
     EXPECT_FALSE(client.Decode(againstOld.Bytes(), codec, decoded));
   }
 
-  // The client keeps no frame older than the one the newest was encoded against (a big map's frame is megabytes), and
-  // writes each frame over a dropped one: what that one held must not show through.
+  /**
+   * The client keeps no frame older than the one the newest was encoded against (a big map's frame is megabytes), and
+   * writes each frame over a dropped one: what that one held must not show through.
+   */
   void TestFrameWindowKeepsFewFrames()
   {
     using scfa::remote::CClientFrameWindow;
@@ -3193,7 +3274,9 @@ namespace
     }
   }
 
-  // Plan WP5.13: the army lane and the grid lane round-trip; unchanged records cost a bit.
+  /**
+   * Plan WP5.13: the army lane and the grid lane round-trip; unchanged records cost a bit.
+   */
   void TestArmyAndGridLanes()
   {
     SArmyRecord a{};
@@ -3593,6 +3676,14 @@ TEST(
 }
 TEST(
   Existing_Wire,
+  AwayNotices
+)
+{
+  TestAwayNotices();
+}
+
+TEST(
+  Existing_Wire,
   SeatRosterMessages
 )
 {
@@ -3809,8 +3900,10 @@ TEST(
   TestGridDeltaInPlace();
 }
 
-// Plan WP10.10: the network panel's bytes by lane: totals since the game started, the rate over the last whole
-// seconds (the second under way left out, at most five), and a new game from zero.
+/**
+ * Plan WP10.10: the network panel's bytes by lane: totals since the game started, the rate over the last whole
+ * seconds (the second under way left out, at most five), and a new game from zero.
+ */
 TEST(
   ServerLaneMeter,
   RatesOverWholeSecondsAndTotals
@@ -3852,8 +3945,10 @@ TEST(
   meter.Reset();
 }
 
-// Plan WP9.1 step 3: a `View` carries the pose lane and the effects lane after the five first; a client reads the
-// lanes it knows and skips any after them (a newer server's), and still refuses bytes that aren't a whole lane.
+/**
+ * Plan WP9.1 step 3: a `View` carries the pose lane and the effects lane after the five first; a client reads the
+ * lanes it knows and skips any after them (a newer server's), and still refuses bytes that aren't a whole lane.
+ */
 TEST(
   ViewMessage,
   ReadsThePoseAndEffectsLanesAndSkipsLaterOnes
@@ -3937,8 +4032,13 @@ TEST(
   const std::vector<std::uint8_t> thirteen = make(8u, false);
   ASSERT_TRUE(ReadViewMessage(thirteen, view));
   EXPECT_EQ(view.paths[0], 11u);
+  ASSERT_EQ(view.movement.size(), 3u);
+  EXPECT_EQ(view.movement[0], 12u);
+  EXPECT_EQ(view.lanesSkipped, 0u);
+  ASSERT_TRUE(ReadViewMessage(make(9u, false), view));
   EXPECT_EQ(view.lanesSkipped, 1u);
   ASSERT_TRUE(ReadViewMessage(ten, view));
+  EXPECT_TRUE(view.movement.empty());
   EXPECT_TRUE(view.paths.empty()); // no path lane: no change
 
   EXPECT_FALSE(ReadViewMessage(make(2u, true), view)); // the effects lane cut short

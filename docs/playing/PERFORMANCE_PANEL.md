@@ -2,7 +2,7 @@
 
 Shows how fast the game runs, what it uses of your computer and what holds it back. It is drawn and measured by the engine; nothing of it reaches the simulation, so every player may use it in every game.
 
-It takes the place of the frame rate that stood in the score panel.
+With the Remastered UI look, the score panel shows the frame rate all the time, at the right end of the line with the map's name. It is the same number as **FPS** here, and a click on it opens and closes this panel.
 
 **To open and close it:** `/`, on the number pad or beside the right Shift. Shift+F11 opens the large window on the tab Network, and closes it. On a touch screen: **Keys** > **Speed and load**. In the console: `ren_PerformancePanel`.
 
@@ -21,6 +21,17 @@ It opens small, with the numbers alone. The arrow in its corner opens the large 
 In the console: `ren_PerformancePanelLarge`, `ren_PerformancePanelTab` and `ren_PerformancePanelReset`.
 
 The panel speaks the language that the game is set to. This page and the JSON of `ren_PerformanceDump` use the English words. All words stand in `src/moho/render/PerformanceWords.cpp`, each beside its English.
+
+## When the game stutters
+
+The panel shows that a frame took long, the game log can say why. On Windows:
+
+1. Turn on **Options > Video > Log the cause of stutter**, also during a game.
+2. Play until it has stuttered for a while.
+3. Turn it off again, as it costs a little speed.
+4. Send the log with **Report a bug** in the launcher.
+
+The log then lists the functions of the game that the processor was in during the frames longer than 25 ms, for the longest one and every 30 seconds for all of them. In the console: `dbg_FrameSampler 25`, and `dbg_FrameSampler 0`.
 
 ## For scripts and agents
 
@@ -65,7 +76,7 @@ Each row reads the same way: what the game reaches, and behind the slash what it
 |---|---|---|
 | **Frame time** | the longest frame of each tenth of a second, over the last 10 seconds, the newest at the right; the number is the longest of all | the line across is the frame that the limit asks for; a peak above it is a stutter |
 | **Resolution** | the size of the picture in pixels | |
-| **3D resolution** | the size at which the game's world is drawn, and its share of the picture's width and height | below 100 %: drawn smaller and enlarged, which spares the graphics card |
+| **3D resolution** | the size at which the game's world is drawn, and its share of the picture's width and height | below 100 %: drawn smaller and enlarged, which spares the graphics card; above: drawn larger and shrunk, which costs it time and memory |
 | **Draw calls** | orders to the graphics card for one frame | many of them cost the processor time |
 | **Triangles** | what those orders draw | many of them cost the graphics card time |
 | **Renderer** | the graphics interface in use | |
@@ -109,7 +120,7 @@ Each row reads the same way: what the game reaches, and behind the slash what it
 | **Data** | what the server sends you each second | |
 | **Steps in hand** | steps of the game that this computer may compute at once, because the orders of all players are here. In a game on a server: steps between the newest one that came and the one on your screen, and how many the game wants to keep | none left: the next late packet stops the game |
 | **Waits** | how often the game had to wait for somebody since the panel was opened, and for how long in all; during a wait for whom | |
-| a player's name | the ping to this player, the worst first, at most eight; behind it the packets lost, and "relay" when the packets go by way of a relay server. The line under it: how many steps that computer is behind yours, and the packets sent to it again | the colour is that of the worse of ping and loss |
+| a player's name | the ping to this player, the worst first, at most eight; behind it the packets lost, and "relay" when the packets go by way of a relay server, or "Steam" when they go over Steam. The line under it: how many steps that computer is behind yours, and the packets sent to it again | the colour is that of the worse of ping and loss |
 
 Only in a game on a server:
 
@@ -157,7 +168,7 @@ On a small screen the bars are left out, then what stands behind the slash.
 | **Frame rate limit** | Set to 100 FPS | nothing needed; or a higher limit in Options > Video |
 | **Vertical sync** | Waiting 8.0 of 16.7 ms | nothing needed |
 | **The display** | Waiting 8.0 of 16.7 ms | the same without vertical sync: the display has no room yet for another picture; nothing needed |
-| **GPU** | Busy 9.8 of 10.0 ms | a lower Render resolution, fewer effects |
+| **GPU** | Busy 9.8 of 10.0 ms | a lower 3D resolution, fewer effects |
 | **Unknown** | Vulkan and Direct3D 12 tell it | Direct3D 9 and 11 do not say how long the game waits; the other numbers are right there too |
 | **CPU, main thread** | Busy 9.0 of 10.0 ms, or: Other programs use all cores | fewer units on the screen, a smaller interface; or closing other programs. A better graphics card does not help |
 

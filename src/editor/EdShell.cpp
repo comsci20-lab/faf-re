@@ -69,7 +69,9 @@ namespace scfa::editor
 
   namespace
   {
-    // The panels' scales the toolbar's - and + (and Ctrl+- / Ctrl+=) step between.
+    /**
+     * The panels' scales the toolbar's - and + (and Ctrl+- / Ctrl+=) step between.
+     */
     constexpr float kUiScaleSteps[] = {kMinUiScale, 0.85f, 1.0f, 1.1f, 1.25f, 1.4f, kMaxUiScale};
   } // namespace
 
@@ -2829,7 +2831,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** The folder FAF would give a map of this title: lower case, letters and digits, `_` between words, `.v0001`. */
+    /**
+     * The folder FAF would give a map of this title: lower case, letters and digits, `_` between words, `.v0001`.
+     */
     std::string FolderForTitle(
       const char* const title
     )

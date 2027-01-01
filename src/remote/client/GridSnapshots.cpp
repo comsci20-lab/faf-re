@@ -12,8 +12,10 @@ namespace scfa::remote::client
 {
   namespace
   {
-    // A link that falls behind the sim (the GUI at high game speed takes several beats a frame) still
-    // finds its beat; a link that stops taking does not grow this without end.
+    /**
+     * A link that falls behind the sim (the GUI at high game speed takes several beats a frame) still
+     * finds its beat; a link that stops taking does not grow this without end.
+     */
     constexpr std::size_t kMaxQueuedBeats = 256;
   } // namespace
 

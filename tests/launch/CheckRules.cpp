@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <ranges>
 #include <sstream>
 #include <string_view>
 #include <utility>
@@ -23,7 +24,9 @@ namespace
   constexpr const char* kProof = "cmake -DPROVE=ON -P cmake/launch/check-files.cmake";
   constexpr const char* kRules =
     "ctest --test-dir build/linux-clang-x64-release-plain --output-on-failure --no-tests=error -j 4 -R \"^launch_\"";
-  /** The file, from the root of the checkout, in which the condition of the jobs that check has its one place. */
+  /**
+   * The file, from the root of the checkout, in which the condition of the jobs that check has its one place.
+   */
   constexpr const char* kConditions = "cmake/launch/workflows.cmake";
   /**
    * What that condition has to come to, written once more on purpose: each run here, and in a fork a start by hand
@@ -37,16 +40,42 @@ namespace
   /**
    * A commented-out step counts as gone. A quoted scalar can contain both a `#` and a secret reference. A line with `#`
    * that names a secret stays: inside a block of text (`run: |`) it is no comment, and GitHub puts the secret there.
+   * Not by one std::regex, as with FieldOf below: a quoted text of 400 signs is too long for the library of Windows.
    */
   std::string WithoutComments(
     const std::string& yaml
   )
   {
-    static const std::regex comment(
-      R"re(('(?:''|[^'\n])*'|"(?:\\.|[^"\\\n])*")|(?:^|\n *| +)#(?![^\n]*\$\{\{[^\n]*\bsecrets\b)[^\n]*)re",
-      std::regex::icase
-    );
-    return std::regex_replace(yaml, comment, "$1");
+    static const std::regex secret(R"(\$\{\{[^\n]*\bsecrets\b)", std::regex::icase);
+    std::string plain;
+    for (std::size_t at = 0; at < yaml.size();) {
+      const char sign = yaml[at];
+      if (sign == '\'' || sign == '"') {
+        std::size_t end = at + 1;
+        while (end < yaml.size() && yaml[end] != sign && yaml[end] != '\n') {
+          const bool escape = sign == '"' && yaml[end] == '\\' && end + 1 < yaml.size() && yaml[end + 1] != '\n';
+          end += escape ? 2 : 1;
+        }
+        const bool closed = end < yaml.size() && yaml[end] == sign; // else an apostrophe, or it goes on below
+        end = closed ? end + 1 : at + 1;
+        plain.append(yaml, at, end - at);
+        at = end;
+        continue;
+      }
+      if (at == 0 || sign == '\n' || sign == ' ') {
+        const std::size_t hash = yaml.find_first_not_of(' ', at + (sign == '\n' ? 1 : 0));
+        if (hash != std::string::npos && yaml[hash] == '#') {
+          const std::string line = yaml.substr(hash, std::min(yaml.find('\n', hash), yaml.size()) - hash);
+          if (!std::regex_search(line, secret)) {
+            at = hash + line.size();
+            continue;
+          }
+        }
+      }
+      plain += sign;
+      ++at;
+    }
+    return plain;
   }
 
   /**
@@ -68,7 +97,9 @@ namespace
     return found[1] == kWhoMayStart ? found[1].str() : "";
   }
 
-  /** The workflow that runs `command` as a step, "" without one. */
+  /**
+   * The workflow that runs `command` as a step, "" without one.
+   */
   std::string WorkflowThatRuns(
     const Texts& texts,
     const std::string& command
@@ -137,9 +168,12 @@ namespace
     std::string condition; ///< its `if`; empty when it has none
     std::string needs;     ///< the jobs that it waits for, as they are written; left out with any of them
     bool trusted = false;  ///< it has a secret or a right to write, so it may run in this repository alone
+    std::string steps;     ///< the lines under `steps`
   };
 
-  /** A top-level `||` can bypass the repository check. An `||` inside another term is safe. */
+  /**
+   * A top-level `||` can bypass the repository check. An `||` inside another term is safe.
+   */
   bool HereAlone(
     std::string_view condition
   )
@@ -174,7 +208,9 @@ namespace
     return !quoted && depth == 0 && (guarded || condition.substr(start) == here);
   }
 
-  /** A key of a YAML map with all that belongs to it. */
+  /**
+   * A key of a YAML map with all that belongs to it.
+   */
   struct Field
   {
     std::size_t at;    ///< where its line begins
@@ -280,13 +316,15 @@ namespace
           : Trimmed(field->line);
       }
       const std::optional<Field> needs = FieldOf(own, "needs", 4);
+      const std::optional<Field> steps = FieldOf(own, "steps", 4);
       // A caller can pass secrets and an environment can supply them. Both are privileged even with a read token.
       jobs.push_back(
         {(*it)[1],
          std::move(condition),
          needs ? needs->line + needs->below : "",
          (*it).length(2) != 0 || !std::regex_search(own, kJobField) || allHaveSecrets ||
-           std::regex_search(own, kSecret) || std::regex_search(own, kPrivilegedField) || mayWrite(own, 4, allMayWrite)}
+           std::regex_search(own, kSecret) || std::regex_search(own, kPrivilegedField) || mayWrite(own, 4, allMayWrite),
+         steps ? steps->below : ""}
       );
     }
     return jobs;
@@ -450,6 +488,119 @@ namespace
     }
     CompareForkGuide(checkout, std::move(unavailable), breaches);
     return breaches;
+  }
+
+  /**
+   * The steps that start a file of this repository in a job that has not fetched it. A job begins in an empty folder.
+   */
+  Breaches StepsWithoutTheRepository(
+    const Texts& checkout
+  )
+  {
+    static const std::regex kFetches(R"(^ *(- )?uses: actions/checkout@|^ *- \*checkout$)");
+    static const std::regex kStarts(
+      R"re((?:^|[\s;&|(])(?:(?:bash|sh|node|python3?|pwsh|source|-P|-File) +["']?(?:\./)?([\w.-]+(?:/[\w.-]+)+)|(?:run: |run: [|>]-? *)?\./([\w.-]+(?:/[\w.-]+)*)))re"
+    );
+    Breaches breaches;
+    int seen = 0;
+    for (const auto& [file, text] : checkout) {
+      if (!file.starts_with(".github/workflows/")) {
+        continue;
+      }
+      for (const Job& job : JobsOf(WithoutComments(text))) {
+        bool fetched = false;
+        for (const auto part : std::views::split(job.steps, '\n')) {
+          const std::string line(part.begin(), part.end());
+          fetched |= std::regex_search(line, kFetches);
+          std::smatch started;
+          if (!std::regex_search(line, started, kStarts)) {
+            continue;
+          }
+          const std::string path = started[1].matched ? started[1] : started[2];
+          if (!std::filesystem::is_regular_file(kSource / path)) {
+            continue;
+          }
+          ++seen;
+          if (!fetched) {
+            breaches.push_back(
+              {file,
+               0,
+               "the job `" + job.name + "` starts " + path + " and has not fetched the repository",
+               "the file is not there, and the job fails each time",
+               "Put a step with actions/checkout before it, as the other jobs have it"}
+            );
+          }
+        }
+      }
+    }
+    if (seen < 20) {
+      breaches.push_back(
+        {".github/workflows",
+         0,
+         "the steps that start a file of the repository are no longer found",
+         "a job without the repository would go unseen",
+         "Read them anew here"}
+      );
+    }
+    return breaches;
+  }
+
+  TEST(
+    CheckRules,
+    AJobFetchesTheRepositoryBeforeItStartsAFileOfIt
+  )
+  {
+    ExpectKept(StepsWithoutTheRepository);
+  }
+
+  TEST(
+    CheckRules,
+    AJobFetchesTheRepositoryBeforeItStartsAFileOfIt_FindsEachOther
+  )
+  {
+    constexpr const char* file = ".github/workflows/planted.yml";
+    const auto with = [&](const std::string& steps) {
+      Texts planted = Checkout();
+      planted[file] =
+        "name: Planted\non:\n  workflow_dispatch:\njobs:\n  tell:\n    runs-on: ubuntu-latest\n    steps:\n" + steps;
+      return planted;
+    };
+    const auto found = [&](const std::string& steps) {
+      ExpectFound(StepsWithoutTheRepository, with(steps), file, "has not fetched the repository");
+    };
+    const auto kept = [&](const std::string& steps) {
+      const Breaches breaches = StepsWithoutTheRepository(with(steps));
+      EXPECT_TRUE(breaches.empty()) << Tell(breaches);
+    };
+    const std::string fetch = "      - uses: actions/checkout@v7\n";
+    for (const std::string command :
+         {"bash .github/scripts/raise-tools.sh",
+          "node .github/scripts/commit-lint.js \"$TITLE\"",
+          "cmake -DPROVE=ON -P cmake/launch/check-files.cmake",
+          "./scfa check docs",
+          "cd . && ./scfa check docs"}) {
+      SCOPED_TRACE(command);
+      const std::string step = "      - run: " + command + "\n";
+      const std::string block =
+        "      - name: Several\n        run: |\n          echo first\n          " + command + "\n";
+      found(step);
+      found(block);
+      found(step + fetch);
+      kept(fetch + step);
+      kept(fetch + block);
+      kept("      - *checkout\n" + step); // the step of another job, by its name
+    }
+    kept("      - run: gh attestation verify x --signer-workflow .github/workflows/docs.yml\n");
+    kept("      - run: bash built/elsewhere.sh\n");
+  }
+
+  TEST(
+    CheckRules,
+    TheCheckOfTheWorkflowsFindsTheEndOfALongQuotedText
+  )
+  {
+    const std::string line = "run: '" + std::string(20'000, 'a') + "' \"# \\\" " + std::string(20'000, 'b') + "\"";
+    EXPECT_EQ(WithoutComments(line + " # gone\n# gone too\nname: 'it''s # here'"), line + "\nname: 'it''s # here'");
   }
 
   TEST(
@@ -695,9 +846,11 @@ namespace
     return breaches;
   }
 
-  /** Why the parts of the test <name> in <ctest>, what `ctest --show-only=json-v1` says of them, leave a case out, or
+  /**
+   * Why the parts of the test <name> in <ctest>, what `ctest --show-only=json-v1` says of them, leave a case out, or
    * "". GoogleTest gives each case to one of GTEST_TOTAL_SHARDS parts, so each part has to be there with the same
-   * total. */
+   * total.
+   */
   std::string PartsLeftOut(
     const std::string& ctest,
     const std::string& name = "launch"
@@ -804,7 +957,9 @@ namespace
       << said;
   }
 
-  // It deletes folders in a place that may hold other things, and its logs are all that tells why it failed.
+  /**
+   * It deletes folders in a place that may hold other things, and its logs are all that tells why it failed.
+   */
   TEST(
     CheckRules,
     TheCheckOfThePresetsDeletesItsOwnFolderAlone

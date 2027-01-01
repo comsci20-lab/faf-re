@@ -18,7 +18,9 @@ const SIM_PATHS = [
 ];
 
 // Sim impact options, by the bold label in the template.
-/** @type {Record<string, RegExp>} */
+/**
+ * @type {Record<string, RegExp>}
+ */
 const OPTIONS = {
   none: /^None\b/i,
   replayNet: /^Replay or network only\b/i,
@@ -37,7 +39,9 @@ const MIN_REPLAYS_PER_ARCH = 3;
 // The Evidence section needs more than a word or two.
 const MIN_EVIDENCE_CHARS = 40;
 
-/** @param {string} text */
+/**
+ * @param {string} text
+ */
 function stripComments(text) {
   return text.replace(/<!--[\s\S]*?-->/g, '');
 }
@@ -56,7 +60,9 @@ function section(body, title) {
   return (end < 0 ? rest : rest.slice(0, end)).join('\n');
 }
 
-/** @param {string} impact */
+/**
+ * @param {string} impact
+ */
 function tickedOptions(impact) {
   const ticked = [];
   for (const m of impact.matchAll(/^\s*[-*]\s*\[[xX]\]\s*\*\*(.+?)\*\*/gm)) {
@@ -76,7 +82,9 @@ function replayId(cell) {
   return /^\d{6,}$/.test(text) ? text : null;
 }
 
-/** @param {string} line */
+/**
+ * @param {string} line
+ */
 const tableCells = (line) =>
   line
     .trim()
@@ -188,7 +196,9 @@ function check(rawBody, files) {
   return errors;
 }
 
-/** @param {Run<PullRequestContext>} run */
+/**
+ * @param {Run<PullRequestContext>} run
+ */
 async function run({ github, context, core }) {
   const pr = context.payload.pull_request;
   const files = await github.paginate(github.rest.pulls.listFiles, {

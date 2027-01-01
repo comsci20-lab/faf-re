@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ai/CAiBrainPrivate.h"
+#include "moho/console/CConCommand.h"
 #include "moho/sim/FafGameVersion.h"
 
 namespace moho
@@ -89,6 +90,10 @@ namespace
   )
   {
     if (!UnitHasBuilderSubsystem(builder) || blueprint == nullptr) {
+      return false;
+    }
+    if (count > kMaxBuildOrdersPerCall) {
+      scfa::Warnf("BuildUnit: %d is too many to build", count);
       return false;
     }
 
@@ -419,6 +424,226 @@ namespace moho
     return outTable;
   }
 
+  namespace
+  {
+    /**
+     * Added in our engine implementation: a brain's search around a point goes through the list of units, category
+     * first, when its circle spans much of the map (LOUD's AI asks with a radius of 999999).
+     */
+    bool sim_AroundPointUnitList = true;
+    TConVar<bool> gTConVar_sim_AroundPointUnitList(
+      "sim_AroundPointUnitList",
+      "An AI's search for units around a point walks the unit list instead of the grid when few units on it can match "
+      "(same units, same order).",
+      &sim_AroundPointUnitList
+    );
+    bool sim_AroundPointUnitListCheck = false;
+    TConVar<bool> gTConVar_sim_AroundPointUnitListCheck(
+      "sim_AroundPointUnitListCheck",
+      "With sim_AroundPointUnitList, also search the grid and log an AROUNDPOINT mismatch when the units differ (slow; "
+      "for tests).",
+      &sim_AroundPointUnitListCheck
+    );
+
+    /**
+     * One brain's search: the tests a unit must pass besides its place.
+     */
+    struct SAroundPointSearch
+    {
+      CAiBrain* mBrain;
+      const EntityCategorySet* mCategory;
+      moho::math::Vector3f mCenter;
+      float mRadius;
+      EAlliance mAlliance;
+
+      /**
+       * Measured: passing a unit of another category on the list takes about 16 cycles, a cell with units in the grid
+       * 130 to 500, a unit that can match 500 to 800.
+       */
+      static constexpr std::size_t kUnitsPerCell = 8u;
+      static constexpr std::size_t kCellsPerCandidate = 4u;
+      /**
+       * Most searches are smaller than this, and the grid is as fast there.
+       */
+      static constexpr float kSmallestListRadius = 100.0f;
+      static constexpr std::size_t kSmallestMapPart = 16u;
+
+      [[nodiscard]] bool AnyAlliance() const noexcept
+      {
+        return static_cast<int>(mAlliance) == kAiBrainAllianceAnySentinel;
+      }
+
+      /**
+       * The unit when it is alive, of a wanted army and known to the brain's army; null otherwise.
+       */
+      [[nodiscard]] Unit* Take(
+        Entity* const entity
+      ) const
+      {
+        if (entity == nullptr || entity->mVarDat.mIsDead != 0u || entity->DestroyQueuedFlag != 0u) {
+          return nullptr;
+        }
+        const CArmyImpl* const army = entity->ArmyRef;
+        if (!AnyAlliance() && mBrain->mArmy->GetAllianceWith(static_cast<const IArmy*>(army)) != mAlliance) {
+          return nullptr;
+        }
+        Unit* const unit = entity->IsUnit();
+        if (unit == nullptr || (mBrain->mArmy != army && mBrain->mArmy->GetReconDB()->ReconGetBlip(unit) == nullptr)) {
+          return nullptr;
+        }
+        return unit;
+      }
+
+      /**
+       * The grid's units, in no particular order.
+       */
+      template <class TTake>
+      void ThroughGrid(
+        TTake&& take
+      ) const
+      {
+        scfa::core::FastVectorN<CollisionResult, 10> gatheredEntities{};
+        EntitiesAroundPoint(gatheredEntities, mRadius, *mBrain->mSim->mOGrid, ENTITYTYPE_Unit, mCenter);
+        for (const CollisionResult& hit : gatheredEntities) {
+          // The category is one bit; the army's knowledge of the unit is a lookup.
+          if (hit.sourceEntity != nullptr && EntityCategory::HasBlueprint(hit.sourceEntity->BluePrint, mCategory)) {
+            if (Unit* const unit = Take(hit.sourceEntity); unit != nullptr) {
+              take(unit);
+            }
+          }
+        }
+      }
+
+      /**
+       * The same units through the list of all units, by id. False, and nothing taken, when the grid is the way: on
+       * x86 always (COGRID_AroundPointCells).
+       */
+      template <class TTake>
+      [[nodiscard]] bool ThroughUnitList(
+        TTake&& take
+      ) const
+      {
+        if (!(mRadius >= kSmallestListRadius)) {
+          return false;
+        }
+        const CEntityFlatList* const units = mBrain->mSim->mEntityDB->FlatUnits();
+        const EntityOccupationManager& grid = mBrain->mSim->mOGrid->mEntityOccupationManager;
+        SAroundPointCells cells{};
+        if (units == nullptr || mCategory == nullptr || !COGRID_AroundPointCells(grid, mCenter, mRadius, cells)) {
+          return false;
+        }
+        // Without a look at the grid's memory: a small part of the map seldom has the cells with units asked for below.
+        const std::size_t cellCount = static_cast<std::size_t>(cells.mCountX) * static_cast<std::size_t>(cells.mCountZ);
+        const std::size_t mapCells = static_cast<std::size_t>(grid.mWidth) * static_cast<std::size_t>(grid.mHeight);
+        if (cellCount < units->Size() || cellCount * kSmallestMapPart < mapCells) {
+          return false;
+        }
+
+        // The grid looks at every cell with units, the list passes every unit.
+        const std::size_t cellsWithUnits = cells.CountWithUnits(units->Size());
+        if (cellsWithUnits * kUnitsPerCell < units->Size()) {
+          return false;
+        }
+
+        // A unit's id holds its army's index: the units of armies nobody asked for are left out unread.
+        std::uint64_t wantedArmies = ~0ull;
+        if (!AnyAlliance()) {
+          const auto& armies = mBrain->mSim->mArmiesList;
+          for (std::size_t index = 0; index < armies.size() && index < 64u; ++index) {
+            if (mBrain->mArmy->GetAllianceWith(static_cast<const IArmy*>(armies[index])) != mAlliance) {
+              wantedArmies &= ~(1ull << index);
+            }
+          }
+        }
+
+        // Many units that can match: the grid is the way, and the walk ends early.
+        const std::size_t mostCandidates = cellsWithUnits / kCellsPerCandidate;
+        scfa::core::FastVectorN<Entity*, 256> candidates{};
+        units->WalkBlueprints(mCategory->mBits, [&](const std::uint32_t id, Entity* const entity) {
+          const std::uint32_t army = ExtractEntityIdSourceIndex(id);
+          if (army >= 64u || ((wantedArmies >> army) & 1u) != 0u) {
+            candidates.push_back(entity);
+          }
+          return candidates.size() <= mostCandidates;
+        });
+        if (candidates.size() > mostCandidates) {
+          return false;
+        }
+
+        const float radiusSquared = mRadius * mRadius;
+        for (Entity* const entity : candidates) {
+          const float deltaX = entity->mVarDat.mCurTransform.pos_.x - mCenter.x;
+          const float deltaZ = entity->mVarDat.mCurTransform.pos_.z - mCenter.z;
+          if (!(radiusSquared > (deltaX * deltaX) + (deltaZ * deltaZ)) || !cells.HoldUnit(*entity)) {
+            continue;
+          }
+          if (Unit* const unit = Take(entity); unit != nullptr) {
+            take(unit);
+          }
+        }
+        return true;
+      }
+
+      /**
+       * sim_AroundPointUnitListCheck: logs a difference between the two ways, and how many searches were compared.
+       */
+      void NoteCheck(
+        const EntitySetTemplate<Unit>& listed,
+        const std::size_t listedCount,
+        const EntitySetTemplate<Unit>& gridded,
+        const std::size_t griddedCount
+      ) const
+      {
+        static std::uint32_t searches = 0u;
+        static std::uint32_t wholeMap = 0u;
+        const auto& map = mBrain->mSim->mMapData->mHeightField;
+        if (mRadius >= static_cast<float>(std::max(map->width, map->height) - 1)) {
+          ++wholeMap;
+        }
+        if ((++searches & 1023u) == 1u) {
+          scfa::Logf("AROUNDPOINT checked %u searches, %u with a radius of the whole map", searches, wholeMap);
+        }
+        if (
+          listedCount != griddedCount ||
+          !std::equal(listed.mVec.begin(), listed.mVec.end(), gridded.mVec.begin(), gridded.mVec.end())
+        ) {
+          scfa::Logf(
+            "AROUNDPOINT mismatch: tick %u army %d radius %g: %zu units on the list, %zu in the grid",
+            mBrain->mSim->mCurTick,
+            mBrain->mArmy->mConstDat.mArmyIndex,
+            mRadius,
+            listedCount,
+            griddedCount
+          );
+        }
+      }
+
+      template <class TTake>
+      void Run(
+        TTake&& take
+      ) const
+      {
+        if (!sim_AroundPointUnitList || !ThroughUnitList(take)) {
+          ThroughGrid(take);
+        } else if (sim_AroundPointUnitListCheck) {
+          EntitySetTemplate<Unit> listed;
+          EntitySetTemplate<Unit> gridded;
+          std::size_t listedCount = 0u; // what the counting search counts: a unit met twice would count twice
+          std::size_t griddedCount = 0u;
+          (void)ThroughUnitList([&](Unit* const unit) {
+            (void)listed.Add(unit);
+            ++listedCount;
+          });
+          ThroughGrid([&](Unit* const unit) {
+            (void)gridded.Add(unit);
+            ++griddedCount;
+          });
+          NoteCheck(listed, listedCount, gridded, griddedCount);
+        }
+      }
+    };
+  } // namespace
+
   /**
    * Resets one output unit-set lane, gathers nearby unit entities around `position` within `dist`, filters by
    * liveness/destroy-queue/alliance/recon visibility/category membership, and appends matching units.
@@ -435,40 +660,9 @@ namespace moho
     outUnits->ListResetLinks();
     outUnits->mVec.ResetStorageToInline();
 
-    CAiReconDBImpl* const reconDb = brain->mArmy->GetReconDB();
-
-    scfa::core::FastVectorN<CollisionResult, 10> gatheredEntities{};
-    EntitiesAroundPoint(gatheredEntities, dist, *brain->mSim->mOGrid, ENTITYTYPE_Unit, position);
-
-    for (const CollisionResult& hit : gatheredEntities) {
-      Entity* const candidateEntity = hit.sourceEntity;
-      if (
-        candidateEntity == nullptr || candidateEntity->mVarDat.mIsDead != 0u || candidateEntity->DestroyQueuedFlag != 0u
-      ) {
-        continue;
-      }
-
-      if (static_cast<int>(alliance) != kAiBrainAllianceAnySentinel) {
-        const IArmy* const candidateArmy =
-          (candidateEntity->ArmyRef != nullptr) ? static_cast<const IArmy*>(candidateEntity->ArmyRef) : nullptr;
-        if (brain->mArmy->GetAllianceWith(candidateArmy) != alliance) {
-          continue;
-        }
-      }
-
-      Unit* const candidateUnit = candidateEntity->IsUnit();
-      if (candidateUnit == nullptr) {
-        continue;
-      }
-
-      if (brain->mArmy != candidateEntity->ArmyRef && reconDb->ReconGetBlip(candidateUnit) == nullptr) {
-        continue;
-      }
-
-      if (EntityCategory::HasBlueprint(candidateEntity->BluePrint, categorySet)) {
-        (void)outUnits->Add(candidateUnit);
-      }
-    }
+    SAroundPointSearch{brain, categorySet, position, dist, alliance}.Run([outUnits](Unit* const unit) {
+      (void)outUnits->Add(unit);
+    });
 
     return outUnits;
   }
@@ -487,40 +681,9 @@ namespace moho
   {
     int matchCount = 0;
 
-    CAiReconDBImpl* const reconDb = brain->mArmy->GetReconDB();
-
-    scfa::core::FastVectorN<CollisionResult, 10> gatheredEntities{};
-    EntitiesAroundPoint(gatheredEntities, dist, *brain->mSim->mOGrid, ENTITYTYPE_Unit, position);
-
-    for (const CollisionResult& hit : gatheredEntities) {
-      Entity* const candidateEntity = hit.sourceEntity;
-      if (
-        candidateEntity == nullptr || candidateEntity->mVarDat.mIsDead != 0u || candidateEntity->DestroyQueuedFlag != 0u
-      ) {
-        continue;
-      }
-
-      if (static_cast<int>(alliance) != kAiBrainAllianceAnySentinel) {
-        const IArmy* const candidateArmy =
-          (candidateEntity->ArmyRef != nullptr) ? static_cast<const IArmy*>(candidateEntity->ArmyRef) : nullptr;
-        if (brain->mArmy->GetAllianceWith(candidateArmy) != alliance) {
-          continue;
-        }
-      }
-
-      Unit* const candidateUnit = candidateEntity->IsUnit();
-      if (candidateUnit == nullptr) {
-        continue;
-      }
-
-      if (brain->mArmy != candidateEntity->ArmyRef && reconDb->ReconGetBlip(candidateUnit) == nullptr) {
-        continue;
-      }
-
-      if (EntityCategory::HasBlueprint(candidateEntity->BluePrint, categorySet)) {
-        ++matchCount;
-      }
-    }
+    SAroundPointSearch{brain, categorySet, position, dist, alliance}.Run([&matchCount](Unit*) {
+      ++matchCount;
+    });
 
     return matchCount;
   }
@@ -1677,8 +1840,10 @@ moho::math::Vector3f* moho::CAiBrain::CenterOfArmy(
   return outPosition;
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   preregister_BuildReserveMapTypeInfo_f3fc29,
   preregister_BuildReserveMapTypeInfo

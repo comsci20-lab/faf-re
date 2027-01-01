@@ -24,7 +24,9 @@
 #include "scfa/core/utils/Global.h"
 #include "platform/CommandLineQuote.h"
 #include "platform/posix/Backtrace.h"
+#include "platform/posix/FatalSignals.h"
 #include "platform/posix/SystemPosix.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 
 #include <algorithm>
 #include <array>
@@ -60,10 +62,12 @@ namespace
 
   std::array<CrashSection, 8> gSections{};
   int gSectionCount = 0;
-  /// The report writer's state, as in CrashReport.cpp: idle, writing, or done for a fatal error (then a nested
-  /// fault and the faults after it write nothing). A failed assertion's report (scfa::TakeAssertFailureReport) goes
-  /// back to idle, as the game goes on. A fatal fault on another thread meanwhile waits for either, as it ends the
-  /// process.
+  /**
+   * The report writer's state, as in CrashReport.cpp: idle, writing, or done for a fatal error (then a nested
+   * fault and the faults after it write nothing). A failed assertion's report (scfa::TakeAssertFailureReport) goes
+   * back to idle, as the game goes on. A fatal fault on another thread meanwhile waits for either, as it ends the
+   * process.
+   */
   enum class ReportState : int
   {
     Idle,
@@ -79,7 +83,9 @@ namespace
   constinit scfa::diag::FirstUseText<kPathBytes> gProgramPath;
   constinit scfa::diag::FirstUseText<kPathBytes> gCommandLine;
 
-  /// The running program's path, empty when unknown.
+  /**
+   * The running program's path, empty when unknown.
+   */
   const char* ProgramPath()
   {
     return gProgramPath.Get([](char* const out, const std::size_t bytes) {
@@ -87,13 +93,17 @@ namespace
     });
   }
 
-  /// Where the program writes its reports, with a trailing '/'.
+  /**
+   * Where the program writes its reports, with a trailing '/'.
+   */
   std::string_view ReportFolder()
   {
     return scfa::diag::ReportFolderOf(ProgramPath());
   }
 
-  /// A text put together in a buffer of its own; what doesn't fit is left out.
+  /**
+   * A text put together in a buffer of its own; what doesn't fit is left out.
+   */
   template <std::size_t Bytes>
   struct FixedText
   {
@@ -110,8 +120,10 @@ namespace
     }
   };
 
-  /// Writes the process's arguments into `out` as one line, each quoted as GetCommandLine quotes it, so a path with a
-  /// space stays one word. Values of secret options (tokens, the launcher's nonce) are [redact]: players share reports.
+  /**
+   * Writes the process's arguments into `out` as one line, each quoted as GetCommandLine quotes it, so a path with a
+   * space stays one word. Values of secret options (tokens, the launcher's nonce) are [redact]: players share reports.
+   */
   void WriteCommandLine(
     char* const out,
     const std::size_t bytes
@@ -141,7 +153,9 @@ namespace
     std::snprintf(out, bytes, "%.*s", static_cast<int>(shown.length), shown.text);
   }
 
-  /// The command line as a report shows it, empty when unknown.
+  /**
+   * The command line as a report shows it, empty when unknown.
+   */
   const char* CommandLine()
   {
     return gCommandLine.Get(&WriteCommandLine);
@@ -190,8 +204,10 @@ namespace
     (void)::close(fd);
   }
 
-  /// The stream that reports are written through. Opening one takes memory, which a crash may have broken, so it is
-  /// opened at the start, onto nothing, and pointed at a report's file when there is one. Null when that failed.
+  /**
+   * The stream that reports are written through. Opening one takes memory, which a crash may have broken, so it is
+   * opened at the start, onto nothing, and pointed at a report's file when there is one. Null when that failed.
+   */
   std::atomic<std::FILE*> gReportStream{nullptr};
   char gReportStreamBuffer[4096];
 
@@ -207,7 +223,9 @@ namespace
     }
   }
 
-  /// What `stream` writes from now on goes to `path`, emptied first; false when that can't be opened.
+  /**
+   * What `stream` writes from now on goes to `path`, emptied first; false when that can't be opened.
+   */
   bool PointStreamAt(
     std::FILE* const stream,
     const char* const path
@@ -245,7 +263,9 @@ namespace
     (void)::close(source);
   }
 
-  /// A text file read line by line in a crash handler, where std::fopen may not be called.
+  /**
+   * A text file read line by line in a crash handler, where std::fopen may not be called.
+   */
   class LineReader
   {
   public:
@@ -265,7 +285,9 @@ namespace
     LineReader(const LineReader&) = delete;
     LineReader& operator=(const LineReader&) = delete;
 
-    /// As std::fgets: the next line with its line break, in pieces when it is longer than `line`.
+    /**
+     * As std::fgets: the next line with its line break, in pieces when it is longer than `line`.
+     */
     template <std::size_t Bytes>
     bool Next(
       char (&line)[Bytes]
@@ -312,49 +334,51 @@ namespace
     }
   }
 
-  constexpr std::array kFatalSignals{SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT};
-  using SignalHandler = void (*)(int, siginfo_t*, void*);
+  using platform::posix::kFatalSignals;
 
-  /// What took each of them before the engine: on Android the system's own handler, which writes its record of the
-  /// crash and lets Android know of one, elsewhere the default action or a memory checker.
+  /**
+   * What took each of them before the engine: on Android the system's own handler, which writes its record of the
+   * crash and lets Android know of one, elsewhere the default action or a memory checker.
+   */
   std::array<struct sigaction, kFatalSignals.size()> gEarlierActions{};
 
   void OnFatalSignal(int signalNumber, siginfo_t* info, void* context);
   void OnEarlyFatalSignal(int signalNumber, siginfo_t* info, void* context);
 
-  /// SA_NODEFER: a fault in the handler itself comes to the handler too. The kernel would end the process at once for
-  /// one that is blocked.
-  void TakeFatalSignals(
-    const SignalHandler handler,
+  /**
+   * SA_NODEFER: a fault in the handler itself comes to the handler too. The kernel would end the process at once for
+   * one that is blocked.
+   */
+  [[nodiscard]] int TakeFatalSignals(
+    const platform::posix::SignalHandler handler,
     const int flags
   )
   {
-    struct sigaction action{};
-    action.sa_sigaction = handler;
-    action.sa_flags = SA_SIGINFO | SA_NODEFER | flags;
-    sigemptyset(&action.sa_mask);
+    std::array<struct sigaction, kFatalSignals.size()> earlier = gEarlierActions; // one that is refused keeps its own
+    const int refused = platform::posix::TakeSignals(handler, SA_NODEFER | flags, kFatalSignals, earlier);
     for (std::size_t index = 0; index < kFatalSignals.size(); ++index) {
-      struct sigaction earlier{};
-      if (
-        ::sigaction(kFatalSignals[index], &action, &earlier) == 0 && earlier.sa_sigaction != &OnFatalSignal &&
-        earlier.sa_sigaction != &OnEarlyFatalSignal
-      ) {
-        gEarlierActions[index] = earlier;
+      if (earlier[index].sa_sigaction != &OnFatalSignal && earlier[index].sa_sigaction != &OnEarlyFatalSignal) {
+        gEarlierActions[index] = earlier[index];
       }
     }
+    return refused;
   }
 
-  /// Gives the signal to what took it before the engine, once the handler that calls this has returned: to the code it
-  /// interrupted, so that the stack is the crash's own. A fault happens again by itself there, with its address; what
-  /// was sent (abort's) is sent again.
+  /**
+   * Gives the signal to what took it before the engine, once the handler that calls this has returned: to the code it
+   * interrupted, so that the stack is the crash's own. A fault happens again by itself there, with its address; what
+   * was sent (abort's) is sent again, and so is a trap, which x86 has behind it by then.
+   */
   void PassOn(
     const int signalNumber,
     const siginfo_t* const info
   )
   {
     const auto found = std::find(kFatalSignals.begin(), kFatalSignals.end(), signalNumber);
-    (void)::sigaction(signalNumber, &gEarlierActions[static_cast<std::size_t>(found - kFatalSignals.begin())], nullptr);
-    if (info->si_code <= 0) {
+    platform::posix::GiveSignalBack(
+      signalNumber, gEarlierActions[static_cast<std::size_t>(found - kFatalSignals.begin())]
+    );
+    if (info->si_code <= 0 || signalNumber == SIGTRAP) {
       sigset_t only{};
       sigemptyset(&only);
       sigaddset(&only, signalNumber);
@@ -378,6 +402,8 @@ namespace
       return "SIGILL (illegal instruction)";
     case SIGABRT:
       return "SIGABRT (abort)";
+    case SIGTRAP:
+      return "SIGTRAP (trap)";
     default:
       return "fatal signal";
     }
@@ -400,8 +426,10 @@ namespace
     PassOn(signalNumber, info);
   }
 
-  /// Until InstallCrtDiagnosticHooks runs (static initialisation, early startup): the signal
-  /// and the raw stack on stderr, async-signal-safe.
+  /**
+   * Until InstallCrtDiagnosticHooks runs (static initialisation, early startup): the signal
+   * and the raw stack on stderr, async-signal-safe.
+   */
   void OnEarlyFatalSignal(
     const int signalNumber,
     siginfo_t* const info,
@@ -428,14 +456,15 @@ namespace
 #pragma clang diagnostic ignored "-Wprio-ctor-dtor"
   __attribute__((constructor(100))) void InstallEarlyFatalSignalTrace()
   {
-    TakeFatalSignals(&OnEarlyFatalSignal, SA_RESETHAND);
+    (void)TakeFatalSignals(&OnEarlyFatalSignal, SA_RESETHAND); // no log yet, and the game starts without it
   }
 #pragma clang diagnostic pop
 
   void OnTerminate()
   {
     scfa::diag::CrashReportContext context{};
-    context.reason = "std::terminate";
+    const char* const refusal = scfa::RefusalThatEnds();
+    context.reason = refusal != nullptr ? refusal : "std::terminate";
     scfa::diag::HandleFatalPath(context);
     std::abort();
   }
@@ -456,9 +485,6 @@ namespace scfa::diag
     alternate.ss_size = sAlternateStack.size();
     (void)::sigaltstack(&alternate, nullptr);
 
-    // glibc loads its unwinder at the first call, which takes memory: here, not in a crash that broke the heap.
-    void* frame = nullptr;
-    (void)platform::posix::Backtrace(&frame, 1);
     // All made here, so a crash only reads them.
     (void)CommandLine();
     (void)DiagLogPath();
@@ -466,7 +492,9 @@ namespace scfa::diag
     PrepareReportStream();
     ::tzset(); // reads the time zone's file, which takes memory; localtime_r may leave that to its first call
 
-    TakeFatalSignals(&OnFatalSignal, SA_ONSTACK);
+    if (const int refused = TakeFatalSignals(&OnFatalSignal, SA_ONSTACK); refused != 0) {
+      DiagLine("the system refused a handler for signal %d", refused);
+    }
     std::set_terminate(&OnTerminate);
     DiagLine("diagnostic hooks installed (POSIX: fatal signals, std::terminate)");
   }
@@ -572,8 +600,10 @@ namespace scfa::diag
 
   namespace
   {
-    /// `<exe dir>/scfa_crash_YYYYMMDD_HHMMSS.txt`, `_assert.txt` for a failed assertion's report (the game goes on
-    /// after one, so the crash after it keeps it), and the dump beside it with the same stem.
+    /**
+     * `<exe dir>/scfa_crash_YYYYMMDD_HHMMSS.txt`, `_assert.txt` for a failed assertion's report (the game goes on
+     * after one, so the crash after it keeps it), and the dump beside it with the same stem.
+     */
     void WriteReportNames(
       ReportNames<kPathBytes>::Names& names,
       const bool assertion
@@ -644,6 +674,9 @@ namespace scfa::diag
     }
     // Taken only once this call owns the writer, so a refused report takes nothing.
     const bool assertion = scfa::TakeAssertFailureReport();
+    if (!assertion) {
+      (void)scfa::BeginTheEnd(); // also of a crash that no other way announced
+    }
     tWritingReport = true;
     struct StateOnExit
     {
@@ -771,6 +804,7 @@ namespace scfa::diag
   {
     // First what needs the least, as the crash may have broken anything: the reason and this thread's stack, then the
     // log's last lines into its file.
+    (void)scfa::BeginTheEnd();
     DiagLine("crash: %s", context.reason != nullptr ? context.reason : "(unknown)");
     DiagLogStack("crash");
     scfa::FlushBackgroundLog();
@@ -802,6 +836,12 @@ namespace scfa::diag
   {
     std::fprintf(stderr, "FAF crashed; report: %s\n", reportPath != nullptr ? reportPath : "(none)");
   }
+
+  void LeaveCrashDialogOut(
+    unsigned long,
+    double
+  )
+  {}
 
   bool ParseWatchSpec(
     const char* const spec

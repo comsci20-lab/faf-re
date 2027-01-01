@@ -59,8 +59,10 @@ namespace
     return enabled ? kCollisionBeamDebugColorEnabled : kCollisionBeamDebugColorDisabled;
   }
 
-  // The entity's orientation is the quaternion this rotates by, used as it is stored. It used to be spelled out as a
-  // four-argument `Quaternion` init.
+  /**
+   * The entity's orientation is the quaternion this rotates by, used as it is stored. It used to be spelled out as a
+   * four-argument `Quaternion` init.
+   */
   [[nodiscard]] moho::math::Box3f BuildCollisionBeamDebugBox(
     const moho::CollisionBeamEntity& entity
   )

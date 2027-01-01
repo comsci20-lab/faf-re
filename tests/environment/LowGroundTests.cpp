@@ -27,7 +27,9 @@ namespace
     return samples;
   }
 
-  /// The corners of a view straight down that covers `half` units each way at the water from 100 units above it.
+  /**
+   * The corners of a view straight down that covers `half` units each way at the water from 100 units above it.
+   */
   std::array<std::array<float, 3>, 4> Down(
     const float half
   )

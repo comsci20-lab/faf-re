@@ -16,8 +16,10 @@
 
 namespace moho
 {
-  // Standard by default: on Direct3D 12 and Vulkan that is ren_Ao's own kernel, on, as it is without this file.
-  // Direct3D 11 starts at Off (the feature's default there) and the player can pick a GTAO level.
+  /**
+   * Standard by default: on Direct3D 12 and Vulkan that is ren_Ao's own kernel, on, as it is without this file.
+   * Direct3D 11 starts at Off (the feature's default there) and the player can pick a GTAO level.
+   */
   int ren_AmbientOcclusion = 1;
   float ren_AORadius = 1.5f;
   float ren_AOIntensity = 1.0f;
@@ -56,8 +58,10 @@ namespace moho
       "Default 1.6.",
       &ren_AOPower
     );
-    // Added in our engine implementation: cut-out foliage (pine needles) has a depth that jumps between needles, which
-    // the horizon search read as deep creases and turned forests black.
+    /**
+     * Added in our engine implementation: cut-out foliage (pine needles) has a depth that jumps between needles, which
+     * the horizon search read as deep creases and turned forests black.
+     */
     TConVar<float> gTConVar_ren_AOThin(
       "ren_AOThin",
       "GTAO ambient occlusion: how much sooner a neighbour far in front of or behind the point (in depth) stops "
@@ -92,12 +96,14 @@ namespace moho
       &ren_AOTapInterp
     );
 
-    // The Options > Video entry (render features registry). It replaces the On / Off entry of ren_Ao that options.lua
-    // had: one option for every occlusion kernel the engine has. The keys of Off and Standard are the values that entry
-    // stored (0 and -1), so a profile that holds one of them keeps its meaning. Applied live (the renderer reads the
-    // console variable every frame). GTAO needs the scene depth as a texture and the GPU programs (GpuDriven.h):
-    // Direct3D 11, 12 and Vulkan. Direct3D 9 draws with the shipped shader model 2 techniques, which write no depth the
-    // pass could read; Direct3D 10 does not start.
+    /**
+     * The Options > Video entry (render features registry). It replaces the On / Off entry of ren_Ao that options.lua
+     * had: one option for every occlusion kernel the engine has. The keys of Off and Standard are the values that entry
+     * stored (0 and -1), so a profile that holds one of them keeps its meaning. Applied live (the renderer reads the
+     * console variable every frame). GTAO needs the scene depth as a texture and the GPU programs (GpuDriven.h):
+     * Direct3D 11, 12 and Vulkan. Direct3D 9 draws with the shipped shader model 2 techniques, which write no depth the
+     * pass could read; Direct3D 10 does not start.
+     */
     const bool gRegisteredFeature = [] {
       using render::Api;
       render::Feature feature;

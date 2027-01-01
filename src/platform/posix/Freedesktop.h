@@ -18,10 +18,14 @@ namespace platform::posix
    */
   inline constexpr char kDesktopAppId[] = "scfa-re";
 
-  /** The game's picture beside the program, as tools/release/linux/package.sh puts it there. */
+  /**
+   * The game's picture beside the program, as tools/release/linux/package.sh puts it there.
+   */
   inline constexpr char kDesktopIcon[] = "scfa-re.png";
 
-  /** An XDG base directory: what `variable` holds, or `fallback` in the home folder; a relative path doesn't count. */
+  /**
+   * An XDG base directory: what `variable` holds, or `fallback` in the home folder; a relative path doesn't count.
+   */
   [[nodiscard]] inline std::string XdgBaseDirectory(
     const std::string& home,
     const char* const variable,

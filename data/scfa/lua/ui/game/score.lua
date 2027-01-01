@@ -94,6 +94,25 @@ do
     end
 end
 
+-- Remastered UI look: the frame counter at the right end of the panel's map line
+-- (/scfa/modules/lua/ui/remaster/fpsmeter.lua), made with the lines; it shows only while the look is on.
+do
+    local fafSetupPlayerLines = SetupPlayerLines
+    function SetupPlayerLines()
+        fafSetupPlayerLines()
+        local ok, why = pcall(function()
+            for _, line in controls.armyLines or {} do
+                if line.MapName then
+                    import('/scfa/modules/lua/ui/remaster/fpsmeter.lua').Attach(line, controls.bg)
+                end
+            end
+        end)
+        if not ok then
+            WARN('scfa-re score hook: the frame counter was not made: ' .. tostring(why))
+        end
+    end
+end
+
 -- Remastered UI look: the header's clock and unit-count icons as the design's glyphs (kit.js clock and tank), square,
 -- centred on the header row with their texts and spaced from them as in the design; FAF's layout puts the texts against
 -- the icons' tops and stretches the tank wide.

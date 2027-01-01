@@ -8,7 +8,9 @@
 
 namespace platform::window::mac
 {
-  /** Cocoa through the C interface of the Objective-C runtime, as the engine needs only a few of its calls. */
+  /**
+   * Cocoa through the C interface of the Objective-C runtime, as the engine needs only a few of its calls.
+   */
   template <class Result, class... Arguments>
   Result Send(
     const id object,

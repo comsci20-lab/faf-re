@@ -112,6 +112,28 @@ if not rawget(_G, 'ServerProgramSettings') then table.insert(globalOpts, {
     },
 }) end
 
+-- Crash protection (docs/network/CARRIED_PLAYERS_LOBBY.md "A game that carries nobody"): the lobby host's choice of a
+-- game that every PC simulates in a second program beside its window (lobby.lua, CLobby.SetOwnPrograms). Nothing in the
+-- sim changes. A game server is such a program already, so its own list of settings doesn't have the option.
+if not rawget(_G, 'ServerProgramSettings') then table.insert(globalOpts, {
+    default = 1,
+    label = "<LOC scfa_lobopt_0064>Crash Protection",
+    help = "<LOC scfa_lobopt_0065>Every PC simulates the game in a second program beside the game's window. When a window crashes, the game goes on without a break for the others, and a new window opens by itself (on Windows). Every player needs this engine. It changes nothing in a game on a server or restored from a save. With it, a game against the computer can't be saved or restarted.",
+    key = 'ScfaOwnPrograms',
+    values = {
+        {
+            text = "<LOC scfa_lobopt_0003>Off",
+            help = "<LOC scfa_lobopt_0066>One program for each player, as in the original game.",
+            key = 'Off',
+        },
+        {
+            text = "<LOC scfa_lobopt_0005>On",
+            help = "<LOC scfa_lobopt_0067>Two programs for each player. That takes more memory and some more processor time on every PC.",
+            key = 'On',
+        },
+    },
+}) end
+
 -- Weather and time of day (docs/playing/LOBBY_WEATHER.md, src/moho/render/environment/LobbyEnvironment.h): how the game
 -- looks for everyone in it. Only drawn, never part of the sim, so a player whose game doesn't have it (the peer feature
 -- LobbyWeather) plays along and sees the map as it always was. The keys are what the engine reads: they never change.
@@ -247,6 +269,29 @@ table.insert(globalOpts, {
     values = MinuteValues({ 10, 20, 30, 60 }, Mark("With day and night, both together last %s.")),
 })
 
+-- How long a match waits for a player who lost the connection or whose game crashed, all their absences together
+-- (/scfa/modules/lua/ui/game/waiting.lua; a game server counts it itself). The keys are seconds, as text. It is about
+-- the connections, never the sim, so a player whose game doesn't have it plays along.
+local rejoinWait = {
+    default = 5,
+    label = "<LOC scfa_lobopt_0068>Wait for a Lost Player",
+    help = "<LOC scfa_lobopt_0069>How long the match waits for a player who lost the connection or whose game crashed, so that they can come back. All absences of a player count together. It counts when every player's game can take a player back; otherwise the disconnection delay decides.",
+    key = 'ScfaRejoinWait',
+    mponly = true,
+    values = {
+        {
+            text = "<LOC scfa_lobopt_0003>Off",
+            help = "<LOC scfa_lobopt_0070>The disconnection delay decides, as in the original game.",
+            key = '0',
+        },
+    },
+}
+local waitMinutes = { 1, 2, 3, 5, 10 }
+for _, minutes in waitMinutes do
+    table.insert(rejoinWait.values, { key = tostring(minutes * 60) })
+end
+table.insert(globalOpts, rejoinWait)
+
 -- Spectator delay (src/server/HostedLaunch.h, SpectatorDelaySeconds): how far behind the game the people watching it
 -- from outside are, so that nobody can tell a player what the enemy does now. The keys are seconds, as text. The game
 -- server sends the game to its spectators itself, so only a game on a server has the option: lobby.lua puts it in the
@@ -274,6 +319,11 @@ local function NameMinutes()
     for _, entry in inMinutes do
         entry.value.text = N(entry.minutes, '%d minute', '%d minutes')
         entry.value.help = T(entry.help, entry.value.text)
+    end
+    for index, minutes in waitMinutes do
+        local value = rejoinWait.values[index + 1]
+        value.text = N(minutes, '%d minute', '%d minutes')
+        value.help = T("The match waits %s in all for each player, then it goes on without them. The others can vote earlier.", value.text)
     end
     for index, minutes in delayMinutes do
         local value = spectatorDelay.values[index + 1]

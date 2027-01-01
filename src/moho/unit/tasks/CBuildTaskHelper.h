@@ -94,7 +94,9 @@ namespace moho
     bool mIsSilo;
     Sim* mSim;
     bool mBeingBuilt;
-    // Saved and loaded with the object; nothing else reads them.
+    /**
+     * Saved and loaded with the object; nothing else reads them.
+     */
     float mUnusedSaveFloat0;
     float mUnusedSaveFloat1;
     float mDelta;

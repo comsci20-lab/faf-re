@@ -108,7 +108,9 @@ namespace moho::math
     {
       return Vector2(x - v.x, y - v.y);
     }
-    /** `s * component`, the scalar first. */
+    /**
+     * `s * component`, the scalar first.
+     */
     [[nodiscard]] constexpr Vector2 operator*(
       const Real s
     ) const noexcept
@@ -122,7 +124,9 @@ namespace moho::math
     {
       return Vector2(s * v.x, s * v.y);
     }
-    /** Multiplies by `1 / s`; both components FLT_MAX when `s` is zero. */
+    /**
+     * Multiplies by `1 / s`; both components FLT_MAX when `s` is zero.
+     */
     [[nodiscard]] constexpr Vector2 operator/(
       const Real s
     ) const noexcept
@@ -154,7 +158,9 @@ namespace moho::math
       y -= v.y;
       return *this;
     }
-    /** `component * s`, the component first. */
+    /**
+     * `component * s`, the component first.
+     */
     constexpr Vector2& operator*=(
       const Real s
     ) noexcept
@@ -192,7 +198,9 @@ namespace moho::math
     {
       return x * v.x + y * v.y;
     }
-    /** Scales to unit length and returns the old length; above the zero tolerance only, else zeroes. */
+    /**
+     * Scales to unit length and returns the old length; above the zero tolerance only, else zeroes.
+     */
     Real Normalize() noexcept
     {
       Real length = Length();
@@ -206,7 +214,9 @@ namespace moho::math
       }
       return length;
     }
-    /** (y, -x). */
+    /**
+     * (y, -x).
+     */
     [[nodiscard]] constexpr Vector2 Perp() const noexcept
     {
       return Vector2(y, -x);
@@ -217,7 +227,9 @@ namespace moho::math
       p.Normalize();
       return p;
     }
-    /** x * v.y - y * v.x. */
+    /**
+     * x * v.y - y * v.x.
+     */
     [[nodiscard]] constexpr Real DotPerp(
       const Vector2& v
     ) const noexcept
@@ -265,7 +277,9 @@ namespace moho::math
 
     static const Vector2 ZERO;
 
-    // Reflection (moho/math/MathReflection.cpp).
+    /**
+     * Reflection (moho/math/MathReflection.cpp).
+     */
     void MemberDeserialize(scfa::ReadArchive* archive);
     void MemberSerialize(scfa::WriteArchive* archive) const;
   };

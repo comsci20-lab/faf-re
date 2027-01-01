@@ -16,13 +16,19 @@
 
 namespace moho
 {
-  /** FAF's data folder an init file belongs to: the folder above its bin/, or. */
+  /**
+   * FAF's data folder an init file belongs to: the folder above its bin/, or.
+   */
   [[nodiscard]] std::filesystem::path GAMEFILES_DataFolder(const std::filesystem::path& initScript);
 
-  /** The staging folder in FAF's data folder `fafData` (the folder bin/ and gamedata/ are in). */
+  /**
+   * The staging folder in FAF's data folder `fafData` (the folder bin/ and gamedata/ are in).
+   */
   [[nodiscard]] std::filesystem::path GAMEFILES_StagingFolder(const std::filesystem::path& fafData);
 
-  /** A staged update: the featured mod and game version it brings, and its files as "<group>/<name>". */
+  /**
+   * A staged update: the featured mod and game version it brings, and its files as "<group>/<name>".
+   */
   struct GameFilesStage
   {
     std::string mod;
@@ -30,13 +36,19 @@ namespace moho
     std::vector<std::string> files;
   };
 
-  /** Writes the list that makes a staging folder complete (its files must be in it already). */
+  /**
+   * Writes the list that makes a staging folder complete (its files must be in it already).
+   */
   [[nodiscard]] bool GAMEFILES_WriteStage(const std::filesystem::path& fafData, const GameFilesStage& stage);
 
-  /** The staged update in `fafData`, if a complete one is there. */
+  /**
+   * The staged update in `fafData`, if a complete one is there.
+   */
   [[nodiscard]] bool GAMEFILES_ReadStage(const std::filesystem::path& fafData, GameFilesStage& stage);
 
-  /** What this start's apply came to: none tried, done, or refused (a file in use), with the log line. */
+  /**
+   * What this start's apply came to: none tried, done, or refused (a file in use), with the log line.
+   */
   struct GameFilesApply
   {
     bool tried = false;
@@ -44,7 +56,9 @@ namespace moho
     std::string message;
   };
 
-  /** How long GAMEFILES_ApplyStaged waits for a file another program holds before it refuses the update. */
+  /**
+   * How long GAMEFILES_ApplyStaged waits for a file another program holds before it refuses the update.
+   */
   enum class GameFilesApplyWait
   {
     GameBefore, // at start-up: the game this start replaces gets up to 10 seconds to close its files
@@ -80,6 +94,8 @@ namespace moho
     const std::vector<std::string>& entries
   );
 
-  /** This start's apply (GAMEFILES_ApplyStaged), for the launcher: a refused one isn't retried by a restart. */
+  /**
+   * This start's apply (GAMEFILES_ApplyStaged), for the launcher: a refused one isn't retried by a restart.
+   */
   [[nodiscard]] const GameFilesApply& GAMEFILES_LastApply();
 } // namespace moho

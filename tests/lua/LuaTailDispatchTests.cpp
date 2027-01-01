@@ -21,6 +21,7 @@
 #include <Windows.h>
 #else
 #include "platform/posix/Backtrace.h"
+#include "platform/posix/FatalSignals.h"
 
 #include <csetjmp>
 #include <csignal>
@@ -46,7 +47,9 @@ namespace
   std::vector<std::uintptr_t> gStackSeen; // where the native stack was at each call of `here`
   std::array<void*, 256> gFrames{};       // the last walk
   int gFrameCount = 0;
-  // Whether a walk out of the interpreter works there is not shown yet: no machine with it was at hand.
+  /**
+   * Whether a walk out of the interpreter works there is not shown yet: no machine with it was at hand.
+   */
   constexpr bool kWalkNotShown = SCFA_PLATFORM_ANDROID && SCFA_ARCH_ARM64;
   void* gRanFrom = nullptr; // the return address of the C++ function that ran the script
   void* const kBadAddress = reinterpret_cast<void*>(std::uintptr_t{0x40});
@@ -68,7 +71,9 @@ namespace
     throw std::runtime_error(std::string("thrown by C++: ") + lua_tostring(L, 1));
   }
 
-  /// `active()`: whether the thread that called is the one the collector and the crash report take as running.
+  /**
+   * `active()`: whether the thread that called is the one the collector and the crash report take as running.
+   */
   int Active(
     lua_State* const L
   )
@@ -97,7 +102,9 @@ namespace
     return 0;
   }
 
-  /// `spoil(f)`: the first upvalue of `f` points nowhere, so the next read of it faults inside its instruction.
+  /**
+   * `spoil(f)`: the first upvalue of `f` points nowhere, so the next read of it faults inside its instruction.
+   */
   int Spoil(
     lua_State* const L
   )
@@ -106,7 +113,9 @@ namespace
     return 0;
   }
 
-  /// `outer(f, has)`: `f` loses its outer variables, or gets them back.
+  /**
+   * `outer(f, has)`: `f` loses its outer variables, or gets them back.
+   */
   int Outer(
     lua_State* const L
   )
@@ -116,7 +125,9 @@ namespace
     return 0;
   }
 
-  /// The log's lines about functions that lack an outer variable.
+  /**
+   * The log's lines about functions that lack an outer variable.
+   */
   class MissingOuterLines final : public scfa::LogTarget
   {
   public:
@@ -140,7 +151,9 @@ namespace
     std::string lines;
   };
 
-  /// A value that says it is a table and has no memory behind it.
+  /**
+   * A value that says it is a table and has no memory behind it.
+   */
   int BadTable(
     lua_State* const L
   )
@@ -180,7 +193,9 @@ namespace
     return std::find(gFrames.begin(), gFrames.begin() + gFrameCount, gRanFrom) != gFrames.begin() + gFrameCount;
   }
 
-  /// Runs the function on the stack's top and notes where it was called from.
+  /**
+   * Runs the function on the stack's top and notes where it was called from.
+   */
   [[gnu::noinline]] void RunFromHere(
     lua_State* const L
   )
@@ -192,7 +207,9 @@ namespace
 
 #if defined(SCFA_TEST_FAULTS)
 #if SCFA_PLATFORM_WINDOWS
-  /// The walk a crash report makes, from the state of the processor at the fault.
+  /**
+   * The walk a crash report makes, from the state of the processor at the fault.
+   */
   int WalkFault(
     const EXCEPTION_POINTERS* const fault
   )
@@ -231,7 +248,9 @@ namespace
   sigjmp_buf gAfterFault;
 
   void OnFault(
-    int
+    int,
+    siginfo_t*,
+    void*
   )
   {
     gFrameCount = platform::posix::Backtrace(gFrames.data(), static_cast<int>(gFrames.size()));
@@ -242,19 +261,17 @@ namespace
     lua_State* const L
   )
   {
-    struct sigaction action{};
-    action.sa_handler = &OnFault;
-    struct sigaction segv{};
-    struct sigaction bus{};
-    ::sigaction(SIGSEGV, &action, &segv);
-    ::sigaction(SIGBUS, &action, &bus);
+    constexpr std::array signals{SIGSEGV, SIGBUS};
+    std::array<struct sigaction, signals.size()> earlier{};
+    EXPECT_EQ(platform::posix::TakeSignals(&OnFault, 0, signals, earlier), 0);
     volatile bool faulted = true;
     if (sigsetjmp(gAfterFault, 1) == 0) {
       RunFromHere(L);
       faulted = false;
     }
-    ::sigaction(SIGSEGV, &segv, nullptr);
-    ::sigaction(SIGBUS, &bus, nullptr);
+    for (std::size_t index = 0; index < signals.size(); ++index) {
+      platform::posix::GiveSignalBack(signals[index], earlier[index]);
+    }
     return faulted;
   }
 #endif
@@ -510,7 +527,96 @@ namespace
     return table.concat(out, '\n')
   )lua";
 
-  // Every line and count that hooks report, set and cleared inside calls in the middle of a line.
+  /**
+   * Reads by number of what a table lacks, of nil and of what is no table, with and without something behind them.
+   */
+  constexpr const char* kAbsentScript = R"lua(
+    local out = {}
+    local holes, sparse, empty, none = { 1, nil, 3 }, {}, {}, nil
+    for _, k in { -30, -1, 0, 0.5, 7, 1000, 16777216, 3e9 } do sparse[k] = 'at ' .. k end
+    sparse[7] = nil -- its place stays
+    local keys = { -31, -30, -1, 0, -0, 0.5, 0.25, 1, 1.5, 2, 3, 4, 7, 8, 1000, 1001, 16777216, 3e9, -3e9, 1e30, 1 / 0, -1 / 0, 0 / 0 }
+    local function read(name)
+      for i = 1, table.getn(keys) do
+        local k = keys[i]
+        table.insert(out, name .. i .. ' ' .. tostring(holes[k]) .. ' ' .. tostring(sparse[k]) .. ' ' .. tostring(empty[k])
+          .. ' ' .. tostring(none[k]) .. ' ' .. tostring(sparse[k][k]) .. ' ' .. tostring(none.x))
+        none = none[k] -- into the variable that is read
+      end
+    end
+    read('plain ')
+    read('again ')
+    local of_tables, of_nil = getmetatable(holes), getmetatable(nil)
+    local function behind(value, name)
+      of_tables.__index = value
+      read(name .. ' tables ')
+      of_tables.__index = nil
+      read(name .. ' tables after ')
+      -- in what nil has by its type, and behind that
+      of_nil.__index = value
+      read(name .. ' in nil ')
+      of_nil[8] = 'kept by nil'
+      read(name .. ' in nil, 8 too ')
+      of_nil.__index = nil
+      read(name .. ' 8 in nil ')
+      local over = getmetatable(of_nil)
+      setmetatable(of_nil, { __index = value })
+      read(name .. ' behind nil, 8 in it ')
+      of_nil[8] = nil
+      read(name .. ' behind nil ')
+      setmetatable(of_nil, over)
+      read(name .. ' nil after ')
+      -- between two reads of one loop
+      local mine = { {}, {} }
+      setmetatable(of_nil, mine[1])
+      local row = setmetatable({}, mine[2])
+      for i = 1, 9 do
+        table.insert(out, name .. ' loop ' .. i .. ' ' .. tostring(none[4]) .. ' ' .. tostring(row[4]) .. ' ' .. tostring(row[0]))
+        if i == 3 then mine[1].__index = value elseif i == 5 then mine[2].__index = value
+        elseif i == 6 then mine[1].__index = nil elseif i == 8 then mine[2].__index = nil end
+      end
+      setmetatable(of_nil, over)
+    end
+    behind(setmetatable({ [4] = 'four', [8] = 'eight', [-31] = 'low' }, {}), 'table')
+    behind(function(t, k) return k == 4 and 'called' or nil end, 'function')
+    setmetatable(empty, { __index = function(t, k) return type(t) .. k end })
+    setmetatable(sparse, { __index = holes })
+    read('own ')
+    -- the last two are userdata, as the engine's objects: with what their type has, and with something of its own
+    local others = { 'x', 5, true, print, read, coroutine.create(read), newproxy(), newproxy(true) }
+    for i = 1, table.getn(others) do
+      local it, of = others[i], getmetatable(others[i])
+      local name, numbers = type(it) .. ' ' .. i, { 1, 2, 0, -1, 0.5, 1e30, 0 / 0 }
+      local function from(when)
+        for j = 1, table.getn(numbers) do
+          table.insert(out, name .. when .. j .. ' ' .. tostring(it[numbers[j]]))
+        end
+      end
+      local function with(value, what)
+        of.__index = value
+        from(what .. ' asked ')
+        of[1] = 'kept by ' .. name
+        from(what .. ' asked, 1 kept ')
+        of.__index = nil
+        from(' 1 kept ')
+        local over = getmetatable(of)
+        setmetatable(of, { __index = value })
+        from(what .. ' behind, 1 kept ')
+        of[1] = nil
+        from(what .. ' behind ')
+        setmetatable(of, over)
+        from(' plain ')
+      end
+      from(' first ')
+      with(setmetatable({ 'one behind ' .. name, [0] = 'zero' }, {}), ' table')
+      with(function(t, k) return type(t) .. ' asks for ' .. k end, ' function')
+    end
+    return table.concat(out, '\n')
+  )lua";
+
+  /**
+   * Every line and count that hooks report, set and cleared inside calls in the middle of a line.
+   */
   constexpr const char* kHookScript = R"lua(
     local trace = {}
     local function rec(what, line) table.insert(trace, what .. (line or '')) end
@@ -609,7 +715,9 @@ namespace
   class LuaTailDispatch : public scfa_lua_tests::LuaFixture
   {
   protected:
-    /// The text of `source` in a state of its own.
+    /**
+     * The text of `source` in a state of its own.
+     */
     static std::string TextOf(
       const char* const source,
       const bool tail
@@ -653,6 +761,38 @@ namespace
 
   TEST_F(
     LuaTailDispatch,
+    ANumberThatATableLacksReadsTheSame
+  )
+  {
+    const std::string loop = TextOf(kAbsentScript, false);
+    ASSERT_GT(loop.size(), 5000u) << loop;
+    ASSERT_NE(loop.rfind("failed: ", 0), 0u) << loop;
+    for (const char* const seen :
+         {"four",
+          "eight",
+          "low",
+          "called",
+          "kept by nil",
+          "table8",
+          "kept by string 1",
+          "kept by number 2",
+          "kept by boolean 3",
+          "kept by cfunction 4",
+          "kept by function 5",
+          "kept by thread 6",
+          "kept by userdata 7",
+          "kept by userdata 8",
+          "one behind number 2",
+          "one behind userdata 8",
+          "userdata asks for 2",
+          "table asks for 2"}) {
+      EXPECT_NE(loop.find(seen), std::string::npos) << seen;
+    }
+    EXPECT_EQ(loop, TextOf(kAbsentScript, true));
+  }
+
+  TEST_F(
+    LuaTailDispatch,
     HooksReportTheSameLinesAndCounts
   )
   {
@@ -664,8 +804,10 @@ namespace
     EXPECT_EQ(loop, TextOf(kHookScript, false)); // and as the interpreter from before either
   }
 
-  // An outer variable that a function lacks reads as nil and is not written, and the log says so once for each place,
-  // whichever form got there first.
+  /**
+   * An outer variable that a function lacks reads as nil and is not written, and the log says so once for each place,
+   * whichever form got there first.
+   */
   TEST_F(
     LuaTailDispatch,
     AMissingOuterVariableIsReportedOnceByBoth
@@ -713,7 +855,9 @@ return without .. ' ' .. with .. ' ' .. tostring(get()))";
     }
   }
 
-  // A C++ exception that no pcall takes: it gets to the C++ code that ran the script, and Lua works after it.
+  /**
+   * A C++ exception that no pcall takes: it gets to the C++ code that ran the script, and Lua works after it.
+   */
   TEST_F(
     LuaTailDispatch,
     ACppExceptionGetsThrough
@@ -748,7 +892,9 @@ return without .. ' ' .. with .. ' ' .. tostring(get()))";
     }
   }
 
-  // Calls from Lua to Lua stay in the same native frame, and so do a million instructions in a row.
+  /**
+   * Calls from Lua to Lua stay in the same native frame, and so do a million instructions in a row.
+   */
   TEST_F(
     LuaTailDispatch,
     LuaCallsTakeNoNativeStack
@@ -770,7 +916,9 @@ return without .. ' ' .. with .. ' ' .. tostring(get()))";
     }
   }
 
-  // The walk from a C function that a script called, some Lua and C calls down.
+  /**
+   * The walk from a C function that a script called, some Lua and C calls down.
+   */
   TEST_F(
     LuaTailDispatch,
     AStackWalkGetsPastTheInstructions
@@ -802,7 +950,9 @@ return without .. ' ' .. with .. ' ' .. tostring(get()))";
     }
   }
 
-  // The same from a fault inside an instruction, as the crash report walks it.
+  /**
+   * The same from a fault inside an instruction, as the crash report walks it.
+   */
   TEST_F(
     LuaTailDispatch,
     AWalkFromAFaultInAnInstructionGetsOut

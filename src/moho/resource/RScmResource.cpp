@@ -191,16 +191,6 @@ namespace moho
     return std::shared_ptr<const CAniSkel>(skeleton, keepOwner);
   }
 
-  /*
-   * Constructs one `shared_ptr<RScmResource>` from one raw resource lane, including
-   * `enable_shared_from_this` ownership binding.
-   *
-   * Wired from `CScmResourceFactory::Load` (ResourceFactory.cpp), whose `outResource` is
-   * guaranteed null at this call site (explicitly reset at function entry).
-   *
-   * `CScmResourceFactory::LoadImpl` (ResourceFactory.cpp) constructs the shared_ptr itself.
-   */
-
   /**
    * Resolves `RScmResource` RTTI and registers the `"models"` prefetch lane.
    */

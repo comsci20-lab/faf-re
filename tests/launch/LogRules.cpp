@@ -8,7 +8,9 @@ using namespace rules;
 
 namespace
 {
-  /** The log itself, and the layer that gives the other systems the function. */
+  /**
+   * The log itself, and the layer that gives the other systems the function.
+   */
   constexpr const char* kLog = "src/scfa/core/utils/Logging.cpp";
   constexpr const char* kPlatform = "src/platform/";
 

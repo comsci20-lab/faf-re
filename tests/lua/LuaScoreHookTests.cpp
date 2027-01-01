@@ -29,7 +29,9 @@ namespace
     {
       Run(
         R"(
-        function import(name) return { Glyphs = {}, Enabled = function() return false end } end
+        function import(name) return { Glyphs = {}, Enabled = function() return false end,
+          Attach = function(line, panel) table.insert(counters, { line, panel }) end } end
+        counters = {}
         LayoutHelpers = {}
         function WARN(text) warned = text end
         scale = 1
@@ -53,6 +55,7 @@ namespace
         function SetupPlayerLines()
           controls.armyLines = {}
           for army = 1, 8 do controls.armyLines[army] = Row(18) end
+          controls.armyLines[8].MapName = {}
         end
         function CreateScoreUI(parent)
           controls.armyGroup = { Height = Size(0) }
@@ -98,5 +101,16 @@ namespace
     EXPECT_EQ(Num("return controls.armyGroup.Height()"), 144) << "a second game's table";
     Run("scale = 2");
     EXPECT_EQ(Num("return controls.armyGroup.Height()"), 288);
+  }
+
+  TEST_F(
+    LuaScoreHook,
+    TheFrameCounterStandsOnTheMapsLine
+  )
+  {
+    Run("controls.bg = {} CreateScoreUI()");
+    EXPECT_EQ(Num("return table.getn(counters)"), 1);
+    EXPECT_TRUE(Bool("return counters[1][1] == controls.armyLines[8] and counters[1][2] == controls.bg"));
+    EXPECT_EQ(Str("return tostring(warned)"), "nil");
   }
 } // namespace

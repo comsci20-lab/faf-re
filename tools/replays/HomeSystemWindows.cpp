@@ -7,8 +7,12 @@
 #include <Windows.h>
 
 #include <ShObjIdl.h>
+#include <ShlObj.h>
 
+#include <algorithm>
+#include <array>
 #include <format>
+#include <optional>
 #include <set>
 #include <vector>
 
@@ -39,7 +43,9 @@ namespace scfa::replays
       return std::move(search.found);
     }
 
-    /** What stands in a window. It doesn't wait for one that takes no messages any more. */
+    /**
+     * What stands in a window. It doesn't wait for one that takes no messages any more.
+     */
     std::wstring TextIn(
       HWND window
     )
@@ -62,7 +68,9 @@ namespace scfa::replays
       return text;
     }
 
-    /** Closes the box, and returns what it said. */
+    /**
+     * Closes the box, and returns what it said.
+     */
     std::string Acknowledge(
       HWND box
     )
@@ -127,10 +135,17 @@ namespace scfa::replays
         job_ = ::CreateJobObjectW(nullptr, nullptr);
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        (void)::SetInformationJobObject(job_, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
-        (void)::AssignProcessToJobObject(job_, process_);
-        (void)::ResumeThread(info.hThread);
+        const bool runs = job_ != nullptr &&
+          ::SetInformationJobObject(job_, JobObjectExtendedLimitInformation, &limits, sizeof(limits)) != FALSE &&
+          ::AssignProcessToJobObject(job_, process_) != FALSE && ::ResumeThread(info.hThread) != static_cast<DWORD>(-1);
+        const DWORD refused = ::GetLastError();
         ::CloseHandle(info.hThread);
+        if (!runs) { // a game that wouldn't end with this tool: it hasn't run yet
+          Stop();
+          ::CloseHandle(job_);
+          ::CloseHandle(process_);
+          throw Failure(std::format("{} can't be ended with this tool (error {})", TextOf(program), refused));
+        }
       }
 
       ~GameWithWindow() override
@@ -184,7 +199,9 @@ namespace scfa::replays
       }
 
     private:
-      /** Takes the button of <window> out of the taskbar. */
+      /**
+       * Takes the button of <window> out of the taskbar.
+       */
       static bool HideButton(
         HWND window
       )
@@ -205,7 +222,110 @@ namespace scfa::replays
       DWORD id_ = 0;
       std::set<HWND> hidden_;
     };
+
+    /**
+     * Variables of this program, which a game that it starts gets too, until this goes.
+     */
+    class Variables
+    {
+    public:
+      void Set(
+        const wchar_t* name,
+        const fs::path& value
+      )
+      {
+        std::optional<std::wstring> before;
+        if (const DWORD size = ::GetEnvironmentVariableW(name, nullptr, 0); size != 0) {
+          before.emplace(size, L'\0');
+          before->resize(::GetEnvironmentVariableW(name, before->data(), size));
+        }
+        before_.emplace_back(name, std::move(before));
+        (void)::SetEnvironmentVariableW(name, value.c_str());
+      }
+
+      Variables() = default;
+      Variables(const Variables&) = delete;
+      Variables& operator=(const Variables&) = delete;
+      ~Variables()
+      {
+        for (const auto& [name, value] : before_) {
+          (void)::SetEnvironmentVariableW(name, value ? value->c_str() : nullptr);
+        }
+        ::SHFlushSFCache(); // the system keeps its answers for this program
+      }
+
+    private:
+      std::vector<std::pair<const wchar_t*, std::optional<std::wstring>>> before_;
+    };
+
+    struct ProfileFolder
+    {
+      int system; ///< the number that the game asks the system with
+      const wchar_t* below;
+    };
+    constexpr std::array kProfileFolders = {
+      ProfileFolder{CSIDL_PERSONAL, L"Documents"},
+      ProfileFolder{CSIDL_APPDATA, L"AppData\\Roaming"},
+      ProfileFolder{CSIDL_LOCAL_APPDATA, L"AppData\\Local"},
+    };
+    constexpr const wchar_t* kTemporary = L"AppData\\Local\\Temp";
   } // namespace
+
+  GameProfile::GameProfile(
+    fs::path folder
+  )
+    : folder_(fs::absolute(folder).lexically_normal().make_preferred())
+  {
+    fs::remove_all(folder_);
+    fs::create_directories(folder_ / kTemporary);
+    for (const ProfileFolder& one : kProfileFolders) {
+      fs::create_directories(folder_ / one.below);
+    }
+    // Without this file the game follows the public control service. An empty one lists none.
+    Save(folder_ / "AppData/Local/scfa-re/online/control-services.txt", "");
+  }
+
+  GameProfile::~GameProfile()
+  {
+    std::error_code ignored; // a scanner may hold a file; the next game with this profile empties it
+    fs::remove_all(folder_, ignored);
+  }
+
+  void GameProfile::Start(
+    const fs::path& program,
+    Words args,
+    const std::function<void(const fs::path&, const Words&)>& start
+  ) const
+  {
+    Variables variables;
+    variables.Set(L"USERPROFILE", folder_);
+    variables.Set(L"HOMEDRIVE", folder_.root_name());
+    variables.Set(L"HOMEPATH", folder_.root_directory() / folder_.relative_path());
+    variables.Set(L"APPDATA", folder_ / L"AppData\\Roaming");
+    variables.Set(L"LOCALAPPDATA", folder_ / L"AppData\\Local");
+    variables.Set(L"TEMP", folder_ / kTemporary);
+    variables.Set(L"TMP", folder_ / kTemporary);
+    ::SHFlushSFCache(); // else it answers with the folders of the game before
+    // The system answers from the variables, unless the player moved a folder to a fixed place.
+    for (const ProfileFolder& one : kProfileFolders) {
+      wchar_t path[MAX_PATH]{};
+      const HRESULT asked = ::SHGetFolderPathW(nullptr, one.system, nullptr, SHGFP_TYPE_CURRENT, path);
+      const fs::path mine = folder_ / one.below;
+      if (FAILED(asked) || ::CompareStringOrdinal(path, -1, mine.c_str(), -1, TRUE) != CSTR_EQUAL) {
+        throw Failure(
+          std::format(
+            "no game was started: it would use the player's folder {} and not {}", TextOf(fs::path(path)), TextOf(mine)
+          )
+        );
+      }
+    }
+    start(program, args);
+  }
+
+  fs::path GameProfile::Replay() const
+  {
+    return folder_ / "replay";
+  }
 
   std::unique_ptr<Program> StartWithWindow(
     const fs::path& program,

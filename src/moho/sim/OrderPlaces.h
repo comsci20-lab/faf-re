@@ -8,7 +8,9 @@
 
 namespace moho
 {
-  /// Added in our engine implementation: whether every coordinate of a place is a number.
+  /**
+   * Added in our engine implementation: whether every coordinate of a place is a number.
+   */
   [[nodiscard]] inline bool IsFinitePosition(
     const math::Vector3f& position
   )

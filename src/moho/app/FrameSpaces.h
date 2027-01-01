@@ -16,7 +16,9 @@ namespace moho
    */
   [[nodiscard]] const scfa::view::ScreenSpaces& APP_ScreenSpaces() noexcept;
 
-  /** @brief Makes them: as a frame starts, and when the device was bound to other sizes in it (APP_BindDevice). */
+  /**
+   * @brief Makes them: as a frame starts, and when the device was bound to other sizes in it (APP_BindDevice).
+   */
   void APP_MakeScreenSpaces();
 
   /**
@@ -41,7 +43,9 @@ namespace moho
    */
   void APP_PlaceTextInput(const scfa::view::Area& picture, bool always);
 
-  /** @brief Keeps the mouse cursor on the picture, or on the main window's frame where that shows no bars. */
+  /**
+   * @brief Keeps the mouse cursor on the picture, or on the main window's frame where that shows no bars.
+   */
   void APP_LockCursor();
 
   /**

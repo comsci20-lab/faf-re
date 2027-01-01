@@ -67,7 +67,7 @@ local BAND_PART, EDGE_FROM, EDGE_PART = 0.5, 0.18, 0.05
 --- FAF's waypoints in their selected colour (waypoint_selected_color 88ffffff).
 local WAYPOINT_ALPHA = 0x88 / 255
 local WAYPOINTS = '/textures/ui/common/game/waypoints/'
-local SAYS_PATROL = 4
+local SAYS_ATTACK_MOVE, SAYS_MINIMAP, SAYS_PATROL, SAYS_ATTACK = 1, 3, 4, 5
 local Says = {
     [0] = {words = Lang.Mark('Route'), colour = MOVE, icon = 'move_btn_up'},
     [1] = {words = Lang.Mark('Attack move'), colour = ATTACK, icon = 'attack_move_btn_up'},
@@ -82,6 +82,10 @@ local Says = {
     [10] = {words = Lang.Mark('Give order'), colour = MOVE, icon = 'move_btn_up'},
     [11] = {words = '<LOC key_desc_distribute_orders>Distribute orders', colour = MOVE},
 }
+
+--- What lifting gives that is no route to the enemy whatever is there (Griff_Attack): nothing, a place on the minimap, a
+--- patrol, FAF's Distribute orders.
+local NoAttack = {[2] = true, [3] = true, [4] = true, [11] = true}
 
 --- The draft's plans: the ghosts of FAF's build preview (CBuildDragPreview: the building's mesh through the UnitPlace
 --- shader) in its colours for a place it takes and one it refuses (CWldSessionTypes.cpp). The shader draws every ghost
@@ -317,6 +321,43 @@ local function HideStroke(made)
     end
 end
 
+--- What a route goes through: a world place, where that is on the picture, and FAF's icon of the order there.
+local function Stop(place, x, y, icon)
+    return {place = place, x = x, y = y, icon = icon}
+end
+
+--- Griff Enhanced: the stops of a route that ends at the enemy, as the engine gives its orders (Griff_Attack): the
+--- first waypoints, the buildings it attacks, and with an attack-move to it the end; and what lifting gives then.
+--- Nothing where the route goes as drawn.
+local function AttackStops(view, stops)
+    local last = table.getn(stops)
+    if last < 2 or NoAttack[values[1]] then
+        return
+    end
+    local line, targets = {}, {}
+    for at, stop in stops do
+        line[2 * at - 1], line[2 * at] = stop.place[1], stop.place[3]
+    end
+    local walked, count, goesOn = Griff_Attack(line, targets)
+    if not walked then
+        return
+    end
+    local attack = {}
+    for at = 1, 1 + walked do
+        table.insert(attack, stops[at])
+    end
+    for at = 1, count do
+        local place = Vector(targets[3 * at - 2], targets[3 * at - 1], targets[3 * at])
+        local seen = view:Project(place)
+        table.insert(attack, Stop(place, view.Left() + seen[1], view.Top() + seen[2], Says[SAYS_ATTACK].icon))
+    end
+    if goesOn then
+        local stop = stops[last]
+        table.insert(attack, Stop(stop.place, stop.x, stop.y, Says[SAYS_ATTACK_MOVE].icon))
+    end
+    return attack, Says[count > 0 and SAYS_ATTACK or SAYS_ATTACK_MOVE]
+end
+
 --- The stroke (SHOWN_STROKE: what lifting gives, Stroke.h kSays*; whether FAF's attack-move is armed; the label's
 --- place; how many points its route has; the route's points on the picture, where the stroke began and then each
 --- waypoint, the last where the finger is): its order line through the ground under them, FAF's waypoint icon at each
@@ -331,24 +372,35 @@ local function Stroke(made, units)
     local view = made.view
     local says = Says[values[1]] or Says[0]
     local attackMove = values[2] == 1
-    local colour = (attackMove and values[1] == 3) and ATTACK or says.colour
-    local route, widths = {}, {}
-    local shown = 0
+    local stops = {}
     for at = 1, points do
         local x, y = values[4 + 2 * at], values[5 + 2 * at]
         -- The camera's screen, the picture's pixels (GetMouseScreenPos's), as the touch layer says them.
         local place = UnProject(view, {x, y})
-        local half, width = false, false
         if place and place[1] == place[1] and place[3] == place[3] then
-            half, width = Griff_Waypoint(place[1], place[2], place[3], units)
+            -- FAF's waypoint for this one: the route's last a waypoint of the order lifting gives.
+            table.insert(stops, Stop(place, x, y, at > 1 and says.icon
+                and (at == points and says.icon or values[1] == SAYS_PATROL and 'patrol_btn_up'
+                    or attackMove and 'attack_move_btn_up' or 'move_btn_up')))
         end
+    end
+    if not attackMove and table.getn(stops) == points then
+        local attack, saysAttack = AttackStops(view, stops)
+        if attack then
+            stops, says = attack, saysAttack
+        end
+    end
+    local colour = (attackMove and values[1] == SAYS_MINIMAP) and ATTACK or says.colour
+    local route, widths = {}, {}
+    local shown = 0
+    for at = 1, table.getn(stops) do
+        local stop = stops[at]
+        local place, x, y = stop.place, stop.x, stop.y
+        local half, width = Griff_Waypoint(place[1], place[2], place[3], units)
         if half then
             table.insert(route, place)
             table.insert(widths, width)
-            -- FAF's waypoint for this one: the route's last a waypoint of the order lifting gives.
-            local texture = at > 1 and says.icon
-                and (at == points and says.icon or values[1] == SAYS_PATROL and 'patrol_btn_up'
-                    or attackMove and 'attack_move_btn_up' or 'move_btn_up')
+            local texture = stop.icon
             if texture then
                 shown = shown + 1
                 local icon = made.icons[shown]
@@ -519,7 +571,7 @@ end
 --- (Run); the handle not while FAF's UI is hidden, as the engine places none then (griff.lua Report). False once the
 --- handle cannot be drawn: griff.lua then reports no selection, so that the engine places no handle for a finger
 --- either.
-function Frame(hidden)
+function Frame(hidden, routeCount)
     local view = WorldView.viewLeft
     if pieces and pieces.view ~= view then
         Forget(pieces)
@@ -531,7 +583,8 @@ function Frame(hidden)
         end
         local units = Run('handle', Handle, pieces, hidden) or 0
         Run('ring', Ring, pieces)
-        Run('stroke', Stroke, pieces, units)
+        -- In the wheel layout no floating handle supplies the number of units for the waypoint width.
+        Run('stroke', Stroke, pieces, routeCount or units)
         Run('box', Box, pieces)
         Run('plans', Plans, pieces)
     end

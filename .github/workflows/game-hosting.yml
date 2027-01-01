@@ -4,7 +4,8 @@ name: Game hosting services
 # server-host and the signed-request package; desync-diff, the receiver of desync dumps, crash reports and bug
 # reports; and every other Go program of tools, as all of them are one module: the linters and the tests of each. They
 # need no engine build; the tests run against fake hosts, a fake master and fake cloud APIs. The control service's tests
-# run twice: on the in-memory cache, and on Redis, which is what it runs on wherever it provisions machines.
+# run twice: on the in-memory cache, and on Redis, which is what it runs on wherever it provisions machines. The tests
+# of a test game's own user profile run on Windows too, where its folders come from the system.
 on:
   push:
     branches: [master]
@@ -84,3 +85,22 @@ jobs:
             ~/go/pkg/mod
             ~/.cache/go-build
           key: ${{ steps.go.outputs.key }}-${{ hashFiles('tools/go.mod', 'tools/go.sum') }}
+
+  isolate-windows:
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tools/go.mod
+          cache: false # two small packages, built in less time than a cache takes to load
+      - name: A test game's own user profile
+        working-directory: tools
+        run: |-
+          go vet ./isolate ./cmd/isolated-run
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go test -count=1 -v ./isolate ./cmd/isolated-run

@@ -12,7 +12,9 @@
 
 namespace
 {
-  /** Passes its arguments to the Lua function its upvalue names, and returns that function's first result. */
+  /**
+   * Passes its arguments to the Lua function its upvalue names, and returns that function's first result.
+   */
   int Forward(
     lua_State* const L
   )
@@ -31,7 +33,7 @@ namespace
     void SetUp() override
     {
       // The engine's lobby methods are C functions, which this Lua's `type` names 'cfunction': the stand-ins are too.
-      for (const char* const name : {"GetCarryPlan", "SetCarriedPlayers", "IsHost"}) {
+      for (const char* const name : {"GetCarryPlan", "SetCarriedPlayers", "SetOwnPrograms", "IsHost"}) {
         lua_pushstring(L(), (std::string("Fake") + name).c_str());
         lua_pushcclosure(L(), &Forward, 1);
         lua_setglobal(L(), (std::string("Native") + name).c_str());
@@ -39,7 +41,9 @@ namespace
       LuaLobbyHookFixture::SetUp();
     }
 
-    /** The hook wraps its calls in pcall and writes a warning when one fails: no test here expects one. */
+    /**
+     * The hook wraps its calls in pcall and writes a warning when one fails: no test here expects one.
+     */
     void TearDown() override
     {
       EXPECT_EQ(Num("return table.getn(warnings)"), 0) << Str("return table.concat(warnings, '; ')");
@@ -75,11 +79,14 @@ namespace
         function SetSlotCPUBar(slot, playerInfo) bars = bars + 1 end
         function FakeGetCarryPlan() return plan end
         function FakeSetCarriedPlayers(self, on) table.insert(told, on) end
+        ownTold = {}
+        function FakeSetOwnPrograms(self, on) table.insert(ownTold, on) end
         function FakeIsHost() return host end
         function InitLobbyComm()
           lobbyComm = {
             GetCarryPlan = NativeGetCarryPlan,
             SetCarriedPlayers = NativeSetCarriedPlayers,
+            SetOwnPrograms = NativeSetOwnPrograms,
             IsHost = NativeIsHost,
             SystemMessage = function(self, text) AddChatText(text) end,
             Ejected = function(self, reason) out = reason end,
@@ -120,6 +127,25 @@ namespace
     Run("gameInfo.GameOptions.ScfaCarriedPlayers = 'On' UpdateGame() InitLobbyComm() UpdateGame()");
     EXPECT_EQ(Num("return table.getn(told)"), 4.0);
     EXPECT_TRUE(Bool("return told[4] == true"));
+  }
+
+  TEST_F(
+    LuaLobbyCarriedPlayers,
+    CrashProtectionIsToldApartFromCarriedPlayers
+  )
+  {
+    Run("InitLobbyComm() gameInfo.GameOptions.ScfaOwnPrograms = 'On' UpdateGame() UpdateGame()");
+    EXPECT_EQ(Str("return table.getn(ownTold) .. ' ' .. tostring(ownTold[1])"), "1 true");
+    EXPECT_EQ(Str("return table.getn(told) .. ' ' .. tostring(told[1])"), "1 false");
+    Run("gameInfo.GameOptions.ScfaCarriedPlayers = 'On' UpdateGame()");
+    EXPECT_EQ(Num("return table.getn(ownTold)"), 1.0);
+    EXPECT_EQ(Str("return table.getn(told) .. ' ' .. tostring(told[2])"), "2 true");
+
+    // A game on a server is simulated there, and an engine without the choice isn't asked.
+    Run("ServerLobbySession = true UpdateGame() ServerLobbySession = nil");
+    EXPECT_EQ(Str("return table.getn(ownTold) .. ' ' .. tostring(ownTold[2])"), "2 false");
+    Run("lobbyComm.SetOwnPrograms = nil gameInfo.GameOptions.ScfaOwnPrograms = 'Off' UpdateGame()");
+    EXPECT_EQ(Num("return table.getn(ownTold)"), 2.0);
   }
 
   TEST_F(

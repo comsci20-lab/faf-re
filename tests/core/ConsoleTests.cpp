@@ -27,7 +27,9 @@
 
 namespace
 {
-  /** A command of the sim that does nothing. */
+  /**
+   * A command of the sim that does nothing.
+   */
   class IdleSimCommand final : public moho::CSimConCommand
   {
   public:
@@ -78,7 +80,9 @@ namespace
     return moho::CON_UnparseCommand(in).c_str();
   }
 
-  /** Keeps every log line, to read what a variable printed. */
+  /**
+   * Keeps every log line, to read what a variable printed.
+   */
   class LogLines final : public scfa::LogTarget
   {
   public:
@@ -111,7 +115,9 @@ namespace
     std::vector<std::string> mLines;
   };
 
-  /** Keeps every console line, to read what a variable printed (CON_Printf). */
+  /**
+   * Keeps every console line, to read what a variable printed (CON_Printf).
+   */
   class ConsoleLines final : public moho::IConOutputHandler
   {
   public:
@@ -141,7 +147,9 @@ namespace
     std::vector<std::string> mLines;
   };
 
-  /** Saves the test variables and restores them after each test. */
+  /**
+   * Saves the test variables and restores them after each test.
+   */
   class Console : public ::testing::Test
   {
   protected:
@@ -171,7 +179,9 @@ namespace
     std::string mStr;
   };
 
-  /** A command that always fails, to see the chain go on after it. */
+  /**
+   * A command that always fails, to see the chain go on after it.
+   */
   class FailingCommand final : public moho::CConCommand
   {
   public:
@@ -190,7 +200,9 @@ namespace
     int mCalls = 0;
   };
 
-  /** Runs an empty dispatch on another thread, to see whether its failure stays on that thread. */
+  /**
+   * Runs an empty dispatch on another thread, to see whether its failure stays on that thread.
+   */
   class EmptyDispatchOnAnotherThreadCommand final : public moho::CConCommand
   {
   public:
@@ -215,7 +227,9 @@ namespace
     int mCalls = 0;
   };
 
-  /** Throws a standard exception, to see the dispatcher leave it for the caller. */
+  /**
+   * Throws a standard exception, to see the dispatcher leave it for the caller.
+   */
   class StdThrowingCommand final : public moho::CConCommand
   {
   public:
@@ -234,7 +248,9 @@ namespace
     int mCalls = 0;
   };
 
-  /** Supplies an in-memory Lua chunk and state to the console's synchronous Lua adapter. */
+  /**
+   * Supplies an in-memory Lua chunk and state to the console's synchronous Lua adapter.
+   */
   class LuaChunkCommand final : public moho::CConCommand
   {
   public:
@@ -278,7 +294,9 @@ namespace
     const moho::UnknownCommandHandler mPreviousHandler;
   };
 
-  /** Keeps the tokens it was called with. */
+  /**
+   * Keeps the tokens it was called with.
+   */
   class TokensCommand final : public moho::CConCommand
   {
   public:
@@ -515,6 +533,23 @@ TEST_F(
   for (const std::string& line : log.mLines) {
     EXPECT_FALSE(line.contains(" == ")) << "the binary prints these to the console only: " << line;
   }
+}
+
+TEST_F(
+  Console,
+  AVariableThatARunningGameDoesNotFollowSaysSoWhenItIsSet
+)
+{
+  ConsoleLines console;
+  const std::string note = "from the next lobby or skirmish";
+  moho::CON_Execute("path_FlowField");
+  EXPECT_FALSE(console.Has(note)) << "asking for the value sets nothing";
+  moho::CON_Execute("path_FlowField 0");
+  EXPECT_TRUE(console.Has(note));
+
+  console.mLines.clear();
+  moho::CON_Execute("con_TestVar 42");
+  EXPECT_TRUE(console.mLines.empty()) << "a variable without a note stays silent, as in the original game";
 }
 
 TEST_F(
@@ -810,7 +845,9 @@ TEST(
   EXPECT_EQ(value, 7);
 }
 
-// The first of two commands with one name goes first: its name goes with it, and the refused one has none to remove.
+/**
+ * The first of two commands with one name goes first: its name goes with it, and the refused one has none to remove.
+ */
 TEST(
   ConsoleRegistry,
   TheRegisteredCommandTakesItsNameWithItAndTheRefusedOneWarns
@@ -827,7 +864,9 @@ TEST(
   EXPECT_TRUE(log.Has("Removing an unrecognised console command: \"test_ConsoleFirst\""));
 }
 
-// The sim's own commands: the later of two with one name replaces the first, whose end must not take it away.
+/**
+ * The sim's own commands: the later of two with one name replaces the first, whose end must not take it away.
+ */
 TEST(
   ConsoleRegistry,
   AReplacedCommandOfTheSimLeavesTheOneThatReplacedIt

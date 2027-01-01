@@ -13,8 +13,10 @@
 
 namespace
 {
-  // FAF's eschandler.lua, cut to the names the hook reads: HandleEsc records its calls, SafeQuit whether the flag was
-  // set when it ran, QuickDialog the buttons it was given.
+  /**
+   * FAF's eschandler.lua, cut to the names the hook reads: HandleEsc records its calls, SafeQuit whether the flag was
+   * set when it ran, QuickDialog the buttons it was given.
+   */
   constexpr const char* kPrelude = R"(
     UIUtil = { QuickDialog = function(parent, text, yes, onYes, no, onNo, third, onThird)
       dialog = { text = text, onYes = onYes, onNo = onNo, Destroy = function() end }

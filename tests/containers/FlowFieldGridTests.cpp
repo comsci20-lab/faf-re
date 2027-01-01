@@ -36,15 +36,19 @@ namespace
   using moho::SFlowFieldKey;
   using moho::SOCellPos;
 
-  // The A*'s step table (PathTables.cpp): 4 straight steps, then 4 diagonals, each allowed only when both straight
-  // steps beside it are open.
+  /**
+   * The A*'s step table (PathTables.cpp): 4 straight steps, then 4 diagonals, each allowed only when both straight
+   * steps beside it are open.
+   */
   constexpr int kStepX[8] = {0, -1, 0, 1, -1, -1, 1, 1};
   constexpr int kStepZ[8] = {-1, 0, 1, 0, -1, 1, 1, -1};
   constexpr std::uint32_t kStepGate[8] = {0u, 0u, 0u, 0u, 3u, 6u, 12u, 9u};
   constexpr std::uint32_t kStepCost[8] = {10u, 10u, 10u, 10u, 14u, 14u, 14u, 14u};
   constexpr std::uint32_t kNone = std::numeric_limits<std::uint32_t>::max();
 
-  /// A map of open and blocked cells with a goal rect; answers only what the field asks.
+  /**
+   * A map of open and blocked cells with a goal rect; answers only what the field asks.
+   */
   class GridTraveler final : public moho::IPathTraveler
   {
   public:
@@ -154,7 +158,9 @@ namespace
     return key;
   }
 
-  /// Plain Dijkstra over `window` from the open goal cells: the distances the field must find.
+  /**
+   * Plain Dijkstra over `window` from the open goal cells: the distances the field must find.
+   */
   [[nodiscard]] std::vector<std::uint32_t> Reference(
     const GridTraveler& traveler,
     const scfa::Rect2i& window
@@ -207,7 +213,9 @@ namespace
     return dist;
   }
 
-  /// Blocks about `blockedPercent` of `traveler`'s cells and puts a 1x1 to 2x2 goal somewhere, from `seed`.
+  /**
+   * Blocks about `blockedPercent` of `traveler`'s cells and puts a 1x1 to 2x2 goal somewhere, from `seed`.
+   */
   void RandomMap(
     GridTraveler& traveler,
     const std::uint32_t seed,
@@ -232,7 +240,9 @@ namespace
     traveler.mGoal = {x0, z0, x0 + 1 + static_cast<int>(rng() % 2u), z0 + 1 + static_cast<int>(rng() % 2u)};
   }
 
-  /// Builds `field` to the end, `budgetPerCall` at a time; returns the calls it took.
+  /**
+   * Builds `field` to the end, `budgetPerCall` at a time; returns the calls it took.
+   */
   int BuildAll(
     CFlowField& field,
     GridTraveler& traveler,
@@ -253,7 +263,9 @@ namespace
     }
   }
 
-  /// A file with what `save` writes, at its start: with the plain archive, or the fast one most saves use.
+  /**
+   * A file with what `save` writes, at its start: with the plain archive, or the fast one most saves use.
+   */
   std::shared_ptr<std::FILE> Saved(
     const bool fast,
     const std::function<void(scfa::WriteArchive*)>& save
@@ -275,7 +287,9 @@ namespace
     return file;
   }
 
-  /// What `save` writes, read back by `load`.
+  /**
+   * What `save` writes, read back by `load`.
+   */
   void ThroughAnArchive(
     const bool fast,
     const std::function<void(scfa::WriteArchive*)>& save,
@@ -288,7 +302,9 @@ namespace
     load(archive.get());
   }
 
-  /// The crowd's records through an exact save, into an empty session as a new game has it.
+  /**
+   * The crowd's records through an exact save, into an empty session as a new game has it.
+   */
   void ReloadCrowd()
   {
     ThroughAnArchive(false, &moho::NAV_SaveExact, [](scfa::ReadArchive* const archive) {
@@ -297,7 +313,9 @@ namespace
     });
   }
 
-  /// The bytes the crowd's records take in an exact save.
+  /**
+   * The bytes the crowd's records take in an exact save.
+   */
   std::string CrowdBytes()
   {
     const std::shared_ptr<std::FILE> file = Saved(false, &moho::NAV_SaveExact);
@@ -310,7 +328,9 @@ namespace
     return bytes;
   }
 
-  /// A unit in no game, constructed as a load does it; it stands at the map's corner.
+  /**
+   * A unit in no game, constructed as a load does it; it stands at the map's corner.
+   */
   std::unique_ptr<moho::Unit> LoneUnit()
   {
     std::unique_ptr<moho::Unit> unit;
@@ -324,7 +344,9 @@ namespace
     return unit;
   }
 
-  /// Every settled cell's distance against the reference, and every downhill path legal and as long as its distance.
+  /**
+   * Every settled cell's distance against the reference, and every downhill path legal and as long as its distance.
+   */
   void CheckField(
     const CFlowField& field,
     const GridTraveler& traveler
@@ -489,7 +511,9 @@ TEST(
   CheckField(field, traveler);
 }
 
-// Saved before its first cell, half built and complete, a field goes on as if it had not been.
+/**
+ * Saved before its first cell, half built and complete, a field goes on as if it had not been.
+ */
 TEST(
   FlowFieldGrid,
   GoesOnFromAnExactSave
@@ -522,8 +546,10 @@ TEST(
   }
 }
 
-// The numbers of a save are checked, as in the rest of an exact load: with four bytes of it overwritten, a field is
-// refused, or it still builds to its end inside its window.
+/**
+ * The numbers of a save are checked, as in the rest of an exact load: with four bytes of it overwritten, a field is
+ * refused, or it still builds to its end inside its window.
+ */
 TEST(
   FlowFieldGrid,
   ADamagedSaveIsRefusedOrHarmless
@@ -565,7 +591,9 @@ TEST(
   EXPECT_GT(refused, 0);
 }
 
-// The records of units held by a crowd belong to the save too: a formation one tick short of settling settles then.
+/**
+ * The records of units held by a crowd belong to the save too: a formation one tick short of settling settles then.
+ */
 TEST(
   CrowdRecords,
   GoOnFromAnExactSave
@@ -581,8 +609,10 @@ TEST(
   moho::NAV_ResetSession();
 }
 
-// All four tables are in the save, and come back from it: every record makes the save longer, and a save made after the
-// load has the same bytes.
+/**
+ * All four tables are in the save, and come back from it: every record makes the save longer, and a save made after the
+ * load has the same bytes.
+ */
 TEST(
   CrowdRecords,
   EveryTableIsInAnExactSave
@@ -613,8 +643,10 @@ TEST(
   moho::NAV_ResetSession();
 }
 
-// The cells on a goal's edge are those a walk over the whole rectangle finds, in its order, for every small size, an
-// empty and a turned rectangle; the walk ends at the first cell taken.
+/**
+ * The cells on a goal's edge are those a walk over the whole rectangle finds, in its order, for every small size, an
+ * empty and a turned rectangle; the walk ends at the first cell taken.
+ */
 TEST(
   GoalEdge,
   IsTheEdgeOfTheWholeWalkInItsOrder
@@ -652,8 +684,10 @@ TEST(
   }
 }
 
-// An aircraft's goal cell is the one a walk over the whole rectangle finds, maxima exclusive: every small size, empty
-// and turned rectangles, distances that tie, and cells past what a cell coordinate can hold.
+/**
+ * An aircraft's goal cell is the one a walk over the whole rectangle finds, maxima exclusive: every small size, empty
+ * and turned rectangles, distances that tie, and cells past what a cell coordinate can hold.
+ */
 TEST(
   GoalEdge,
   TheNearestCellIsThatOfTheWholeWalk

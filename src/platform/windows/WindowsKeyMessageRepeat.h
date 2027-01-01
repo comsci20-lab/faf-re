@@ -6,7 +6,9 @@
 
 namespace platform::window::sdl::windows_key_message_repeat
 {
-  /** @brief Pending raw scan code on the Windows message producer. Zero means no repeat to match. */
+  /**
+   * @brief Pending raw scan code on the Windows message producer. Zero means no repeat to match.
+   */
   inline constinit thread_local Uint16 pendingRepeatScancode = 0;
 
   /**
@@ -31,7 +33,9 @@ namespace platform::window::sdl::windows_key_message_repeat
     return makeCode == 0x45 ? pauseRawScancode : makeCode;
   }
 
-  /** @brief Replace the pending repeat for this thread at the next Windows message. */
+  /**
+   * @brief Replace the pending repeat for this thread at the next Windows message.
+   */
   inline void RememberRepeatScancode(
     const Uint16 rawScancode
   ) noexcept
@@ -39,7 +43,9 @@ namespace platform::window::sdl::windows_key_message_repeat
     pendingRepeatScancode = rawScancode;
   }
 
-  /** @brief Preserve Windows' held-key status when SDL has reset its key state after focus loss. */
+  /**
+   * @brief Preserve Windows' held-key status when SDL has reset its key state after focus loss.
+   */
   inline bool SDLCALL MarkRepeat(
     void*,
     SDL_Event* const event

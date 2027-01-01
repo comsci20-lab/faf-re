@@ -67,6 +67,7 @@
 #include "moho/sim/SimStartupRegistrations.h"
 #include "scfa/core/containers/ArchiveSerialization.h"
 #include "moho/sim/SimConVarAccess.h"
+#include "moho/unit/UnitTickStamps.h"
 
 namespace
 {
@@ -518,8 +519,10 @@ namespace
 
 namespace moho
 {
-  // Added in our engine implementation (dedicated-server plan WPL.4), declared in
-  // ID3DDeviceResources.h.
+  /**
+   * Added in our engine implementation (dedicated-server plan WPL.4), declared in
+   * ID3DDeviceResources.h.
+   */
   DeviceTextureLookupHook sDeviceTextureLookup = nullptr;
 
   scfa::RType* UnitWeapon::sType = nullptr;
@@ -676,12 +679,13 @@ namespace moho
       weapon->SetTarget(&noTarget);
     }
     if (enabled) {
-      CTaskThread* const taskThread = weapon->mFireWeaponTask->mOwnerThread;
-      taskThread->SetPendingFrames(0);
-      if (taskThread->mStaged) {
-        taskThread->Unstage();
-      }
+      weapon->mFireWeaponTask->RunNextStep();
     }
+#if SCFA_ARCH_64BIT // sim_FireSleep
+    else if (weapon->mFireWeaponTask->FireClock() == 0) {
+      TaskSleepWake(weapon->mFireWeaponTask->mOwnerThread); // its next run parks the thread
+    }
+#endif
 
     lua_settop(rawState, 1);
     return 1;
@@ -1040,7 +1044,9 @@ namespace moho
     return 0;
   }
 
-  /** Applies one insta-hit's impact. If the beam struck a projectile, detonate it (Projectile::Impact). */
+  /**
+   * Applies one insta-hit's impact. If the beam struck a projectile, detonate it (Projectile::Impact).
+   */
   void ApplyInstaHitDamageAndTrackShot(
     CollisionBeamHelper& helper,
     UnitWeapon& weapon
@@ -1652,7 +1658,7 @@ namespace moho
       rateOfFire = weapon->mAttributes.mBlueprint->RateOfFire;
     }
 
-    const float fireClockPct = 1.0f - (static_cast<float>(weapon->mFireWeaponTask->mFireClock) / (10.0f / rateOfFire));
+    const float fireClockPct = 1.0f - (static_cast<float>(weapon->mFireWeaponTask->FireClock()) / (10.0f / rateOfFire));
     lua_pushnumber(rawState, fireClockPct);
     return 1;
   }
@@ -3287,6 +3293,9 @@ namespace moho
       mUnit != nullptr ? mUnit->AniActor : nullptr
     ); // Added in our engine implementation (sim_PoseSleep): aim input
 #endif
+    if (mUnit != nullptr) {
+      UNIT_NoteOwnInput(*mUnit); // its body may turn to the target
+    }
 
     MaintainTargetBlip(*this);
 
@@ -3305,11 +3314,7 @@ namespace moho
     }
 
     // Restage the fire task so it re-evaluates against the new target next tick.
-    CTaskThread* const fireThread = mFireWeaponTask->mOwnerThread;
-    fireThread->SetPendingFrames(0);
-    if (fireThread->mStaged) {
-      fireThread->Unstage();
-    }
+    mFireWeaponTask->RunNextStep();
 
     mRetargetProbeCount = 0;
     mAimReachable = 1u;

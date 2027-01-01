@@ -27,8 +27,10 @@
 #include "moho/terrain/water/WaterSimParams.h"
 #include "moho/terrain/water/WaterSimulation.h"
 
-// What the meshes of the frame do to the water (docs/graphics/WATER_SIMULATION.md, "Sources"): the hulls under way
-// leave wakes, every body with a volume pushes the water by it. Render only: nothing here reads or changes game state.
+/**
+ * What the meshes of the frame do to the water (docs/graphics/WATER_SIMULATION.md, "Sources"): the hulls under way
+ * leave wakes, every body with a volume pushes the water by it. Render only: nothing here reads or changes game state.
+ */
 namespace moho::water
 {
   static int ren_WaterBodyHold = 5;
@@ -48,7 +50,9 @@ namespace moho::water
 
   namespace
   {
-    // Wreckage is a crowd of small low boxes after a fight: no body worth the room in the simulation's source list.
+    /**
+     * Wreckage is a crowd of small low boxes after a fight: no body worth the room in the simulation's source list.
+     */
     bool IsWreckage(
       const MeshLOD& lod
     )
@@ -67,8 +71,10 @@ namespace moho::water
       return std::strstr(shader, "wreck") != nullptr;
     }
 
-    // Units and buildings are what a body in the water is: the material of a bucket that draws into the sun shadow map
-    // (the render stage has the depth bit and a depth technique is defined, the gate of MeshRenderer::RenderDepth).
+    /**
+     * Units and buildings are what a body in the water is: the material of a bucket that draws into the sun shadow map
+     * (the render stage has the depth bit and a depth technique is defined, the gate of MeshRenderer::RenderDepth).
+     */
     bool IsSolidBody(
       MeshLOD& lod
     )
@@ -83,8 +89,10 @@ namespace moho::water
         material.mDepthTechnique.size() != 0;
     }
 
-    // The wake of every hull under way (what it does to the water is the shared model of WaterHull.h; the arms of the V
-    // are points it leaves in the water, so the state lives here, per mesh instance).
+    /**
+     * The wake of every hull under way (what it does to the water is the shared model of WaterHull.h; the arms of the V
+     * are points it leaves in the water, so the state lives here, per mesh instance).
+     */
     std::unordered_map<const MeshInstance*, water::HullWake> gHulls;
     float gWakePurge = 0.0f;
 
@@ -110,8 +118,10 @@ namespace moho::water
       water::SimAddSource(x, z, radius, push, foam, true);
     }
 
-    // The waterline outline of the hull of a mesh LOD (HullOutline.h), once per model file: the wake is drawn from
-    // where the hull meets the water.
+    /**
+     * The waterline outline of the hull of a mesh LOD (HullOutline.h), once per model file: the wake is drawn from
+     * where the hull meets the water.
+     */
     const water::HullProfile& OutlineOf(
       const MeshLOD& lod
     )
@@ -151,8 +161,10 @@ namespace moho::water
       float half[32]{};
     };
 
-    // Intersect the model triangles once, including the span between their two
-    // crossing edges. Deck, aerials and guns tell little about the waterline.
+    /**
+     * Intersect the model triangles once, including the span between their two
+     * crossing edges. Deck, aerials and guns tell little about the waterline.
+     */
     Waterline SliceWaterline(
       const SScmFile& mesh,
       const HullFoot& foot
@@ -229,7 +241,9 @@ namespace moho::water
       return sCache;
     }
 
-    // The model file of a mesh LOD that can have a foot, else null.
+    /**
+     * The model file of a mesh LOD that can have a foot, else null.
+     */
     const SScmFile* FootFile(
       const MeshLOD& lod
     )
@@ -241,7 +255,9 @@ namespace moho::water
       return file;
     }
 
-    // The foot of a model file if it was worked out already, else null.
+    /**
+     * The foot of a model file if it was worked out already, else null.
+     */
     const water::HullFoot* KnownFoot(
       const SScmFile* const file
     )
@@ -250,7 +266,9 @@ namespace moho::water
       return found != Feet().end() && found->second.vertexCount == file->mVertexCount ? &found->second.foot : nullptr;
     }
 
-    // The volume of the columns of a model file (HullFoot.h), worked out once.
+    /**
+     * The volume of the columns of a model file (HullFoot.h), worked out once.
+     */
     const water::HullFoot& FootOf(
       const SScmFile* const file
     )
@@ -302,7 +320,9 @@ namespace moho::water
       return (Feet()[file] = entry).foot;
     }
 
-    // The bins of the body in this pose, in the order BodyBins makes them.
+    /**
+     * The bins of the body in this pose, in the order BodyBins makes them.
+     */
     void BinsOf(
       const water::HullFoot& foot,
       const water::BodyPose& pose,
@@ -344,8 +364,10 @@ namespace moho::water
       return sMoves;
     }
 
-    // Keep water touching a visible hull even at a standstill. The stern
-    // responds to an earlier, slower history of pressure than the bow.
+    /**
+     * Keep water touching a visible hull even at a standstill. The stern
+     * responds to an earlier, slower history of pressure than the bow.
+     */
     struct Flow
     {
       const SScmFile* file = nullptr;
@@ -360,8 +382,10 @@ namespace moho::water
       return sFlows;
     }
 
-    // Rotation changes the normal velocity at a shoulder. It must not turn
-    // the hull's length into its apparent beam when the heading changes.
+    /**
+     * Rotation changes the normal velocity at a shoulder. It must not turn
+     * the hull's length into its apparent beam when the heading changes.
+     */
     void RegisterBow(
       const MeshInstance& instance,
       const SScmFile* file,
@@ -464,8 +488,10 @@ namespace moho::water
 
     bool Displace(const water::BodyMove& move, std::size_t room);
 
-    // Every body with a mesh pushes the water by its volume (HullFoot.h, WaterBody.h): the volume of its columns below
-    // the surface is put into the bins of the world and what changed since the last frame goes to the simulation: a.
+    /**
+     * Every body with a mesh pushes the water by its volume (HullFoot.h, WaterBody.h): the volume of its columns below
+     * the surface is put into the bins of the world and what changed since the last frame goes to the simulation: a.
+     */
     bool AddWaterBody(
       const MeshInstance& instance,
       const MeshLOD& lod,
@@ -614,8 +640,10 @@ namespace moho::water
       return true;
     }
 
-    // Units standing in the water leave a wake: a disc at the unit that pushes the water in proportion to how fast it
-    // moves (docs/graphics/LIGHTING_V2.md).
+    /**
+     * Units standing in the water leave a wake: a disc at the unit that pushes the water in proportion to how fast it
+     * moves (docs/graphics/LIGHTING_V2.md).
+     */
     void AddWaterSource(
       const MeshInstance& instance,
       const MeshLOD& lod,
@@ -767,7 +795,8 @@ namespace moho::water
     for (auto& item : Flows())
       item.second.seen = false;
     float seaLevel = 0.0f;
-    if (!SimWaterLevel(seaLevel)) {
+    // Water that comes to rest forgets the hulls too: back in view, they are taken as they stand then.
+    if (!SimWaterLevel(seaLevel) || !SimTakesPushes()) {
       Bodies().Clear();
       gHulls.clear();
       Flows().clear();

@@ -10,9 +10,8 @@
 -- view, this UI and this file all stay. Ctrl-T hides the bar or shows it again.
 --
 -- The moments come from replay_events.lua. Sizes are in interface units (scaled with UI Scale); the look follows the
--- remastered interface's design (tools/ui-textures/design/replay.js), with the faction's light. The glass frame, buttons,
--- chips, groove and knob are the design's own pieces from scfa-ui.nx2 (remaster/frame.lua); without the archive the
--- bar draws them as plain rectangles.
+-- remastered interface's design, with the faction's light. The glass frame, buttons, chips, groove and knob are the
+-- design's own (remaster/frame.lua); where the engine can't draw them, plain rectangles.
 
 local UIUtil = import('/lua/ui/uiutil.lua')
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
@@ -86,7 +85,7 @@ K.FadeInSeconds = 0.15
 K.PinPref = 'scfa_replay_bar_pinned'
 K.AheadPref = 'scfa_replay_show_ahead' -- the eye: the replay's length and the moments still to come, hidden at first
 
--- The light of each faction, as the design's palettes (tools/ui-textures/design/kit.js, F).
+-- The light of each faction, as in the design (remaster/vector.lua, Palettes).
 K.Palettes = {
     uef = { core = 'f2fdff', glow = '8ed3de', dim = '6a98a2', tint = '0a161b', text = 'cfe6ea', soft = '8fb4bc', arrow = 'c9f6ff' },
     cybran = { core = 'ffb9ac', glow = 'ff2a1c', dim = 'a8382e', tint = '180909', text = 'f0d6d2', soft = 'c08c86', arrow = 'ffb238' },
@@ -640,7 +639,7 @@ function Create(keepMoments)
         bar.Height:Set(function() return Scale(K.SlimHeight + ExtraHeight() * state.open) end)
     end
 
-    -- the frame: smoked glass with the light along its edge, from the design's pieces when scfa-ui.nx2 has them
+    -- the frame: smoked glass with the light along its edge, as the design has it
     local frame = Frame.Attach(bar, 'tl', Skin(), 0)
     bar.mFrame = frame
     local glass = Rect(bar, frame and '00000000' or Alpha(pal.tint, 0xcc), 0)

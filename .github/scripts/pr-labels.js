@@ -33,11 +33,15 @@ const {
   evidenceProblems,
 } = require('./pr-sim-impact.js');
 
-/** @type {{ labels: Label[] }} */
+/**
+ * @type {{ labels: Label[] }}
+ */
 const CATALOG = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'labels.json'), 'utf8'));
 const KNOWN = new Set(CATALOG.labels.map((l) => l.name));
 
-/** @type {Record<string, string>} */
+/**
+ * @type {Record<string, string>}
+ */
 const SIM_LABELS = {
   none: 'sim: none',
   replayNet: 'sim: replay/net only',
@@ -46,7 +50,9 @@ const SIM_LABELS = {
   unsure: 'sim: not sure',
 };
 
-/** @type {Record<string, RegExp[]>} */
+/**
+ * @type {Record<string, RegExp[]>}
+ */
 const AREAS = {
   'area: audio': [/^src\/moho\/audio\//],
   'area: render': [/^src\/moho\/(render|effects|particles|mesh|terrain)\//, /^src\/gpg\/gal\//],
@@ -75,7 +81,9 @@ const PARITY_AT_RISK = 'parity: at risk';
 const RISKY_SIM_LABELS = new Set([SIM_LABELS.simChanged, SIM_LABELS.unsure]);
 // An added line that declares a sim console variable or command.
 const ADDED_SIM_SETTING = /^\+.*(\bTSimConVar\s*<|\bCSimConFunc\b|\bCSimConCommand\s*\(|"DoSimCommand\s)/m;
-/** @param {string} name */
+/**
+ * @param {string} name
+ */
 const isSourceFile = (name) => /^src\/.*\.(c|cc|cpp|h|hpp|inl)$/.test(name);
 
 const MERGE_CONFLICT = 'merge conflict';
@@ -100,7 +108,9 @@ for (const name of MANAGED) {
   }
 }
 
-/** @param {string} name */
+/**
+ * @param {string} name
+ */
 const isSim = (name) => name.startsWith('sim: ');
 
 /**
@@ -137,7 +147,9 @@ function wantedLabels(rawBody, files) {
   return want;
 }
 
-/** @param {Actor | undefined} actor */
+/**
+ * @param {Actor | undefined} actor
+ */
 function isBot(actor) {
   return !!actor && (actor.type === 'Bot' || /\[bot\]$/.test(actor.login ?? ''));
 }
@@ -148,7 +160,9 @@ function isBot(actor) {
  * @param {{ current: Set<string>, want: Set<string>, decide: Set<string>, lastActor: Map<string, Actor> }} labels
  */
 function diffLabels({ current, want, decide, lastActor }) {
-  /** @param {string} name */
+  /**
+   * @param {string} name
+   */
   const byPerson = (name) => lastActor.has(name) && !isBot(lastActor.get(name));
   const personSetSim = [...current].some((name) => isSim(name) && byPerson(name));
   const add = [];
@@ -162,7 +176,9 @@ function diffLabels({ current, want, decide, lastActor }) {
   return { add, remove };
 }
 
-/** @param {number} ms */
+/**
+ * @param {number} ms
+ */
 const sleep = (ms) => new Promise((resolve) => setTimeout(() => resolve(undefined), ms));
 
 /**
@@ -200,7 +216,9 @@ async function lastLabelActors(github, repo, number) {
   return last;
 }
 
-/** @param {{ github: GitHub, core: Core, repo: Repo, number: number, want: Set<string>, decide: Set<string> }} ask */
+/**
+ * @param {{ github: GitHub, core: Core, repo: Repo, number: number, want: Set<string>, decide: Set<string> }} ask
+ */
 async function syncLabels({ github, core, repo, number, want, decide }) {
   const currentLabels = await github.paginate(github.rest.issues.listLabelsOnIssue, {
     ...repo,
@@ -279,7 +297,9 @@ async function onPush({ github, context, core }) {
   }
 }
 
-/** @param {Run<PushContext | PullRequestContext>} run */
+/**
+ * @param {Run<PushContext | PullRequestContext>} run
+ */
 async function run({ github, context, core }) {
   if (context.eventName === 'push') {
     await onPush({ github, context, core });

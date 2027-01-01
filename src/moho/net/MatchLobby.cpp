@@ -15,6 +15,7 @@
 #include <format>
 #include <new>
 #include <stdexcept>
+#include <string>
 #include <typeinfo>
 #include <vector>
 
@@ -53,11 +54,13 @@
 #include "moho/sim/SSTICommandSource.h"
 #include "moho/sim/WldSessionInfo.h"
 #include "moho/ui/UiRuntimeTypes.h"
+#include "platform/NumberText.h"
 #if SCFA_SERVER_MODE
 #include <span>
 
 #include "remote/client/ServerConnect.h"
 #include "remote/client/ServerRelayConnector.h"
+#include "remote/net/RoomSignals.h"
 #endif
 using namespace moho;
 
@@ -143,7 +146,9 @@ namespace
     return separators;
   }
 
-  /** Splits global `lob_IgnoreNames` CSV text into ignore-name tokens used by `CMatchLobby::ConnectToPeer`. */
+  /**
+   * Splits global `lob_IgnoreNames` CSV text into ignore-name tokens used by `CMatchLobby::ConnectToPeer`.
+   */
   [[nodiscard]] fa::vector<fa::string> BuildLobbyIgnoreNameList(
     const fa::set<char>& separatorsParam
   )
@@ -293,11 +298,15 @@ scfa::RRef CMatchLobby::GetDerivedObjectRef()
 
 namespace
 {
-  // Added in our engine implementation (issue #215): live CMatchLobby objects,
-  // for LOBBY_IsActive.
+  /**
+   * Added in our engine implementation (issue #215): live CMatchLobby objects,
+   * for LOBBY_IsActive.
+   */
   std::atomic<int> sLiveLobbies{0};
-  // Added in our engine implementation, server mode (plan WP2.8): the lobby made over the server session's
-  // connector, while it lives.
+  /**
+   * Added in our engine implementation, server mode (plan WP2.8): the lobby made over the server session's
+   * connector, while it lives.
+   */
   moho::CMatchLobby* sServerSessionLobby = nullptr;
 } // namespace
 
@@ -934,7 +943,9 @@ void CMatchLobby::OnPeerFeatures(
 
 namespace
 {
-  /// How long a player has to announce, after their link, before a flow-field lobby treats them as without it.
+  /**
+   * How long a player has to announce, after their link, before a flow-field lobby treats them as without it.
+   */
   constexpr std::chrono::seconds kFlowFieldAnnounceWait{6};
 
   [[nodiscard]] std::string FlowFieldMismatchText(
@@ -1461,7 +1472,7 @@ int moho::cfunc_InternalCreateLobbyL(
     if (uidText == nullptr) {
       LuaPlus::LuaStackObject::TypeError(&uidArg, "string");
     }
-    uid = std::atoi(uidText ? uidText : "");
+    uid = platform::ReadInt(uidText ? uidText : "");
   }
 
   std::weak_ptr<INetNATTraversalProvider> natTraversalProvider{};
@@ -1496,7 +1507,7 @@ int moho::cfunc_InternalCreateLobbyL(
   } else if (protocol == ENetProtocolType::kUdp) {
     connector = NET_MakeUDPConnector(static_cast<u_short>(localPort), liveNatTraversalProvider);
   } else {
-    connector = new (std::nothrow) CNetNullConnector();
+    connector = new CNetNullConnector();
   }
 
   if (connector == nullptr) {
@@ -1689,7 +1700,7 @@ int moho::cfunc_CMatchLobbyMakeValidPlayerNameL(
   if (uidText == nullptr) {
     LuaPlus::LuaStackObject::TypeError(&uidArg, "string");
   }
-  const int32_t uid = std::atoi(uidText ? uidText : "");
+  const int32_t uid = platform::ReadInt(uidText ? uidText : "");
 
   LuaPlus::LuaStackObject nameArg(state, 3);
   const char* const nameText = lua_tostring(state->m_state, 3);
@@ -1801,7 +1812,7 @@ int moho::cfunc_CMatchLobbyJoinGameL(
     if (remoteUidText == nullptr) {
       LuaPlus::LuaStackObject::TypeError(&remoteUidArg, "string");
     }
-    remotePlayerUid = std::atoi(remoteUidText ? remoteUidText : "");
+    remotePlayerUid = platform::ReadInt(remoteUidText ? remoteUidText : "");
   }
 
   LuaPlus::LuaStackObject addressArg(state, 2);
@@ -1914,7 +1925,7 @@ int moho::cfunc_CMatchLobbySendDataL(
   if (targetIdText == nullptr) {
     LuaPlus::LuaStackObject::TypeError(&targetIdArg, "string");
   }
-  const int32_t targetId = std::atoi(targetIdText ? targetIdText : "");
+  const int32_t targetId = platform::ReadInt(targetIdText ? targetIdText : "");
 
   lobby->SendScriptData(targetId, scriptDataObject);
   return 0;
@@ -2077,7 +2088,7 @@ int moho::cfunc_CMatchLobbyGetPeerL(
   if (uidText == nullptr) {
     LuaPlus::LuaStackObject::TypeError(&uidArg, "string");
   }
-  const int32_t uid = std::atoi(uidText ? uidText : "");
+  const int32_t uid = platform::ReadInt(uidText ? uidText : "");
 
   LuaPlus::LuaObject peerObject = LookupPeerByUidAsLua(uid, lobby, state);
   peerObject.PushStack(state);
@@ -2307,7 +2318,7 @@ int moho::cfunc_CMatchLobbyEjectPeerL(
   if (targetIdText == nullptr) {
     LuaPlus::LuaStackObject::TypeError(&targetIdArg, "string");
   }
-  const int32_t targetId = std::atoi(targetIdText ? targetIdText : "");
+  const int32_t targetId = platform::ReadInt(targetIdText ? targetIdText : "");
 
   lobby->EjectPeer(targetId, reasonText ? reasonText : "");
   return 0;
@@ -2392,7 +2403,7 @@ int moho::cfunc_CMatchLobbyConnectToPeerL(
   if (uidText == nullptr) {
     LuaPlus::LuaStackObject::TypeError(&uidArg, "string");
   }
-  const int32_t uid = std::atoi(uidText ? uidText : "");
+  const int32_t uid = platform::ReadInt(uidText ? uidText : "");
 
   lobby->ConnectToPeer(address, port, fa::string(nameText ? nameText : ""), uid);
   return 0;
@@ -2426,7 +2437,7 @@ int moho::cfunc_CMatchLobbyDisconnectFromPeerL(
   if (peerUidText == nullptr) {
     LuaPlus::LuaStackObject::TypeError(&peerUidArg, "string");
   }
-  const int32_t peerUid = std::atoi(peerUidText ? peerUidText : "");
+  const int32_t peerUid = platform::ReadInt(peerUidText ? peerUidText : "");
 
   lobby->DisconnectFromPeer(peerUid);
   return 0;
@@ -2898,10 +2909,24 @@ void CMatchLobby::BroadcastScriptData(
 #if SCFA_SERVER_MODE
   // Added in our engine implementation, server mode: the map the host's lobby changes to (lobby.lua's SetGameOptions
   // tells the players here) goes to the server too, which says at once when it can't play it, not at the launch.
-  if (scfa::remote::ServerSessionUid() != 0 && peerConnection == nullptr) {
+  if (scfa::remote::ServerSessionUid() != 0) {
     const LuaPlus::LuaObject type = dat["Type"];
-    const LuaPlus::LuaObject options = dat["Options"];
-    if (type.IsString() && std::strcmp(type.GetString(), "GameOptions") == 0 && options.IsTable()) {
+    LuaPlus::LuaObject options = dat["Options"];
+    std::vector<std::string> keys;
+    if (options.IsTable()) {
+      for (LuaPlus::LuaTableIterator it(&options, 1); !it.m_isDone; it.Next()) {
+        if (it.GetKey().IsString()) {
+          keys.emplace_back(it.GetKey().GetString());
+        }
+      }
+    }
+    if (type.IsString() && scfa::remote::net::ChangesLobbySetup(type.GetString(), keys)) {
+      (void)scfa::remote::SendServerSetupChange();
+    }
+    if (
+      peerConnection == nullptr && type.IsString() && std::strcmp(type.GetString(), "GameOptions") == 0 &&
+      options.IsTable()
+    ) {
       if (const LuaPlus::LuaObject scenario = options["ScenarioFile"]; scenario.IsString()) {
         (void)scfa::remote::SendServerMapPick(scenario.GetString());
       }
@@ -2950,7 +2975,9 @@ LuaPlus::LuaObject CMatchLobby::GetPeers(
 
 namespace
 {
-  /** `BuildLaunchInfo`'s participants: the lobby's peers, through its own bookkeeping. */
+  /**
+   * `BuildLaunchInfo`'s participants: the lobby's peers, through its own bookkeeping.
+   */
   class CMatchLobbyLaunchParticipants final : public moho::ILaunchParticipants
   {
   public:
@@ -2970,7 +2997,9 @@ namespace
       mAssigning = true;
     }
 
-    /** Whether a throw came from the part that hands out client indices and sources. */
+    /**
+     * Whether a throw came from the part that hands out client indices and sources.
+     */
     [[nodiscard]] bool Assigning() const noexcept
     {
       return mAssigning;
@@ -3198,7 +3227,7 @@ void CMatchLobby::LaunchGame(
   }
 
   auto sessionInfo = fa::auto_ptr<SWldSessionInfo>(new SWldSessionInfo());
-  sessionInfo->mIsBeingRecorded = true;
+  sessionInfo->mReplayWanted = true;
   sessionInfo->mIsReplay = false;
   sessionInfo->mIsMultiplayer = isMultiplayer;
   sessionInfo->mSourceId = build.localSourceId;

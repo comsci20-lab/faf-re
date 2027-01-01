@@ -15,9 +15,11 @@
 
 namespace
 {
-  /// The game's events as the host meets them: SDL's queue, with a wake for each task and the system's own events
-  /// between them, and the engine's queue the host's input goes to (QueueEvent), which NextEvent takes before SDL's
-  /// next event, as src/platform/sdl/WindowSdl.cpp has it.
+  /**
+   * The game's events as the host meets them: SDL's queue, with a wake for each task and the system's own events
+   * between them, and the engine's queue the host's input goes to (QueueEvent), which NextEvent takes before SDL's
+   * next event, as src/platform/sdl/WindowSdl.cpp has it.
+   */
   struct Game
   {
     platform::touch::host_queue::Queue queue;
@@ -61,7 +63,9 @@ namespace
         return Wake();
       });
     }
-    /// The system's own event, such as a key of a keyboard.
+    /**
+     * The system's own event, such as a key of a keyboard.
+     */
     void Other(
       const std::string& name
     )
@@ -74,7 +78,9 @@ namespace
     {
       seen += seen.empty() ? name : " " + name;
     }
-    /// The engine's events until nothing waits: its queue first, then SDL's next event; a wake runs its task.
+    /**
+     * The engine's events until nothing waits: its queue first, then SDL's next event; a wake runs its task.
+     */
     void Run()
     {
       for (;;) {
@@ -122,7 +128,9 @@ namespace
     kThird,
   };
 
-  /// A task that gives one input.
+  /**
+   * A task that gives one input.
+   */
   void Gives(
     const std::uint64_t input
   )
@@ -130,7 +138,9 @@ namespace
     gGame->engine.push_back(kInputs[input]);
   }
 
-  /// A drag's start: its press and a move, as Griff's DragTask gives them.
+  /**
+   * A drag's start: its press and a move, as Griff's DragTask gives them.
+   */
   void Drag(
     std::uint64_t
   )
@@ -146,7 +156,9 @@ namespace
     gGame->engine.push_back("release");
   }
 
-  /// A task that gives an input and then a task of its own, which goes after what was given before it.
+  /**
+   * A task that gives an input and then a task of its own, which goes after what was given before it.
+   */
   void GivesAThenB(
     std::uint64_t
   )

@@ -28,7 +28,9 @@ namespace
 
 namespace moho
 {
-  // Recursive, which takes it again.
+  /**
+   * Recursive, which takes it again.
+   */
   std::recursive_mutex sResourceLock{};
 
   void register_sResourceLock()
@@ -145,8 +147,10 @@ namespace
 
   BatchTextureResourceLockBootstrap gBatchTextureResourceLockBootstrap;
 
-  // Added in our engine implementation (dedicated-server plan WPL.4): sBatchTextureFromFile
-  // (CD3DBatchTexture.h).
+  /**
+   * Added in our engine implementation (dedicated-server plan WPL.4): sBatchTextureFromFile
+   * (CD3DBatchTexture.h).
+   */
   [[maybe_unused]] const bool gBatchTextureFromFileSet =
     (moho::sBatchTextureFromFile = &moho::CD3DBatchTexture::FromFile, true);
 } // namespace

@@ -10,7 +10,9 @@
 
 namespace scfa::view
 {
-  /** @brief A width and a height in pixels. */
+  /**
+   * @brief A width and a height in pixels.
+   */
   struct Extent
   {
     int width = 0;
@@ -19,7 +21,9 @@ namespace scfa::view
     friend constexpr bool operator==(const Extent&, const Extent&) noexcept = default;
   };
 
-  /** @brief A pixel, by its column and row. */
+  /**
+   * @brief A pixel, by its column and row.
+   */
   struct Point
   {
     int x = 0;
@@ -28,7 +32,9 @@ namespace scfa::view
     friend constexpr bool operator==(const Point&, const Point&) noexcept = default;
   };
 
-  /** @brief A rectangle of pixels: its first column and row, and its size. */
+  /**
+   * @brief A rectangle of pixels: its first column and row, and its size.
+   */
   struct Area
   {
     int x = 0;
@@ -77,27 +83,37 @@ namespace scfa::view
     ScreenSpaces() = default;
     ScreenSpaces(Extent window, Extent picture) noexcept;
 
-    /** @brief The window's client area, in the display's pixels. */
+    /**
+     * @brief The window's client area, in the display's pixels.
+     */
     [[nodiscard]] Extent Window() const noexcept
     {
       return mWindow;
     }
-    /** @brief The picture that the game draws and lays its interface out in. */
+    /**
+     * @brief The picture that the game draws and lays its interface out in.
+     */
     [[nodiscard]] Extent Picture() const noexcept
     {
       return mPicture;
     }
-    /** @brief The part of the window that the picture covers. */
+    /**
+     * @brief The part of the window that the picture covers.
+     */
     [[nodiscard]] Area PictureArea() const noexcept
     {
       return mArea;
     }
-    /** @brief Whether the picture has another size than the window. */
+    /**
+     * @brief Whether the picture has another size than the window.
+     */
     [[nodiscard]] bool Fitted() const noexcept
     {
       return mPicture != mWindow;
     }
-    /** @brief How many of the window's pixels one of the picture's is wide. */
+    /**
+     * @brief How many of the window's pixels one of the picture's is wide.
+     */
     [[nodiscard]] float Enlargement() const noexcept;
     /**
      * @brief The display's scale for what is drawn in the picture: without the part that enlarging the picture does
@@ -106,7 +122,9 @@ namespace scfa::view
      */
     [[nodiscard]] float ScaleInPicture(float displayScale) const noexcept;
 
-    /** @brief Whether a pixel of the window shows the picture, and not a bar. */
+    /**
+     * @brief Whether a pixel of the window shows the picture, and not a bar.
+     */
     [[nodiscard]] bool ShowsPicture(Point window) const noexcept;
     /**
      * @brief The picture's pixel at a pixel of the window; below 0 or past the last one beside the picture.
@@ -115,11 +133,17 @@ namespace scfa::view
      * in, and the mouse at the window's edge would not be at the picture's.
      */
     [[nodiscard]] Point ToPicture(Point window) const noexcept;
-    /** @brief The picture's pixel nearest to a pixel of the window: on a bar that of the edge it lies at. */
+    /**
+     * @brief The picture's pixel nearest to a pixel of the window: on a bar that of the edge it lies at.
+     */
     [[nodiscard]] Point ToNearestInPicture(Point window) const noexcept;
-    /** @brief The window's pixel in the middle of a pixel of the picture. */
+    /**
+     * @brief The window's pixel in the middle of a pixel of the picture.
+     */
     [[nodiscard]] Point ToWindow(Point picture) const noexcept;
-    /** @brief The part of the window that shows a part of the picture. */
+    /**
+     * @brief The part of the window that shows a part of the picture.
+     */
     [[nodiscard]] Area AreaInWindow(const Area& picture) const noexcept;
 
     friend bool operator==(const ScreenSpaces&, const ScreenSpaces&) noexcept = default;

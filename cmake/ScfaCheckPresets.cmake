@@ -3,7 +3,8 @@
 # Engine addition: https://github.com/Draiget/scfa-re/issues/610
 #
 # Configures each preset of this system, also those of the tests, the coverage and the profiles, and looks whether the
-# engine has its settings there (cmake/ScfaCheckSettings.cmake). It compiles nothing. A new preset is found by its name.
+# engine has its settings there (cmake/ScfaCheckSettings.cmake) and whether the plan takes something of this computer that
+# no other has (cmake/ScfaCheckPlanPaths.cmake). It compiles nothing. A new preset is found by its name.
 #
 #   cmake -DWORK=<folder> [-DANDROID=ON] -P cmake/ScfaCheckPresets.cmake
 #
@@ -84,6 +85,10 @@ if(DEFINED WORKER)
       message(NOTICE "${preset}: looks at the settings")
       execute_process(COMMAND "${CMAKE_COMMAND}" --build "${WORK}/${preset}" --target engine_check
         WORKING_DIRECTORY "${ROOT}" RESULT_VARIABLE status OUTPUT_FILE "${log}.check" ERROR_FILE "${log}.check")
+    endif()
+    if(status EQUAL 0 AND EXISTS "${WORK}/${preset}/build.ninja")
+      execute_process(COMMAND "${CMAKE_COMMAND}" "-DBUILD=${WORK}/${preset}" -P "${ROOT}/cmake/ScfaCheckPlanPaths.cmake"
+        WORKING_DIRECTORY "${ROOT}" RESULT_VARIABLE status OUTPUT_FILE "${log}.paths" ERROR_FILE "${log}.paths")
     endif()
     string(TIMESTAMP end "%s")
     math(EXPR seconds "${end} - ${begin}")
@@ -169,7 +174,7 @@ foreach(preset IN LISTS presets)
   endif()
   if(NOT EXISTS "${WORK}/${preset}.right")
     list(APPEND wrong "${preset}")
-    foreach(log IN ITEMS "${WORK}/${preset}.log" "${WORK}/${preset}.log.check")
+    foreach(log IN ITEMS "${WORK}/${preset}.log" "${WORK}/${preset}.log.check" "${WORK}/${preset}.log.paths")
       if(EXISTS "${log}")
         file(READ "${log}" text)
         message(NOTICE "\n---- ${preset} ----\n${text}")

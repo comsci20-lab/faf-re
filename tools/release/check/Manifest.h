@@ -16,7 +16,9 @@
  */
 namespace scfa::release::manifest
 {
-  /** What a release's list is made of. */
+  /**
+   * What a release's list is made of.
+   */
   struct Release
   {
     std::string tag;
@@ -32,18 +34,28 @@ namespace scfa::release::manifest
     std::optional<online::JsonNode> report;     ///< of the replay checks of this commit
   };
 
-  /** The digests of SHA256SUMS.txt by the files' names. */
+  /**
+   * The digests of SHA256SUMS.txt by the files' names.
+   */
   [[nodiscard]] std::map<std::string, std::string> DigestsIn(const std::string& sums);
 
-  /** The oldest and the latest version in src/moho/sim/FafGameVersionNumber.h. */
+  /**
+   * The oldest and the latest version in src/moho/sim/FafGameVersionNumber.h.
+   */
   void ReadRange(const std::string& header, Release& release);
 
-  /** The packages of <names> that nobody has played the recorded games with (cmake/settings/released.cmake). */
+  /**
+   * The packages of <names> that nobody has played the recorded games with (cmake/settings/released.cmake).
+   */
   [[nodiscard]] Words Unproved(const Words& names);
 
-  /** The list as text. @throws Failure for a package that nobody has played with, and for a mark that is none. */
+  /**
+   * The list as text. @throws Failure for a package that nobody has played with, and for a mark that is none.
+   */
   [[nodiscard]] std::string Write(const Release& release);
 
-  /** A line that says what the list holds. */
+  /**
+   * A line that says what the list holds.
+   */
   [[nodiscard]] std::string Summary(const Release& release);
 } // namespace scfa::release::manifest

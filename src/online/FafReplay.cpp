@@ -11,13 +11,21 @@
 
 #include "zlib.h"
 #include "zstd.h"
+#include "zstd_errors.h"
 
 namespace scfa::online
 {
   namespace
   {
-    /** No replay stream is anywhere near this; a larger one is a damaged or hostile file. */
+    /**
+     * No replay stream is anywhere near this; a larger one is a damaged or hostile file.
+     */
     constexpr std::size_t kMaxStream = 512u * 1024u * 1024u;
+
+    /**
+     * Added in our engine implementation (issue #1415): no fault of the file.
+     */
+    constexpr const char* kNoMemory = "there is not enough memory to unpack the replay";
 
     std::expected<std::string, std::string> Unzstd(
       const std::string& body
@@ -25,7 +33,7 @@ namespace scfa::online
     {
       ZSTD_DStream* const stream = ZSTD_createDStream();
       if (stream == nullptr) {
-        return std::unexpected(std::string("no memory for zstd"));
+        return std::unexpected(std::string(kNoMemory));
       }
       (void)ZSTD_initDStream(stream);
       std::string out;
@@ -37,6 +45,9 @@ namespace scfa::online
         last = ZSTD_decompressStream(stream, &target, &in);
         if (ZSTD_isError(last) != 0u) {
           ZSTD_freeDStream(stream);
+          if (ZSTD_getErrorCode(last) == ZSTD_error_memory_allocation) {
+            return std::unexpected(std::string(kNoMemory));
+          }
           return std::unexpected(std::string("the replay's zstd data is damaged: ") + ZSTD_getErrorName(last));
         }
         out.append(chunk.data(), target.pos);
@@ -77,6 +88,9 @@ namespace scfa::online
         reinterpret_cast<const Bytef*>(blob.data() + 4),
         static_cast<uLong>(blob.size() - 4)
       );
+      if (result == Z_MEM_ERROR) {
+        return std::unexpected(std::string(kNoMemory));
+      }
       if (result != Z_OK || size != length) {
         return std::unexpected("the replay's zlib data is damaged (zlib " + std::to_string(result) + ")");
       }
@@ -119,7 +133,9 @@ namespace scfa::online
     return out;
   }
 
-  // What a value begins with: 0 float, 1 string, 2 nil, 3 bool, 4 table (its end is 5).
+  /**
+   * What a value begins with: 0 float, 1 string, 2 nil, 3 bool, 4 table (its end is 5).
+   */
   bool ReadLuaValue(
     const std::string& data,
     std::size_t& at,

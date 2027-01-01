@@ -197,7 +197,9 @@ namespace
 {
   moho::ILuaThreadRouting* sThreadRouting = nullptr;
 
-  /** Around one resume of a thread that belongs to one player. */
+  /**
+   * Around one resume of a thread that belongs to one player.
+   */
   struct SThreadRoutingScope
   {
     moho::ILuaThreadRouting* routing;
@@ -803,8 +805,10 @@ void CLuaTaskTypeInfo::Init()
   Finish();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_CLuaTaskTypeInfo_2cbdf6,
   moho::register_CLuaTaskTypeInfo

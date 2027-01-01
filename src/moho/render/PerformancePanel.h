@@ -11,11 +11,17 @@
 
 namespace moho::perfpanel
 {
-  /** The open tab, 0 to 4: Overview, Graphics, CPU, Simulation, Network. It stays chosen while the panel is closed. */
+  /**
+   * The open tab, 0 to 4: Overview, Graphics, CPU, Simulation, Network. It stays chosen while the panel is closed.
+   */
   extern int ren_PerformancePanelTab;
-  /** True: the large window with tabs, bars and graphs. False: the small one, which covers little of the game. */
+  /**
+   * True: the large window with tabs, bars and graphs. False: the small one, which covers little of the game.
+   */
   extern bool ren_PerformancePanelLarge;
 
-  /** Request one reading for this game. Takes paths like ren_InfoDump and reports the result to the console and log. */
+  /**
+   * Request one reading for this game. Takes paths like ren_InfoDump and reports the result to the console and log.
+   */
   void RequestDump(std::string path);
 } // namespace moho::perfpanel

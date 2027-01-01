@@ -36,6 +36,7 @@
 #include "moho/entity/EntityCategoryReflection.h"
 #include "moho/entity/EntityDb.h"
 #include "moho/misc/LaunchInfoBase.h"
+#include "moho/path/PathAhead.h"
 #include "moho/path/PathTables.h"
 #include "moho/sim/ArmyUnitSetVectorReflection.h"
 #include "moho/sim/CEconStorage.h"
@@ -51,6 +52,7 @@
 #include "scfa/core/utils/Logging.h"
 #include "Sim.h"
 #include "SSTIArmyConstantData.h"
+#include "platform/NumberText.h"
 
 namespace
 {
@@ -780,7 +782,7 @@ namespace
       return 500;
     }
 
-    const int parsed = std::atoi(unitCap.GetString());
+    const int parsed = platform::ReadInt(unitCap.GetString());
     return parsed != 0 ? parsed : 500;
   }
 
@@ -858,7 +860,9 @@ namespace
     army.PathCapacityBoth = ReadScenarioGlobalInt(sim, "ScenarioInfo.pathcap_both", army.PathCapacityBoth);
   }
 
-  // The getter's copy holds one reference; the field takes its own and `source` lets go at return.
+  /**
+   * The getter's copy holds one reference; the field takes its own and `source` lets go at return.
+   */
   void AssignRetainedReconGrid(
     std::shared_ptr<moho::CIntelGrid>& destination,
     const std::shared_ptr<moho::CIntelGrid>& source
@@ -1000,22 +1004,6 @@ namespace
 
     platoon->RunScript(kOnDestroyScriptName);
     delete platoon;
-  }
-
-  /**
-   * Spends this tick's pathfinding allowance on the army's traveller queue.
-   * `CArmyImpl::PathFinder` holds the `PathQueue`.
-   */
-  void ProcessArmyPathQueueBudget(
-    void* const pathQueue,
-    int budget
-  )
-  {
-    if (pathQueue == nullptr) {
-      return;
-    }
-
-    static_cast<moho::PathQueue*>(pathQueue)->Work(budget);
   }
 
 } // namespace
@@ -1649,7 +1637,9 @@ namespace moho
     if (Simulation != nullptr) {
       (void)moho::ReadSimConVarValue<int>(Simulation, kConVarPathArmyBudget, pathBudget);
     }
-    ProcessArmyPathQueueBudget(PathFinder, pathBudget);
+    if (PathFinder != nullptr && Simulation != nullptr) {
+      PATH_ArmyWork(*Simulation, *PathFinder, pathBudget); // Added in our engine implementation (sim_PathWorkLater)
+    }
 
     RenderDebugPlayableRect();
 
@@ -1661,6 +1651,7 @@ namespace moho
     if (!renderAttackVectors || AiBrain == nullptr) {
       return;
     }
+    PATH_FinishArmyWork(); // the overlay shows the paths as they are after this turn
 
     int debugArmyIndex = -1;
     if (Simulation != nullptr) {
@@ -2335,7 +2326,7 @@ namespace moho
     const float seconds
   )
   {
-    mVarDat.mNoRushTimer = static_cast<std::int32_t>(seconds * 600.0f);
+    mVarDat.mNoRushTimer = fa::TruncateToInt(seconds * 600.0f);
   }
 
   void CArmyImpl::SetNoRushRadius(

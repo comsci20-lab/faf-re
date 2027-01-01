@@ -54,7 +54,9 @@ namespace
       Run(source);
     }
 
-    // One visible card. The pages keep their own refresh, selection and filter logic.
+    /**
+     * One visible card. The pages keep their own refresh, selection and filter logic.
+     */
     void BuildPage(
       const char* page
     )
@@ -66,7 +68,7 @@ namespace
         text, first = '', 0
         function Control()
           return setmetatable({ Left = edge, Right = edge, Top = edge, Bottom = edge, Depth = edge,
-            Width = edge, Height = edge, items = {},
+            Width = edge, Height = edge, items = {}, over = false, count = false,
             edit = { GetText = function() return text end, SetText = noop } },
             { __index = function() return noop end })
         end
@@ -136,7 +138,9 @@ namespace
     EXPECT_EQ(Str("return list.items[1].key"), "other");
   }
 
-  // A LAN game's lobby opens on the files the game is for: the launcher goes to those first and comes back to it.
+  /**
+   * A LAN game's lobby opens on the files the game is for: the launcher goes to those first and comes back to it.
+   */
   TEST_F(
     LuaLauncherMods,
     ALanGameOpensOnTheFilesItIsFor
@@ -225,6 +229,58 @@ namespace
     EXPECT_EQ(Num("return calls"), 1);
     Run("done = true view:Refresh() view:Refresh() view:Refresh()");
     EXPECT_TRUE(Bool("return calls == 2 and view.shownBig == 'preview.dds' and not view:ThumbsBusy()"));
+  }
+
+  /**
+   * Host on the Maps page asks where the game runs, Host on the Co-op page whether it runs over Steam.
+   */
+  TEST_F(
+    LuaLauncherMods,
+    TheMapsAndCoopPagesOfferSteamToo
+  )
+  {
+    BuildPage("mapspage.lua");
+    Run(R"(
+      view.Paint = noop
+      function launcher:OpenHostDialog(opts) opened = opts end
+      view.chosen = { folder = 'raid.v0002', name = 'Raid' }
+      view:Host()
+    )");
+    EXPECT_TRUE(Bool("return opened.map == 'raid.v0002' and not view.hosting"));
+    EXPECT_EQ(Str("return opened.title"), "My game on Raid");
+    Run("launcher.lastStatus = { login = 'Ann' } view:Host()");
+    EXPECT_EQ(Str("return opened.title"), "Ann's game on Raid");
+    Run("opened.onHosted('Raid')");
+    EXPECT_TRUE(Bool("return view.hosting and view.statusText == 'Hosting a game on Raid...'"));
+
+    Run(R"(
+      function Palette() return { glow = '', core = '', dim = '', soft = '' } end
+      function Create() return Control().Left end
+      Badge, GetFromCurrentProfile = Control, noop
+      function theme.Panel() local panel = Control() panel.sign = false return panel end
+      local pages = import
+      function import(path)
+        return path == '/scfa/modules/lua/ui/launcher/gamecards.lua' and
+          setmetatable({}, { __index = function() return Control end }) or pages(path)
+      end
+    )");
+    BuildPage("coop.lua");
+    Run(R"(
+      view.Paint, view.hostButton = noop, {}
+      function widgets.LocalScenario() return true end
+      function widgets.Dropdown(anchor, items, pick) menu = { items = items, pick = pick } end
+      function launcher:CanHostOverSteam() return steam end
+      function launcher:HostRequest(request) sent = request return true end
+      view.chosen = { folder = 'coop_a', name = 'Landing' }
+      view:AskPlace()
+    )");
+    EXPECT_TRUE(Bool("return menu == nil and sent.map == 'coop_a' and sent.steam == nil")) << "without Steam: at once";
+    Run("steam, sent = true, nil view:AskPlace()");
+    EXPECT_TRUE(Bool("return sent == nil and table.getn(menu.items) == 2"));
+    Run("menu.pick(menu.items[2])");
+    EXPECT_TRUE(Bool("return sent.steam == true and sent.mod == 'coop'"));
+    Run("menu.pick(menu.items[1])");
+    EXPECT_TRUE(Bool("return sent.steam == nil"));
   }
 
   TEST_F(

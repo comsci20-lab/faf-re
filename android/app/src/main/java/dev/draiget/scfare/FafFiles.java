@@ -20,8 +20,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -40,24 +42,36 @@ import java.util.zip.ZipFile;
 final class FafFiles {
     private static final String GAME_URL = "https://content.faforever.com/faf/updaterNew/updates_faf_files/";
     private static final String LATEST_URL = "https://api.github.com/repos/FAForever/fa/releases/latest";
-    /** The first page: GitHub lists the highest numbers there. */
+    /**
+     * The first page: GitHub lists the highest numbers there.
+     */
     private static final String TAGS_URL = "https://api.github.com/repos/FAForever/fa/tags?per_page=100";
-    /** A game version's tag is a number and nothing else: "3840", not "v1.5.3634" or "patch_3608". */
+    /**
+     * A game version's tag is a number and nothing else: "3840", not "v1.5.3634" or "patch_3608".
+     */
     private static final Pattern VERSION = Pattern.compile("\\d{4,6}");
-    /** Lower versions tried when FAF's updater doesn't have the latest release's files yet: a deploy lags its tag. */
+    /**
+     * Lower versions tried when FAF's updater doesn't have the latest release's files yet: a deploy lags its tag.
+     */
     private static final int LOWER_TRIES = 5;
-    /** The packages FAF's init file mounts (tools/replays/Prewarm.cpp); a version may leave out all but two. */
+    /**
+     * The packages FAF's init file mounts (tools/replays/Prewarm.cpp); a version may leave out all but two.
+     */
     private static final String[] PACKAGES = {"effects", "env", "etc", "loc", "lua", "meshes", "mods", "projectiles",
         "textures", "units"};
     private static final Set<String> REQUIRED = Set.of("lua", "units");
     private static final long REQUEST_GAP_MS = 1000;
-    /** The waits before each try again after a dropped connection; a download goes on from where it stopped. */
+    /**
+     * The waits before each try again after a dropped connection; a download goes on from where it stopped.
+     */
     private static final long[] RETRY_MS = {2_000, 5_000, 15_000, 30_000};
 
     private static long sLastRequest;
 
     private final String userAgent;
-    /** fa_path.lua's ClientVersion, as scfa-re-setup writes its own. */
+    /**
+     * fa_path.lua's ClientVersion, as scfa-re-setup writes its own.
+     */
     private final String client;
     private final AtomicBoolean cancelled;
 
@@ -67,7 +81,9 @@ final class FafFiles {
         client = "scfa-re-android " + appVersion;
     }
 
-    /** An answer of FAF's servers or GitHub's that isn't the file: its HTTP status. */
+    /**
+     * An answer of FAF's servers or GitHub's that isn't the file: its HTTP status.
+     */
     static final class StatusException extends IOException {
         final int status;
 
@@ -75,6 +91,55 @@ final class FafFiles {
             super("HTTP " + status + " from " + url);
             this.status = status;
         }
+    }
+
+    /**
+     * The installed FAF game version recorded in fa_path.lua, or 0 when unavailable.
+     */
+    static int installedVersion(Context context) {
+        if (!GameFiles.storageAccessible(context)) {
+            return 0;
+        }
+        return parseVersion(ReplayRequest.version(
+            GameFiles.readTextOrEmpty(new File(GameFiles.faf(context), "fa_path.lua"))));
+    }
+
+    static int parseVersion(String raw) {
+        if (raw == null || !VERSION.matcher(raw).matches()) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(raw);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    static boolean isUpdateAvailable(int installed, int latest) {
+        return latest > 0 && latest > installed;
+    }
+
+    /**
+     * Checks installed `.nx2` archives in `faf/gamedata/` by full CRC32 and returns `faf/gamedata/<name>` paths of any
+     * corrupted ones.
+     */
+    static Set<String> damagedArchives(File faf, AtomicBoolean cancelled) {
+        Set<String> damaged = new HashSet<>();
+        File gamedata = new File(faf, "gamedata");
+        File[] files = gamedata.listFiles();
+        if (files == null) {
+            return damaged;
+        }
+        for (File file : files) {
+            if (cancelled.get()) {
+                break;
+            }
+            if (file.isFile() && file.getName().toLowerCase(Locale.ROOT).endsWith(".nx2")
+                && !GameFiles.isWholeArchive(file, cancelled)) {
+                damaged.add("faf/gamedata/" + file.getName());
+            }
+        }
+        return damaged;
     }
 
     /**
@@ -269,11 +334,17 @@ final class FafFiles {
         }
     }
 
-    /** What a download has to get. */
+    /**
+     * What a download has to get.
+     */
     static final class Plan {
-        /** `packages` replace those of the same version one by one; else they are all of it, and go in together. */
+        /**
+         * `packages` replace those of the same version one by one; else they are all of it, and go in together.
+         */
         final boolean inPlace;
-        /** Their names and sizes. */
+        /**
+         * Their names and sizes.
+         */
         final Map<String, Long> packages;
 
         Plan(boolean inPlace, Map<String, Long> packages) {
@@ -315,7 +386,9 @@ final class FafFiles {
         }
     }
 
-    /** Whether FAF's updater has `version`'s files: its init file, which is the last of them. */
+    /**
+     * Whether FAF's updater has `version`'s files: its init file, which is the last of them.
+     */
     private boolean onUpdater(int version) throws IOException {
         try {
             length(GAME_URL + "init_faf_" + version + ".lua");
@@ -344,7 +417,9 @@ final class FafFiles {
         void downloaded(long bytes);
     }
 
-    /** One request at a time, a second apart. */
+    /**
+     * One request at a time, a second apart.
+     */
     private void pace() throws IOException {
         synchronized (FafFiles.class) {
             PcShare.pause(sLastRequest + REQUEST_GAP_MS - SystemClock.elapsedRealtime(), cancelled::get);
@@ -352,7 +427,9 @@ final class FafFiles {
         }
     }
 
-    /** A computer's share on this network, not a server on the internet. */
+    /**
+     * A computer's share on this network, not a server on the internet.
+     */
     private static boolean isNearby(String url) {
         return url.startsWith("http://");
     }
@@ -378,7 +455,9 @@ final class FafFiles {
         return connection;
     }
 
-    /** The file's length, -1 when the server doesn't say it. */
+    /**
+     * The file's length, -1 when the server doesn't say it.
+     */
     private long length(String url) throws IOException {
         return withRetries(url, () -> {
             HttpURLConnection connection = open(url, "HEAD", 0);
@@ -406,7 +485,9 @@ final class FafFiles {
         });
     }
 
-    /** The bytes of a package of `size` that `file` and its .part, which downloadPackage goes on from, don't have. */
+    /**
+     * The bytes of a package of `size` that `file` and its .part, which downloadPackage goes on from, don't have.
+     */
     static long toFetch(File file, long size) {
         if (size < 0 || (file.isFile() && file.length() == size)) {
             return 0;
@@ -438,7 +519,9 @@ final class FafFiles {
         }
     }
 
-    /** One try at `url`, from where `part` stopped. */
+    /**
+     * One try at `url`, from where `part` stopped.
+     */
     private Void fetch(String url, File file, File part, Bytes progress) throws IOException {
         long from = part.length();
         HttpURLConnection connection = open(url, "GET", from);

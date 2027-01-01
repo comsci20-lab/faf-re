@@ -201,7 +201,9 @@ namespace moho
       }
     };
 
-    /** One FreeType instance, with its memory capped when `memoryLimit` isn't 0. Not shared between threads. */
+    /**
+     * One FreeType instance, with its memory capped when `memoryLimit` isn't 0. Not shared between threads.
+     */
     struct FreeTypeLibrary
     {
       std::unique_ptr<CappedMemory> mMemory;
@@ -280,7 +282,9 @@ namespace moho
       FontHandleOwner& operator=(const FontHandleOwner&) = delete;
     };
 
-    /** One glyph id's outline; several codepoints may share it. */
+    /**
+     * One glyph id's outline; several codepoints may share it.
+     */
     struct SourceGlyph
     {
       msdfgen::Shape mShape;
@@ -402,7 +406,9 @@ namespace moho
       return IsPlaneValid(PlaneOf(glyph, scale, unitsPerEm));
     }
 
-    /** Shelves, tallest first. Returns the rows used, or -1 when any box is wider than the atlas. */
+    /**
+     * Shelves, tallest first. Returns the rows used, or -1 when any box is wider than the atlas.
+     */
     [[nodiscard]] std::int32_t PackShelves(
       std::vector<SourceGlyph>& glyphs,
       const std::int32_t atlasWidth,
@@ -440,7 +446,9 @@ namespace moho
       return y + shelfHeight;
     }
 
-    /** Scales a 2D vector to unit length; zero stays zero, as msdfgen's normalize(true) leaves it. */
+    /**
+     * Scales a 2D vector to unit length; zero stays zero, as msdfgen's normalize(true) leaves it.
+     */
     void NormalizeOrZero(
       float* const v
     ) noexcept
@@ -455,7 +463,9 @@ namespace moho
       }
     }
 
-    /** msdfgen's EdgeSegment::direction at the start or the end of a GPU edge, unit length or zero. */
+    /**
+     * msdfgen's EdgeSegment::direction at the start or the end of a GPU edge, unit length or zero.
+     */
     void GpuEdgeDirection(
       const SMsdfGpuEdge& edge,
       const bool atEnd,
@@ -543,7 +553,9 @@ namespace moho
       }
     }
 
-    /** The last step of a field, wherever it came from: error correction, then the bytes into the atlas. */
+    /**
+     * The last step of a field, wherever it came from: error correction, then the bytes into the atlas.
+     */
     void StoreField(
       const SourceGlyph& glyph,
       std::vector<float>& field,
@@ -965,8 +977,10 @@ namespace moho
     std::unique_ptr<FontHandleOwner> mFont;
     SMsdfCookOptions mOptions;
     std::vector<std::uint32_t> mCodepoints;
-    // One source glyph per glyph id, in codepoint order: the order seeds the coloring, so the result
-    // doesn't depend on anything but the font and the options.
+    /**
+     * One source glyph per glyph id, in codepoint order: the order seeds the coloring, so the result
+     * doesn't depend on anything but the font and the options.
+     */
     std::vector<SourceGlyph> mGlyphs;
     std::vector<std::pair<std::uint32_t, std::size_t>> mMappings;
     double mUnitsPerEm = 0.0;
@@ -978,7 +992,9 @@ namespace moho
     std::chrono::steady_clock::time_point mStart;
     bool mTimedOut = false;
 
-    /** Whether to give up now, for time or a cancel; sets `error` when it does. */
+    /**
+     * Whether to give up now, for time or a cancel; sets `error` when it does.
+     */
     [[nodiscard]] bool ShouldStop(
       std::string& error
     )

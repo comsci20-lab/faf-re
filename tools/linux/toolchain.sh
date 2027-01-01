@@ -8,6 +8,7 @@
 #   tools/linux/toolchain.sh            the toolchain
 #   tools/linux/toolchain.sh --client   plus the headers SDL3 builds its X11, Wayland and audio
 #                                       backends against (SCFA_LINUX_CLIENT), the packaging tools and ccache
+#   tools/linux/toolchain.sh --cache    plus ccache alone, for a build that takes compiled code (SCFA_COMPILER_CACHE)
 #
 # Why that old a system: cmake/settings/tools.cmake, at LINUX image. Its own archive has no new enough clang, so there LLVM
 # comes from its release, whose digest is checked, and only what a build uses is unpacked. Another system gets the packages
@@ -47,9 +48,11 @@ CCACHE_VERSION=$(tool ALL ccache RELEASE)
 CCACHE_SHA256=$(tool ALL ccache "SHA256 linux-x64")
 
 client=0
+cache=0
 for arg in "$@"; do
   case "$arg" in
-    --client) client=1 ;;
+    --client) client=1 cache=1 ;;
+    --cache) cache=1 ;;
     *) echo "toolchain.sh: unknown option $arg" >&2; exit 2 ;;
   esac
 done
@@ -168,6 +171,8 @@ if [ "$client" = 1 ]; then
     pkg-config patchelf libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev \
     libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libgl-dev \
     libdrm-dev libgbm-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev
+fi
+if [ "$cache" == 1 ]; then
   # shellcheck disable=SC2312 # without a ccache there is no version, and sed has nothing to fail at
   installed=$(ccache --version 2> /dev/null | sed -n '1s/^ccache version \([0-9.]*\).*/\1/p' || true)
   if ! dpkg --compare-versions "${installed:-0}" ge "$CCACHE_VERSION"; then
@@ -183,7 +188,7 @@ fi
 # A job builds with the versions of the file, and stops when it would not. A computer of your own may have older ones.
 if [ "${GITHUB_ACTIONS:-}" == true ]; then
   used="cmake ninja"
-  [ "$client" == 0 ] || used="$used ccache"
+  [ "$cache" == 0 ] || used="$used ccache"
   cmake "-DUSED=$used" -P "${tools%/settings/tools.cmake}/ScfaJobTools.cmake"
 fi
 "/usr/lib/llvm-$llvm/bin/clang" --version | head -n 1

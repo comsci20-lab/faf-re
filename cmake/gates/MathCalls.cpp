@@ -17,7 +17,9 @@ namespace scfa::gates::math
 {
   namespace
   {
-    // Each with the endings f and l too.
+    /**
+     * Each with the endings f and l too.
+     */
     constexpr auto kFunctions = std::to_array<std::string_view>({
       "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "exp2", "expm1", "log", "log2", "log10", "log1p",
       "logb", "pow", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh", "cbrt", "erf", "erfc", "hypot", "lgamma",
@@ -28,13 +30,17 @@ namespace scfa::gates::math
       // Apple's own names.
       "__sinpi", "__cospi", "__tanpi", "__exp10",
     });
-    // sin and cos of one argument, which LLVM merges into one call when math functions don't set errno.
+    /**
+     * sin and cos of one argument, which LLVM merges into one call when math functions don't set errno.
+     */
     constexpr auto kWhole = std::to_array<std::string_view>({
       "sincos", "sincosf", "sincosl", "__sincos", "__sincosf", "__sincos_stret", "__sincosf_stret",
       "__sincospi_stret", "__sincospif_stret", "lgamma_r", "lgammaf_r", "lgammal_r",
     });
-    // The compiler's own operations (llvm.sin.f64), which become a call of the C library only in the machine code: nm
-    // does not list them.
+    /**
+     * The compiler's own operations (llvm.sin.f64), which become a call of the C library only in the machine code: nm
+     * does not list them.
+     */
     constexpr auto kOperations = std::to_array<std::string_view>({
       "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh", "sincos", "exp", "exp2", "exp10",
       "log", "log2", "log10", "pow",
@@ -42,7 +48,9 @@ namespace scfa::gates::math
 
     constexpr std::string_view kInitializer = "_GLOBAL__sub_I_";
 
-    /** What tests/linux/LibmGatePlanted.cpp holds. */
+    /**
+     * What tests/linux/LibmGatePlanted.cpp holds.
+     */
     Calls Planted()
     {
       return {
@@ -53,7 +61,9 @@ namespace scfa::gates::math
       };
     }
 
-    /** Calls <take> for each line of <text>, without its end. */
+    /**
+     * Calls <take> for each line of <text>, without its end.
+     */
     template <class Take>
     void EachLine(std::string_view text, Take&& take)
     {
@@ -76,7 +86,9 @@ namespace scfa::gates::math
                                              : text.substr(first, text.find_last_not_of(blank) - first + 1);
     }
 
-    /** The last word of <text>, which loses it. */
+    /**
+     * The last word of <text>, which loses it.
+     */
     std::string_view TakeLastWord(std::string_view& text)
     {
       text = Trimmed(text);
@@ -91,7 +103,9 @@ namespace scfa::gates::math
       return !text.empty() && text.find_first_not_of("0123456789abcdef") == std::string_view::npos;
     }
 
-    /** Mach-O puts a '_' before each name of C, and so does Windows on x86. */
+    /**
+     * Mach-O puts a '_' before each name of C, and so does Windows on x86.
+     */
     std::string_view NameInC(
       std::string_view symbol,
       Format format
@@ -106,7 +120,9 @@ namespace scfa::gates::math
       return format == Format::MachO && symbol.starts_with('_') ? symbol.substr(1) : symbol;
     }
 
-    /** The symbol that a relocation in a line of objdump names, of whatever kind it is, "" without one. */
+    /**
+     * The symbol that a relocation in a line of objdump names, of whatever kind it is, "" without one.
+     */
     std::string_view Referred(
       std::string_view line,
       Format format
@@ -145,7 +161,9 @@ namespace scfa::gates::math
       return found == starts.end() ? Format::Elf : found->second;
     }
 
-    /** An object of ThinLTO: LLVM's intermediate code, plain or in Apple's wrapper. */
+    /**
+     * An object of ThinLTO: LLVM's intermediate code, plain or in Apple's wrapper.
+     */
     bool IsBitcode(std::string_view bytes)
     {
       return bytes.starts_with("BC\xc0\xde") || bytes.starts_with("\xde\xc0\x17\x0b");
@@ -187,7 +205,9 @@ namespace scfa::gates::math
       }
     }
 
-    /** Where the name of a function begins that Windows' demangler wrote: after its result and the way it is called. */
+    /**
+     * Where the name of a function begins that Windows' demangler wrote: after its result and the way it is called.
+     */
     std::size_t NameAfterTheCall(
       std::string_view function
     )
@@ -206,7 +226,9 @@ namespace scfa::gates::math
       return 0;
     }
 
-    /** `public: void __cdecl A::f(struct B *)const ` as the other systems write it, `A::f(B*) const`. */
+    /**
+     * `public: void __cdecl A::f(struct B *)const ` as the other systems write it, `A::f(B*) const`.
+     */
     std::string FromWindows(
       std::string_view function
     )
@@ -251,7 +273,9 @@ namespace scfa::gates::math
       return name;
     }
 
-    /** `f(int)::$_10::operator()() const` as `f(int)`: the number counts the lambdas of the whole file. */
+    /**
+     * `f(int)::$_10::operator()() const` as `f(int)`: the number counts the lambdas of the whole file.
+     */
     void WithoutLambda(
       std::string& name
     )
@@ -319,13 +343,17 @@ namespace scfa::gates::math
 
     using Facts = std::map<std::string, Calls>;
 
-    /** The last line of the facts: what stands before it is as this check wrote it, whole. */
+    /**
+     * The last line of the facts: what stands before it is as this check wrote it, whole.
+     */
     std::string Seal(std::string_view facts)
     {
       return std::format("end {}\n", DigestOf(facts));
     }
 
-    /** The facts of a file that this check wrote whole, for the same <key>; else none. */
+    /**
+     * The facts of a file that this check wrote whole, for the same <key>; else none.
+     */
     Facts FactsIn(std::string_view text, std::string_view key)
     {
       const std::size_t last = text.rfind("\nend ");
@@ -362,7 +390,9 @@ namespace scfa::gates::math
 
     // ---- The look at the objects ----
 
-    /** An object that nothing is known of. */
+    /**
+     * An object that nothing is known of.
+     */
     struct Unknown
     {
       const std::string* path = nullptr;
@@ -393,8 +423,10 @@ namespace scfa::gates::math
       }
 
     private:
-      /** One nm reads many objects: to start it takes longer than to read them. A command stays shorter than the shell
-       * of a Windows host allows. */
+      /**
+       * One nm reads many objects: to start it takes longer than to read them. A command stays shorter than the shell
+       * of a Windows host allows.
+       */
       void FindSuspects(std::vector<Unknown>& unknown) const
       {
         constexpr std::size_t longest = 6000;
@@ -495,8 +527,10 @@ namespace scfa::gates::math
         return calls;
       }
 
-      /** The defined symbols of a Mach-O object by their address, without its leading zeros and without the
-       * assembler's own labels. */
+      /**
+       * The defined symbols of a Mach-O object by their address, without its leading zeros and without the
+       * assembler's own labels.
+       */
       std::map<std::string, std::string, std::less<>> NamesOf(const std::string& object) const
       {
         std::map<std::string, std::string, std::less<>> names;

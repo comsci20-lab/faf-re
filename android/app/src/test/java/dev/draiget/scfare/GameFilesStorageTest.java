@@ -23,6 +23,13 @@ public class GameFilesStorageTest {
             GameFiles.resolveDocumentId("PRIMARY:SCFA", primary, storage));
     }
 
+    @Test public void aDownloadFromSteamNamesWhatIsStillToCome() {
+        assertEquals(100, GameFiles.leftFromSteam(100, 0));
+        assertEquals(30, GameFiles.leftFromSteam(100, 70));
+        assertEquals("files that took their whole room at once", 100, GameFiles.leftFromSteam(100, 100));
+        assertEquals(100, GameFiles.leftFromSteam(100, 130));
+    }
+
     @Test public void rejectsRootAndTraversalAndMalformedIds() {
         File primary = new File("/storage/emulated/0");
         File storage = new File("/storage");

@@ -58,7 +58,9 @@ namespace
     );
   }
 
-  /** Takes this thread's messages for a while, as the game does each frame. */
+  /**
+   * Takes this thread's messages for a while, as the game does each frame.
+   */
   void TakeMessages()
   {
     const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(120);
@@ -83,7 +85,9 @@ namespace
     return ::GetForegroundWindow() == window;
   }
 
-  /** @return False when Windows didn't take the key. */
+  /**
+   * @return False when Windows didn't take the key.
+   */
   bool Send(
     const int virtualKey,
     const bool down
@@ -96,7 +100,9 @@ namespace
     return ::SendInput(1, &input, sizeof(input)) == 1u;
   }
 
-  /** The keys on which `kept` and GetKeyState differ; empty when they agree on all 256. */
+  /**
+   * The keys on which `kept` and GetKeyState differ; empty when they agree on all 256.
+   */
   std::string Differences(
     const KeyboardRead& kept
   )
@@ -111,7 +117,9 @@ namespace
     return all;
   }
 
-  /** Another program's window, as far as the keyboard goes: a thread of its own, with key states of its own. */
+  /**
+   * Another program's window, as far as the keyboard goes: a thread of its own, with key states of its own.
+   */
   class OtherWindow
   {
   public:

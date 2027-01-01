@@ -16,7 +16,8 @@ namespace scfa::replays
 {
   namespace
   {
-    /** The archives of the original game that FAF's init file doesn't mount: FAF's packages have them, or nobody does.
+    /**
+     * The archives of the original game that FAF's init file doesn't mount: FAF's packages have them, or nobody does.
      */
     constexpr std::array kUnmounted =
       {"schook.scd", "moholua.scd", "mohodata.scd", "lua.scd", "editor.scd", "ambience.scd"};
@@ -31,7 +32,9 @@ namespace scfa::replays
       return static_cast<double>(bytes) / 1048576.0;
     }
 
-    /** The mounted archives of the original game in <folder>. */
+    /**
+     * The mounted archives of the original game in <folder>.
+     */
     Words MountedIn(
       const fs::path& folder
     )
@@ -46,7 +49,9 @@ namespace scfa::replays
       return names;
     }
 
-    /** What `headless --disk-trace` wrote: a kind of access and the path, on each line. */
+    /**
+     * What `headless --disk-trace` wrote: a kind of access and the path, on each line.
+     */
     std::vector<std::pair<std::string, std::string>> ReadTraces(
       const Words& paths
     )
@@ -238,7 +243,9 @@ namespace scfa::replays
       return 1;
     }
 
-    /** <path> below <folder> as the engine finds it, whatever the capitals. */
+    /**
+     * <path> below <folder> as the engine finds it, whatever the capitals.
+     */
     std::optional<fs::path> FindBelow(
       fs::path folder,
       std::string_view path

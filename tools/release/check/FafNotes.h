@@ -16,7 +16,9 @@
  */
 namespace scfa::release::notes
 {
-  /** The categories of FAF's changelog (FAForever/fa, changelog/template.md), in its order. */
+  /**
+   * The categories of FAF's changelog (FAForever/fa, changelog/template.md), in its order.
+   */
   [[nodiscard]] std::span<const std::string_view> FafCategories();
 
   [[nodiscard]] std::string_view FafCategoryFor(const std::string& subject);
@@ -27,10 +29,14 @@ namespace scfa::release::notes
     std::string text;
   };
 
-  /** Those that FAF's players get, oldest commit first, each once. */
+  /**
+   * Those that FAF's players get, oldest commit first, each once.
+   */
   [[nodiscard]] std::vector<FafNote> NotesForFaf(const std::vector<Commit>& commits);
 
-  /** The file that a person then cuts down. <previous> is "" when no release went to FAF before. */
+  /**
+   * The file that a person then cuts down. <previous> is "" when no release went to FAF before.
+   */
   [[nodiscard]] std::string
   FafDraft(const std::string& tag, const std::string& previous, const std::vector<FafNote>& notes);
 
@@ -40,7 +46,9 @@ namespace scfa::release::notes
     Words notes;
   };
 
-  /** What such a file says. */
+  /**
+   * What such a file says.
+   */
   struct FafFile
   {
     std::string previous;
@@ -48,15 +56,23 @@ namespace scfa::release::notes
     std::vector<FafSection> details; ///< by our headings
   };
 
-  /** @throws Failure for a category that FAF does not have, and for a line that is in no section */
+  /**
+   * @throws Failure for a category that FAF does not have, and for a line that is in no section
+   */
   [[nodiscard]] FafFile ReadFafFile(std::string_view text);
 
-  /** How many notes <sections> have. */
+  /**
+   * How many notes <sections> have.
+   */
   [[nodiscard]] std::size_t CountOf(const std::vector<FafSection>& sections);
 
-  /** faf-notes.json, which FAF's changelog generator reads from the release at <page>. */
+  /**
+   * faf-notes.json, which FAF's changelog generator reads from the release at <page>.
+   */
   [[nodiscard]] std::string FafJson(const std::string& tag, const std::string& page, const FafFile& file);
 
-  /** faf-notes.md, the same for the text of a release. */
+  /**
+   * faf-notes.md, the same for the text of a release.
+   */
   [[nodiscard]] std::string FafPage(const std::string& tag, const std::string& page, const FafFile& file);
 } // namespace scfa::release::notes

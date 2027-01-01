@@ -165,7 +165,9 @@ namespace
     ExpectEveryWordCounts(kNeeds);
   }
 
-  /** The files that make or publish a package: those that name one, and each script that such a file names. */
+  /**
+   * The files that make or publish a package: those that name one, and each script that such a file names.
+   */
   std::set<std::string> FilesOfReleases(
     const Texts& texts
   )
@@ -199,7 +201,9 @@ namespace
     return releases;
   }
 
-  /** Each line of those files that builds something by itself. */
+  /**
+   * Each line of those files that builds something by itself.
+   */
   Breaches BuildsBesideTheCommand(
     const Texts& texts
   )
@@ -271,7 +275,9 @@ namespace
     }
   }
 
-  /** What is wrong with the presets release-<package>, from which the packages are made. */
+  /**
+   * What is wrong with the presets release-<package>, from which the packages are made.
+   */
   Breaches PresetsThatAreNoRelease(
     const Texts& texts
   )
@@ -300,7 +306,7 @@ namespace
         tell(name, "lets a warning of the compiler pass", "Set \"SCFA_WARNINGS_AS_ERRORS\": \"ON\" in release-base");
       }
       // What is in the package. How it is compiled stands in the presets that it inherits, which the tests use too.
-      static const std::set<std::string> contents{"SCFA_POSIX_CLIENT", "SCFA_UI_TEXTURES"};
+      static const std::set<std::string> contents{"SCFA_POSIX_CLIENT"};
       if (const auto* const variables = preset.Get("cacheVariables")) {
         for (const auto& variable : variables->members) {
           if (!contents.contains(variable.first)) {
@@ -366,7 +372,9 @@ namespace
     );
   }
 
-  /** The systems whose packages the workflow does not make for every row of cmake/settings/processors.cmake. */
+  /**
+   * The systems whose packages the workflow does not make for every row of cmake/settings/processors.cmake.
+   */
   Breaches PackagesWithoutAJob(
     const Texts& texts
   )
@@ -439,8 +447,8 @@ namespace
     expect(kNightly, "package $env:WORDS.Split(\" \")", "package game", "a job types `scfa package game` itself");
     expect(
       kNightly,
-      "      - uses: $/.github/actions/tools\n",
-      "      - uses: $/.github/actions/python\n",
+      "      - uses: $/.github/actions/tools\n        with:\n",
+      "      - uses: $/.github/actions/python\n        with:\n",
       "bring the pinned tools"
     );
     for (const std::string system : {"windows", "linux", "android", "macos"}) {
@@ -454,7 +462,9 @@ namespace
     expect(kPresets, R"("name": "release-linux-x64")", R"("name": "release-bsd-x64")", "for bsd");
   }
 
-  /** The lines of each job of the workflow that releases, without comments, by the job's name. */
+  /**
+   * The lines of each job of the workflow that releases, without comments, by the job's name.
+   */
   std::map<std::string, std::string> JobsOf(
     const Texts& texts
   )
@@ -473,7 +483,9 @@ namespace
     return jobs;
   }
 
-  /** Two texts of a job of which the first has to come before the second; "" for one that only has to be there. */
+  /**
+   * Two texts of a job of which the first has to come before the second; "" for one that only has to be there.
+   */
   struct Step
   {
     const char* job;
@@ -488,17 +500,21 @@ namespace
   constexpr const char* kPhone =
     "the phone installs an app over the last one only when both have the project's signature";
   constexpr const char* kWithout = "a release without this package is none for the players who need it";
-  constexpr const char* kPlain =
-    "the updated interface needs these pictures, and the container has no Chrome to draw them";
   constexpr const char* kNewest = "FAF takes main_x64.exe: one for newer processors would not start for the others";
 
   const std::vector<Step> kSteps{
     {"build", "--version $env:TAG --fa-lua build/fa-lua-refreshed", "", kDirty},
     {"build-linux", "--version \"$TAG\" --fa-lua build/fa-lua-refreshed", "", kDirty},
-    {"build-linux", "-DSCFA_UI_TEXTURES_FILE=build/ui-textures/scfa-ui.nx2", "", kPlain},
-    {"ui-textures", "-P tools/ui-textures/archive.cmake", "name: ui-textures", kPlain},
     {"build-android", "--version \"$TAG\" --fa-lua build/fa-lua-refreshed", "", kDirty},
     {"build-macos", "--version \"$TAG\" --fa-lua build/fa-lua-refreshed", "", kDirty},
+    {"plan",
+     "await release({ github, context, core });",
+     "HOLD: ${{ steps.tests.outputs.hold }}",
+     "a nightly would go out although the tests on the code that people download failed"},
+    {"plan",
+     "if [ \"$HOLD\" != false ]; then skip=true; fi",
+     "echo \"skip=$skip\"",
+     "the answer about the tests on the code that people download would change nothing"},
     {"plan", ".words", "", "the packages of an older commit would be made with the words of this one"},
     {"release", "run: cmake -P tools/release/Release.cmake unproved ", "release-sign", kUnseen},
     {"release", "run: cmake -P tools/release/Release.cmake version ", "release-sign", kUnseen},
@@ -533,7 +549,9 @@ namespace
      "a release would go out without what it changed"},
   };
 
-  /** What a job may not have. */
+  /**
+   * What a job may not have.
+   */
   struct NotInJob
   {
     const char* job;
@@ -551,7 +569,9 @@ namespace
     {"release", "needs.build-macos.result", "a failed Mac app would stop the release for everybody else"},
   };
 
-  /** Where the workflow leaves out or turns around a step of a release. */
+  /**
+   * Where the workflow leaves out or turns around a step of a release.
+   */
   Breaches StepsOfAReleaseThatAreMissing(
     const Texts& texts
   )
@@ -598,43 +618,50 @@ namespace
     return breaches;
   }
 
-  /** The files that Release.cmake loads, by itself or through others, and that a release of an old commit lacks. */
+  /**
+   * The files that the programs of the nightly load, by themselves or through others, and that an old commit lacks.
+   */
   Breaches FilesThatAnOlderCommitLacks(
     const Texts& texts
   )
   {
     static const std::regex loaded(R"re("\$\{CMAKE_CURRENT_(?:FUNCTION_)?LIST_DIR\}/([^"$]+\.cmake)")re");
     const std::string& workflow = texts.at(kNightly);
-    const std::size_t begin = workflow.find("git checkout --quiet \"$GITHUB_WORKFLOW_SHA\"");
-    if (begin == std::string::npos) {
-      return {
-        {kNightly, 1, "fetches no program for an older commit", kUnseen, "Put the step of the job `release` back"}
-      };
-    }
-    const std::string fetched = workflow.substr(begin, workflow.find("\n          fi\n", begin) - begin) + "\n";
     Breaches breaches;
-    std::set<std::string> seen;
-    std::vector<std::string> files{"tools/release/Release.cmake"};
-    while (!files.empty()) {
-      const std::string file = files.back();
-      files.pop_back();
-      if (!seen.insert(file).second) {
+    for (const std::string program : {"tools/release/Release.cmake", "tools/fa-lua/Refresh.cmake"}) {
+      const std::size_t begin = workflow.find("git checkout --quiet \"$GITHUB_WORKFLOW_SHA\" -- " + program + " ");
+      if (begin == std::string::npos) {
+        breaches.push_back(
+          {kNightly, 1, "fetches no " + program + " for an older commit", kUnseen, "Put the step that fetches it back"}
+        );
         continue;
       }
-      if (!std::regex_search(fetched, std::regex("\\s" + std::regex_replace(file, std::regex("[.]"), "[.]") + "\\s"))) {
-        breaches.push_back(
-          {kNightly,
-           LineAt(workflow, begin),
-           "a release of an older commit does not get " + file,
-           "tools/release/Release.cmake loads it, so the job would stop before the packages are looked at",
-           "Add it to the files that `git checkout` takes there"}
-        );
-      }
-      const std::string& text = texts.at(file);
-      for (std::sregex_iterator at(text.begin(), text.end(), loaded), end; at != end; ++at) {
-        files.push_back(
-          (std::filesystem::path(file).parent_path() / (*at)[1].str()).lexically_normal().generic_string()
-        );
+      const std::string fetched = workflow.substr(begin, workflow.find("\n          fi\n", begin) - begin) + "\n";
+      std::set<std::string> seen;
+      std::vector<std::string> files{program};
+      while (!files.empty()) {
+        const std::string file = files.back();
+        files.pop_back();
+        if (!seen.insert(file).second) {
+          continue;
+        }
+        if (!std::regex_search(
+              fetched, std::regex("\\s" + std::regex_replace(file, std::regex("[.]"), "[.]") + "\\s")
+            )) {
+          breaches.push_back(
+            {kNightly,
+             LineAt(workflow, begin),
+             "a release of an older commit does not get " + file,
+             program + " loads it, so its job would stop there",
+             "Add it to the files that `git checkout` takes there"}
+          );
+        }
+        const std::string& text = texts.at(file);
+        for (std::sregex_iterator at(text.begin(), text.end(), loaded), end; at != end; ++at) {
+          files.push_back(
+            (std::filesystem::path(file).parent_path() / (*at)[1].str()).lexically_normal().generic_string()
+          );
+        }
       }
     }
     return breaches;
@@ -670,10 +697,18 @@ namespace
     );
     ExpectFound(
       FilesThatAnOlderCommitLacks,
-      Planted(Checkout(), kNightly, "\"$GITHUB_WORKFLOW_SHA\"", "x"),
+      Planted(Checkout(), kNightly, "cmake/ScfaNetwork.cmake \\\n", "\\\n"),
       kNightly,
-      "no program"
+      "cmake/ScfaNetwork.cmake"
     );
+    for (const std::string program : {"tools/release/Release.cmake", "tools/fa-lua/Refresh.cmake"}) {
+      ExpectFound(
+        FilesThatAnOlderCommitLacks,
+        Planted(Checkout(), kNightly, "\"$GITHUB_WORKFLOW_SHA\" -- " + program, "x"),
+        kNightly,
+        "no " + program
+      );
+    }
   }
 
   TEST(

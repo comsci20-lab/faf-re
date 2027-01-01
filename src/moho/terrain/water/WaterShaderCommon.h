@@ -2,14 +2,18 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// HLSL shared by the water simulation shader (compute), the patched water effect (pixel) and the headless lab
-// (tools/watersimlab), so that the lab renders the foam with the very code of the game. Plain HLSL: no effect-file
-// syntax, no samplers.
+/**
+ * HLSL shared by the water simulation shader (compute), the patched water effect (pixel) and the headless lab
+ * (tools/watersimlab), so that the lab renders the foam with the very code of the game. Plain HLSL: no effect-file
+ * syntax, no samplers.
+ */
 namespace moho::water
 {
-  // Hash-based value noise: smooth, no texture, no repeat within 887 cells (a sum of sines shows as regular chevrons).
-  // The hash counts in whole numbers under 2^22, exact however a driver rounds or fuses them. One that is not gives
-  // other numbers whenever the driver compiles the shader anew, and the pattern jumps.
+  /**
+   * Hash-based value noise: smooth, no texture, no repeat within 887 cells (a sum of sines shows as regular chevrons).
+   * The hash counts in whole numbers under 2^22, exact however a driver rounds or fuses them. One that is not gives
+   * other numbers whenever the driver compiles the shader anew, and the pattern jumps.
+   */
   constexpr char kWaterNoiseHlsl[] = R"HLSL(
 // x modulo 887, for a whole x under 2^22
 float4 ScfaWhole(float4 x)
@@ -49,9 +53,11 @@ float ScfaNoise2(float2 p)
 }
 )HLSL";
 
-  // Gradient noise (Perlin): -0.5 .. 0.5 around 0.5 after the shift, and unlike the value noise above it has no lattice
-  // aligned look: used with a turned domain it is what the foam is made of (value noise ridges run along the lattice
-  // and the foam showed them as a grid).
+  /**
+   * Gradient noise (Perlin): -0.5 .. 0.5 around 0.5 after the shift, and unlike the value noise above it has no lattice
+   * aligned look: used with a turned domain it is what the foam is made of (value noise ridges run along the lattice
+   * and the foam showed them as a grid).
+   */
   constexpr char kWaterGradientNoiseHlsl[] = R"HLSL(
 // 0 .. 1 (about 0.1 .. 0.9), smooth, C2
 float ScfaGradNoise(float2 p)
@@ -73,8 +79,10 @@ float2 ScfaTurn(float2 p)
 }
 )HLSL";
 
-  // The foam field follows the water. Break it into patches at fixed world scales: changing the size of a bubble
-  // with the footprint of a pixel makes the whole pattern slide over the surface as the camera moves.
+  /**
+   * The foam field follows the water. Break it into patches at fixed world scales: changing the size of a bubble
+   * with the footprint of a pixel makes the whole pattern slide over the surface as the camera moves.
+   */
   constexpr char kWaterFoamLookHlsl[] = R"HLSL(
 // Fade an octave to its mean before its features get smaller than a few pixels.
 float ScfaFoamGrain(float2 p, float frequency, float footprint)

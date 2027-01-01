@@ -22,7 +22,9 @@ namespace scfa::replays
     double minutes = 30;
   };
 
-  /** Fetches the corpus' replays of one bucket of ids and looks at each. */
+  /**
+   * Fetches the corpus' replays of one bucket of ids and looks at each.
+   */
   void FillReplays(const Corpus& corpus, const ReplayCache& cache, Faf& faf);
 
   struct AssetCache
@@ -32,10 +34,13 @@ namespace scfa::replays
     double minutes = 30;
   };
 
-  /** Fetches the maps that many replays need, cut down, and each version of M28AI that a ready one needs. */
+  /**
+   * Fetches the maps that many replays need, cut down, and each version of M28AI that a ready one needs.
+   */
   void FillAssets(const Corpus& corpus, const Index& index, const AssetCache& cache, Faf& faf);
 
-  /** Fetches FAF's files of a game version and cuts them down into <out>: all of a pack but the original game's part.
+  /**
+   * Fetches FAF's files of a game version and cuts them down into <out>: all of a pack but the original game's part.
    */
   void FillGame(long long gameVersion, const fs::path& out, Faf& faf);
 } // namespace scfa::replays

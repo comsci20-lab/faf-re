@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/unit/core/UserUnitPrivate.h"
+#include "moho/ui/UserWaypointFollowers.h"
 
 namespace
 {
@@ -179,6 +180,7 @@ namespace moho
     const std::int32_t tag
   ) noexcept
   {
+    WAYPOINT_OnOrdered(*manager->ownerUnit); // Added in our engine implementation (ui_EngineersFollowWaypoint)
     manager->issueQueue.push_back(UserManagerHelperEntry(tag, EUserQueueEdit::Remove, helper, -1));
 
     QueueCommandIssueDeselectUnitEvent(helper, static_cast<CmdId>(tag), manager->ownerUnit);
@@ -187,10 +189,6 @@ namespace moho
     manager->resolvedLinks.ResetStorageToInline();
   }
 
-  /**
-   * Rebinds the startup metatable-factory index lane for
-   * `CScrLuaMetatableFactory<UserUnit>` and returns that singleton.
-   */
   /**
    * See the declaration in CommandIssueHelper.h.
    */
@@ -261,6 +259,9 @@ namespace moho
    */
   UserCommandIssueHelper::~UserCommandIssueHelper() noexcept
   {
+    if (mFollowed != 0u) { // Added in our engine implementation (ui_EngineersFollowWaypoint)
+      WAYPOINT_OnOrderGone(mConstantData.cmd);
+    }
     DiscardActiveSessionCommandIssueHelper(*this);
     ForgetPendingQueueEditsOfHelper(*this);
     // `mCursorEntitySet`, then `mLocalQueue`, are destroyed as members, and the

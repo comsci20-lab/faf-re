@@ -15,7 +15,9 @@
 
 namespace platform::processors
 {
-  /** One processor as the system schedules it: a core, or one of the two threads of a core. Both only grow. */
+  /**
+   * One processor as the system schedules it: a core, or one of the two threads of a core. Both only grow.
+   */
   struct Time
   {
     double busy = 0.0; ///< seconds in which it worked, for any program or the system itself
@@ -29,22 +31,34 @@ namespace platform::processors
    */
   [[nodiscard]] std::vector<Time> ReadTimes();
 
-  /** What the system tells of one processor. */
+  /**
+   * What the system tells of one processor.
+   */
   struct Traits
   {
-    /** How fast it is beside the others; larger is faster. A capacity, a clock or a class: only its share of the others
-     * counts. */
+    /**
+     * How fast it is beside the others; larger is faster. A capacity, a clock or a class: only its share of the others
+     * counts.
+     */
     double speed = 1.0;
-    /** Bytes of the level 3 cache that it reaches; 0: it reaches none, or the system does not tell. */
+    /**
+     * Bytes of the level 3 cache that it reaches; 0: it reaches none, or the system does not tell.
+     */
     std::uint64_t cache = 0;
-    /** The system's own word for its kind, where it has one ("Super"); else empty. */
+    /**
+     * The system's own word for its kind, where it has one ("Super"); else empty.
+     */
     std::string name;
   };
 
-  /** The traits of the first `count` processors, in the order of ReadTimes(). Empty when the system does not tell. */
+  /**
+   * The traits of the first `count` processors, in the order of ReadTimes(). Empty when the system does not tell.
+   */
   [[nodiscard]] std::vector<Traits> ReadTraits(std::size_t count);
 
-  /** Processors that are alike. */
+  /**
+   * Processors that are alike.
+   */
   struct Kind
   {
     std::string name;

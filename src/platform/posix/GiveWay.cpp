@@ -43,7 +43,9 @@ namespace
 {
   constexpr int kNice = 10; // about a tenth of the share of a thread at 0
 
-  /** Whether this program may bring a thread back to <nice>: Android lets every app, a desktop hardly any. */
+  /**
+   * Whether this program may bring a thread back to <nice>: Android lets every app, a desktop hardly any.
+   */
   [[nodiscard]] bool MayReturnTo(
     const int nice
   ) noexcept

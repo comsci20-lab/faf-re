@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
-// lua_FastBuiltins, lua_InlineNext and lua_TailDispatch: the same script gives the same text with and without them.
+// lua_FastBuiltins, lua_InlineNext, lua_QuickCalls and lua_TailDispatch: the same script gives the same text with and
+// without them.
 
 #include <algorithm>
 #include <array>
@@ -19,12 +20,15 @@ namespace moho
 {
   extern bool lua_FastBuiltins;
   extern bool lua_InlineNext;
+  extern bool lua_QuickCalls;
   extern bool lua_TailDispatch;
 } // namespace moho
 
 namespace
 {
-  // Every case is a function whose results, or error, go into the text; `dump` also shows a function's locals.
+  /**
+   * Every case is a function whose results, or error, go into the text; `dump` also shows a function's locals.
+   */
   constexpr const char* kScript = R"lua(
     local out = {}
     local function show(v)
@@ -49,6 +53,16 @@ namespace
       case('floor' .. i, function() local a, b = math.floor(v) return a, b end)
       case('floortail' .. i, function() return math.floor(v, 9.5) end)
       case('abs' .. i, function() local a, b = math.abs(v) return a, b, 1 / math.abs(v) end)
+      for name, f in { sin = math.sin, cos = math.cos, atan = math.atan, sqrt = math.sqrt } do
+        case(name .. i, function() local a, b = f(v) return a, b end)
+        case(name .. 'tail' .. i, function() return f(v, 9.5) end)
+      end
+      for name, f in { min = math.min, max = math.max } do
+        case(name .. 'one' .. i, function() local a, b = f(v) return a, b end)
+        case(name .. 'first' .. i, function() return f(v, 2, -7) end)
+        case(name .. 'last' .. i, function() return show(f(2, -7, v)), f(v, v) end)
+        case(name .. 'zero' .. i, function() return 1 / f(0, v), 1 / f(v, -0.0) end)
+      end
       case('statement' .. i, function() type(v) math.floor(v) math.abs(v) return v end)
       case('next' .. i, function() return next(v) end)
       case('nextkey' .. i, function() return next({ 5, 6, 7, k = 8 }, v) end)
@@ -59,6 +73,68 @@ namespace
     case('floor0', function() return math.floor() end)
     case('abs0', function() return math.abs() end)
     case('next0', function() return next() end)
+    case('min0', function() return math.min() end)
+    case('max0', function() return math.max() end)
+    case('sin0', function() return math.sin() end)
+    case('pairs0', function() return pairs() end)
+    case('pairs4', function() local t = { 1 } local f, s, c, more = pairs(t, 'x') return f == next, s == t, c, more end)
+    case('pairs1', function() local f = pairs({}) return f == next end)
+    case('pairsopen', function() return unpack({ pairs({ 3 }) }) end)
+    case('nextgone', function()
+      local old = next
+      local t = { 1, 2 }
+      next = function() return nil end
+      local n = 0
+      for k, v in pairs(t) do n = n + 1 end
+      for k, v in t do n = n + 1 end
+      next = nil
+      local fine, text = pcall(function() for k, v in t do n = n + 1 end end)
+      next = old
+      for k, v in pairs(t) do n = n + 1 end
+      for k, v in t do n = n + 1 end
+      return n, fine, text
+    end)
+    case('forkinds', function()
+      local t, r = { 1, nil, 3, x = 1, y = 2, [2.5] = 3, [-1] = 4, [true] = 5, [1e9] = 6 }, ''
+      for k, v in t do r = r .. tostring(k) .. '=' .. v .. ' ' end
+      for k in t do r = r .. tostring(k) .. ' ' end
+      return r
+    end)
+    case('fornested', function()
+      local t, r = { a = 1, b = 2, c = 3, d = 4, 5, 6 }, ''
+      for k in t do for q, w in t do if k == q then r = r .. tostring(k) .. w end end end
+      return r
+    end)
+    case('forgrow', function() -- a new table under the running loop: the old key's node moves
+      local t, n = { a = 1, b = 2, c = 3 }, 0
+      for k, v in t do t[k] = nil t[k] = v n = n + 1 end
+      return n
+    end)
+    case('forcollect', function()
+      local t, n = {}, 0
+      for i = 1, 40 do t['key' .. i] = i end
+      for k, v in t do t[k] = nil n = n + v if v == 20 then collectgarbage() end end
+      return n, next(t)
+    end)
+    case('callyield', function()
+      local c = coroutine.wrap(function(a) local x, y = coroutine.yield(a, 1) return coroutine.yield(x, y, 2) end)
+      local a, b, d = c('in')
+      local e, f, g = c(3, 4)
+      return a, b, d, e, f, g
+    end)
+    case('hookinside', function()
+      local calls, returns = 0, 0
+      local function hook(what) if what == 'call' then calls = calls + 1 else returns = returns + 1 end end
+      local function inner(n) if n > 0 then return 1 + inner(n - 1) end return 0 end
+      debug.sethook(hook, 'c')
+      local a = inner(3) + math.floor(2.5)
+      type(a)
+      debug.sethook(hook, 'r')
+      a = a + inner(2) + math.abs(-1)
+      debug.sethook()
+      inner(5)
+      return a, calls, returns
+    end)
     case('typeopen', function(...) return type(unpack(arg)) end, 1, 'a', {})
     case('typeopen0', function(...) return type(unpack(arg)) end)
     case('nextextra', function() return next({ 5, 6 }, 1, 'more', 'still') end)
@@ -124,6 +200,7 @@ namespace
     {
       moho::lua_FastBuiltins = inPlace;
       moho::lua_InlineNext = inPlace;
+      moho::lua_QuickCalls = inPlace;
     }
 
     std::string With(
@@ -140,6 +217,7 @@ namespace
     {
       moho::lua_FastBuiltins = builtins_;
       moho::lua_InlineNext = next_;
+      moho::lua_QuickCalls = quick_;
       moho::lua_TailDispatch = tail_;
       LuaFixture::TearDown();
     }
@@ -147,6 +225,7 @@ namespace
   private:
     bool builtins_ = moho::lua_FastBuiltins;
     bool next_ = moho::lua_InlineNext;
+    bool quick_ = moho::lua_QuickCalls;
     bool tail_ = moho::lua_TailDispatch;
   };
 
@@ -160,10 +239,15 @@ namespace
     EXPECT_EQ(plain, With(true, false));
     EXPECT_EQ(plain, With(false, true));
     EXPECT_EQ(plain, With(true, true));
+    SetInPlace(false);
+    moho::lua_QuickCalls = true; // each call with a frame, by its short form
+    EXPECT_EQ(plain, Str(kScript));
   }
 
-  // What a call leaves on the stack, stale slots above the top too: the collector reads those. Every case runs on a
-  // thread of its own that begins at a chosen distance from the stack's end, once with calls and once in place.
+  /**
+   * What a call leaves on the stack, stale slots above the top too: the collector reads those. Every case runs on a
+   * thread of its own that begins at a chosen distance from the stack's end, once with calls and once in place.
+   */
   constexpr const char* kStackCases = R"lua(
     local t = { 5, 6, k = 7 }
     local empty = {}
@@ -208,6 +292,34 @@ namespace
       { function(v) seen(1, math.abs(v)) end, -2.75 },
       { function(v) do local a, b, c, d = 1, 1, 1, 1 end local k, w = next(v) end, t }, -- a key left in the slot
       { function(v) do local a, b, c, d = 'k', 'k', 'k', 'k' end seen(next(v)) end, t },
+      { function(v) return math.sin(v) end, 2.75 },
+      { function(v) local a, b = math.cos(v, 'second') end, 2.75 },
+      { function(v) math.atan(v) end, 2.75 },
+      { function(v) return math.sqrt(v) end, 2.75 },
+      { function(v) return math.sqrt(v) end, '2.75' },
+      { function(v) return math.sin(v) end, t },
+      { function(v) return math.min(v, 1, 5) end, 2.75 },
+      { function(v) local a, b = math.max(1, v) end, 2.75 },
+      { function(v) seen(math.max(v)) end, 2.75 },
+      { function(v) return math.min(1, 2, v) end, t },
+      { function(v) return pairs(v) end, t },
+      { function(v) local f, s = pairs(v, 1, 2) end, t },
+      { function(v) local a, b, c, d, e = pairs(v) end, t },
+      { function(v) pairs(v) end, t },
+      { function(v) return pairs(v) end, 5 },
+      { function(v) for k, w in pairs(v) do end end, t },
+      { function(v) for k in pairs(v) do end end, t },
+      { function(v) for k, w in v do seen(k, w) end end, t },
+      { function(v) for k, w in v do end end, empty },
+      { function(v) for k in v do end end, empty },
+      { function(v) for k, w in next, v, 2 do end end, t },
+      { function(v) for k, w in next, v, 'k' do end end, t },
+      { function(v) for k in next, v, 'k' do end end, t },
+      { function(v) for k, w in v do break end end, t },
+      { function(v) if type(v) == 'table' then seen(v) end end, t },
+      { function(v) if type(v) == 'table' then seen(v) end end, 1 },
+      { function(v) local a = type(v) ~= 'number' end, 1 },
+      { function(v) return type(v) == v end, 'string' },
     }
   )lua";
 
@@ -216,13 +328,14 @@ namespace
     std::vector<unsigned char> slots;
     std::ptrdiff_t top = 0;
     std::ptrdiff_t size = 0;
-    std::uint64_t calls = 0; // of the four functions
     bool failed = false;
 
     bool operator==(const StackAfter&) const = default;
   };
 
-  /// The tag and the value of the slot that byte `at` belongs to.
+  /**
+   * The tag and the value of the slot that byte `at` belongs to.
+   */
   std::string At(
     const StackAfter& after,
     const std::size_t at
@@ -235,22 +348,16 @@ namespace
     return std::to_string(words[0]) + ":" + std::to_string(words[1]);
   }
 
-  /// Runs `function(argument)` with `room` free slots before the stack's end.
+  /**
+   * Runs `function(argument)` with `room` free slots before the stack's end.
+   */
   StackAfter RunNearTheEnd(
     lua_State* const L,
     const LuaPlus::TObject& function,
     const LuaPlus::TObject& argument,
-    const std::array<Closure*, 4>& counted,
     const std::ptrdiff_t room
   )
   {
-    const auto calls = [&counted] {
-      std::uint64_t sum = 0;
-      for (Closure* const closure : counted) {
-        sum += static_cast<std::uint32_t>(closure->c.upvalue_m1[0].tt);
-      }
-      return sum;
-    };
     const int before = lua_gettop(L);
     lua_State* const thread = lua_newthread(L);
     const std::ptrdiff_t size = thread->stacksize;
@@ -266,13 +373,11 @@ namespace
     *thread->top++ = function;
     *thread->top++ = argument;
     StackAfter after;
-    const std::uint64_t callsBefore = calls();
     try {
       lua_call(thread, 1, LUA_MULTRET);
     } catch (...) { // the error's text is new each time, and what it left is gone with the thread
       after.failed = true;
     }
-    after.calls = calls() - callsBefore;
     after.size = thread->stacksize;
     if (!after.failed) {
       after.top = thread->top - thread->stack;
@@ -292,27 +397,21 @@ namespace
   {
     const LuaPlus::LuaObject cases = Run(kStackCases);
     ASSERT_TRUE(cases.IsTable());
-    std::array<Closure*, 4> counted{};
-    const std::array<const char*, 4> names = {"return type", "return next", "return math.floor", "return math.abs"};
-    const std::array<LuaPlus::LuaObject, 4> functions = {Run(names[0]), Run(names[1]), Run(names[2]), Run(names[3])};
-    for (std::size_t i = 0; i < counted.size(); ++i) {
-      counted[i] = static_cast<Closure*>(functions[i].m_object.value.p);
-    }
     L()->l_G->GCthreshold = 0xFFFFFFFFu; // a collection clears the slots above a thread's top
     // The stack a new thread has decides how far from its end a call can begin.
     int run = 0;
     int failed = 0;
     int grown = 0;
-    for (int index = 1; index <= 39; ++index) {
+    for (int index = 1; index <= 67; ++index) {
       const LuaPlus::LuaObject one = cases[index];
       ASSERT_TRUE(one.IsTable()) << index;
       const LuaPlus::LuaObject function = one[1];
       const LuaPlus::LuaObject argument = one[2];
       for (std::ptrdiff_t room = 3; room <= 45; ++room) {
         SetInPlace(false);
-        const StackAfter called = RunNearTheEnd(L(), function.m_object, argument.m_object, counted, room);
+        const StackAfter called = RunNearTheEnd(L(), function.m_object, argument.m_object, room);
         SetInPlace(true);
-        const StackAfter inPlace = RunNearTheEnd(L(), function.m_object, argument.m_object, counted, room);
+        const StackAfter inPlace = RunNearTheEnd(L(), function.m_object, argument.m_object, room);
         const std::size_t differs =
           std::ranges::mismatch(called.slots, inPlace.slots).in1 - called.slots.begin(); // the first byte
         ASSERT_TRUE(called == inPlace) << "case " << index << ", " << room << " slots: slot "
@@ -320,14 +419,14 @@ namespace
                                        << called.slots.size() / sizeof(LuaPlus::TObject) << " differs ("
                                        << At(called, differs) << " and " << At(inPlace, differs) << "), top "
                                        << called.top << " and " << inPlace.top << ", size " << called.size << " and "
-                                       << inPlace.size << ", calls " << called.calls << " and " << inPlace.calls;
+                                       << inPlace.size;
         ++run;
         failed += called.failed ? 1 : 0;
         grown += called.size > 45 ? 1 : 0;
       }
     }
-    EXPECT_EQ(run, 39 * 43);
-    EXPECT_EQ(failed, 7 * 43); // the cases that raise an error do so both ways
+    EXPECT_EQ(run, 67 * 43);
+    EXPECT_EQ(failed, 10 * 43); // the cases that raise an error do so both ways
     EXPECT_GT(grown, 0);
   }
 } // namespace

@@ -15,15 +15,20 @@ namespace
 {
   constexpr const char* kOwner = "src/platform/sdl/WindowSdl.cpp";
 
-  /** Who may read a rate from the system: the modes of a display and its description, the screen itself, and a log that
-   * writes down what Windows says beside the times that it measures. */
+  /**
+   * Who may read a rate from the system: the modes of a display and its description, the screen itself, and a log that
+   * writes down what Windows says beside the times that it measures.
+   */
   const std::set<std::string> kReaders{
     kOwner,
     "src/platform/macos/RefreshRate.cpp",
+    "src/platform/windows/DisplayWindows.cpp", // asks QueryDisplayConfig for the connection, not for the rate
     "src/scfa/gal/backends/d3d12/FramePacingLogD3D12.cpp"
   };
 
-  /** What the systems and SDL call a rate, or the clock of a display. */
+  /**
+   * What the systems and SDL call a rate, or the clock of a display.
+   */
   const std::set<std::string> kNames{
     "refresh_rate",
     "refresh_rate_numerator",
@@ -43,7 +48,8 @@ namespace
     "maximumFramesPerSecond"
   };
 
-  /** DXGI's name. Its modes belong to the full screen that switches the display, which the graphics backends ask for.
+  /**
+   * DXGI's name. Its modes belong to the full screen that switches the display, which the graphics backends ask for.
    */
   constexpr const char* kDxgi = "RefreshRate";
   constexpr const char* kBackends = "src/scfa/gal/backends/";

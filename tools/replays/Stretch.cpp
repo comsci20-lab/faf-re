@@ -38,7 +38,9 @@ namespace scfa::replays
       return Megabytes(static_cast<double>(bytes), 1e6);
     }
 
-    /** Of every file at any depth of <root> but those that <without> names: its name there and its content. */
+    /**
+     * Of every file at any depth of <root> but those that <without> names: its name there and its content.
+     */
     std::string TreeDigest(
       const fs::path& root,
       const std::function<bool(const std::string& name)>& without = {}

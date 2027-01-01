@@ -50,7 +50,9 @@ namespace platform::window::test::steps
     return static_cast<int>(code);
   }
 
-  /** The script uses a decimal point on every host. The oldest supported libc++ has only integer from_chars. */
+  /**
+   * The script uses a decimal point on every host. The oldest supported libc++ has only integer from_chars.
+   */
   [[nodiscard]] bool ReadNumber(
     const std::string_view word,
     float& value
@@ -67,7 +69,9 @@ namespace platform::window::test::steps
     return input.eof() && !input.fail() && std::isfinite(value);
   }
 
-  /** Check arity before focusing a window, changing the clipboard or queuing any part of a gesture. */
+  /**
+   * Check arity before focusing a window, changing the clipboard or queuing any part of a gesture.
+   */
   [[nodiscard]] bool HasStepArguments(
     const Arguments words
   )

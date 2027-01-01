@@ -25,7 +25,9 @@ namespace scfa::gal
   class FitPass
   {
   public:
-    /** Whether the device can draw it: Direct3D 12 and Vulkan always, Direct3D 11 from feature level 11.0 on. */
+    /**
+     * Whether the device can draw it: Direct3D 12 and Vulkan always, Direct3D 11 from feature level 11.0 on.
+     */
     [[nodiscard]] static bool Supported(const Device& device);
 
     /**
@@ -33,7 +35,9 @@ namespace scfa::gal
      */
     void Prepare(Device& device);
 
-    /** Draws `picture` into `window`. The engine's bound targets and viewport are put back. */
+    /**
+     * Draws `picture` into `window`. The engine's bound targets and viewport are put back.
+     */
     void Draw(Device& device, RenderTarget& picture, const std::shared_ptr<RenderTarget>& window) const;
 
     void Release() noexcept;

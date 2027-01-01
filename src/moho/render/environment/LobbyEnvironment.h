@@ -15,7 +15,9 @@
 
 namespace moho::environment
 {
-  /** Who says what falls from the sky. */
+  /**
+   * Who says what falls from the sky.
+   */
   enum class LobbyWeather : std::uint8_t
   {
     Own = 0,  // each player's own options
@@ -24,7 +26,9 @@ namespace moho::environment
     Map,      // what the map's file and scripts give
   };
 
-  /** What takes turns with a clear sky. */
+  /**
+   * What takes turns with a clear sky.
+   */
   enum class Turns : std::uint8_t
   {
     RainAndStorm = 0,
@@ -34,7 +38,9 @@ namespace moho::environment
     All,
   };
 
-  /** Who says how the sun stands. */
+  /**
+   * Who says how the sun stands.
+   */
   enum class LobbyTime : std::uint8_t
   {
     Own = 0, // each player's own options
@@ -55,7 +61,9 @@ namespace moho::environment
     std::uint32_t seed = 0U;  // drawn for this game by the host's lobby; 0 when it gave none
   };
 
-  /** The options' values as the lobby wrote them; an empty or unknown one leaves its part to each player. */
+  /**
+   * The options' values as the lobby wrote them; an empty or unknown one leaves its part to each player.
+   */
   struct LobbyOptions
   {
     std::string_view weather;

@@ -31,13 +31,17 @@ namespace
   constexpr const char* kCDiscoveryServiceResetHelp = "CDiscoveryService.Reset(self)";
   constexpr const char* kCDiscoveryServiceDestroyHelp = "CDiscoveryService.Destory(self)";
 
-  // Fixed discovery-reply wire header (mirrors the 0x0B/0x01/0x00 bytes
-  // `CMatchLobby::OnDatagram` writes when replying to a discovery request).
+  /**
+   * Fixed discovery-reply wire header (mirrors the 0x0B/0x01/0x00 bytes
+   * `CMatchLobby::OnDatagram` writes when replying to a discovery request).
+   */
   constexpr std::uint8_t kDiscoveryReplyMagic = 0x0B;
   constexpr std::uint8_t kDiscoveryLobbyProtocolVersion = 0x01;
   constexpr std::uint8_t kDiscoverySupComGameTypeFlag = 0x00;
 
-  // Distinct games tracked at once; far more than any LAN advertises.
+  /**
+   * Distinct games tracked at once; far more than any LAN advertises.
+   */
   constexpr std::size_t kMaxDiscoveredGames = 256;
 
   [[nodiscard]] moho::CDiscoveryService* OwnerFromPullTaskSubobject(
@@ -197,7 +201,9 @@ namespace
     }
   };
 
-  // The tasks are built in place in the service's storage, on every build.
+  /**
+   * The tasks are built in place in the service's storage, on every build.
+   */
   static_assert(
     sizeof(moho::CDiscoveryService::mPullTaskStorage) >= sizeof(CDiscoveryServicePullTask),
     "CDiscoveryServicePullTask must fit mPullTaskStorage"

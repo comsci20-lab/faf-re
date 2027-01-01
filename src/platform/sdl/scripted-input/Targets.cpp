@@ -87,8 +87,10 @@ namespace platform::window::test::steps
     return window;
   }
 
-  // The key window: the one of ours with the keyboard, else the main window, as the desktop would
-  // give it the keyboard first.
+  /**
+   * The key window: the one of ours with the keyboard, else the main window, as the desktop would
+   * give it the keyboard first.
+   */
   [[nodiscard]] SDL_Window* KeyWindow(
     InputState& script
   )
@@ -102,7 +104,9 @@ namespace platform::window::test::steps
     return window;
   }
 
-  // A `@<win>` word after the verb names the window a key or text step goes to; else KeyWindow().
+  /**
+   * A `@<win>` word after the verb names the window a key or text step goes to; else KeyWindow().
+   */
   [[nodiscard]] SDL_Window* TargetWindow(
     InputState& script,
     const Arguments words

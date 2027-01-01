@@ -26,6 +26,7 @@
 #include <memory>
 #include "scfa/gal/RayTracing.h"
 #include "moho/mesh/MeshBatchKey.h"
+#include "moho/app/UserWorkerPool.h"
 #include "moho/render/RayRoofs.h"
 
 namespace scfa::gal
@@ -41,12 +42,26 @@ namespace moho
   class RScmResource;
   struct GeomCamera3;
 
-  // 1: a frame without a shadow map builds the scene from the view's own mesh batch (RayScene::WaitForViewBatch).
+  /**
+   * 1: a frame without a shadow map builds the scene from the view's own mesh batch (RayScene::WaitForViewBatch).
+   */
   extern int ren_RayViewBatch;
-  // 1: the kernels of ambient and bounce light leave out rays that stay above all that is traced (RayRoofs.h).
+  /**
+   * 1: the kernels of ambient and bounce light leave out rays that stay above all that is traced (RayRoofs.h).
+   */
   extern int ren_RayRoofs;
+  /**
+   * 1: they look a second time, in narrower cells, at the rays that the first look doesn't rule out.
+   */
+  extern int ren_RayRoofsCloser;
+  /**
+   * 1: a worker lays that map's meshes out while the frame goes on, until the first kernel asks for the map.
+   */
+  extern int ren_RayRoofsAhead;
 
-  /** The height field the ray scene traces now: null when the terrain isn't drawn (ren_Terrain or its surface off). */
+  /**
+   * The height field the ray scene traces now: null when the terrain isn't drawn (ren_Terrain or its surface off).
+   */
   [[nodiscard]] const CHeightField* RaySceneHeightField();
 
   class RayScene
@@ -54,7 +69,9 @@ namespace moho
   public:
     static RayScene& Instance();
 
-    /** The device traces rays and a feature that reads the scene is on. */
+    /**
+     * The device traces rays and a feature that reads the scene is on.
+     */
     [[nodiscard]] bool Active() const;
 
     /**
@@ -70,17 +87,29 @@ namespace moho
      */
     void WaitForViewBatch();
 
-    /** Builds the scene WaitForViewBatch asked for from the view's batch; does nothing in a frame that didn't ask. */
+    /**
+     * Builds the scene WaitForViewBatch asked for from the view's batch; does nothing in a frame that didn't ask.
+     */
     void SubmitFromViewBatch(MeshRenderer& meshRenderer, const MeshBatchBucketTree& meshes);
 
-    /** Tells the readers there is no scene this frame. */
+    /**
+     * Tells the readers there is no scene this frame.
+     */
     static void PublishOff();
 
-    /** How high the last submitted scene reaches, for RayRoofsShader.h's t3; null when no one may leave rays out. */
-    [[nodiscard]] scfa::gal::GpuBuffer* RoofBuffer() const noexcept
-    {
-      return mRoofsReady ? mRoofBuffer.get() : nullptr;
-    }
+    /**
+     * How high the last submitted scene reaches, for RayRoofsShader.h's t3; null when no one may leave rays out. The
+     * first call of a frame waits for the map and writes it to the buffer.
+     */
+    [[nodiscard]] scfa::gal::GpuBuffer* RoofBuffer();
+    /**
+     * Which rays a kernel leaves out by that buffer, as bits of RayKernelCut.
+     */
+    [[nodiscard]] static std::uint32_t RoofCuts() noexcept;
+
+    /**
+     * The map itself, once RoofBuffer has answered.
+     */
     [[nodiscard]] const RayRoofs& Roofs() const noexcept
     {
       return mRoofs;
@@ -102,12 +131,31 @@ namespace moho
     };
 
     void AddMeshes(MeshRenderer& meshRenderer, const MeshBatchBucketTree& meshes);
-    /** Frees the pieces of meshes whose resource is gone. */
+    /**
+     * Frees the pieces of meshes whose resource is gone.
+     */
     void SweepMeshes();
     void AddTerrain(const CHeightField& field);
-    /** Writes the scene's heights to the buffer the kernels read; false without one. */
+    /**
+     * Has the submitted meshes laid out in the map of heights: by a worker (ren_RayRoofsAhead), or at once.
+     */
+    void StartRoofs();
+    /**
+     * Waits for that and writes the map to the buffer the kernels read.
+     */
+    void FinishRoofs();
+    /**
+     * Waits for that and drops it.
+     */
+    void DropRoofs() noexcept;
+    /**
+     * The work itself, on the scene at `scene`: reads its instances and their bounds, writes the map's meshes.
+     */
+    static void LayOutRoofs(void* scene);
     [[nodiscard]] bool UploadRoofs();
-    /** `alpha`: the pieces carry texture coordinates (an alpha-tested material). */
+    /**
+     * `alpha`: the pieces carry texture coordinates (an alpha-tested material).
+     */
     [[nodiscard]] MeshPieces* PiecesFor(const std::shared_ptr<RScmResource>& resource, bool skinned, bool alpha);
 
     scfa::gal::Device* mDevice = nullptr;
@@ -133,13 +181,29 @@ namespace moho
     std::vector<std::uint16_t> mUploadedMeshes; // what its first elements hold
     bool mRoofsWanted = false;                  // this frame's kernels leave rays out
     bool mRoofsReady = false;
+    /**
+     * From StartRoofs to FinishRoofs or DropRoofs the map's meshes, mUploadedMeshes and mRoofsChanged are the task's,
+     * and mInstances and mRoofBounds stay as they are.
+     */
+    CUserSideTask mRoofWork;
+    bool mRoofsPending = false;
+    std::vector<RayPieceBounds> mRoofBounds; // of the mesh pieces, in the order of mInstances
+    std::size_t mRoofFirst = 0U;             // the first of them in mInstances
+    float mRoofNarrowest = 1.0f;
+    bool mRoofsChanged = false; // the meshes laid out differ from what the buffer held
     std::uint32_t mLoggedFrames = 0U;
-    // WaitForViewBatch: the frame's scene is still to be built. Any Submit ends the wait, so one left over by a frame
-    // that drew no view can't add a second scene to a later frame.
+    /**
+     * WaitForViewBatch: the frame's scene is still to be built. Any Submit ends the wait, so one left over by a frame
+     * that drew no view can't add a second scene to a later frame.
+     */
     bool mWaitsForViewBatch = false;
-    // The batch being added is a view's: meshes laid out for one camera (ground clutter) stay out of the scene.
+    /**
+     * The batch being added is a view's: meshes laid out for one camera (ground clutter) stay out of the scene.
+     */
     bool mSkipCameraBound = false;
-    // The bottom-level pieces built this frame (first sight of a mesh) and what they cost the render thread.
+    /**
+     * The bottom-level pieces built this frame (first sight of a mesh) and what they cost the render thread.
+     */
     std::uint32_t mBuiltPieces = 0U;
     std::uint32_t mBuiltTriangles = 0U;
     double mBuildMilliseconds = 0.0;

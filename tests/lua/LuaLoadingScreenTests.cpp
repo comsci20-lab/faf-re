@@ -203,6 +203,36 @@ namespace
 
   TEST_F(
     LuaLoadingScreen,
+    OnlyAPlayerKnownToLoadIsNamed
+  )
+  {
+    Run(R"(
+      local function Client(name, ready, more)
+        local client = { name = name, connected = true, ready = ready }
+        for key, value in more or {} do client[key] = value end
+        return client
+      end
+      local function Seen(clients)
+        local ready, missing = Screen.Ready(clients)
+        local text = {}
+        for _, client in clients do
+          table.insert(text, client.name .. ' ' .. tostring(ready[client.name]))
+        end
+        return table.concat(text, ', ') .. '; ' .. table.concat(missing, ' ')
+      end
+      local me = Client('Me', false, { ['local'] = true })
+      -- a P2P game knows each
+      assert(Seen({ me, Client('Ann', true), Client('Bob', false) }) == 'Me true, Ann true, Bob false; Bob')
+      -- one played from views knows none of the others
+      assert(Seen({ me, Client('Ann'), Client('Bob') }) == 'Me true, Ann nil, Bob nil; ', Seen({ me, Client('Ann') }))
+      assert(Seen({ me, Client('Ann'), Client('Bob', false), Client('Cat', nil, { connected = false }) }) ==
+        'Me true, Ann nil, Bob false, Cat true; Bob')
+      assert(Seen({}) == '; ')
+    )");
+  }
+
+  TEST_F(
+    LuaLoadingScreen,
     TheWordsOnAMarkReadOnEveryColour
   )
   {

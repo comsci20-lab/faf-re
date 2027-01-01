@@ -39,7 +39,9 @@ namespace scfa::replays
       }
     }
 
-    /** Whether <line> begins with <pattern>; what stands at its places goes to <found>. */
+    /**
+     * Whether <line> begins with <pattern>; what stands at its places goes to <found>.
+     */
     bool Begins(
       std::string_view line,
       std::string_view pattern,

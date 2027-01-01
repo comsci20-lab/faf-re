@@ -2,8 +2,8 @@
 # Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 # Added in our engine implementation.
 #
-#   scfa_check_handler_sizes(<program>)   each link of <program> for Linux x64 with a profile fails when an instruction of
-#                                         the Lua interpreter has grown
+#   scfa_check_handler_sizes(<program>)   each link of <program> for Linux or Android with a profile fails when an
+#                                         instruction of the Lua interpreter has grown
 #
 # GUARDED(speed): the look at each program.
 #   Why: an instruction ends in a jump to the next one's function (src/lua/LuaExecuteTail.inl). With a profile the
@@ -14,12 +14,13 @@
 #     instructions than with 41 bytes each.
 #   Guard: https://github.com/Draiget/scfa-re/blob/master/tests/launch/EffectRules.cpp keeps it in place.
 #   To change it: a new name goes into the list below.
-#   Not looked at: Windows, where the names are in the .pdb alone. It has the same row and the same attribute.
+#   Not looked at: Windows, where the names are in the .pdb alone, and macOS, whose programs hold no sizes. Both have the
+#     same row and the same attribute, and Android's ARM64 programs are compiled with the profile of macOS.
 
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 function(scfa_check_handler_sizes program)
-  if(NOT SCFA_PLATFORM_LINUX OR SCFA_PLATFORM_ANDROID OR NOT SCFA_ARCH_X64 OR NOT "PROFILE" IN_LIST SCFA_SWITCHES_ON)
+  if(NOT SCFA_PLATFORM_LINUX OR NOT "PROFILE" IN_LIST SCFA_SWITCHES_ON) # Android too
     return()
   endif()
   set(script "${PROJECT_SOURCE_DIR}/cmake/ScfaHandlerSizes.cmake")

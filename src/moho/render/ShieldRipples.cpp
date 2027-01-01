@@ -111,7 +111,9 @@ namespace moho
       return shader;
     }
 
-    /** A dome is its own entity drawn with a shield shader; a unit's personal shield is the unit's mesh. */
+    /**
+     * A dome is its own entity drawn with a shield shader; a unit's personal shield is the unit's mesh.
+     */
     [[nodiscard]] Kind KindOf(
       const UserEntity& entity,
       const std::string_view shader
@@ -131,7 +133,8 @@ namespace moho
       return Kind::Dome;
     }
 
-    /** The mesh is as high as it is wide. A flattened shield (the Czar's) is left to the game: the waves run on a ball.
+    /**
+     * The mesh is as high as it is wide. A flattened shield (the Czar's) is left to the game: the waves run on a ball.
      */
     [[nodiscard]] bool IsRound(
       const UserEntity& entity
@@ -177,7 +180,9 @@ namespace moho
       return {0.5f, 0.76f, 1.0f};
     }
 
-    /** The ball a dome or an impact stands for; no radius when the entity has no place yet. */
+    /**
+     * The ball a dome or an impact stands for; no radius when the entity has no place yet.
+     */
     [[nodiscard]] shieldripple::Ball BallOf(
       const UserEntity& entity,
       const MeshInstance& mesh
@@ -220,7 +225,9 @@ namespace moho
       return entity.mArmy != nullptr ? entity.mArmy->mArmyIndex : -1;
     }
 
-    /** A wave crosses a small dome in about a second and a half, the largest in about three. */
+    /**
+     * A wave crosses a small dome in about a second and a half, the largest in about three.
+     */
     [[nodiscard]] float SpeedOn(
       const float radius
     )
@@ -228,7 +235,9 @@ namespace moho
       return 9.0f + 0.35f * radius;
     }
 
-    /** How long a wave of middling size is on a dome, front to back: its ring and the trough behind it. */
+    /**
+     * How long a wave of middling size is on a dome, front to back: its ring and the trough behind it.
+     */
     [[nodiscard]] float LengthOn(
       const float radius
     )

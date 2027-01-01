@@ -26,7 +26,9 @@ namespace scfa::replays
     constexpr std::uint16_t kUtf8 = 0x800;   ///< of the flags, the one about the name
     constexpr std::uint16_t kSecret = 0x001; ///< and the one of an entry with a password
 
-    /** The number at <at>, low byte first, as each system of ours has it. */
+    /**
+     * The number at <at>, low byte first, as each system of ours has it.
+     */
     template <std::unsigned_integral Number>
     Number NumberAt(
       std::string_view bytes,

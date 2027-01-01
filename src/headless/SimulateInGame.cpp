@@ -39,7 +39,7 @@
 #include "moho/sim/SimBlockLane.h"
 #include "moho/sim/SimDriver.h"
 #include "online/SimulatingProgram.h"
-#include "platform/X87Precision.h"
+#include "platform/SimulationThread.h"
 #include "scfa/core/utils/Global.h"
 #include "scfa/core/utils/Logging.h"
 #include "update/Utf8Path.h"
@@ -61,8 +61,8 @@ namespace
       , mClientName(std::exchange(moho::sReplayLocalClientName, nullptr))
       , mSimCreated(std::exchange(moho::sSimCreatedRenderHook, nullptr))
 #if SCFA_ARCH_64BIT
-      // The sim's block free list is game state: this game's starts empty, as on every other simulating PC.
-      , mFreeBlocks(moho::SimBlockLane::TakeFreeBlocks())
+      // The sim's list of numbers is game state: this game's starts empty, as on every other simulating PC.
+      , mFreeNumbers(moho::SimBlockLane::TakeFreeNumbers())
 #endif
     {
       moho::SIM_SetIssueWhilePaused(false);
@@ -74,7 +74,7 @@ namespace
       scfa::headless::LIVE_Forget();
       moho::EFFECT_SetSimLifetimeOnly(false);
 #if SCFA_ARCH_64BIT
-      moho::SimBlockLane::SetFreeBlocks(std::move(mFreeBlocks));
+      moho::SimBlockLane::SetFreeNumbers(std::move(mFreeNumbers));
 #endif
       moho::sSimCreatedRenderHook = mSimCreated;
       moho::sReplayLocalClientName = mClientName;
@@ -93,11 +93,13 @@ namespace
     moho::ReplayLocalClientNameHook mClientName;
     moho::SimCreatedRenderHook mSimCreated;
 #if SCFA_ARCH_64BIT
-    std::vector<void*> mFreeBlocks;
+    std::vector<moho::SimBlockLane::Number> mFreeNumbers;
 #endif
   };
 
-  /** Plays the game to its end; returns how it ended, for the log and the player. */
+  /**
+   * Plays the game to its end; returns how it ended, for the log and the player.
+   */
   [[nodiscard]] std::string Play(
     scfa::headless::SReplayOptions options
   )
@@ -126,10 +128,14 @@ namespace
   }
 
   class CSimulateInGame;
-  // The last one made, for `gStopEmbeddedSim`. Main thread only.
+  /**
+   * The last one made, for `gStopEmbeddedSim`. Main thread only.
+   */
   CSimulateInGame* sPart = nullptr;
 
-  /** The simulating part on threads of this process. Every call comes from the main thread. */
+  /**
+   * The simulating part on threads of this process. Every call comes from the main thread.
+   */
   class CSimulateInGame final : public scfa::online::ISimulatingPart
   {
   public:
@@ -209,7 +215,7 @@ namespace
 
     void Run()
     {
-      platform::SetX87PrecisionControl(_PC_24); // as the simulating program's main thread
+      platform::SetUpSimulationThread();
       scfa::SetThreadName(0xFFFFFFFFu, "Simulating part");
       // The class the program's main thread has, without its core: that one is the window's main thread's.
       moho::PlaceNetworkThread();
@@ -255,7 +261,9 @@ namespace
     std::thread mThread;
   };
 
-  /** The options the program would read from its command line for `spec`. */
+  /**
+   * The options the program would read from its command line for `spec`.
+   */
   [[nodiscard]] std::expected<scfa::headless::SReplayOptions, std::string> OptionsOf(
     const scfa::online::SimulatingProgramSpec& spec
   )

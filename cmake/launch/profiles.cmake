@@ -235,8 +235,8 @@ function(scfa_profile_fits fits folder profile)
   set(${fits} FALSE PARENT_SCOPE)
 endfunction()
 
-# Stops when the profile that the release in <folder> was configured with fits too few functions, and says how many it
-# fits. What people download is not to become slower without a word, as a build of one's own may.
+# Stops when the profile that the release in <folder> was configured with fits too few functions, says how many it fits,
+# and warns when it has aged. What people download is not to become slower without a word, as a build of one's own may.
 function(scfa_profile_of_release folder)
   if(SCFA_DRY_RUN)
     return()
@@ -250,14 +250,21 @@ function(scfa_profile_of_release folder)
   _scfa_ask_share(share "${folder}" "${profile}")
   if(share STREQUAL "")
     message("Not released: beside ${profile} is no .matches, so nothing tells whether it still fits. \
-${SCFA_COMMAND} profile --store writes both.")
+${SCFA_COMMAND} profile --store --released writes both.")
     scfa_exit(1)
     return()
   endif()
   scfa_print("${share} % of the functions of ${profile} are found. At least ${SCFA_PGO_FUNCTIONS_FOUND} % are needed.")
   if(share LESS SCFA_PGO_FUNCTIONS_FOUND)
-    message("Not released: the profile has to be recorded again, with ${SCFA_COMMAND} profile and profile --store.")
+    message("Not released: the profile has to be recorded again, with ${SCFA_COMMAND} profile and profile --store --released.")
     scfa_exit(1)
+  elseif(share LESS SCFA_PGO_FUNCTIONS_FRESH)
+    set(note "The profile has aged, below ${SCFA_PGO_FUNCTIONS_FRESH} %: the game takes some percent more time than with a \
+new one. How to record it: docs/reference/SWITCHES.md, \"Your own profile\".")
+    scfa_print("${note}")
+    if(DEFINED ENV{GITHUB_ACTIONS}) # else it stands among thousands of lines
+      message("::warning title=The game's profile::${share} % of the functions of ${profile} are found. ${note}")
+    endif()
   endif()
 endfunction()
 

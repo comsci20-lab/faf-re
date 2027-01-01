@@ -42,6 +42,9 @@ function(_scfa_tool_place out entry inside system name computer)
   scfa_tool_of(release ${system} ${name} RELEASE)
   get_property(digests GLOBAL PROPERTY "SCFA_TOOL_${system}_${name}_SHA256")
   list(FILTER digests INCLUDE REGEX "^${computer}[ -]") # a tool can be made of several archives
+  if(system STREQUAL "MACOS" AND name STREQUAL "llvm")
+    list(APPEND digests "unpacked ${SCFA_UNPACKED_LLVM}")
+  endif()
   string(SHA256 digest "${digests}")
   string(SUBSTRING "${digest}" 0 16 digest)
   set(made "built/tool-${name}-${release}-${digest}")
@@ -174,28 +177,46 @@ function(_scfa_drop_archive archive download)
 endfunction()
 
 # Makes the programs in <folder>, <...>/bin of an archive of Homebrew, load each library from beside themselves: Homebrew
-# writes the places of its other packages into them when it installs. macOS starts no program for its processors whose
-# signature is broken, so each one that is changed is signed again, for this computer alone.
+# writes the places of its other packages into them when it installs. A library names itself @rpath/<file>, as in LLVM's own
+# build: the linker writes that name into each program that loads it, and Clang adds the folder of the sanitizers' libraries,
+# lib/clang/<release>/lib/darwin. macOS starts no program for its processors whose signature is broken, so each file that is
+# changed is signed again, for this computer alone.
+#
+# Whoever changes what is done here raises SCFA_UNPACKED_LLVM: a computer that has the tool unpacked would keep the old one.
+set(SCFA_UNPACKED_LLVM 2)
 function(_scfa_load_from_beside failed folder)
   set(${failed} "" PARENT_SCOPE)
   get_filename_component(root "${folder}" DIRECTORY)
   scfa_glob_pattern(pattern "${root}")
-  file(GLOB binaries "${pattern}/bin/*" "${pattern}/lib/*.dylib")
-  foreach(binary IN LISTS binaries)
+  file(GLOB binaries "${pattern}/bin/*")
+  file(GLOB_RECURSE libraries "${pattern}/lib/*.dylib")
+  foreach(binary IN LISTS binaries libraries)
     if(IS_SYMLINK "${binary}")
       continue()
+    endif()
+    set(options "")
+    set(itself "")
+    if(binary MATCHES "\\.dylib$")
+      execute_process(COMMAND xcrun otool -D "${binary}" OUTPUT_VARIABLE itself ERROR_QUIET)
+      string(REGEX MATCH "@@HOMEBREW[^ \n]*" itself "${itself}")
+      if(itself)
+        get_filename_component(file "${itself}" NAME) # the file itself can have a longer version in its name
+        list(APPEND options -id "@rpath/${file}")
+      endif()
     endif()
     execute_process(COMMAND xcrun otool -L "${binary}" OUTPUT_VARIABLE loads ERROR_QUIET)
     string(REGEX MATCHALL "@@HOMEBREW[^ \n]*" loads "${loads}")
     list(REMOVE_DUPLICATES loads)
-    set(options "")
+    list(REMOVE_ITEM loads "${itself}") # it stands among them
+    get_filename_component(beside "${binary}" DIRECTORY)
     foreach(library IN LISTS loads)
       get_filename_component(file "${library}" NAME)
       if(NOT EXISTS "${root}/lib/${file}")
         set(${failed} "no archive of the row has ${file}, which ${binary} loads" PARENT_SCOPE)
         return()
       endif()
-      list(APPEND options -change "${library}" "@loader_path/../lib/${file}")
+      file(RELATIVE_PATH place "${beside}" "${root}/lib/${file}")
+      list(APPEND options -change "${library}" "@loader_path/${place}")
     endforeach()
     if(options)
       file(CHMOD "${binary}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)

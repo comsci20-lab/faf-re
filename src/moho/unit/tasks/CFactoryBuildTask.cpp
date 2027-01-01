@@ -184,8 +184,10 @@ namespace moho
 
   namespace
   {
-    // Copies the factory builder's command queue into `commands` (replaced by
-    // the rally-point unit's builder queue when present).
+    /**
+     * Copies the factory builder's command queue into `commands` (replaced by
+     * the rally-point unit's builder queue when present).
+     */
     void SnapshotFactoryCommandQueue(
       Unit* const factoryUnit,
       Unit* const rallyUnit,

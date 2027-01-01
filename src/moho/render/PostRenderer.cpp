@@ -24,7 +24,9 @@ namespace moho
 
   namespace
   {
-    /** PostShader.h's `Size` and `Params`. */
+    /**
+     * PostShader.h's `Size` and `Params`.
+     */
     void FillConstants(
       float (&constants)[12],
       const int width,
@@ -42,7 +44,9 @@ namespace moho
       constants[7] = grade.film;
     }
 
-    /** The pass over the copy; `direct` (ren_OutputDirect): alpha too, as the head has none of the picture yet. */
+    /**
+     * The pass over the copy; `direct` (ren_OutputDirect): alpha too, as the head has none of the picture yet.
+     */
     [[nodiscard]] std::shared_ptr<scfa::gal::GpuProgram> MakeProgram(
       scfa::gal::Device& device,
       const char* const name,

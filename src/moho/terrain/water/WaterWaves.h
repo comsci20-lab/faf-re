@@ -5,15 +5,19 @@
 #include <cmath>
 #include <cstdint>
 
-// Added in our engine implementation.
-//
-// The waves of the sea, drawn from a seed: headings, lengths, phases and heights. They are drawn here, once, and go to
-// the wave programs as constants (WaterSimulation.cpp, and the headless lab in tools/watersimlab). Drawn in the shader
-// they came from a hash that depends on how the driver rounds, so a program compiled anew showed another sea, and
-// every pixel drew all of them again.
+/**
+ * Added in our engine implementation.
+ *
+ * The waves of the sea, drawn from a seed: headings, lengths, phases and heights. They are drawn here, once, and go to
+ * the wave programs as constants (WaterSimulation.cpp, and the headless lab in tools/watersimlab). Drawn in the shader
+ * they came from a hash that depends on how the driver rounds, so a program compiled anew showed another sea, and
+ * every pixel drew all of them again.
+ */
 namespace moho::water
 {
-  /** A random number, 0 to 1, for a place that is a multiple of 0.1. */
+  /**
+   * A random number, 0 to 1, for a place that is a multiple of 0.1.
+   */
   inline float WaterHash(
     const float x,
     const float y
@@ -33,7 +37,9 @@ namespace moho::water
     return static_cast<float>(b >> 8U) * (1.0f / 16777216.0f);
   }
 
-  /** The angle the wind blows along, for the sea of a seed. */
+  /**
+   * The angle the wind blows along, for the sea of a seed.
+   */
   inline float WindAngle(
     const float seed
   )
@@ -41,7 +47,9 @@ namespace moho::water
     return 6.2832f * WaterHash(seed, 91.7f);
   }
 
-  // As the wave programs' constants hold it.
+  /**
+   * As the wave programs' constants hold it.
+   */
   struct WaveTable
   {
     static constexpr int kShoreWaves = 10;
@@ -56,6 +64,18 @@ namespace moho::water
 
   // the wave lengths of the swell, as kOceanLength of the shader has them
   constexpr float kSwellLengths[WaveTable::kSwellWaves] = {58.0f, 37.0f, 24.0f, 16.0f, 10.5f, 7.0f};
+
+  /**
+   * The highest the swell gets at full size: each wave 0.020 of its length, its sets up to 1.7 and its crest 1.12.
+   */
+  constexpr float SwellHeight()
+  {
+    float height = 0.0f;
+    for (const float length : kSwellLengths) {
+      height += 0.020f * length * 1.7f * 1.12f;
+    }
+    return height;
+  }
 
   inline WaveTable MakeWaveTable(
     const float seed

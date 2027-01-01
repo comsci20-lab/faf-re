@@ -15683,8 +15683,26 @@
      "type": "FileName"
     }
    ],
-   "returns": [],
-   "signature": "faf",
+   "returns": [
+    {
+     "name": "saved",
+     "type": "boolean"
+    },
+    {
+     "name": "why",
+     "type": "string",
+     "text": "a sentence for the player when `saved` is false",
+     "optional": true
+    }
+   ],
+   "signature": "notes",
+   "example": "local saved, why = CopyCurrentReplay(profile, 'my best game')\nif saved == false then\n    WARN(why)\nend",
+   "changed": [
+    {
+     "since": "2026.12.008",
+     "text": "copies the match that played last from the file it was recorded to, also when `/savereplay` chose that file. Before, it copied the profile's LastGame file, which could be an older match. It returns false when that match has no file on this computer or is still being recorded."
+    }
+   ],
    "file": "src/moho/sim/UserLuaFiles.cpp"
   },
   {
@@ -16213,7 +16231,7 @@
    "state": "user",
    "class": null,
    "name": "FafGameFiles_InstallMod",
-   "help": "bool, string FafGameFiles_InstallMod(mod) - downloads and installs an add-on featured mod's latest files alongside the loaded FAF game files (FafGameFiles_State).",
+   "help": "bool, string FafGameFiles_InstallMod(mod) - downloads and installs a featured mod's latest files alongside the loaded FAF game files (FafGameFiles_State).",
    "origin": "scfa-re",
    "since": "2026.12.006",
    "arguments": [
@@ -17247,7 +17265,7 @@
    "name": "FafOnline_BringToFront",
    "help": "FafOnline_BringToFront() - brings the game's window up, or has its taskbar entry flash.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.007",
    "arguments": [],
    "returns": [],
    "signature": "help",
@@ -17259,7 +17277,7 @@
    "name": "FafOnline_CanHostServerGame",
    "help": "bool, string FafOnline_CanHostServerGame() - whether this game can start a server on this computer, or why not.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.007",
    "arguments": [],
    "returns": [
     {
@@ -17267,6 +17285,22 @@
     },
     {
      "type": "string"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "FafOnline_CanSteamInvite",
+   "help": "bool FafOnline_CanSteamInvite() - whether Steam friends can be invited to the lobby or room this player is in now.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [
+    {
+     "type": "bool"
     }
    ],
    "signature": "help",
@@ -17350,6 +17384,25 @@
   {
    "state": "user",
    "class": null,
+   "name": "FafOnline_DisconnectLobby",
+   "help": "bool, string FafOnline_DisconnectLobby() - disconnects from FAF's lobby while keeping the sign-in token.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [
+    {
+     "type": "bool"
+    },
+    {
+     "type": "string"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "FafOnline_FeaturedModFiles",
    "help": "bool, string FafOnline_FeaturedModFiles(mod) - whether the game can play on that featured mod (with a restart).",
    "origin": "scfa-re",
@@ -17425,8 +17478,20 @@
   {
    "state": "user",
    "class": null,
+   "name": "FafOnline_GiveUpRunningMatch",
+   "help": "FafOnline_GiveUpRunningMatch() - the player won't return to that match.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [],
+   "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "FafOnline_Host",
-   "help": "bool, string FafOnline_Host{title, map, mod, password, visibility, ratingMin, ratingMax, enforceRating} - hosts a P2P game on FAF.",
+   "help": "bool, string FafOnline_Host{title, map, mod, password, visibility, ratingMin, ratingMax, enforceRating, steam} - hosts a P2P game on FAF; with steam, players who have Steam too are linked over it.",
    "origin": "scfa-re",
    "since": "2026.11.016",
    "arguments": [
@@ -17611,7 +17676,7 @@
    "name": "FafOnline_MakeRoom",
    "help": "bool, string FafOnline_MakeRoom{name, map, region, players, code} - a room in which players gather for a game on our servers.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.007",
    "arguments": [
     {
      "name": "options",
@@ -17918,6 +17983,18 @@
   {
    "state": "user",
    "class": null,
+   "name": "FafOnline_PutRunningMatch",
+   "help": "FafOnline_PutRunningMatch() - not now: the match stays on screen but isn't asked about again.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [],
+   "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "FafOnline_Queues",
    "help": "table FafOnline_Queues() - FAF's matchmaker queues and this player's search.",
    "origin": "scfa-re",
@@ -18046,7 +18123,7 @@
    "state": "user",
    "class": null,
    "name": "FafOnline_RetryLobby",
-   "help": "bool FafOnline_RetryLobby() - connects to FAF's lobby again now, when the connection failed.",
+   "help": "bool FafOnline_RetryLobby() - connects to FAF's lobby again now, when the connection failed or was disconnected.",
    "origin": "scfa-re",
    "since": "2026.11.016",
    "arguments": [],
@@ -18102,10 +18179,29 @@
   {
    "state": "user",
    "class": null,
+   "name": "FafOnline_ReturnToMatch",
+   "help": "bool, string FafOnline_ReturnToMatch() - goes back to that match, or says why not.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [
+    {
+     "type": "bool"
+    },
+    {
+     "type": "string"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "FafOnline_Room",
    "help": "table FafOnline_Room() - the room server's regions and the room this player is in, or nil without a room server.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.007",
    "arguments": [],
    "returns": [
     {
@@ -18121,7 +18217,7 @@
    "name": "FafOnline_RoomDo",
    "help": "FafOnline_RoomDo(what) - in the player's room: 'ready', 'notready', 'start', 'leave' or 'forget'.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.007",
    "arguments": [
     {
      "name": "what",
@@ -18129,6 +18225,22 @@
     }
    ],
    "returns": [],
+   "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "FafOnline_RunningMatch",
+   "help": "table|nil FafOnline_RunningMatch() - the match the player's game crashed in, and whether they can return to it.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [
+    {
+     "type": "table|nil"
+    }
+   ],
    "signature": "help",
    "file": "src/moho/app/OnlineLauncher.cpp"
   },
@@ -18422,6 +18534,68 @@
   {
    "state": "user",
    "class": null,
+   "name": "FafOnline_SteamFriends",
+   "help": "table|nil FafOnline_SteamFriends() - the player's Steam friends who are online, {{id, name, playing}, ...}, those in the game first; nil while Steam isn't connected.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [
+    {
+     "type": "table|nil"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "FafOnline_SteamInvite",
+   "help": "bool, string, bool, bool FafOnline_SteamInvite(id: string) - invites that Steam friend to the lobby or room this player is in, or says why not; then whether its password went along, and whether the friend is asked for it.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [
+    {
+     "name": "id",
+     "type": "string"
+    }
+   ],
+   "returns": [
+    {
+     "type": "bool"
+    },
+    {
+     "type": "string"
+    },
+    {
+     "type": "bool"
+    },
+    {
+     "type": "bool"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "FafOnline_SteamState",
+   "help": "string FafOnline_SteamState() - 'ready', 'starting', 'failed' or 'off': whether a game can run over Steam now.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [
+    {
+     "type": "string"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "FafOnline_StopHostedGame",
    "help": "FafOnline_StopHostedGame() - takes the hosted game off the list and ends its server.",
    "origin": "scfa-re",
@@ -18492,6 +18666,28 @@
     }
    ],
    "signature": "notes",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "FafOnline_TakeSteamJoin",
+   "help": "table|nil FafOnline_TakeSteamJoin([look: bool]) - the game of the invite the player accepted in Steam last, once (with look it stays): {uid, server, password, friend, late}, late when it waited too long to be joined.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [
+    {
+     "name": "look",
+     "type": "bool",
+     "optional": true
+    }
+   ],
+   "returns": [
+    {
+     "type": "table|nil"
+    }
+   ],
+   "signature": "help",
    "file": "src/moho/app/OnlineLauncher.cpp"
   },
   {
@@ -19574,6 +19770,13 @@
     }
    ],
    "signature": "faf",
+   "example": "local data = GetSpecialFiles('Replay')\nfor profile, names in data.files do\n    for i, name in names do\n        LOG(profile, name, data.info[profile][i].SizeBytes)\n    end\nend",
+   "changed": [
+    {
+     "since": "2026.12.007",
+     "text": "the table also has `info`: by profile, at each name's place in `files`, the record that `GetSpecialFileInfo` returns for that file. A window that shows dates needs no call for each file."
+    }
+   ],
    "file": "src/moho/sim/UserLuaFiles.cpp"
   },
   {
@@ -19921,6 +20124,25 @@
    ],
    "returns": [],
    "signature": "notes",
+   "file": "src/moho/ui/Griff.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "Griff_Attack",
+   "help": "Griff_Attack(line, targets) - what a route along these world places (x and z of each, from where it began to its end under the cursor) attacks: how many of its waypoints are walked, how many targets, whose x, y, z come into targets, and whether an attack-move to its end follows; nothing where it goes as drawn",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [
+    {
+     "name": "line"
+    },
+    {
+     "name": "targets"
+    }
+   ],
+   "returns": [],
+   "signature": "help",
    "file": "src/moho/ui/Griff.cpp"
   },
   {
@@ -21930,7 +22152,7 @@
    "name": "ScfaAndroid_SetAppLanguage",
    "help": "bool, string ScfaAndroid_SetAppLanguage(code) - updates Android's per-app locale to match the game language.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.007",
    "arguments": [
     {
      "name": "code",
@@ -21954,7 +22176,7 @@
    "name": "ScfaAndroid_StartupLanguage",
    "help": "string, bool ScfaAndroid_StartupLanguage() - returns Android UI language code and whether setup explicitly overrode it.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.007",
    "arguments": [],
    "returns": [
     {
@@ -21970,10 +22192,50 @@
   {
    "state": "user",
    "class": null,
+   "name": "ScfaAudio_KeepLauncherMusicOnExit",
+   "help": "void ScfaAudio_KeepLauncherMusicOnExit(keep) - keeps launcher menu music alive across the next StopAllSounds call.",
+   "origin": "scfa-re",
+   "since": "next release",
+   "arguments": [
+    {
+     "name": "keep"
+    }
+   ],
+   "returns": [
+    {
+     "name": "void"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/audio/CUserSoundManager.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "ScfaAudio_SetLauncherMusic",
+   "help": "bool ScfaAudio_SetLauncherMusic(on) - starts (idempotent) or stops the launcher menu music outside Lua VM lifetime.",
+   "origin": "scfa-re",
+   "since": "next release",
+   "arguments": [
+    {
+     "name": "on"
+    }
+   ],
+   "returns": [
+    {
+     "type": "bool"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/audio/CUserSoundManager.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "ScfaBenchmark_Measure",
    "help": "table ScfaBenchmark_Measure(on) - true begins to count frames; false ends that and returns { frames, seconds, fps, lowFps (what 99 % of the frames reach), longestMs, cardWait (the share of the time spent waiting for the graphics card, below 0 when not measured), worldShare, limit = 'card', 'processor', 'display' or 'unknown', hidden (the window was minimized or the game held meanwhile, so the numbers say nothing), renderer, card }, or nothing when no frames were being counted.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.007",
    "arguments": [
     {
      "name": "on",
@@ -21994,7 +22256,7 @@
    "name": "ScfaBenchmark_Start",
    "help": "bool ScfaBenchmark_Start() - a benchmark begins: until ScfaBenchmark_Stop or the game's end there is no frame rate limit and no vertical sync, and the render resolution doesn't follow the frame rate. False without a renderer.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.007",
    "arguments": [],
    "returns": [
     {
@@ -22010,7 +22272,7 @@
    "name": "ScfaBenchmark_Stop",
    "help": "ScfaBenchmark_Stop() - the benchmark ends: the player's frame rate limit and vertical sync are back.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.007",
    "arguments": [],
    "returns": [],
    "signature": "help",
@@ -22794,14 +23056,18 @@
    "state": "user",
    "class": null,
    "name": "ScfaSimSpeed_Busy",
-   "help": "bool ScfaSimSpeed_Busy() - a sim-speed prediction is being made; ask ScfaSimSpeed_Predict again when it is done.",
+   "help": "bool, bool ScfaSimSpeed_Busy() - a sim-speed prediction is being made; and one is being made or finished. Ask ScfaSimSpeed_Predict again when it is done.",
    "origin": "scfa-re",
    "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
      "type": "boolean",
-     "text": "true while a prediction is being made"
+     "text": "true while a prediction is still to come, but not while only its estimates are being replaced"
+    },
+    {
+     "type": "boolean",
+     "text": "true while anything is being worked out, the exact figures included"
     }
    ],
    "signature": "notes",
@@ -22842,7 +23108,7 @@
    "returns": [
     {
      "type": "table",
-     "text": "the prediction; nil without reference games"
+     "text": "the prediction, or `pending` while it is being made; `estimates` is true while its `throughput` and `p99` are only near the exact ones (`ui_SimSpeedCompact`), and `finishing` while those are still to come; `refused` is true when the system gave no thread for what is still to come, so ask again a little later; nil without reference games"
     }
    ],
    "signature": "notes",
@@ -22852,7 +23118,7 @@
    "state": "user",
    "class": null,
    "name": "ScfaUi_Backdrop",
-   "help": "ScfaUi_Backdrop(areas[, controls]) - the glass panels whose world is drawn blurred, each { left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft } in screen pixels, and the control of each, whose transitions the blur follows; returns whether the last frame drew a world behind the interface.",
+   "help": "ScfaUi_Backdrop(areas[, controls]) - the glass panels whose world is drawn blurred, each { left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft, gentle } in screen pixels (gentle 1: a weaker blur, for all of them), and the control of each, whose transitions the blur follows; returns whether the last frame drew a world behind the interface.",
    "origin": "scfa-re",
    "since": "2026.12.005",
    "arguments": [
@@ -23193,6 +23459,23 @@
     }
    ],
    "signature": "notes",
+   "file": "src/moho/ui/UiArtLua.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "ScfaUi_SetIcons",
+   "help": "ScfaUi_SetIcons(icons) - the launcher's icons, SVG elements by name, for Bitmap:SetPicture('icon_<name>').",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [
+    {
+     "name": "icons",
+     "type": "table"
+    }
+   ],
+   "returns": [],
+   "signature": "help",
    "file": "src/moho/ui/UiArtLua.cpp"
   },
   {
@@ -25061,6 +25344,22 @@
   },
   {
    "state": "user",
+   "class": "CLobby",
+   "name": "SetOwnPrograms",
+   "help": "CLobby.SetOwnPrograms(self, on) - the lobby host's choice of a game that every PC simulates in a program of its own.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [
+    {
+     "name": "on"
+    }
+   ],
+   "returns": [],
+   "signature": "help",
+   "file": "src/moho/net/MatchLobbyCarry.cpp"
+  },
+  {
+   "state": "user",
    "class": "CLuaWldUIProvider",
    "name": "Destroy",
    "help": "WldUIProvider:Destroy() - destroy the wldUIProvider",
@@ -25742,6 +26041,37 @@
   {
    "state": "user",
    "class": "CMauiControl",
+   "name": "GetScreenRect",
+   "help": "left, top, right, bottom = Control:GetScreenRect() - where the control is on the screen, its placement and those of the controls above it included",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [
+    {
+     "name": "left",
+     "type": "number",
+     "text": "pixels from the window's left edge"
+    },
+    {
+     "name": "top",
+     "type": "number",
+     "text": "pixels from the window's top edge"
+    },
+    {
+     "name": "right",
+     "type": "number"
+    },
+    {
+     "name": "bottom",
+     "type": "number"
+    }
+   ],
+   "signature": "notes",
+   "file": "src/moho/ui/UiTransitionLua.cpp"
+  },
+  {
+   "state": "user",
+   "class": "CMauiControl",
    "name": "Hide",
    "help": "Control:Hide() -- stop rendering and hit testing the control",
    "origin": "game",
@@ -25990,6 +26320,37 @@
    "returns": [],
    "signature": "faf",
    "file": "src/moho/ui/CMauiControl.cpp"
+  },
+  {
+   "state": "user",
+   "class": "CMauiControl",
+   "name": "SetPlacement",
+   "help": "Control:SetPlacement(scale, x, y) - the control and its children are drawn at their layout times scale plus x, y (screen pixels), and the mouse finds them there, for good; 1, 0, 0 takes it back. Their layout stays: events and drags reach them with points in it",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [
+    {
+     "name": "scale",
+     "type": "number",
+     "text": "the size, 0.1 to 10; 1 is the layout's"
+    },
+    {
+     "name": "x",
+     "type": "number",
+     "text": "pixels to the right, added after the scaling from the window's left edge"
+    },
+    {
+     "name": "y",
+     "type": "number",
+     "text": "pixels down, added after the scaling from the window's top edge"
+    }
+   ],
+   "returns": [],
+   "signature": "notes",
+   "text": "The layout stays as it is: `Left`, `Top` and what hangs on them don't change, so the control's own script goes on as before. The control and everything under it are drawn elsewhere and at another size, and the mouse finds them there. Placements of controls inside each other add up. It lasts until it is set again; `SetPlacement(1, 0, 0)` ends it.",
+   "example": "panel:SetPlacement(1.5, -0.5 * panel.Left(), -0.5 * panel.Top())",
+   "example_text": "The panel at half again its size, with its top left corner where it was.",
+   "file": "src/moho/ui/UiTransitionLua.cpp"
   },
   {
    "state": "user",

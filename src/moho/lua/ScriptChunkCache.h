@@ -29,7 +29,9 @@ namespace moho
     ScriptChunkCacheBatch& operator=(const ScriptChunkCacheBatch&) = delete;
   };
 
-  /** Whether this thread is in a ScriptChunkCacheBatch and the cache is on. */
+  /**
+   * Whether this thread is in a ScriptChunkCacheBatch and the cache is on.
+   */
   [[nodiscard]] bool SCR_ScriptChunkCacheActive();
 
   /**
@@ -57,7 +59,9 @@ namespace moho
    */
   void SCR_BeginUiScriptChunkCache();
 
-  /** Writes what the main thread's batch compiled, once it has compiled nothing for a few seconds, or at once with
-   * `now`. */
+  /**
+   * Writes what the main thread's batch compiled, once it has compiled nothing for a few seconds, or at once with
+   * `now`.
+   */
   void SCR_FlushUiScriptChunkCache(bool now);
 } // namespace moho

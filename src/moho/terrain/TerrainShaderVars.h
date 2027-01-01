@@ -67,7 +67,9 @@ namespace moho
     ShaderVar viewportScale;
     ShaderVar viewportOffset;
 
-    // Terrain lighting/shadow lane (bound by MediumFidelityTerrain::LoadTerrainLighting).
+    /**
+     * Terrain lighting/shadow lane (bound by MediumFidelityTerrain::LoadTerrainLighting).
+     */
     ShaderVar viewMatrix;
     ShaderVar projMatrix;
     ShaderVar lightingMultiplier;
@@ -105,7 +107,9 @@ namespace moho
     ShaderVar biCubicLookup;
     ShaderVar overlayTexture;
 
-    // Terrain height + normal-visualization lane.
+    /**
+     * Terrain height + normal-visualization lane.
+     */
     ShaderVar heightScale;           // "HeightScale"
     ShaderVar normalMapScale;        // "NormalMapScale"
     ShaderVar normalMapOffset;       // "NormalMapOffset"

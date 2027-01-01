@@ -32,7 +32,9 @@ namespace moho
       return std::max({ring.fill[1], ring.edges[1], ring.edges[3]});
     }
 
-    /** Nearer to the centre than this, nothing of the ring is there. */
+    /**
+     * Nearer to the centre than this, nothing of the ring is there.
+     */
     [[nodiscard]] float Innermost(
       const RangeFieldRing& ring
     )
@@ -46,7 +48,9 @@ namespace moho
       return nearest;
     }
 
-    /** The point's distance on the scale of the polygon's corner radius: the radius of the 45-gon it lies on. */
+    /**
+     * The point's distance on the scale of the polygon's corner radius: the radius of the 45-gon it lies on.
+     */
     [[nodiscard]] float PolygonDistance(
       const float x,
       const float z

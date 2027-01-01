@@ -19,7 +19,9 @@ namespace scfa::replays
   // The runner at home (tools/replay-parity/README.md) plays recordings day and night on one computer. All that it
   // knows is in the files of one folder: another program there, such as its console, reads them while they are written.
 
-  /** config.json, which its user edits. It is read again before each game. */
+  /**
+   * config.json, which its user edits. It is read again before each game.
+   */
   struct HomeConfig
   {
     bool headless = true; ///< mode: headless, or the game itself (gui)
@@ -43,14 +45,18 @@ namespace scfa::replays
     std::vector<fs::path> moreMaps;
     double launchGapSeconds = 0;
 
-    /** The program under test. */
+    /**
+     * The program under test.
+     */
     [[nodiscard]] const fs::path& Tested() const
     {
       return headless ? headlessExe : game;
     }
   };
 
-  /** control.json: what the runner is told to do. It looks each second. */
+  /**
+   * control.json: what the runner is told to do. It looks each second.
+   */
   struct Control
   {
     long long instances = 4;
@@ -60,7 +66,9 @@ namespace scfa::replays
     bool autoFetch = true;
   };
 
-  /** A recording of the pool. */
+  /**
+   * A recording of the pool.
+   */
   struct Pooled
   {
     long long id = 0;
@@ -75,7 +83,9 @@ namespace scfa::replays
     bool again = false; ///< a download was at fault, so that the command retry may help
   };
 
-  /** A game that was played. */
+  /**
+   * A game that was played.
+   */
   struct Ran
   {
     long long replay = 0;
@@ -97,20 +107,30 @@ namespace scfa::replays
     std::string made;
   };
 
-  /** Whether <verdict> says something about the build, so that it doesn't play the recording again. */
+  /**
+   * Whether <verdict> says something about the build, so that it doesn't play the recording again.
+   */
   [[nodiscard]] bool IsFinal(std::string_view verdict);
-  /** The local time: 2026-12-29 01:02:03 */
+  /**
+   * The local time: 2026-12-29 01:02:03
+   */
   [[nodiscard]] std::string LocalTime();
-  /** The time in seconds, for the files that say how old they are. */
+  /**
+   * The time in seconds, for the files that say how old they are.
+   */
   [[nodiscard]] double SecondsNow();
 
-  /** A file with a JSON object in each line. It only grows, and one program at a time writes it. */
+  /**
+   * A file with a JSON object in each line. It only grows, and one program at a time writes it.
+   */
   class Journal
   {
   public:
     explicit Journal(fs::path path);
     void Add(const JsonNode& entry) const;
-    /** The whole lines that came since the last call. */
+    /**
+     * The whole lines that came since the last call.
+     */
     [[nodiscard]] std::vector<JsonNode> More();
 
   private:
@@ -118,46 +138,70 @@ namespace scfa::replays
     std::uintmax_t read_ = 0;
   };
 
-  /** The folder and what is in it. Each thread has its own. */
+  /**
+   * The folder and what is in it. Each thread has its own.
+   */
   class Home
   {
   public:
-    /** @param data The folder, tmp/parity of the checkout. @param checkout Where the hook and the corpus are. */
+    /**
+     * @param data The folder, tmp/parity of the checkout. @param checkout Where the hook and the corpus are.
+     */
     Home(fs::path data, fs::path checkout);
 
     [[nodiscard]] fs::path operator/(std::string_view name) const;
-    /** pool/<id>.<ending> */
+    /**
+     * pool/<id>.<ending>
+     */
     [[nodiscard]] fs::path Recording(long long id, std::string_view ending) const;
     [[nodiscard]] fs::path InTree(std::string_view name) const;
 
-    /** Makes the folder with its settings, where they are missing. */
+    /**
+     * Makes the folder with its settings, where they are missing.
+     */
     void Make() const;
 
     [[nodiscard]] HomeConfig Config() const;
     void SetHeadless(bool headless) const;
     [[nodiscard]] Control Told() const;
-    /** Changes what the runner is told, and returns the whole of it. */
+    /**
+     * Changes what the runner is told, and returns the whole of it.
+     */
     Control Tell(const std::function<void(Control&)>& change) const;
 
-    /** The object in <name>; an empty one when there is none. A file that somebody is writing is read again. */
+    /**
+     * The object in <name>; an empty one when there is none. A file that somebody is writing is read again.
+     */
     [[nodiscard]] JsonNode Read(std::string_view name) const;
-    /** Puts <value> in the place of the file at once, so that nobody reads half of it. */
+    /**
+     * Puts <value> in the place of the file at once, so that nobody reads half of it.
+     */
     void Write(std::string_view name, const JsonNode& value) const;
 
-    /** A line for runner.log, behind the time. */
+    /**
+     * A line for runner.log, behind the time.
+     */
     void Log(const std::string& text, bool aloud = false) const;
 
-    /** The runner that is going, by the file that it writes each second. */
+    /**
+     * The runner that is going, by the file that it writes each second.
+     */
     [[nodiscard]] std::optional<long long> Runner() const;
-    /** Whether somebody fetches recordings now. */
+    /**
+     * Whether somebody fetches recordings now.
+     */
     [[nodiscard]] bool Fetches() const;
 
     // ---- What was found ----
 
-    /** Reads what came into the files since the last time. */
+    /**
+     * Reads what came into the files since the last time.
+     */
     void Refresh();
     void Add(const Pooled& recording);
-    /** <started> and the rest only stand in the file, for who looks into it. */
+    /**
+     * <started> and the rest only stand in the file, for who looks into it.
+     */
     void Add(const Ran& game, JsonNode more);
     void Add(const Build& build);
     void Looked(long long id, const std::string& found);
@@ -170,7 +214,9 @@ namespace scfa::replays
     {
       return games_;
     }
-    /** The builds, the oldest first. */
+    /**
+     * The builds, the oldest first.
+     */
     [[nodiscard]] const std::vector<Build>& Builds() const
     {
       return builds_;
@@ -181,9 +227,13 @@ namespace scfa::replays
       return looked_;
     }
     [[nodiscard]] std::size_t Ready() const;
-    /** The recordings that <build> has still to play, in their order: the core set, the extended one, the others. */
+    /**
+     * The recordings that <build> has still to play, in their order: the core set, the extended one, the others.
+     */
     [[nodiscard]] std::vector<const Pooled*> Waiting(std::string_view build) const;
-    /** How many recordings each verdict of <build> has. */
+    /**
+     * How many recordings each verdict of <build> has.
+     */
     [[nodiscard]] std::map<std::string, std::size_t> Verdicts(std::string_view build) const;
 
   private:

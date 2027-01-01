@@ -22,10 +22,14 @@ namespace moho
 
 namespace scfa::remote::client
 {
-  /** One of `army`'s units (the unit family, the id's source bits the army's). */
+  /**
+   * One of `army`'s units (the unit family, the id's source bits the army's).
+   */
   [[nodiscard]] bool IsArmyUnitId(std::uint32_t id, std::int32_t army) noexcept;
 
-  /** A unit's multipliers of its blueprint's motion, as its attributes hold them (`CSyncRebuilder::SHeldView`). */
+  /**
+   * A unit's multipliers of its blueprint's motion, as its attributes hold them (`CSyncRebuilder::SHeldView`).
+   */
   struct SMotionMults
   {
     float speed = 1.0f;
@@ -75,10 +79,14 @@ namespace scfa::remote::client
     const SMotionMults& mults = {}
   );
 
-  /** Whether the sim holds a unit where it is, whatever it is ordered: a unit warping in, a stunned one. */
+  /**
+   * Whether the sim holds a unit where it is, whatever it is ordered: a unit warping in, a stunned one.
+   */
   [[nodiscard]] bool HeldInPlace(std::uint64_t unitStates, std::int32_t stunTicks) noexcept;
 
-  /** Whether an order of `type` sends its units towards its target and no nearer than they need (an approach). */
+  /**
+   * Whether an order of `type` sends its units towards its target and no nearer than they need (an approach).
+   */
   [[nodiscard]] bool IsApproachOrder(moho::EUnitCommandType type) noexcept;
 
   /**
@@ -114,7 +122,9 @@ namespace scfa::remote::client
     return along >= -radius && along <= length + radius && std::abs(side) <= radius;
   }
 
-  /** Something an engineer on an attack-move or a patrol may reclaim, as the client holds it. */
+  /**
+   * Something an engineer on an attack-move or a patrol may reclaim, as the client holds it.
+   */
   struct SReclaimable
   {
     float x = 0.0f;
@@ -165,6 +175,8 @@ namespace scfa::remote::client
     return first;
   }
 
-  /** The size the sim's range gates count for a target: the longer side of its footprint, or of a unit's skirt. */
+  /**
+   * The size the sim's range gates count for a target: the longer side of its footprint, or of a unit's skirt.
+   */
   [[nodiscard]] float TargetExtentOf(const moho::REntityBlueprint* blueprint, bool isUnit) noexcept;
 } // namespace scfa::remote::client

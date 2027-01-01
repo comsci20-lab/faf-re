@@ -46,7 +46,9 @@ namespace scfa::editor
       return name;
     }
 
-    /** The picture, over a dark ground for one with alpha (a particle's shape shows as it would at night). */
+    /**
+     * The picture, over a dark ground for one with alpha (a particle's shape shows as it would at night).
+     */
     void Picture(
       EdTextureLibrary& library,
       const std::string& path,

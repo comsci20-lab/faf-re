@@ -31,7 +31,9 @@ namespace scfa::remote::net
 {
   namespace
   {
-    // Keeps what each hash is for apart, so no output of one can stand in for another.
+    /**
+     * Keeps what each hash is for apart, so no output of one can stand in for another.
+     */
     constexpr std::uint8_t kLabelProof = 1;
     constexpr std::uint8_t kLabelClientKey = 2;
     constexpr std::uint8_t kLabelServerKey = 3;
@@ -93,7 +95,9 @@ namespace scfa::remote::net
       return proof;
     }
 
-    /** Hashes of the exchange, keyed by the token: without the token, knowing the exchange gives nothing. */
+    /**
+     * Hashes of the exchange, keyed by the token: without the token, knowing the exchange gives nothing.
+     */
     class CSessionHasher
     {
     public:
@@ -132,7 +136,9 @@ namespace scfa::remote::net
       std::array<std::uint8_t, 1 + kKeySize + kPublicKeySize + kPublicKeySize> mMessage{};
     };
 
-    /** X25519 gives all zeros for a low-order point, which would let anyone predict the result. */
+    /**
+     * X25519 gives all zeros for a low-order point, which would let anyone predict the result.
+     */
     [[nodiscard]] bool IsDegenerate(
       const std::uint8_t* const shared
     ) noexcept

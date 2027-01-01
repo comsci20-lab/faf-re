@@ -27,7 +27,9 @@ namespace
 {
   using namespace nan_sign_tests;
 
-  // Each is a call, so that the processor computes and takes the operands in this order.
+  /**
+   * Each is a call, so that the processor computes and takes the operands in this order.
+   */
   [[nodiscard, gnu::noinline]] float Sum(
     float a,
     float b
@@ -109,7 +111,9 @@ namespace
 
   constexpr std::uint32_t kSign = 0x80000000u;
 
-  /// What each gives on x86, in the bits.
+  /**
+   * What each gives on x86, in the bits.
+   */
   struct Operation
   {
     const char* name;
@@ -148,8 +152,10 @@ namespace
     {"(-0 - a) * b", ProductOfMinus, OnPc},
   }};
 
-  /// Of two NaNs the first operand goes on, and a compiler may swap the operands: so which one it is differs from build
-  /// to build, on PCs too, and no test can say it.
+  /**
+   * Of two NaNs the first operand goes on, and a compiler may swap the operands: so which one it is differs from build
+   * to build, on PCs too, and no test can say it.
+   */
   [[nodiscard]] bool TwoNaNs(
     const std::uint32_t a,
     const std::uint32_t b
@@ -179,8 +185,10 @@ namespace
     }
   }
 
-  // The engine computes on with a NaN for many operations before a gate, and one wrong sign on the way would show
-  // there. The last sum of all bits is the one of an x86-64 processor.
+  /**
+   * The engine computes on with a NaN for many operations before a gate, and one wrong sign on the way would show
+   * there. The last sum of all bits is the one of an x86-64 processor.
+   */
   TEST(
     NanSign,
     LongChainsOfOperationsLeaveWithTheBitsOfAPc
@@ -223,7 +231,9 @@ namespace
     EXPECT_EQ(sum, 0x4DD396E46D6B6CA5u) << std::format("the sum is {:016X}", sum);
   }
 
-  // Four lanes at once give what platform::Abs gives for each.
+  /**
+   * Four lanes at once give what platform::Abs gives for each.
+   */
   TEST(
     NanSign,
     TheSizesOfFourLanesAreThoseOfOne
@@ -239,7 +249,9 @@ namespace
     }
   }
 
-  // The minus of a vector is the original's subtraction in each lane, which leaves a NaN its sign.
+  /**
+   * The minus of a vector is the original's subtraction in each lane, which leaves a NaN its sign.
+   */
   TEST(
     NanSign,
     TheMinusOfAVectorIsThatOfEachLane
@@ -276,7 +288,9 @@ namespace
     }
   }
 
-  // For a number platform::Minus is the minus, a zero's sign included.
+  /**
+   * For a number platform::Minus is the minus, a zero's sign included.
+   */
   TEST(
     NanSign,
     MinusTurnsEveryNumber
@@ -292,7 +306,9 @@ namespace
     }
   }
 
-  // Each number comes back from a gate as it went in, one by one and in a structure.
+  /**
+   * Each number comes back from a gate as it went in, one by one and in a structure.
+   */
   TEST(
     NanSign,
     TheGatesGiveBackWhatTheyTook
@@ -313,7 +329,9 @@ namespace
     EXPECT_EQ(Bits(platform::NanToPc(static_cast<float>(platform::kInvalidResult))), 0xFFC00000u);
   }
 
-  /** The tests that read the source, for a program that runs away from it (android-sim.yml). */
+  /**
+   * The tests that read the source, for a program that runs away from it (android-sim.yml).
+   */
   class NanSignSource : public ::testing::Test
   {
   protected:
@@ -325,7 +343,9 @@ namespace
     }
   };
 
-  /** The lines of the files below `folders` that `wrong` finds and `right` does not, comments left out. */
+  /**
+   * The lines of the files below `folders` that `wrong` finds and `right` does not, comments left out.
+   */
   [[nodiscard]] std::string LinesWith(
     const std::initializer_list<const char*> folders,
     const std::regex& wrong,
@@ -442,8 +462,10 @@ namespace
     ) << "Use Abs, CopySign or SignBit of src/platform/NanSign.h: on ARM64 a NaN has the opposite sign of a PC's.";
   }
 
-  // The compiler makes a turned sign of `-0.0f - x` and of `x * -1.0f`, where the original computes and a NaN keeps its
-  // sign (https://github.com/Draiget/scfa-re/issues/986). A plain `-x` stays where the original turns the sign itself.
+  /**
+   * The compiler makes a turned sign of `-0.0f - x` and of `x * -1.0f`, where the original computes and a NaN keeps its
+   * sign (https://github.com/Draiget/scfa-re/issues/986). A plain `-x` stays where the original turns the sign itself.
+   */
   TEST_F(
     NanSignSource,
     TheSimulationWritesTheOriginalsMinus
@@ -461,8 +483,10 @@ namespace
     ) << "Use platform::Minus (src/platform/NanSign.h), or the minus of the vector types, which does the same.";
   }
 
-  // A plain `-x` turns the sign of a NaN too. It is right where the original turns the sign itself, which takes a look
-  // at its code: each of those is in the list, beside whole numbers, whose names are there as well.
+  /**
+   * A plain `-x` turns the sign of a NaN too. It is right where the original turns the sign itself, which takes a look
+   * at its code: each of those is in the list, beside whole numbers, whose names are there as well.
+   */
   TEST_F(
     NanSignSource,
     EachPlainMinusOfTheSimulationIsKnown
@@ -521,7 +545,9 @@ namespace
       << "A number that is read from a script needs platform::NanFromPc, best through the functions of Lua.";
   }
 
-  // The server's messages and the sums of its records.
+  /**
+   * The server's messages and the sums of its records.
+   */
   TEST_F(
     NanSignSource,
     EachFloatOfAServersMessageComesThroughAGate
@@ -549,8 +575,10 @@ namespace
     ) << "Use FloatToWire and FloatFromWire of src/remote/wire/WireFloat.h.";
   }
 
-  // Files that are used in place or copied whole. BinaryReader and BinaryWriter need no rule: they take no float and no
-  // structure by its bytes (tests/core/BinaryIoTests.cpp).
+  /**
+   * Files that are used in place or copied whole. BinaryReader and BinaryWriter need no rule: they take no float and no
+   * structure by its bytes (tests/core/BinaryIoTests.cpp).
+   */
   TEST_F(
     NanSignSource,
     EachFloatOfAFileComesThroughAGate

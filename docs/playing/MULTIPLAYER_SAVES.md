@@ -96,7 +96,7 @@ The exact save leaves the sim as it was, so saving doesn't change the game that 
 
 ## Restoring a save
 
-The host of a lobby presses **Load save** (our lobby screen, beside Presets) and picks a save. The lobby then:
+The host of a lobby presses **Load save** (our lobby screen, beside Launch game) and picks a save. The lobby then:
 
 1. takes the save's map and game options;
 2. puts every saved player back in the slot their army had (by FAF id), and the saved AIs back in theirs, with the saved faction, colour and team;

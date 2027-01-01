@@ -13,14 +13,18 @@
 
 namespace scfa::replays
 {
-  /** The recording is damaged. It may be whole at FAF, so that says nothing about the game. */
+  /**
+   * The recording is damaged. It may be whole at FAF, so that says nothing about the game.
+   */
   class Unreadable : public Failure
   {
   public:
     using Failure::Failure;
   };
 
-  /** FAF doesn't have the file, or doesn't give it to us: asking again brings nothing. */
+  /**
+   * FAF doesn't have the file, or doesn't give it to us: asking again brings nothing.
+   */
   class NotServed : public Failure
   {
   public:
@@ -34,7 +38,9 @@ namespace scfa::replays
     int status;
   };
 
-  /** What we take from FAF: one file at a time and with a pause behind each, so that its servers see a slow trickle. */
+  /**
+   * What we take from FAF: one file at a time and with a pause behind each, so that its servers see a slow trickle.
+   */
   class Faf
   {
   public:
@@ -42,16 +48,22 @@ namespace scfa::replays
     virtual ~Faf() = default;
 
     void BringReplay(long long id, const fs::path& to);
-    /** The first line of a recording: what FAF's server wrote of the game. It comes with 4 kB instead of the whole. */
+    /**
+     * The first line of a recording: what FAF's server wrote of the game. It comes with 4 kB instead of the whole.
+     */
     [[nodiscard]] JsonNode HeadOf(long long id);
     void BringMap(const std::string& folder, const fs::path& to);
     void BringMod(const std::string& name, const fs::path& to);
-    /** A file of the game's updater, such as lua.3841.nx2. */
+    /**
+     * A file of the game's updater, such as lua.3841.nx2.
+     */
     void BringGameFile(const std::string& name, const fs::path& to);
 
   protected:
-    /** Asks for <url> once, with <more> words for curl. Returns the status of the answer, or 0 when the connection
-     * broke, and why in <why>. */
+    /**
+     * Asks for <url> once, with <more> words for curl. Returns the status of the answer, or 0 when the connection
+     * broke, and why in <why>.
+     */
     virtual int Ask(const std::string& url, const Words& more, const fs::path& to, std::string& why);
 
   private:
@@ -61,7 +73,9 @@ namespace scfa::replays
     double pause_;
   };
 
-  /** <text> as a part of an address; the letters of <safe> stay too. */
+  /**
+   * <text> as a part of an address; the letters of <safe> stay too.
+   */
   [[nodiscard]] std::string Quoted(std::string_view text, std::string_view safe = "/");
 
   /**
@@ -70,10 +84,14 @@ namespace scfa::replays
    */
   int AskCurl(const std::string& url, const Words& more, const fs::path& to, std::string& why);
 
-  /** The whole path of a program on PATH; Failure when there is none. */
+  /**
+   * The whole path of a program on PATH; Failure when there is none.
+   */
   [[nodiscard]] std::string ProgramNamed(std::string_view name);
 
-  /** What FAF's server wrote of a game into its recording. */
+  /**
+   * What FAF's server wrote of a game into its recording.
+   */
   struct Heading
   {
     std::optional<long long> version; ///< of the game, such as 3841
@@ -85,7 +103,9 @@ namespace scfa::replays
 
   [[nodiscard]] Heading HeadingOf(const JsonNode& header);
 
-  /** What a recording needs to be played. */
+  /**
+   * What a recording needs to be played.
+   */
   struct Recorded
   {
     Heading heading;
@@ -96,7 +116,9 @@ namespace scfa::replays
     std::string stream;                 ///< the .scfareplay
   };
 
-  /** Looks at a .fafreplay. Throws Unreadable for a damaged one. */
+  /**
+   * Looks at a .fafreplay. Throws Unreadable for a damaged one.
+   */
   [[nodiscard]] Recorded LookAt(const std::string& file, long long gameVersion);
 
   /**
@@ -105,15 +127,21 @@ namespace scfa::replays
    */
   [[nodiscard]] Recorded GetReplay(Faf& faf, long long id, const fs::path& path, long long gameVersion);
 
-  /** Whether the engine takes this folder for a map: one with a <name>_scenario.lua. */
+  /**
+   * Whether the engine takes this folder for a map: one with a <name>_scenario.lua.
+   */
   [[nodiscard]] bool HasScenario(const fs::path& folder);
   /**
    * Unpacks a map into <maps>/<folder>. The name in the zip file may have other capitals, and need not be at its top.
    */
   fs::path UnpackMap(const fs::path& zip, const fs::path& maps, const std::string& folder);
 
-  /** m28ai.v0099 */
+  /**
+   * m28ai.v0099
+   */
   [[nodiscard]] std::string M28Name(long long version);
-  /** The folder with the mod_info.lua somewhere in <folder>. */
+  /**
+   * The folder with the mod_info.lua somewhere in <folder>.
+   */
   [[nodiscard]] std::optional<fs::path> ModIn(const fs::path& folder);
 } // namespace scfa::replays

@@ -12,6 +12,7 @@
 #include <crtdbg.h>
 #include <csignal>
 #include <dbghelp.h>
+#include <psapi.h>
 
 #include <atomic>
 #include <cstdarg>
@@ -24,6 +25,7 @@
 #include "scfa/core/diagnostics/CrashHooks.h"
 #include "scfa/core/diagnostics/CrashReport.h"
 #include "scfa/core/diagnostics/FirstUseText.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 
 namespace scfa::diag
 {
@@ -118,8 +120,38 @@ namespace scfa::diag
   // before any unwinding, so the frames above it are the real ones.
   // ---------------------------------------------------------------------
 
+  namespace
+  {
+    /**
+     * Whether the program may still take what dbghelp takes for its symbols: 68 MB for the first name in our program,
+     * 124 MB after a hundred. dbghelp ends the program when it runs out of memory.
+     */
+    bool RoomForSymbols() noexcept
+    {
+      constexpr DWORDLONG kNeeded = DWORDLONG{160} << 20;
+      MEMORYSTATUSEX left{};
+      left.dwLength = sizeof(left);
+      if (::GlobalMemoryStatusEx(&left) == FALSE || left.ullAvailPageFile < kNeeded || left.ullAvailVirtual < kNeeded) {
+        return false;
+      }
+      // The system's answer leaves out a limit that whoever started the program set for it.
+      JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit{};
+      PROCESS_MEMORY_COUNTERS_EX taken{};
+      return ::QueryInformationJobObject(nullptr, JobObjectExtendedLimitInformation, &limit, sizeof(limit), nullptr) ==
+        FALSE ||
+        (limit.BasicLimitInformation.LimitFlags & JOB_OBJECT_LIMIT_PROCESS_MEMORY) == 0 ||
+        ::K32GetProcessMemoryInfo(
+          ::GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&taken), sizeof(taken)
+        ) == FALSE ||
+        taken.PrivateUsage + kNeeded <= limit.ProcessMemoryLimit;
+    }
+  } // namespace
+
   bool DiagSymbolsReady()
   {
+    if (!RoomForSymbols()) {
+      return false; // asked each time: the symbols of a module are loaded at the first address in it
+    }
     // Asked for by any thread and by crash handlers, so nobody waits for the one that loads the symbols: until they
     // are in, the others get "no" and name an address by its module and offset. dbghelp takes one call at a time.
     enum : int
@@ -276,12 +308,14 @@ namespace scfa::diag
 
     void DiagTerminateHandler()
     {
+      (void)scfa::BeginTheEnd();
       DiagLine("[CRTDIAG] std::terminate (uncaught exception or noexcept violation)");
       DiagLogStack("terminate");
       // The full fatal path: report, dump, dialog. After the dialog closes,
       // let the CRT's own terminate run so behaviour is unchanged.
       CrashReportContext reportContext{};
-      reportContext.reason = "std::terminate (uncaught exception or noexcept violation)";
+      const char* const refusal = scfa::RefusalThatEnds();
+      reportContext.reason = refusal != nullptr ? refusal : "std::terminate (uncaught exception or noexcept violation)";
       HandleFatalPath(reportContext);
       (void)std::signal(SIGABRT, SIG_DFL);
       std::abort();
@@ -296,10 +330,14 @@ namespace scfa::diag
       HandleFatalPath(reportContext);
     }
 
-    /// SCFA_LOGTHROW is set. Read before the handler that asks for it is installed.
+    /**
+     * SCFA_LOGTHROW is set. Read before the handler that asks for it is installed.
+     */
     std::atomic<bool> gLogThrows{false};
 
-    /// Whether one more may be logged of the `limit` that `logged` counts.
+    /**
+     * Whether one more may be logged of the `limit` that `logged` counts.
+     */
     bool TakeFromBudget(
       std::atomic<int>& logged,
       const int limit
@@ -308,8 +346,10 @@ namespace scfa::diag
       return logged.load(std::memory_order_relaxed) < limit && logged.fetch_add(1, std::memory_order_relaxed) < limit;
     }
 
-    // First-chance, log-only. Always continues the search, so the debugger still
-    // receives every exception exactly as before.
+    /**
+     * First-chance, log-only. Always continues the search, so the debugger still
+     * receives every exception exactly as before.
+     */
     LONG CALLBACK DiagVectoredHandler(
       EXCEPTION_POINTERS* const info
     )

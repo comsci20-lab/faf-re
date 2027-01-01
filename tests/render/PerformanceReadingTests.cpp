@@ -20,7 +20,9 @@ namespace
 
   constexpr std::uint64_t kGigabyte = 1024ull * 1024ull * 1024ull;
 
-  /** `count` frames of `ms` each, one after the other from `at` on. Returns when the last one was presented. */
+  /**
+   * `count` frames of `ms` each, one after the other from `at` on. Returns when the last one was presented.
+   */
   double Play(
     History& history,
     double at,
@@ -210,7 +212,9 @@ namespace
     }
   }
 
-  /** Everything the panel can show, so that a word without its row in the document is found. */
+  /**
+   * Everything the panel can show, so that a word without its row in the document is found.
+   */
   Reading Full()
   {
     Reading reading;
@@ -412,8 +416,9 @@ namespace
     EXPECT_EQ(free.target, 0.0) << "nobody has set a line";
   }
 
-  // A game at 1.5 times its speed, with a step of 20 ms every tenth of a second, until `now`; a pause makes no steps.
-  /** A second of equal frames, and a card that worked for `gpuMs` in each. */
+  /**
+   * A second of equal frames, and a card that worked for `gpuMs` in each.
+   */
   Reading ReadFrames(
     const Frame& like,
     const double gpuMs
@@ -502,6 +507,9 @@ namespace
     EXPECT_NEAR(reading.longestMs, 10.0, 1e-3);
   }
 
+  /**
+   * A game at 1.5 times its speed, with a step of 20 ms every tenth of a second, until `now`; a pause makes no steps.
+   */
   struct TestGame
   {
     History history;
@@ -879,6 +887,13 @@ namespace
     EXPECT_EQ(far->whole, "relay, 0.0 % lost");
     EXPECT_EQ(near->state, State::VeryLow) << "a short way that loses packets is a bad one";
     EXPECT_EQ(Find(rows, "Longest ping")->number, "200");
+    // A link over Steam says so, also where Steam relays it, and before its first packets were counted.
+    reading.scene.players[1].steam = true;
+    reading.scene.players[2].steam = true;
+    reading.scene.players[2].lossPercent = -1.0;
+    const std::vector<Row> overSteam = BuildRows(reading, Page::Network);
+    EXPECT_EQ(Find(overSteam, "Near")->whole, "Steam, 5.0 % lost");
+    EXPECT_EQ(Find(overSteam, "Far")->whole, "Steam");
     const Row* const graph = Find(rows, "Last 10 s");
     ASSERT_NE(graph, nullptr);
     EXPECT_EQ(graph->graph->columns[2].state, State::VeryLow);
@@ -890,7 +905,9 @@ namespace
     EXPECT_EQ(Find(served, "Packet loss")->number, "0.2");
   }
 
-  /** `count` processors of one speed and cache, each with the name when the system has one. */
+  /**
+   * `count` processors of one speed and cache, each with the name when the system has one.
+   */
   void Put(
     std::vector<platform::processors::Traits>& into,
     const std::size_t count,
@@ -902,7 +919,9 @@ namespace
     into.insert(into.end(), count, {.speed = speed, .cache = megabytes * 1024 * 1024, .name = name});
   }
 
-  /** "Performance 8, Efficiency 16". */
+  /**
+   * "Performance 8, Efficiency 16".
+   */
   [[nodiscard]] std::string Sorted(
     const std::vector<platform::processors::Traits>& traits
   )
@@ -914,7 +933,9 @@ namespace
     return text;
   }
 
-  // Shapes of processors, not readings of real ones: classes on Windows, clocks or capacities on Linux, names on macOS.
+  /**
+   * Shapes of processors, not readings of real ones: classes on Windows, clocks or capacities on Linux, names on macOS.
+   */
   TEST(
     Processors,
     EveryShapeOfProcessorHasItsKinds

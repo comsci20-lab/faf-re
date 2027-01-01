@@ -21,7 +21,9 @@ namespace scfa::editor
 {
   namespace
   {
-    /** Splits ImGui's format at its number: the name before it, the number and what follows it. */
+    /**
+     * Splits ImGui's format at its number: the name before it, the number and what follows it.
+     */
     void SplitFormat(
       const char* const format,
       std::string& name,
@@ -61,7 +63,9 @@ namespace scfa::editor
       value = p;
     }
 
-    /** The share of the track a value fills (logarithmic when asked). */
+    /**
+     * The share of the track a value fills (logarithmic when asked).
+     */
     [[nodiscard]] float Share(
       const double value,
       const double min,

@@ -70,7 +70,7 @@ It clones that release beside this checkout (`../scfa-re-<tag>`) and builds it w
 
 Open **Forged Alliance (scfa-re)** from Applications, Launchpad or Spotlight. The first time:
 
-1. It looks for Forged Alliance: in FAF's settings, `~/Games/scfa/ForgedAlliance`, Steam, and Steam or GOG inside a CrossOver or Whisky bottle. When it finds none, it asks for the folder that holds `gamedata`, `fonts` and `sounds`.
+1. It looks for Forged Alliance: in FAF's settings, `~/Games/scfa/ForgedAlliance`, Steam, and Steam or GOG inside a CrossOver or Whisky bottle. When it finds none, it asks: **Choose folder** takes the folder that holds `gamedata`, `fonts` and `sounds`, and **Download from Steam** [downloads the game](#getting-the-game-files).
 2. It asks to download FAF's game files (about 1 GB). Your browser opens FAF's sign-in page with a code filled in: sign in and approve it. A notification says when the download is done, and the game starts. The game keeps that sign-in for playing online.
 
 After that the app goes straight into the game, whose own launcher keeps FAF's game files up to date.
@@ -79,16 +79,32 @@ The first time you host a game **On my PC**, macOS may ask whether `server` may 
 
 During a match or a replay, Cmd+Q and **Quit** in the Dock ask first, as closing the window does. With the option **Quick Exit** none of them asks. Logging out, restarting or shutting down the Mac ends the game without a question.
 
+## Start a game from FAF Client
+
+If you use [FAF's Java client on Apple silicon](https://github.com/FAForever/downlords-faf-client/tree/develop/scripts/mac), it can start the native app for a **FAF** custom game. Follow the client's guide to build and start the Java client. Skip the Wine setup and use the settings below in place of the Wine commands.
+
+1. In FAF Client, open **Settings → Forged Alliance Forever**. Set **Game Location** to the original game folder (the one with `gamedata`), turn off **Relative Game Paths** and leave **Execution directory** empty.
+2. Choose **Java ICE Adapter**. Save your previous **Command Line Format for Executable** so you can restore it. Replace it with this line, including the quotes and `%s`. If the app is elsewhere, use its full path.
+
+   ```text
+   "/Applications/Forged Alliance (scfa-re).app/Contents/MacOS/ForgedAlliance" %s
+   ```
+
+3. Join a **FAF** game under **Custom Games**. Leave the client open until the game exits so it can save the replay.
+
+FAF replaces `%s` with the path to its own `ForgedAlliance.exe`. The [app](../../tools/release/macos/launcher.sh) uses that folder to find the game files FAF prepared. It runs the native game with FAF's log, [connection](../network/LEGACY_GPGNET.md) and replay settings. Opening the app from Finder still uses the app's own settings.
+
+The command applies to replays and other game types too. If the game type is not standard FAF, or the game version is missing from the [versions tested with replays](../../tools/parity-data/README.md) for this build, the app says so in a dialog and the game doesn't start. After a FAF update you may need a newer app. To go back, restore the previous command or clear the field if it was empty.
+
 ## Getting the game files
 
 The engine needs Forged Alliance's data: its `gamedata`, `fonts`, `sounds`, `movies` and `maps` folders. The game itself is for Windows, but only its data is used, so it just has to be on the Mac. `~/Games/scfa/ForgedAlliance` is found without asking.
 
 - **From a Windows PC:** copy the whole install folder, for example `C:\Program Files (x86)\Steam\steamapps\common\Supreme Commander Forged Alliance`.
-- **Steam, without a PC:** SteamCMD can download the Windows files; Forged Alliance is Steam app 9420. SteamCMD asks for your password and Steam Guard code itself: never put the password in the command.
+- **Steam, without a PC:** choose **Download from Steam** when the app asks for the game. It opens a Terminal window and downloads the game (about 8.5 GB) into `~/Games/scfa/ForgedAlliance` with a Steam account that owns it. Scan the QR code with Steam's phone app, or type your account's name, password and Steam Guard code. The sign-in goes only to Steam and isn't saved. An interrupted download goes on when you start it again. The same from Terminal:
 
   ```sh
-  brew install --cask steamcmd
-  steamcmd +@sSteamCmdForcePlatformType windows +force_install_dir ~/Games/scfa/ForgedAlliance +login YOUR_STEAM_NAME +app_update 9420 validate +quit
+  "/Applications/Forged Alliance (scfa-re).app/Contents/MacOS/scfa-re-setup" --steam
   ```
 
 - **GOG:** download the Windows offline installer from your GOG library and unpack it. If the files land one folder down, move them up so that `gamedata` sits directly in `ForgedAlliance`.

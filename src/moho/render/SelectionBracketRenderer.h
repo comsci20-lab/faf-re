@@ -90,6 +90,8 @@ namespace moho
    */
   void CoverWorldUi(CWldSession* session, const GeomCamera3& camera, float interpolationAlpha, ScreenCover& cover);
 
-  /** Empties the process-global `sSelectionBrackets` weak-set in place. */
+  /**
+   * Empties the process-global `sSelectionBrackets` weak-set in place.
+   */
   void ClearSelectionBrackets();
 } // namespace moho

@@ -23,7 +23,9 @@ namespace scfa::server
 {
   namespace
   {
-    // A stream message: type, 2 bytes of whole size, payload (moho/net/CMessage.h).
+    /**
+     * A stream message: type, 2 bytes of whole size, payload (moho/net/CMessage.h).
+     */
     constexpr std::size_t kCommandHeaderBytes = 3;
 
     [[nodiscard]] bool NamesIds(
@@ -34,7 +36,9 @@ namespace scfa::server
     }
   } // namespace
 
-  /** Decoder, translator and marshaller in a row: what comes out of the last goes on the seat being served. */
+  /**
+   * Decoder, translator and marshaller in a row: what comes out of the last goes on the seat being served.
+   */
   struct CSeatIntake::SDecoding
   {
     explicit SDecoding(
@@ -114,6 +118,15 @@ namespace scfa::server
     return true;
   }
 
+  bool CSeatIntake::AllTaken(
+    const std::int32_t uid
+  )
+  {
+    const std::scoped_lock lock(mLock);
+    const auto found = mSeats.find(uid);
+    return found == mSeats.end() || (found->second.waiting.empty() && found->second.taking == 0u);
+  }
+
   void CSeatIntake::Forget(
     const std::int32_t uid
   )
@@ -140,6 +153,9 @@ namespace scfa::server
     {
       const std::scoped_lock lock(mLock);
       for (auto& [uid, seat] : mSeats) {
+        if (seat.waiting.empty() || !seat.seat->TakesCommands()) {
+          continue;
+        }
         std::size_t count = 0;
         std::size_t bytes = 0;
         // The first always goes: a command may be as big as the limit.
@@ -150,6 +166,7 @@ namespace scfa::server
           mTaking.push_back(STaken{uid, &seat, std::move(seat.waiting.front())});
           seat.waiting.pop_front();
         }
+        seat.taking = count;
         mWaiting.fetch_sub(count, std::memory_order_relaxed);
       }
     }
@@ -197,6 +214,13 @@ namespace scfa::server
       case remote::net::ECommandAnswer::Dropped:
         ++mDropped;
         break;
+      }
+      if (decoding.answer != remote::net::ECommandAnswer::Applied) {
+        taken.seat->seat->SkipCommand();
+      }
+      {
+        const std::scoped_lock lock(mLock);
+        --taken.seat->taking;
       }
 
       std::vector<std::uint8_t> reply;

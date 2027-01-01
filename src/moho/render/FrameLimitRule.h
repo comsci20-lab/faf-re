@@ -9,19 +9,25 @@
 #include <cstdio>
 #include <string>
 
-// Added in our engine implementation (issues #962, #1186): which frame rate limit a setting means on a display. Numbers
-// alone, so tests/render/FrameLimitTests.cpp holds it without a window.
+/**
+ * Added in our engine implementation (issues #962, #1186): which frame rate limit a setting means on a display. Numbers
+ * alone, so tests/render/FrameLimitTests.cpp holds it without a window.
+ */
 namespace moho::framelimit
 {
-  /// The levels of ren_FpsLimit, which consoles and scripts hold, so a number keeps its meaning: 1 to 8 are fixed
-  /// limits, the next four parts of the display's rate, and 13 a fixed limit that came later.
+  /**
+   * The levels of ren_FpsLimit, which consoles and scripts hold, so a number keeps its meaning: 1 to 8 are fixed
+   * limits, the next four parts of the display's rate, and 13 a fixed limit that came later.
+   */
   inline constexpr std::array<float, 9> kLevelFps{0.0f, 30.0f, 60.0f, 90.0f, 120.0f, 144.0f, 165.0f, 200.0f, 240.0f};
   inline constexpr int kDisplayRate = 9; ///< 9: the whole rate, 10: a half, 11: a third, 12: a quarter
   inline constexpr int kQuarterOfDisplay = 12;
   inline constexpr int k100Fps = 13;
   inline constexpr int kUnlimited = -1; ///< no limit at all; 0 leaves the shortest frame to sc_FrameTimeClamp
 
-  /** The limit of a level on a display of `displayHz` (0: not known), in frames per second; 0 = none. */
+  /**
+   * The limit of a level on a display of `displayHz` (0: not known), in frames per second; 0 = none.
+   */
   [[nodiscard]] inline float LimitOf(
     const int level,
     const double displayHz
@@ -35,6 +41,36 @@ namespace moho::framelimit
       return 100.0f;
     }
     return level > 0 && level < kDisplayRate ? kLevelFps[static_cast<std::size_t>(level)] : 0.0f;
+  }
+
+  /**
+   * The fixed limit alone: a valid `maxFps`, else a level that is no part of the display's rate; 0 = none.
+   */
+  [[nodiscard]] inline float FixedLimitOf(
+    const int level,
+    const float maxFps
+  ) noexcept
+  {
+    if (maxFps > 0.0f && std::isfinite(maxFps)) {
+      return std::min(maxFps, 10000.0f);
+    }
+    return LimitOf(level, 0.0);
+  }
+
+  /**
+   * The fixed limit to tell, or none while the phone saves power or a benchmark runs: neither tells a rate to keep.
+   */
+  [[nodiscard]] inline float FixedLimitOf(
+    const int level,
+    const float maxFps,
+    const bool savesBattery,
+    const bool benchmarkRuns
+  ) noexcept
+  {
+    if (savesBattery || benchmarkRuns) {
+      return 0.0f;
+    }
+    return FixedLimitOf(level, maxFps);
   }
 
   /**
@@ -65,7 +101,9 @@ namespace moho::framelimit
     return unlimited && !vsync ? 0.0f : clampMs;
   }
 
-  /** The number behind "Display's rate" and its parts: " (165)", " (82.5)"; empty when the rate is not known. */
+  /**
+   * The number behind "Display's rate" and its parts: " (165)", " (82.5)"; empty when the rate is not known.
+   */
   [[nodiscard]] inline std::string RateText(
     const double displayHz,
     const int part

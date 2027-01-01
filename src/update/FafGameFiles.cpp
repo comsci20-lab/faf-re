@@ -39,7 +39,9 @@ namespace scfa::update
       return text;
     }
 
-    /** Feeds `path`'s bytes to `update`; false when it can't be read. */
+    /**
+     * Feeds `path`'s bytes to `update`; false when it can't be read.
+     */
     template <class Update>
     bool ReadInPieces(
       const std::filesystem::path& path,
@@ -97,7 +99,9 @@ namespace scfa::update
       return out;
     }
 
-    /** The text's lines, a "\r\n" ending read as "\n". */
+    /**
+     * The text's lines, a "\r\n" ending read as "\n".
+     */
     std::vector<std::string_view> Lines(
       const std::string_view text
     )

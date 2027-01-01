@@ -16,16 +16,20 @@
 
 namespace scfa::netlink
 {
-  // Sends the delayed copies of issue #235 for every link: one thread, a queue ordered by due time. Close cancels a
-  // link's copies, waits for a send in progress and takes no more of them, so no copy outlives its link. Added in our
-  // engine implementation.
+  /**
+   * Sends the delayed copies of issue #235 for every link: one thread, a queue ordered by due time. Close cancels a
+   * link's copies, waits for a send in progress and takes no more of them, so no copy outlives its link. Added in our
+   * engine implementation.
+   */
   class DelayedSender
   {
   public:
     using Clock = std::chrono::steady_clock;
     using Send = std::function<void(const std::string&)>;
 
-    // Whose copies they are: each link has one.
+    /**
+     * Whose copies they are: each link has one.
+     */
     class Owner
     {
       friend class DelayedSender;
@@ -36,7 +40,9 @@ namespace scfa::netlink
     DelayedSender(const DelayedSender&) = delete;
     DelayedSender& operator=(const DelayedSender&) = delete;
 
-    // Does nothing once the owner is closed: a library's thread or a send at work can still come here while Close runs.
+    /**
+     * Does nothing once the owner is closed: a library's thread or a send at work can still come here while Close runs.
+     */
     void Schedule(
       const Owner& owner,
       const Clock::time_point due,
@@ -79,7 +85,9 @@ namespace scfa::netlink
       });
     }
 
-    // For good, at the end of the program: what still waits is not sent.
+    /**
+     * For good, at the end of the program: what still waits is not sent.
+     */
     void Stop()
     {
       {

@@ -150,7 +150,7 @@ namespace moho::perfpanel
     Keys(scene.Get("ticks")[0], {"ageSeconds", "tickMs"});
     Keys(
       scene.Get("players")[0],
-      {"name", "speedRatio", "here", "pingMs", "lossPercent", "relayed", "stepsBehind", "resends"}
+      {"name", "speedRatio", "here", "pingMs", "lossPercent", "relayed", "steam", "stepsBehind", "resends"}
     );
     Keys(scene.Get("kinds")[0], {"name", "members"});
     const auto& net = scene.Get("net");

@@ -182,7 +182,7 @@ namespace
     const char* cursor = start;
     float clippedAdvance = 0.0f;
     while (cursor != nullptr) {
-      wchar_t decoded = 0;
+      char32_t decoded = 0;
       const char* const next = scfa::STR_DecodeUtf8Char(cursor, decoded);
       clippedAdvance += font->GetCharAdvance(decoded);
       const float dynamicWidth = edit->Layout(moho::CMauiControl::kLayoutWidth);
@@ -240,7 +240,7 @@ namespace
       while (true) {
         const char* const previous = scfa::STR_PreviousUtf8Char(threshold, start);
 
-        wchar_t decoded = 0;
+        char32_t decoded = 0;
         const char* const next = scfa::STR_DecodeUtf8Char(previous, decoded);
         clippedAdvance += edit->mFont->GetCharAdvance(decoded);
         const float dynamicWidth = edit->Layout(moho::CMauiControl::kLayoutWidth);
@@ -1984,7 +1984,9 @@ void moho::MAUI_UpdateTyping(
 
 namespace moho
 {
-  // Added in our engine implementation.
+  /**
+   * Added in our engine implementation.
+   */
   bool ui_CaretApart = true;
 
   TConVar<bool> gTConVar_ui_CaretApart(
@@ -2170,15 +2172,15 @@ bool moho::CMauiEdit::EscPressed()
 }
 
 /**
- * Types one character: builds the two-wide-character buffer `{ch, 0}`, converts it to UTF-8 and hands it to
- * `ReplaceSelection`, which drops the current selection and inserts the text in its place.
+ * Types one character: `ReplaceSelection` drops the current selection and inserts the character's UTF-8 in its place.
  */
 void moho::CMauiEdit::InsertChar(
-  const wchar_t character
+  const char32_t character
 )
 {
-  const wchar_t characterBuffer[2] = {character, L'\0'};
-  ReplaceSelection(scfa::STR_WideToUtf8(characterBuffer));
+  char text[5]{};
+  scfa::STR_EncodeUtf8Char(text, character, text + 4);
+  ReplaceSelection(text);
 }
 
 /**
@@ -2514,7 +2516,9 @@ void moho::CMauiEdit::HandleClickEvent(
   SetCaretPosition(selectionEnd);
 }
 
-/** IMauiDragger slot 1: maps the current mouse X to the nearest character index in the clipped text. */
+/**
+ * IMauiDragger slot 1: maps the current mouse X to the nearest character index in the clipped text.
+ */
 void moho::CMauiEdit::DragMove(
   const SMauiEventData* const eventData
 )
@@ -2559,7 +2563,7 @@ void moho::CMauiEdit::HandleKeyEvent(
   // Added in our engine implementation: letters whose number is also a special key's, and letters typed with AltGr.
   if (MAUI_TypesCharacter(*eventData)) {
     if (!RunScriptOnCharPressedThunk(this, keyCode)) {
-      InsertChar(static_cast<wchar_t>(keyCode));
+      InsertChar(static_cast<char32_t>(keyCode));
     }
     return;
   }
@@ -2591,7 +2595,7 @@ void moho::CMauiEdit::HandleKeyEvent(
       // Script gets first refusal on the character; returning true means it
       // handled the key itself and nothing is typed.
       if (!RunScriptOnCharPressedThunk(this, keyCode)) {
-        InsertChar(static_cast<wchar_t>(static_cast<std::uint16_t>(keyCode)));
+        InsertChar(static_cast<char32_t>(keyCode));
       }
       return;
     }

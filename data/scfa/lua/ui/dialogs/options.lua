@@ -67,6 +67,13 @@ do
         end
     end
 
+    --- Closes FAF's dialog as its Cancel button does, when it is open (hud/editor.lua).
+    function ScfaCancel()
+        if dialog and not IsDestroyed(dialog) and dialog.cancelBtn then
+            dialog.cancelBtn:OnClick()
+        end
+    end
+
     function CreateDialog(over, exitBehavior)
         if over then
             local ok, opened = pcall(function()

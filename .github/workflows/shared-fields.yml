@@ -42,3 +42,5 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/tools
       - run: cmake -P cmake/gates/Check.cmake shared-fields
+      # The form of new that hides a refusal (issue #1415): format-check.yml reads only what a pull request changes.
+      - run: cmake -P cmake/gates/Check.cmake nothrow-new

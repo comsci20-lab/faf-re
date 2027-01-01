@@ -16,7 +16,9 @@
 
 namespace scfa::headless
 {
-  /** A step's beats, from the script's `PROBE STEP` and `PROBE END` lines; -1 for a line not logged yet. */
+  /**
+   * A step's beats, from the script's `PROBE STEP` and `PROBE END` lines; -1 for a line not logged yet.
+   */
   struct SProbeStepMark
   {
     int begin = -1;
@@ -35,7 +37,9 @@ namespace scfa::headless
     std::vector<std::pair<std::uint32_t, double>> regular; // beat, ms: the beats without a collection
   };
 
-  /** A beat's collection, or the mean of its collections when it ran two. */
+  /**
+   * A beat's collection, or the mean of its collections when it ran two.
+   */
   struct SProbeCollection
   {
     std::uint32_t beat = 0;
@@ -45,24 +49,38 @@ namespace scfa::headless
     double dispatchMs = 0.0;
   };
 
-  /** The steps and collections a run measured. */
+  /**
+   * The steps and collections a run measured.
+   */
   struct SProbeParts
   {
     std::vector<SProbeStepResult> steps; // in step order from the baseline
     std::vector<SProbeCollection> collections;
   };
 
-  /** Beats left out at each end of a step, as probe.py. */
+  /**
+   * Beats left out at each end of a step, as probe.py.
+   */
   inline constexpr int kSimProbeTrim = 2;
-  /** A step the time limit cut short counts with at least this many regular beats, half a whole step's. */
+  /**
+   * A step the time limit cut short counts with at least this many regular beats, half a whole step's.
+   */
   inline constexpr std::size_t kSimProbePartialBeats = 40;
-  /** The probe ends after this long: what it measured by then is the curve. */
+  /**
+   * The probe ends after this long: what it measured by then is the curve.
+   */
   inline constexpr double kSimProbeLimitSeconds = 60.0;
-  /** The least a curve needs: the baseline and two load steps. */
+  /**
+   * The least a curve needs: the baseline and two load steps.
+   */
   inline constexpr std::size_t kSimProbeMinSteps = 3;
-  /** A step whose halves differ by more than this from what its workload explains is measured again. */
+  /**
+   * A step whose halves differ by more than this from what its workload explains is measured again.
+   */
   inline constexpr double kSimProbeHalvesLimit = 0.15;
-  /** Beats shorter than this are too close to the timer's and the system's own noise for that. */
+  /**
+   * Beats shorter than this are too close to the timer's and the system's own noise for that.
+   */
   inline constexpr double kSimProbeHalvesMinMs = 2.0;
 
   /**
@@ -78,7 +96,9 @@ namespace scfa::headless
    */
   [[nodiscard]] double PROBE_HalvesDifference(const SProbeStepResult& step);
 
-  /** The steps to measure again: whole ones whose halves differ by more than kSimProbeHalvesLimit. */
+  /**
+   * The steps to measure again: whole ones whose halves differ by more than kSimProbeHalvesLimit.
+   */
   [[nodiscard]] std::vector<int> PROBE_DisturbedSteps(const SProbeParts& parts);
 
   /**
@@ -94,6 +114,8 @@ namespace scfa::headless
    */
   [[nodiscard]] SProbeParts PROBE_Repaired(SProbeParts first, const SProbeParts& second);
 
-  /** Least squares G(H) = c + k H over the collections' times and heaps: { c, k }; { 0, 0 } without any. */
+  /**
+   * Least squares G(H) = c + k H over the collections' times and heaps: { c, k }; { 0, 0 } without any.
+   */
   [[nodiscard]] std::pair<double, double> PROBE_CollectionLine(const std::vector<SProbeCollection>& collections);
 } // namespace scfa::headless

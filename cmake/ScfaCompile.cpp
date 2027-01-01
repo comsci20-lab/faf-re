@@ -66,8 +66,10 @@ namespace
     return text;
   }
 
-  /** One word of a command line, as programs take it apart again:
-   * https://learn.microsoft.com/cpp/c-language/parsing-c-command-line-arguments */
+  /**
+   * One word of a command line, as programs take it apart again:
+   * https://learn.microsoft.com/cpp/c-language/parsing-c-command-line-arguments
+   */
   std::string Quoted(
     const std::string& word
   )
@@ -111,7 +113,9 @@ namespace
     return true;
   }
 
-  /** How many bytes came; 0 at the end, and after a fault, which <whole> tells. */
+  /**
+   * How many bytes came; 0 at the end, and after a fault, which <whole> tells.
+   */
   std::size_t ReadSome(
     Handle from,
     std::vector<char>& into,
@@ -152,9 +156,11 @@ namespace
     SetEnvironmentVariableW(Wide(name).c_str(), Wide(value).c_str());
   }
 
-  /** <path> as Windows takes it when it is longer than 260 letters: whole, and with this mark. clang does the same, so
+  /**
+   * <path> as Windows takes it when it is longer than 260 letters: whole, and with this mark. clang does the same, so
    * a name that it finds can be looked at here too:
-   * https://github.com/llvm/llvm-project/blob/llvmorg-22.1.7/llvm/lib/Support/Windows/Path.inc#L86-L143 */
+   * https://github.com/llvm/llvm-project/blob/llvmorg-22.1.7/llvm/lib/Support/Windows/Path.inc#L86-L143
+   */
   std::wstring Extended(
     const std::string& path
   )
@@ -201,7 +207,9 @@ namespace
     return true;
   }
 
-  /** How many bytes came; 0 at the end, and after a fault, which <whole> tells. */
+  /**
+   * How many bytes came; 0 at the end, and after a fault, which <whole> tells.
+   */
   std::size_t ReadSome(
     Handle from,
     std::vector<char>& into,
@@ -255,7 +263,9 @@ namespace
     All,  // one pipe for both
   };
 
-  /** A program that runs. Its pipes are closed with it. */
+  /**
+   * A program that runs. Its pipes are closed with it.
+   */
   class Program
   {
   public:
@@ -285,7 +295,9 @@ namespace
       }
     }
 
-    /** Hands on all that the program prints. */
+    /**
+     * Hands on all that the program prints.
+     */
     void ReadAll(
       const Take& take
     )
@@ -296,7 +308,9 @@ namespace
       }
     }
 
-    /** Its status when it ended, or 1 when it did not start or a signal ended it. */
+    /**
+     * Its status when it ended, or 1 when it did not start or a signal ended it.
+     */
     int Wait();
 
   private:
@@ -426,7 +440,9 @@ namespace
   }
 #endif
 
-  /** The state of <path>. A folder is no file here. */
+  /**
+   * The state of <path>. A folder is no file here.
+   */
   FileState StateOfEntry(
     const std::string& path,
     bool folder

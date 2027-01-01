@@ -35,10 +35,14 @@ final class Exits {
         """;
     private static final String TIME = "yyyy-MM-dd HH:mm:ss"; // as in scfa_diag.log
     private static final int MAX_TRACE_BYTES = 4 * 1024 * 1024;
-    /** The note's end for a process that KeepRunning ended for the player. */
+    /**
+     * The note's end for a process that KeepRunning ended for the player.
+     */
     private static final String SWIPED_AWAY = ", swiped away";
 
-    /** What Android keeps with this process, first set on the engine's thread. */
+    /**
+     * What Android keeps with this process, first set on the engine's thread.
+     */
     private static volatile String sNote = "";
 
     private Exits() {}
@@ -57,7 +61,9 @@ final class Exits {
         note(context, "game " + version + ", started " + format(TIME, System.currentTimeMillis()));
     }
 
-    /** Just before KeepRunning ends the process of an app the player swiped away: for Android that is a kill like any. */
+    /**
+     * Just before KeepRunning ends the process of an app the player swiped away: for Android that is a kill like any.
+     */
     static void noteSwipedAway(Context context) {
         note(context, sNote + SWIPED_AWAY);
     }
@@ -154,7 +160,9 @@ final class Exits {
         };
     }
 
-    /** An end by a signal, by Linux's numbers, the same on every processor Android runs on. */
+    /**
+     * An end by a signal, by Linux's numbers, the same on every processor Android runs on.
+     */
     private static String signal(int signal) {
         String crash = switch (signal) {
             case 4 -> "SIGILL";

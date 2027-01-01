@@ -385,8 +385,10 @@ namespace moho
     }
   }
 
-  // moho::IArmy::IsAlly is shadowed on CArmyImpl by the same-named cached-flag data
-  // member, so replicate the ally-bitset membership test.
+  /**
+   * moho::IArmy::IsAlly is shadowed on CArmyImpl by the same-named cached-flag data
+   * member, so replicate the ally-bitset membership test.
+   */
   [[nodiscard]] bool ArmyIsAlly(
     const CArmyImpl* const army,
     const std::uint32_t armyIndex
@@ -415,7 +417,9 @@ namespace moho
     return sphere.Radius >= length;
   }
 
-  /// Whether `damage` reaches `shield` from outside of it. Runs no script and changes nothing.
+  /**
+   * Whether `damage` reaches `shield` from outside of it. Runs no script and changes nothing.
+   */
   [[nodiscard]] bool DamageReachesShield(
     const CDamage& damage,
     const Shield* const shield

@@ -40,7 +40,9 @@ namespace scfa::netlink
     std::string bindAddress;
   };
 
-  // True for a signal of this channel, false for a CandidatesMessage.
+  /**
+   * True for a signal of this channel, false for a CandidatesMessage.
+   */
   bool IsWebRtcSignal(const std::string& json);
 
   /**
@@ -52,8 +54,10 @@ namespace scfa::netlink
   class WebRtcChannel
   {
   public:
-    // `placeThisThread` is the engine's placer (netlink/ThreadPlacer.h), called once on each libdatachannel
-    // thread at its first callback here. Empty: nothing is placed.
+    /**
+     * `placeThisThread` is the engine's placer (netlink/ThreadPlacer.h), called once on each libdatachannel
+     * thread at its first callback here. Empty: nothing is placed.
+     */
     WebRtcChannel(
       WebRtcOptions options,
       std::function<void(const std::uint8_t*, std::size_t)> onData,
@@ -64,22 +68,32 @@ namespace scfa::netlink
     WebRtcChannel(const WebRtcChannel&) = delete;
     WebRtcChannel& operator=(const WebRtcChannel&) = delete;
 
-    // The offerer creates the channel and its offer; the answerer waits.
+    /**
+     * The offerer creates the channel and its offer; the answerer waits.
+     */
     void Start();
-    // A signal from the peer (IsWebRtcSignal).
+    /**
+     * A signal from the peer (IsWebRtcSignal).
+     */
     void OnSignal(const std::string& json);
-    // Signals for the peer since the last call.
+    /**
+     * Signals for the peer since the last call.
+     */
     std::vector<std::string> TakeSignals();
     bool IsOpen() const
     {
       return mOpen.load();
     }
-    // Whether it gave up (closed or failed); Link then stays on ICE.
+    /**
+     * Whether it gave up (closed or failed); Link then stays on ICE.
+     */
     bool HasFailed() const
     {
       return mFailed.load();
     }
-    // One game datagram; false when the channel is not open.
+    /**
+     * One game datagram; false when the channel is not open.
+     */
     bool Send(const void* data, std::size_t size);
     void Close();
 

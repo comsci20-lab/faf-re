@@ -19,7 +19,9 @@ namespace
   constexpr float kRed[4] = {1.0f, 0.0f, 0.0f, 1.0f};
   constexpr float kBlue[4] = {0.0f, 0.0f, 1.0f, 1.0f};
 
-  /** A group of rings (center x, z, inner and outer radius) with bands `band` thick, as the renderer makes them. */
+  /**
+   * A group of rings (center x, z, inner and outer radius) with bands `band` thick, as the renderer makes them.
+   */
   void Add(
     RangeField& field,
     const std::vector<SRangeExtractionPayload>& rings,
@@ -39,7 +41,9 @@ namespace
     field.AddGroup(fills, edges, color, keep);
   }
 
-  /** Points where the grid and every ring disagree, out of `count` spread over `bounds`. */
+  /**
+   * Points where the grid and every ring disagree, out of `count` spread over `bounds`.
+   */
   int Mismatches(
     const RangeField& field,
     const moho::RangeFieldBounds& bounds,

@@ -13,13 +13,15 @@
 #include "HullFoot.h"
 #include "WaterSimParams.h"
 
-// What a body has done to the water between two frames, as the change of the volume it takes up in every bin of the
-// world (HullFoot.h). Pure functions on plain numbers (no engine types), so the headless lab can drive it too.
-//
-// A body keeps its volume in a bin while it sits still (no change, no wave). A body that moves into a bin raises the
-// water there (positive change: the bow wave, the splash of a crash), one that leaves a bin leaves a gap the water runs
-// into (negative change: the trough and the wash behind a stern). A body that is seen for the first time makes nothing
-// happen (a unit that comes into view is not a splash).
+/**
+ * What a body has done to the water between two frames, as the change of the volume it takes up in every bin of the
+ * world (HullFoot.h). Pure functions on plain numbers (no engine types), so the headless lab can drive it too.
+ *
+ * A body keeps its volume in a bin while it sits still (no change, no wave). A body that moves into a bin raises the
+ * water there (positive change: the bow wave, the splash of a crash), one that leaves a bin leaves a gap the water runs
+ * into (negative change: the trough and the wash behind a stern). A body that is seen for the first time makes nothing
+ * happen (a unit that comes into view is not a splash).
+ */
 namespace moho::water
 {
   constexpr float kBodyBin = 1.0f; // world units
@@ -32,8 +34,10 @@ namespace moho::water
     float volume = 0.0f; // world units cubed
   };
 
-  // A broad hull couples to deeper water than a narrow one. Use its shorter model span in world units so
-  // turning the ship doesn't change the response. These are visual tuning values for the half-unit wave grid.
+  /**
+   * A broad hull couples to deeper water than a narrow one. Use its shorter model span in world units so
+   * turning the ship doesn't change the response. These are visual tuning values for the half-unit wave grid.
+   */
   inline float WakeLayer(
     const HullFoot& foot,
     const float sx,
@@ -44,8 +48,10 @@ namespace moho::water
     return std::clamp(0.08f * beam, kMinWakeLayer, 0.32f);
   }
 
-  // Broad hulls already leave a wider trail. Ease only the extra wash above the bow's foam yield so the
-  // original wake particles can show through. The coefficient stays the same if a move spans several frames.
+  /**
+   * Broad hulls already leave a wider trail. Ease only the extra wash above the bow's foam yield so the
+   * original wake particles can show through. The coefficient stays the same if a move spans several frames.
+   */
   inline float WakeWashFoam(
     const HullFoot& foot,
     const float sx,
@@ -64,8 +70,10 @@ namespace moho::water
     return delta < 0.0f ? -wash * delta : kBodyBowFoam * delta;
   }
 
-  // The signed change of submerged volume already places the wave. Give both signs the same gain so a
-  // translating hull still puts back the water it displaces. Only the foam differs across the beam.
+  /**
+   * The signed change of submerged volume already places the wave. Give both signs the same gain so a
+   * translating hull still puts back the water it displaces. Only the foam differs across the beam.
+   */
   struct BodyWake
   {
     float push = 1.f;
@@ -80,8 +88,10 @@ namespace moho::water
     float forwardScale = 0.f;
     float entry = 0.f;
 
-    // The grid point is often just under the hull. Move its pressure out towards the wet edge,
-    // continuously across the keel, so even a narrow bow makes contact with the visible water.
+    /**
+     * The grid point is often just under the hull. Move its pressure out towards the wet edge,
+     * continuously across the keel, so even a narrow bow makes contact with the visible water.
+     */
     float Offset(
       const float x,
       const float z
@@ -95,8 +105,10 @@ namespace moho::water
       return side * std::clamp(edge, -reach, offset);
     }
 
-    // Only water actually taken up at the forward end of the hull can form a bow lip. A ship
-    // running into its own old wash does not brighten the water at its stern a second time.
+    /**
+     * Only water actually taken up at the forward end of the hull can form a bow lip. A ship
+     * running into its own old wash does not brighten the water at its stern a second time.
+     */
     float Contact(
       const float x,
       const float z,
@@ -162,8 +174,10 @@ namespace moho::water
     return wake;
   }
 
-  // A column one layer deep keeps its original weight. Thin edges gain influence and a deep keel approaches
-  // twice the layer smoothly. The footprint and its signed change still supply the direction and the shape.
+  /**
+   * A column one layer deep keeps its original weight. Thin edges gain influence and a deep keel approaches
+   * twice the layer smoothly. The footprint and its signed change still supply the direction and the shape.
+   */
   inline float WakeDraft(
     const float draft,
     const float layer
@@ -172,8 +186,10 @@ namespace moho::water
     return draft * (2.0f * layer) / (draft + layer);
   }
 
-  // The volume of a body in the bins of the world: every column of its footprint (HullFoot.h) is put where the pose of
-  // the body (`rotate(x, y, z, wx, wy, wz)` turns a model offset, already scaled, into a world offset) takes it.
+  /**
+   * The volume of a body in the bins of the world: every column of its footprint (HullFoot.h) is put where the pose of
+   * the body (`rotate(x, y, z, wx, wy, wz)` turns a model offset, already scaled, into a world offset) takes it.
+   */
   template <class Rotate>
   void BodyBins(
     const HullFoot& foot,
@@ -227,8 +243,10 @@ namespace moho::water
     }
   }
 
-  /// Everything that decides the bins of a body: where it stands, how it is turned and scaled, the level of the water
-  /// at its place and the shape its columns come from (`shape` is any pointer that is the same for the same shape).
+  /**
+   * Everything that decides the bins of a body: where it stands, how it is turned and scaled, the level of the water
+   * at its place and the shape its columns come from (`shape` is any pointer that is the same for the same shape).
+   */
   struct BodyPose
   {
     float values[11] = {};
@@ -248,8 +266,10 @@ namespace moho::water
     }
   };
 
-  // The current frame's movers only. If a change would straddle the end of the source buffer, start the next
-  // water step with that body. Match by identity because the camera can change the order of the mesh batches.
+  /**
+   * The current frame's movers only. If a change would straddle the end of the source buffer, start the next
+   * water step with that body. Match by identity because the camera can change the order of the mesh batches.
+   */
   struct BodyMove
   {
     const void* id;
@@ -317,9 +337,11 @@ namespace moho::water
     const void* resume_ = nullptr;
   };
 
-  // A moving hull can put hundreds of column contributions into only a few dozen neighbouring bins.
-  // Sum those in a small grid and read it in the same (z, x) order as the merge below. Keep sorting sparse
-  // footprints. Positions are signed and an unusually large model can span more than an int's range.
+  /**
+   * A moving hull can put hundreds of column contributions into only a few dozen neighbouring bins.
+   * Sum those in a small grid and read it in the same (z, x) order as the merge below. Keep sorting sparse
+   * footprints. Positions are signed and an unusually large model can span more than an int's range.
+   */
   inline bool MergeBodyGrid(
     const std::vector<BodyBin>& bins,
     std::vector<BodyBin>& merged
@@ -369,8 +391,10 @@ namespace moho::water
       ++frame_;
     }
 
-    // True when `id` was updated before and `pose` is exactly the pose of that update: its bins are what they were, so
-    // every delta an Update would find is zero and nothing is emitted.
+    /**
+     * True when `id` was updated before and `pose` is exactly the pose of that update: its bins are what they were, so
+     * every delta an Update would find is zero and nothing is emitted.
+     */
     bool Hold(
       const void* const id,
       const BodyPose& pose
@@ -386,8 +410,10 @@ namespace moho::water
       return true;
     }
 
-    // True when `id` was not seen last frame, or with another shape (it came into view, or changed its level of
-    // detail): nothing to emit, so only its pose is remembered and its bins are worked out when it moves (EarlierPose).
+    /**
+     * True when `id` was not seen last frame, or with another shape (it came into view, or changed its level of
+     * detail): nothing to emit, so only its pose is remembered and its bins are worked out when it moves (EarlierPose).
+     */
     bool SeeFirst(
       const void* const id,
       const BodyPose& pose
@@ -406,7 +432,9 @@ namespace moho::water
       return true;
     }
 
-    // The pose SeeFirst remembered while the bins of it were not worked out yet, else null.
+    /**
+     * The pose SeeFirst remembered while the bins of it were not worked out yet, else null.
+     */
     const BodyPose* EarlierPose(
       const void* const id
     ) const
@@ -415,7 +443,9 @@ namespace moho::water
       return found != bodies_.end() && found->second.known && !found->second.worked ? &found->second.pose : nullptr;
     }
 
-    // The pose the bins of the last Update of `id` were worked out from.
+    /**
+     * The pose the bins of the last Update of `id` were worked out from.
+     */
     void Remember(
       const void* const id,
       const BodyPose& pose
@@ -428,8 +458,10 @@ namespace moho::water
       }
     }
 
-    // `now` is the volume of the body in the bins it touches now (any order, bins may repeat). False defers
-    // the entire change without emitting anything or advancing the remembered volume.
+    /**
+     * `now` is the volume of the body in the bins it touches now (any order, bins may repeat). False defers
+     * the entire change without emitting anything or advancing the remembered volume.
+     */
     template <class Emit>
     bool Update(
       const void* const id,
@@ -512,7 +544,9 @@ namespace moho::water
       return true;
     }
 
-    // Forgets the bodies that were not updated this frame (out of view, hidden, away from the water).
+    /**
+     * Forgets the bodies that were not updated this frame (out of view, hidden, away from the water).
+     */
     void EndFrame()
     {
       for (auto it = bodies_.begin(); it != bodies_.end();) {

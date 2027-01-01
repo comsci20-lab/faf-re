@@ -93,7 +93,7 @@ local scfaFafPresetKey = 'fidelity_presets'
 local scfaFafPresetDropped = false
 -- render features that stay with the screen rows, each moved after the row named, in this order
 local scfaBasicOrder = { { 'fps_limit', 'vsync' }, { 'render_scale', 'fps_limit' },
-    { 'render_scale_fps', 'render_scale' } }
+    { 'render_scale_fps', 'render_scale' }, { 'render_scale_highest', 'render_scale_fps' } }
 local scfaBasicFeatures = {}
 for _, pair in scfaBasicOrder do
     scfaBasicFeatures[pair[1]] = pair[2]
@@ -105,7 +105,7 @@ local scfaVideoGroups = {
         'ambient_occlusion', 'ray_traced_ao_optin', 'ray_bounce_optin', 'atmosphere' } },
     { name = 'glow', keys = { 'hdr_bloom', 'bloom_render', 'bloom_intensity', 'bloom_wide_level', 'grade_on' } },
     { name = 'effects', keys = { 'dynamic_lights_optin', 'dynlights_quality', 'particle_quality', 'soft_particles',
-        'splat_stack', 'wreck_glow', 'hit_marks', 'shield_ripples', 'hidden_units' } },
+        'movement_dust', 'splat_stack', 'wreck_glow', 'hit_marks', 'shield_ripples', 'hidden_units' } },
     { name = 'shadows', keys = { 'shadow_quality', 'shadow_resolution', 'shadow_render_distance', 'shadow_filtering',
         'shadow_cascades', 'hill_shadows', 'cloud_shadows' } },
     { name = 'water', keys = { 'water_quality', 'water_reflections', 'ray_water_optin', 'water_detail',
@@ -359,7 +359,7 @@ do
                 end
             end
             if info.api ~= '' and info.api == syncedApi then
-                -- A state can say what it gives in the window as it is now (Render resolution's Default).
+                -- A state can say what it gives in the window as it is now (3D resolution's Default).
                 for _, feature in info.features do
                     local item = optionItemMap[feature.key]
                     if item and item.renderFeature and item.custom and item.custom.states then
@@ -591,7 +591,7 @@ do
                 return
             end
         end
-        -- FAF's Vertical Sync moves its Frametime row, which Frame Rate Limit replaced (options.lua)
+        -- FAF's Vertical Sync moves its Frametime row, which Frame rate limit replaced (options.lua)
         if optionKey == 'frametime' then
             return
         end
@@ -787,6 +787,12 @@ function ScfaTranslateRows(data)
                             own = nil
                         end
                         item.title = own or item.scfaOwnTitle
+                    end
+                    if item.type == 'button' and item.custom then
+                        item.scfaOwnText = item.scfaOwnText or item.custom.text
+                        local okLang, Lang = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+                        item.custom.text = okLang and type(Lang) == 'table' and Lang.T and Lang.T(item.scfaOwnText)
+                            or item.scfaOwnText
                     end
                     if item.key == 'selectedlanguage' then
                         item.scfaOwnTitle = item.scfaOwnTitle or item.title

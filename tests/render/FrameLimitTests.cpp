@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
-// Options > Video > Frame Rate Limit on displays of many rates (moho/render/FrameLimitRule.h, issues #962 and #1186).
+// Options > Video > Frame rate limit on displays of many rates (moho/render/FrameLimitRule.h, issues #962 and #1186).
 
 #include <cmath>
 #include <limits>

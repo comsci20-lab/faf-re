@@ -12,7 +12,9 @@ interface Label {
   name: string;
 }
 
-/** Null or without a login: the account was deleted. */
+/**
+ * Null or without a login: the account was deleted.
+ */
 type Actor = { login?: string; type?: string } | null;
 
 interface ChangedFile {
@@ -38,10 +40,30 @@ interface ListedPullRequest {
   labels: Label[];
 }
 
-/** One that was asked for by its number. */
+/**
+ * One that was asked for by its number.
+ */
 interface PullRequest extends ListedPullRequest {
   mergeable: boolean | null; // null: not worked out yet
   changed_files: number;
+}
+
+interface ListedIssue {
+  number: number;
+  title: string;
+}
+
+/**
+ * `conclusion` is null while it runs: https://docs.github.com/en/rest/actions/workflow-runs
+ */
+interface WorkflowRun {
+  id: number;
+  name: string;
+  event: string;
+  conclusion: string | null;
+  head_sha: string;
+  html_url: string;
+  created_at: string;
 }
 
 interface Comment {
@@ -74,6 +96,17 @@ interface GitHub {
       listLabelsOnIssue: Call<OfIssue & Page, Label[]>;
       addLabels: Call<OfIssue & { labels: string[] }, unknown>;
       removeLabel: Call<OfIssue & { name: string }, unknown>;
+      listForRepo: Call<Repo & Page & { state: string; creator: string }, ListedIssue[]>;
+      create: Call<Repo & { title: string; body: string; labels: string[] }, unknown>;
+      createComment: Call<OfIssue & { body: string }, unknown>;
+      update: Call<OfIssue & { body?: string; state?: string }, unknown>;
+    };
+    actions: {
+      listWorkflowRuns: Call<
+        Repo & Page & { workflow_id: string; branch: string; status: string },
+        { workflow_runs: WorkflowRun[] }
+      >;
+      listJobsForWorkflowRun: Call<Repo & Page & { run_id: number }, { name: string; conclusion: string | null }[]>;
     };
     repos: {
       compareCommitsWithBasehead: Call<Repo & { basehead: string }, { commits: Commit[] }>;
@@ -108,12 +141,20 @@ interface CommentContext {
   payload: { comment: { id: number } };
 }
 
+interface WorkflowRunContext {
+  eventName: 'workflow_run' | 'workflow_dispatch';
+  actor: string;
+  repo: Repo;
+}
+
 // ---- What actions/github-script hands to a script: https://github.com/actions/github-script ----
 
 interface Core {
   info(text: string): void;
   notice(text: string): void;
+  warning(text: string): void;
   setFailed(text: string): void;
+  setOutput(name: string, value: string): void;
   summary: Summary;
 }
 
@@ -133,16 +174,23 @@ interface Run<Context> {
 
 declare const __dirname: string;
 declare const console: { log(text: string): void; error(text: unknown): void };
-declare const process: { argv: string[]; exitCode?: number; exit(code: number): never };
+declare const process: {
+  argv: string[];
+  exitCode?: number;
+  exit(code: number): never;
+  cpuUsage(before?: { user: number; system: number }): { user: number; system: number };
+};
 declare function setTimeout(run: () => void, milliseconds: number): unknown;
 declare const module: { exports: any };
 declare const require: { (name: string): any; main: unknown };
 
 declare module 'fs' {
   export function readFileSync(file: string, encoding: 'utf8'): string;
+  export function readdirSync(folder: string, options: { recursive: true }): string[];
 }
 declare module 'path' {
   export function join(...parts: string[]): string;
+  export const posix: { join(...parts: string[]): string; dirname(file: string): string };
 }
 declare module 'child_process' {
   export function execFileSync(program: string, words: string[], options: { encoding: 'utf8' }): string;
@@ -151,6 +199,7 @@ declare module 'assert' {
   function assert(value: unknown, message?: string): asserts value;
   namespace assert {
     function strictEqual(actual: unknown, expected: unknown, message?: string): void;
+    function throws(run: () => unknown): void;
     function deepStrictEqual(actual: unknown, expected: unknown, message?: string): void;
   }
   export = assert;

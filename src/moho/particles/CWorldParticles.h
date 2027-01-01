@@ -58,14 +58,14 @@ namespace moho
     }
   };
 
-  /** The render-bucket map. */
+  /**
+   * The render-bucket map.
+   */
   using ParticleBucketMap = fa::map<SParticleBucketKey, SParticleRenderBucket*, ParticleBucketKeyLess>;
 
   /**
-   * Legacy tree-map header lane (`proxy + head + size`) used by world-trail
-   * bucket maps.
+   * Same ordering for the trail buckets.
    */
-  /** Same ordering for the trail buckets. */
   struct TrailBucketKeyLess
   {
     [[nodiscard]] static bool operator()(
@@ -84,8 +84,11 @@ namespace moho
   class CWorldParticles
   {
   public:
-    // The gather buffer can cover at most one copy of the large particle pool.
+    /**
+     * The default starts at FAF's size. Bound both its growth and one gathered copy of the live instances.
+     */
     static constexpr int kLargePooledParticleBufferCount = 4096;
+    static constexpr int kMaxPooledParticleBufferCount = 4 * kLargePooledParticleBufferCount;
     static constexpr int kParticleBufferCapacity = 200;
 
     /**
@@ -107,8 +110,8 @@ namespace moho
     void Init();
 
     /**
-     * Pops the next free particle buffer from `mAvailableParticleBuffers`, or
-     * returns `nullptr` when the pool is empty.
+     * Takes a free buffer, growing an exhausted default pool one buffer at a time.
+     * Returns nullptr at the limit or if growth fails.
      */
     [[nodiscard]] ParticleBuffer* AcquireParticleBuffer();
 
@@ -177,6 +180,12 @@ namespace moho
     void AddWaitingParticles(bool all);
 
     /**
+     * Added in our engine implementation (`wld_BeatAhead`): AddParticles for a batch whose particles are packed
+     * already. Each group goes to its bucket as one run, so its number of particles costs this thread nothing.
+     */
+    void AddPackedParticles(const SParticleBuffer& batch, const std::shared_ptr<const PackedParticles>& packed);
+
+    /**
      * Sets particle camera shader variables, optionally renders beams, then
      * renders particle buckets on the correct side of the water-surface gate.
      */
@@ -218,6 +227,16 @@ namespace moho
     friend void DestroyWorldParticlesSingleton();
 
     /**
+     * The render bucket of `particle`, made when there is none.
+     */
+    [[nodiscard]] SParticleRenderBucket& BucketOf(const SWorldParticle& particle);
+
+    /**
+     * Lets each group wait in its bucket, as one run.
+     */
+    void AddPackedGroups(const std::shared_ptr<const PackedParticles>& packed);
+
+    /**
      * Every pooled particle buffer and the subset not bound to a render work
      * item. Both list heads are bought by the member constructors (`_Buy_head`)
      * before the constructor body runs; `~CWorldParticles` tears them down
@@ -225,7 +244,9 @@ namespace moho
      */
     fa::list<ParticleBuffer*> mParticleBuffers;
     fa::list<ParticleBuffer*> mAvailableParticleBuffers;
-    /** Pooled trail-segment vertex buffers. */
+    /**
+     * Pooled trail-segment vertex buffers.
+     */
     fa::set<STrailSegmentBuffer*> mTrailSegmentPool;
 
     /**

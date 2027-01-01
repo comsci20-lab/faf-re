@@ -15,7 +15,9 @@
 
 namespace moho
 {
-  /** Pixels from left and top up to, not including, right and bottom. */
+  /**
+   * Pixels from left and top up to, not including, right and bottom.
+   */
   struct ScreenRect
   {
     int left = 0;
@@ -28,7 +30,9 @@ namespace moho
       return right <= left || bottom <= top;
     }
 
-    /** The smallest rectangle round both. */
+    /**
+     * The smallest rectangle round both.
+     */
     [[nodiscard]] ScreenRect With(
       const ScreenRect& other
     ) const noexcept
@@ -53,11 +57,14 @@ namespace moho
   class ScreenCover
   {
   public:
-    /** Room round the shapes, pixels: the temporal jitter, the half pixel of the older passes and rounding on the card.
+    /**
+     * Room round the shapes, pixels: the temporal jitter, the half pixel of the older passes and rounding on the card.
      */
     static constexpr int kRoom = 8;
 
-    /** `worldToClip` is the view-projection for row vectors, row by row; `eye` the camera's place. */
+    /**
+     * `worldToClip` is the view-projection for row vectors, row by row; `eye` the camera's place.
+     */
     ScreenCover(
       const float* const worldToClip,
       const float* const eye
@@ -79,7 +86,9 @@ namespace moho
       return mWhole;
     }
 
-    /** A flat convex polygon of up to four corners, in order round it. */
+    /**
+     * A flat convex polygon of up to four corners, in order round it.
+     */
     void AddPolygon(
       const float (*const corners)[3],
       const std::size_t count
@@ -92,7 +101,9 @@ namespace moho
       AddClipped(points, count);
     }
 
-    /** Everything inside a box along the world's axes. */
+    /**
+     * Everything inside a box along the world's axes.
+     */
     void AddBox(
       const float low[3],
       const float high[3]
@@ -126,7 +137,9 @@ namespace moho
       }
     }
 
-    /** Everything inside a ball. */
+    /**
+     * Everything inside a ball.
+     */
     void AddBall(
       const float middle[3],
       const float radius
@@ -166,7 +179,9 @@ namespace moho
       Include(high[0], high[1]);
     }
 
-    /** Four flat tiles, one at each of `places`, with the corners `offsets` from it (in order round the tile). */
+    /**
+     * Four flat tiles, one at each of `places`, with the corners `offsets` from it (in order round the tile).
+     */
     void AddTiles(
       const float places[4][3],
       const float offsets[4][3]
@@ -195,7 +210,9 @@ namespace moho
       }
     }
 
-    /** The pixels of a view at (`x`, `y`), `width` by `height`, that hold what was added; empty for nothing in view. */
+    /**
+     * The pixels of a view at (`x`, `y`), `width` by `height`, that hold what was added; empty for nothing in view.
+     */
     [[nodiscard]] ScreenRect Pixels(
       const int x,
       const int y,
@@ -228,7 +245,9 @@ namespace moho
     static constexpr double kEyePlane = 1.0e-3;     // nearer than any camera's near plane
     static constexpr double kReach = 1.02;          // a little past the view's sides, for what rounding brings in
 
-    /** A point in clip space; doubles, as the world's coordinates cancel in a float's last digits. */
+    /**
+     * A point in clip space; doubles, as the world's coordinates cancel in a float's last digits.
+     */
     struct Point
     {
       double x = 0.0;
@@ -303,7 +322,9 @@ namespace moho
       return true;
     }
 
-    /** Cuts the polygon at the eye's plane and a little past the view's sides, then takes the corners that are left. */
+    /**
+     * Cuts the polygon at the eye's plane and a little past the view's sides, then takes the corners that are left.
+     */
     void AddClipped(
       Point (&points)[kMaxCorners],
       std::size_t count

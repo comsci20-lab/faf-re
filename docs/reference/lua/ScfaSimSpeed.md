@@ -7,16 +7,17 @@
 ## ScfaSimSpeed_Busy
 
 ```lua
-boolean ScfaSimSpeed_Busy()
+boolean, boolean ScfaSimSpeed_Busy()
 ```
 
 *Interface · since 2026.12.005 · [source](../../../src/headless/SimProbeLua.cpp)*
 
-A sim-speed prediction is being made; ask ScfaSimSpeed_Predict again when it is done.
+A sim-speed prediction is being made; and one is being made or finished. Ask ScfaSimSpeed_Predict again when it is done.
 
 **Returns**
 
-1. `boolean`: true while a prediction is being made
+1. `boolean`: true while a prediction is still to come, but not while only its estimates are being replaced
+2. `boolean`: true while anything is being worked out, the exact figures included
 
 ## ScfaSimSpeed_NoteGame
 
@@ -48,4 +49,4 @@ The sim speed the players' probe curves predict for a game (count, curves, playe
 
 **Returns**
 
-1. `table`: the prediction; nil without reference games
+1. `table`: the prediction, or `pending` while it is being made; `estimates` is true while its `throughput` and `p99` are only near the exact ones (`ui_SimSpeedCompact`), and `finishing` while those are still to come; `refused` is true when the system gave no thread for what is still to come, so ask again a little later; nil without reference games

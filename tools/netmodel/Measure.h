@@ -14,7 +14,9 @@
 
 namespace scfa::netmodel
 {
-  /** Every run of one cell. */
+  /**
+   * Every run of one cell.
+   */
   using Runs = std::vector<const JsonNode*>;
 
   struct LockstepMeasured
@@ -23,7 +25,9 @@ namespace scfa::netmodel
     double p99 = 0.0;
     std::vector<LagStall> byLag;
     std::optional<double> lagNeeded;
-    /** The earlier report's pacing (PaceFixed), for the record. */
+    /**
+     * The earlier report's pacing (PaceFixed), for the record.
+     */
     std::vector<LagStall> byLagFixed;
     std::optional<double> lagNeededFixed;
     double datagramsPerLinkS = 0.0;
@@ -65,6 +69,8 @@ namespace scfa::netmodel
    */
   [[nodiscard]] ShownStalls ShownStallsOf(const std::vector<double>& shownMs, double coverS);
 
-  /** The stall per minute measured at one lag (the bench's 60 s runs: per run is per minute). */
+  /**
+   * The stall per minute measured at one lag (the bench's 60 s runs: per run is per minute).
+   */
   [[nodiscard]] double StallAt(const std::vector<LagStall>& byLag, double lag);
 } // namespace scfa::netmodel

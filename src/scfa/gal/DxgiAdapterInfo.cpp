@@ -29,7 +29,9 @@ namespace scfa::gal
       return result;
     }
 
-    /** "a.b.c.d" from the 64-bit user-mode driver version DXGI and D3D9 both report. */
+    /**
+     * "a.b.c.d" from the 64-bit user-mode driver version DXGI and D3D9 both report.
+     */
     [[nodiscard]] std::string DriverVersionText(
       const std::uint64_t version
     )

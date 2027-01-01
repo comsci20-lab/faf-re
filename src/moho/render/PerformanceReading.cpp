@@ -15,7 +15,9 @@ namespace moho::perfpanel
 {
   namespace
   {
-    /// A megabyte as the systems' own monitors count it.
+    /**
+     * A megabyte as the systems' own monitors count it.
+     */
     constexpr std::uint64_t kMegabyte = 1024U * 1024U;
 
     template <typename... Values>
@@ -43,7 +45,9 @@ namespace moho::perfpanel
       return Text("%.1f", value);
     }
 
-    /** The column of what is `age` old, 0 now to 1 the graph's beginning. */
+    /**
+     * The column of what is `age` old, 0 now to 1 the graph's beginning.
+     */
     [[nodiscard]] std::size_t ColumnOf(
       const double age
     ) noexcept
@@ -52,7 +56,9 @@ namespace moho::perfpanel
       return kColumns - 1 - std::min(back, kColumns - 1);
     }
 
-    /** How fast the game ran from one moment to another; empty: no game, a break in it, or no time between them. */
+    /**
+     * How fast the game ran from one moment to another; empty: no game, a break in it, or no time between them.
+     */
     [[nodiscard]] std::optional<double> SpeedBetween(
       const Usage& first,
       const Usage& last
@@ -66,18 +72,24 @@ namespace moho::perfpanel
       return (last.gameTick - first.gameTick) / seconds / kTicksPerSecond;
     }
 
-    // From which share of its target a time is late. A frame is a little longer than its limit now and then, and nobody
-    // sees it; at twice the time a whole frame is missing. What a thread has to do has no such room: past its target it
-    // is what holds the game back.
+    /**
+     * From which share of its target a time is late. A frame is a little longer than its limit now and then, and nobody
+     * sees it; at twice the time a whole frame is missing. What a thread has to do has no such room: past its target it
+     * is what holds the game back.
+     */
     constexpr double kFrameLate = 1.25;
     constexpr double kFrameMissing = 2.0;
     constexpr double kWorkLate = 0.8;
     constexpr double kWorkTooLate = 1.0;
 
-    // What a computer could hold above this is only "fast enough", unless even more was asked for.
+    /**
+     * What a computer could hold above this is only "fast enough", unless even more was asked for.
+     */
     constexpr double kMostSpeed = 10.0;
 
-    /** Drops what is older than `seconds` before `now`, but for the newest such entry: a span needs its beginning. */
+    /**
+     * Drops what is older than `seconds` before `now`, but for the newest such entry: a span needs its beginning.
+     */
     template <typename Entry>
     void Forget(
       std::deque<Entry>& entries,
@@ -707,7 +719,9 @@ namespace moho::perfpanel
       }
     }
 
-    /** Calls `add`, and lets a line stand above the first row that it added. */
+    /**
+     * Calls `add`, and lets a line stand above the first row that it added.
+     */
     template <typename Add>
     void Group(
       std::vector<Row>& rows,
@@ -956,7 +970,9 @@ namespace moho::perfpanel
       });
     }
 
-    // The bounds that the game's other network windows have (connglass.lua).
+    /**
+     * The bounds that the game's other network windows have (connglass.lua).
+     */
     constexpr double kPingLate = 150.0;
     constexpr double kPingTooLate = 300.0;
     constexpr double kLossSome = 1.0;
@@ -1153,7 +1169,9 @@ namespace moho::perfpanel
             row.whole = say.Filled("{1} % lost", {Tenths(player.lossPercent)});
             row.state = std::max(row.state, LossState(player.lossPercent));
           }
-          if (player.relayed) {
+          if (player.steam) {
+            row.whole = row.whole.empty() ? "Steam" : say.Filled("Steam, {1}", {row.whole});
+          } else if (player.relayed) {
             row.whole = say.Filled("relay, {1}", {row.whole});
           }
           rows.push_back(std::move(row));

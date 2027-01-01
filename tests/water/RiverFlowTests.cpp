@@ -289,7 +289,9 @@ namespace
     CHECK(!PatchWaterRivers(empty).patched && empty.empty());
   }
 
-  // `base` is a water2.fx (stock, or as the wave simulation patch leaves it)
+  /**
+   * `base` is a water2.fx (stock, or as the wave simulation patch leaves it)
+   */
   void TestPatch(
     const std::string& base,
     const char* const label,
@@ -357,8 +359,10 @@ namespace
     CHECK(again == text);
   }
 
-  // What the wave simulation patch (WaterSimulation.cpp) does to the stock text where this patch looks: the height line
-  // becomes the else branch of the projected grid, and the foam pattern is declared before the water vertex shader.
+  /**
+   * What the wave simulation patch (WaterSimulation.cpp) does to the stock text where this patch looks: the height line
+   * becomes the else branch of the projected grid, and the foam pattern is declared before the water vertex shader.
+   */
   std::string Simulated(
     const std::string& stock
   )
@@ -457,8 +461,10 @@ TEST(
   TestStockEffect(stock);
 }
 
-// The detailed water of the repository takes the patch, once, and keeps its braces; so does the text the other patches
-// of it leave (the anchors are theirs too).
+/**
+ * The detailed water of the repository takes the patch, once, and keeps its braces; so does the text the other patches
+ * of it leave (the anchors are theirs too).
+ */
 TEST(
   RiverFlow,
   DetailedWaterFlows
@@ -482,7 +488,9 @@ TEST(
   EXPECT_FALSE(PatchWaterDetailRivers(other).patched);
 }
 
-// Smoothing between a river's texel and its neighbour keeps the river's direction.
+/**
+ * Smoothing between a river's texel and its neighbour keeps the river's direction.
+ */
 TEST(
   RiverFlow,
   TexelsBesideARiverTakeItsDirection

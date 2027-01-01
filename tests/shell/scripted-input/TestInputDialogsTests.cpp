@@ -12,7 +12,9 @@
 
 namespace moho::network_diagnostics
 {
-  // This target links only this writer. A routing error cannot reach the system clipboard.
+  /**
+   * This target links only this writer. A routing error cannot reach the system clipboard.
+   */
   struct PanelCopy
   {
     unsigned calls = 0;
@@ -656,8 +658,10 @@ namespace scripted_input
     EXPECT_EQ(attempts, 2U);
   }
 
-  // A rejected release leaves no queue entry. Count attempts in the filter without
-  // allocating, asserting or throwing across SDL's C boundary.
+  /**
+   * A rejected release leaves no queue entry. Count attempts in the filter without
+   * allocating, asserting or throwing across SDL's C boundary.
+   */
   struct ReleaseTrace
   {
     std::array<SDL_Keycode, 4> keys{};

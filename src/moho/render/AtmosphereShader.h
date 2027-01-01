@@ -22,7 +22,10 @@
 // The opacity is capped (Ambient.w), so the fog never hides units.
 // `ren_AtmospherePack`: `AtmospherePackedCS` keeps the same terms as four 16-bit floats and the distance, 12 bytes a
 // sample instead of 32, and `AtmosphereCompositePackedPS` blurs them with one read a sample instead of two
-// (`AtmosphereCompositePackedInQuadsPS` where the pixels of a 2x2 block share the samples).
+// (`AtmosphereCompositePackedInQuadsPS` where the pixels of a 2x2 block share the samples,
+// `AtmosphereCompositePackedByRowsPS` with `ren_LightFuse`).
+// `ren_AtmosphereLean`: `AtmosphereLeanCS` and `AtmospherePackedLeanCS` march the same steps with less work in each
+// (`SampleTermsLean`).
 // Both write their terms through `AddHaze`, which adds the distance haze: land well beyond the camera's focus
 // fades towards the computed sky's colour just over the horizon in its direction (`HorizonLight`, SkySim.h), behind
 // the fog, up to Haze.w; the sky itself is left alone.
@@ -56,6 +59,18 @@ namespace moho
   ) noexcept
   {
     return (hazeDensity > 0.0f && hazeMost > 0.0f) || (fogStart < reach && eyeHeight - fogTop < reach);
+  }
+
+  /**
+   * Whether the lean march (`ren_AtmosphereLean`) may take the fog's fall-off from step to step: not where it is a
+   * number too large for a float at the lowest ground, `heightRange` at most under the fog's base.
+   */
+  [[nodiscard]] constexpr bool AtmosphereFallFits(
+    const float heightRange,
+    const float fogHeight
+  ) noexcept
+  {
+    return heightRange < 80.0f * fogHeight;
   }
 
   inline constexpr char kAtmosphereShaderSource[] = R"hlsl(
@@ -338,7 +353,109 @@ void SampleTerms(uint2 id, const bool tiles, out float3 light, out float opacity
     AddHaze(light, opacity, dir, distance, sky);
 }
 
-void WideTerms(uint2 id, const bool tiles)
+// ren_AtmosphereLean: SampleTerms by tiles with what a ray's steps share worked out once.
+//  - The fog's fall-off with height is the same factor from one step to the next.
+//  - The light let through after a step is the product of the steps' shares, so what a step takes away is the
+//    difference of two of them, and all steps together what the first had less what the last left. Only the sunlit
+//    part of that is summed, as one number: the light is `shaded` times the whole and what the sun adds times this.
+//  - The sky's colour at the horizon is looked up once for the fog's two lights and the haze.
+void SampleTermsLean(uint2 id, out float3 light, out float opacity, out float distance)
+{
+    light = 0.0;
+    opacity = 0.0;
+    const int2 pixel = int2(ViewRect.xy) + int2(id) * 2;
+    const float depth = SceneDepth.Load(int3(pixel, 0));
+    const bool sky = depth <= 0.0 || depth >= 1.0;
+    const float3 toTarget = WorldPosition(pixel, sky ? 0.5 : depth) - Eye.xyz;
+    const float reach = length(toTarget);
+    const float3 dir = normalize(toTarget);
+    distance = sky ? 1.0e9 : reach;
+    float tEnd = sky ? Eye.w : min(reach, Eye.w);
+    if (GridSize.z > -1.0e8 && dir.y < -1.0e-4 && Eye.y > GridSize.z) {
+        tEnd = min(tEnd, (GridSize.z - Eye.y) / dir.y); // the water's surface hides what lies under it
+    }
+    float tStart = 0.0;
+    if (Eye.y > Fog.w) {
+        tStart = (dir.y < -1.0e-4) ? (Fog.w - Eye.y) / dir.y : tEnd;
+    } else if (dir.y > 1.0e-4) {
+        tEnd = min(tEnd, (Fog.w - Eye.y) / dir.y);
+    }
+    tStart = max(tStart, Range.x);
+
+    const bool foggy = tStart < tEnd;
+    const bool hazy = Haze.x > 0.0 && !sky;
+    float3 horizon = HazeColor.rgb;
+    [branch]
+    if (Haze.y > 0.5 && (hazy || (foggy && HazeColor.w > 1.0))) {
+        horizon = HorizonAt(dir);
+    }
+    [branch]
+    if (foggy) {
+        const float g = SunColor.w;
+        const float c = dot(Sun.xyz, dir);
+        const float phase = (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 1.0e-4), 1.5);
+        float3 shaded = Ambient.rgb;
+        float3 sunlit = Ambient.rgb + SunColor.rgb * (phase * Sun.w);
+        if (HazeColor.w > 1.0) { // UnderSky
+            const float most = Haze.y > 0.5 ? min(max(max(horizon.r, horizon.g), horizon.b), 1.0) : 1.0;
+            shaded *= min(1.0, most / max(max(max(shaded.r, shaded.g), shaded.b), 1.0e-4));
+            sunlit *= min(1.0, most / max(max(max(sunlit.r, sunlit.g), sunlit.b), 1.0e-4));
+        }
+
+        const float jitter = frac(52.9829189 * frac(dot(float2(id), float2(0.06711056, 0.00583715))));
+        const float dt = (tEnd - tStart) / GridSize.w;
+        const float first = tStart + jitter * dt;
+        const float3 from = Eye.xyz + dir * first;
+        const float3 stride = dir * dt;
+        float fall = exp((Fog.y - from.y) / Fog.z); // over 1 under the base, where the density stays the base's
+        const float fallStep = exp(-stride.y / Fog.z);
+        const float comesFrom = (first - Range.x) / Range.y;
+        const float comesStep = dt / Range.y;
+        const float perCell = 1.0 / Grid.z;
+        const uint2 lastCell = uint2(GridSize.xy) - 1u;
+        const uint tilesAcross = SunTilesAcross();
+        float through = 1.0;
+        float sunny = 0.0;
+        uint tile = 0xFFFFFFFFu;
+        float2 bounds = 0.0;
+        [loop]
+        for (float i = 0.0; i < GridSize.w; i += 1.0) {
+            const float3 p = from + stride * i;
+            const float inside = min(min(p.x, p.z), min(Grid.x - 1.0 - p.x, Grid.y - 1.0 - p.z));
+            const float density =
+                Fog.x * min(fall, 1.0) * saturate(comesFrom + comesStep * i) * saturate(1.0 + inside * 0.05);
+            fall *= fallStep;
+            const float left = through * exp(-density * dt);
+            [branch]
+            if (Sun.w > 0.0 && density > 0.0) {
+                const uint2 cell = min(uint2(max(p.xz * perCell - 0.5, 0.0)), lastCell); // SunTileAt
+                const uint at = (cell.y / (uint)kSunTile) * tilesAcross + cell.x / (uint)kSunTile;
+                [branch]
+                if (at != tile) {
+                    bounds = SunBounds[at];
+                    tile = at;
+                }
+                float lit = (p.y >= bounds.x + 1.01) ? 1.0 : 0.0;
+                [branch]
+                if (p.y < bounds.x + 1.01 && p.y > bounds.y - 1.01) {
+                    lit = saturate((p.y - SunHeightAt(p.xz)) * 0.5 + 0.5);
+                }
+                sunny += lit * (through - left);
+            }
+            through = left;
+        }
+        const float whole = 1.0 - through;
+        opacity = min(whole, Ambient.w);
+        light = (shaded * whole + (sunlit - shaded) * sunny) * ((whole > 1.0e-5) ? opacity / whole : 0.0);
+    }
+    if (hazy) { // AddHaze
+        const float haze = (1.0 - exp(-max(distance - Haze.z, 0.0) * Haze.x)) * Haze.w;
+        light += (1.0 - opacity) * haze * horizon;
+        opacity = 1.0 - (1.0 - opacity) * (1.0 - haze);
+    }
+}
+
+void WideTerms(uint2 id, const bool tiles, const bool lean)
 {
     if (id.x >= (uint)BufferSize.x || id.y >= (uint)BufferSize.y) {
         return;
@@ -347,12 +464,16 @@ void WideTerms(uint2 id, const bool tiles)
     float3 light;
     float opacity;
     float distance;
-    SampleTerms(id, tiles, light, opacity, distance);
+    if (lean) {
+        SampleTermsLean(id, light, opacity, distance);
+    } else {
+        SampleTerms(id, tiles, light, opacity, distance);
+    }
     AtmosphereTerms[index * 2] = float4(light, opacity);
     AtmosphereTerms[index * 2 + 1] = float4(distance, 0.0, 0.0, 0.0);
 }
 
-void PackedTerms(uint2 id, const bool tiles)
+void PackedTerms(uint2 id, const bool tiles, const bool lean)
 {
     if (id.x >= (uint)BufferSize.x || id.y >= (uint)BufferSize.y) {
         return;
@@ -360,7 +481,11 @@ void PackedTerms(uint2 id, const bool tiles)
     float3 light;
     float opacity;
     PackedTerm term;
-    SampleTerms(id, tiles, light, opacity, term.distance);
+    if (lean) {
+        SampleTermsLean(id, light, opacity, term.distance);
+    } else {
+        SampleTerms(id, tiles, light, opacity, term.distance);
+    }
     term.redGreen = f32tof16(light.r) | (f32tof16(light.g) << 16);
     term.blueOpacity = f32tof16(light.b) | (f32tof16(opacity) << 16);
     PackedTermsOut[id.y * (uint)BufferSize.x + id.x] = term;
@@ -369,25 +494,37 @@ void PackedTerms(uint2 id, const bool tiles)
 [numthreads(8, 8, 1)]
 void AtmosphereCS(uint3 id : SV_DispatchThreadID)
 {
-    WideTerms(id.xy, false);
+    WideTerms(id.xy, false, false);
 }
 
 [numthreads(8, 8, 1)]
 void AtmosphereTilesCS(uint3 id : SV_DispatchThreadID)
 {
-    WideTerms(id.xy, true);
+    WideTerms(id.xy, true, false);
 }
 
 [numthreads(8, 8, 1)]
 void AtmospherePackedCS(uint3 id : SV_DispatchThreadID)
 {
-    PackedTerms(id.xy, false);
+    PackedTerms(id.xy, false, false);
 }
 
 [numthreads(8, 8, 1)]
 void AtmospherePackedTilesCS(uint3 id : SV_DispatchThreadID)
 {
-    PackedTerms(id.xy, true);
+    PackedTerms(id.xy, true, false);
+}
+
+[numthreads(8, 8, 1)]
+void AtmosphereLeanCS(uint3 id : SV_DispatchThreadID)
+{
+    WideTerms(id.xy, true, true);
+}
+
+[numthreads(8, 8, 1)]
+void AtmospherePackedLeanCS(uint3 id : SV_DispatchThreadID)
+{
+    PackedTerms(id.xy, true, true);
 }
 
 float VolumeHash(int3 c)
@@ -677,7 +814,9 @@ float4 AtmosphereCompositePackedPS(float4 position : SV_Position) : SV_Target
 }
 )hlsl";
 
-  // ren_AtmosphereQuads: goes after QuadShare.h's helpers and the source above.
+  /**
+   * ren_AtmosphereQuads: goes after QuadShare.h's helpers and the source above.
+   */
   inline constexpr char kAtmosphereQuadsShaderSource[] = R"hlsl(
 // AtmosphereCompositePS for a view at even pixels: the sixteen samples are the same for a block of 2x2 pixels, so each
 // pixel reads four of them, weighs them for the whole block, and the block adds up.
@@ -794,6 +933,62 @@ float4 AtmosphereCompositePackedInQuadsPS(float4 position : SV_Position) : SV_Ta
     const float4 total = QuadTotal(sums, turn);
     const float2 upright = weight4.xy + QuadUnder(weight4.zwzw, turn).xy;
     const float weight = upright.x + QuadBeside(upright.yyyy, turn).x;
+    const float4 sum = total / weight;
+    if (sum.a <= 1.0e-4) {
+        discard;
+    }
+    return float4(clamp(sum.rgb / sum.a, 0.0, HazeColor.w), sum.a);
+}
+
+// exp(-0.5 * d * d) for a pixel's own two columns (or rows) of samples, then for those two seen from the pixel beside
+// it: from the block's first pixel they lie 1 and 0 samples away, from its second 0.5 and 1.5.
+float4 RowWeights(uint place, int base, int2 cells, int count)
+{
+    float4 weights = place == 0u ? float4(0.60653066, 1.0, 0.32465247, 0.88249690)
+                                 : float4(0.88249690, 0.32465247, 0.60653066, 0.13533528);
+    [branch]
+    if (base < 1 || base > count - 3) { // the view's edge: a sample past it is the last one again
+        const float2 at = float(base) + float2(place, place ^ 1u) * 0.5;
+        const float4 d = at.xxyy - float2(cells).xyxy;
+        weights = exp(-0.5 * d * d);
+    }
+    return weights;
+}
+
+// ren_LightFuse: AtmosphereCompositePackedInQuadsPS with the weights of the view's inside known beforehand, and whole
+// rows traded across a block before they are added up, so a sum changes hands three times in place of six. The sample
+// the block lies in always counts, so the others need no least weight.
+float4 AtmosphereCompositePackedByRowsPS(float4 position : SV_Position) : SV_Target
+{
+    const int2 size = int2(BufferSize.xy);
+    const uint2 place = uint2(position.xy) & 1u;
+    const float2 turn = QuadTurn(place);
+    const int2 base = (int2(position.xy) - int2(ViewRect.xy)) >> 1;
+    const int2 nearest = clamp(base, int2(0, 0), size - 1);
+    const float reference = PackedTermsIn[nearest.y * size.x + nearest.x].distance;
+    const float perUnit = 1.0 / (min(reference, 1.0e6) * 0.03 + 0.05);
+
+    const int2 first = base - 1 + int2(place) * 2;
+    const int2 columns = clamp(first.x + int2(0, 1), 0, size.x - 1);
+    const int2 rows = clamp(first.y + int2(0, 1), 0, size.y - 1);
+    const float4 dx = RowWeights(place.x, base.x, columns, size.x);
+    const float4 dy = RowWeights(place.y, base.y, rows, size.y);
+
+    float4 row[2]; // all four samples of this pixel's two rows, for its own column
+    float2 rowWeights = 0.0;
+    [unroll]
+    for (uint y = 0; y < 2; ++y) {
+        const PackedTerm left = PackedTermsIn[rows[y] * size.x + columns.x];
+        const PackedTerm right = PackedTermsIn[rows[y] * size.x + columns.y];
+        const float4 a = UnpackedTerm(left);
+        const float4 b = UnpackedTerm(right);
+        const float2 near = saturate(1.0 - abs(float2(left.distance, right.distance) - reference) * perUnit);
+        const float4 w = dx * near.xyxy;
+        row[y] = a * w.x + b * w.y + QuadBeside(a * w.z + b * w.w, turn);
+        rowWeights[y] = w.x + w.y + QuadBeside((w.z + w.w).xxxx, turn).x;
+    }
+    const float4 total = row[0] * dy.x + row[1] * dy.y + QuadUnder(row[0] * dy.z + row[1] * dy.w, turn);
+    const float weight = dot(rowWeights, dy.xy) + QuadUnder(dot(rowWeights, dy.zw).xxxx, turn).x;
     const float4 sum = total / weight;
     if (sum.a <= 1.0e-4) {
         discard;

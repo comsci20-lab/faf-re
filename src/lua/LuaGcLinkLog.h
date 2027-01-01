@@ -21,7 +21,7 @@
  */
 namespace lua::gc_log
 {
-#if INTPTR_MAX != INT32_MAX
+#if INTPTR_MAX != INT32_MAX // lua_GcUpdate
   enum EKind : std::size_t
   {
     kUserdata = 0, // as in sweep_boundaries::EList
@@ -40,7 +40,9 @@ namespace lua::gc_log
   extern std::atomic<const Log*> gLog;           // the log in use: that of the thread which collected last
   extern std::atomic<bool> gLinkedElsewhere;
 
-  /// This thread's log.
+  /**
+   * This thread's log.
+   */
   [[nodiscard]] Log& Current() noexcept;
 
   void Note(const global_State* g, EKind kind, const GCObject* object);

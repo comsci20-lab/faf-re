@@ -17,7 +17,9 @@ namespace
 {
   namespace fs = std::filesystem;
 
-  // "Иван", "测试" and "José": no Windows code page but UTF-8 has all three.
+  /**
+   * "Иван", "测试" and "José": no Windows code page but UTF-8 has all three.
+   */
   const std::string kNames[] = {"\xD0\x98\xD0\xB2\xD0\xB0\xD0\xBD", "\xE6\xB5\x8B\xE8\xAF\x95", "Jos\xC3\xA9"};
 } // namespace
 
@@ -59,8 +61,10 @@ TEST(
   fs::remove_all(root, ignored);
 }
 
-// A player may take the folder away while the game runs: the first replay after that ended the game, as nothing above
-// its folder was there.
+/**
+ * A player may take the folder away while the game runs: the first replay after that ended the game, as nothing above
+ * its folder was there.
+ */
 TEST(
   LauncherPathText,
   AFolderIsMadeWithThoseAboveIt

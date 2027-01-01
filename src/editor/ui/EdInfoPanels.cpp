@@ -54,7 +54,9 @@ namespace scfa::editor
     constexpr const char* kInfoWindow = "Info";
     constexpr const char* kMarkersWindow = "Markers";
 
-    /** ARGB (the saves' colours) to ImGui's ABGR. */
+    /**
+     * ARGB (the saves' colours) to ImGui's ABGR.
+     */
     ImU32 FromArgb(
       const std::uint32_t argb
     )
@@ -62,7 +64,9 @@ namespace scfa::editor
       return IM_COL32((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF, 255);
     }
 
-    /** A rounded label inline with the text, wrapping to the next line when the row is full. */
+    /**
+     * A rounded label inline with the text, wrapping to the next line when the row is full.
+     */
     void Chip(
       const char* const text,
       const ImU32 fill = ChipU32(),
@@ -81,7 +85,9 @@ namespace scfa::editor
       );
     }
 
-    /** The next chip on the same row if it fits, else on the next. */
+    /**
+     * The next chip on the same row if it fits, else on the next.
+     */
     void ChipSpacing(
       const char* const next
     )
@@ -107,7 +113,9 @@ namespace scfa::editor
       }
     }
 
-    /** A diamond as the view draws markers. */
+    /**
+     * A diamond as the view draws markers.
+     */
     void Diamond(
       ImDrawList* const draw,
       const ImVec2 centre,
@@ -126,7 +134,9 @@ namespace scfa::editor
       }
     }
 
-    /** An eye (shown) or a struck eye (hidden), as a small button; true when clicked. */
+    /**
+     * An eye (shown) or a struck eye (hidden), as a small button; true when clicked.
+     */
     bool EyeButton(
       const char* const id,
       const bool hidden
@@ -156,7 +166,9 @@ namespace scfa::editor
       return clicked;
     }
 
-    /** "Evergreen2 · grass005" from "/env/evergreen2/layers/evgrass005_albedo.dds". */
+    /**
+     * "Evergreen2 · grass005" from "/env/evergreen2/layers/evgrass005_albedo.dds".
+     */
     std::string ReadableLayer(
       const std::string& path
     )

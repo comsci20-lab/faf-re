@@ -14,5 +14,7 @@
 
 #define SCFA_FAF_GAME_VERSION_TEXT_(value) #value
 #define SCFA_FAF_GAME_VERSION_TEXT(value) SCFA_FAF_GAME_VERSION_TEXT_(value)
-/// "3841": the version resource's FafGameVersion value.
+/**
+ * "3841": the version resource's FafGameVersion value.
+ */
 #define SCFA_FAF_GAME_VERSION_LATEST_TEXT SCFA_FAF_GAME_VERSION_TEXT(SCFA_FAF_GAME_VERSION_LATEST)

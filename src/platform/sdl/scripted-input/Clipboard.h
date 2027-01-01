@@ -6,7 +6,9 @@
 
 namespace platform::window::test::steps
 {
-  // Main thread. A null return means success, otherwise the result is the step failure.
+  /**
+   * Main thread. A null return means success, otherwise the result is the step failure.
+   */
   [[nodiscard]] const char* ReadClipboard(std::string& text);
   [[nodiscard]] const char* SetPrivateClipboard(std::string text);
   void ClosePrivateClipboard() noexcept;

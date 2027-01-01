@@ -7,7 +7,9 @@
 #include <cstring>
 #include <iterator>
 
-// Pure bytes: a test builds this file alone.
+/**
+ * Pure bytes: a test builds this file alone.
+ */
 namespace moho::teamcolour
 {
   namespace
@@ -48,7 +50,9 @@ namespace moho::teamcolour
       });
     }
 
-    /** Whether pick `pick` of a DXT5 alpha block with these two end values is 0. */
+    /**
+     * Whether pick `pick` of a DXT5 alpha block with these two end values is 0.
+     */
     [[nodiscard]] constexpr bool PickIsZero(
       const unsigned first,
       const unsigned second,
@@ -68,7 +72,9 @@ namespace moho::teamcolour
       return first == 0U && second == 0U; // a mix of the two
     }
 
-    /** Whether a DXT5 alpha block, two end values and sixteen 3-bit picks between them, is 0 at every pixel. */
+    /**
+     * Whether a DXT5 alpha block, two end values and sixteen 3-bit picks between them, is 0 at every pixel.
+     */
     [[nodiscard]] bool InterpolatedBlockEmpty(
       const std::span<const std::byte> block
     ) noexcept

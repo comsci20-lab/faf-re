@@ -10,6 +10,7 @@
 #include "moho/terrain/water/WaterImpact.h"
 #include "moho/terrain/water/WaterMeshFeed.h"
 #include "moho/terrain/water/WaterReflections.h"
+#include "moho/terrain/water/WaterRest.h"
 #include "moho/terrain/water/WaterShaderCommon.h"
 #include "moho/terrain/water/WaterSimParams.h"
 #include "moho/terrain/water/WaterSourceGate.h"
@@ -108,6 +109,13 @@ namespace moho::water
     "last frame: 1 (the default) on, 0 off. The water is the same.",
     &ren_WaterSimDryTiles
   );
+  static int ren_WaterSimRest = 1;
+  static TConVar<int> gTConVar_ren_WaterSimRest(
+    "ren_WaterSimRest",
+    "1 (the default) the wave simulation comes to rest while no view shows water: it runs on for ten seconds of game "
+    "time, the last eight without new waves, then stands still until water is seen again. 0 it always runs.",
+    &ren_WaterSimRest
+  );
   static TConVar<int> gTConVar_ren_WaterParticleWakes(
     "ren_WaterParticleWakes",
     "Direct3D 9 only: start the propeller wash at the stern. 0 (default) keeps the original wakes.",
@@ -201,7 +209,9 @@ namespace moho::water
     "How strongly impacts and explosions push the water, in percent of the tuned splash (default 100).",
     &ren_WaterSimImpact
   );
-  // The height of the wind's swell, 1 for ren_WaterSwell 100 at the full wave size. The ocean has its own waves.
+  /**
+   * The height of the wind's swell, 1 for ren_WaterSwell 100 at the full wave size. The ocean has its own waves.
+   */
   static float WindSwell()
   {
     return 0.01f * static_cast<float>(ren_WaterSwell) * (OceanActive() ? 1.0f : WaterWaveSize());
@@ -879,8 +889,10 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
 }
 )HLSL";
 
-    // The shader of the simulation: the shared noise of WaterShaderCommon.h, then the source above (the headless lab
-    // builds the same text).
+    /**
+     * The shader of the simulation: the shared noise of WaterShaderCommon.h, then the source above (the headless lab
+     * builds the same text).
+     */
     std::string BuildSimSource(
       const bool domains
     )
@@ -981,7 +993,7 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
       int outOriginZ = 0;
       std::vector<Source> pending;
       std::vector<SSimWaterEvent> events; // what the sim told since the last frame that worked it in (SimWaterEvents.h)
-      bool frameServed = false;           // a world view has had this frame's feed and step
+      WaterRest rest;                     // which world view has this frame's feed and step, and whether waves move
       ImpactQueue timed;                  // the parts of impacts that are still being handed over (see SimImpact)
       std::uint32_t statImpacts =
         0U; // diagnostics of the periodic log line: impacts, sources of impacts and sources in all since the last line
@@ -1033,8 +1045,10 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
       return *state;
     }
 
-    // Whether the local player sees this place now: a circle of the vision of the session's focus army (allies
-    // included) holds it. An observer (no focus army) sees all.
+    /**
+     * Whether the local player sees this place now: a circle of the vision of the session's focus army (allies
+     * included) holds it. An observer (no focus army) sees all.
+     */
     bool PlayerSees(
       const float x,
       const float z
@@ -1064,16 +1078,20 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
       return false;
     }
 
-    // The map the renderer draws: the session's map in a game, the edited map in the editor (there is no session
-    // there).
+    /**
+     * The map the renderer draws: the session's map in a game, the edited map in the editor (there is no session
+     * there).
+     */
     const STIMap* RenderMap()
     {
       IWldTerrainRes* const terrainRes = REN_GetTerrainRes();
       return terrainRes != nullptr ? terrainRes->mMap : nullptr;
     }
 
-    // The level the simulation is built for and whether there is any water to simulate: the sea; with water bodies and
-    // no sea, the first wet body.
+    /**
+     * The level the simulation is built for and whether there is any water to simulate: the sea; with water bodies and
+     * no sea, the first wet body.
+     */
     bool ActiveMapWater(
       const STIMap* const map,
       float& elevation
@@ -1099,8 +1117,10 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
       return false;
     }
 
-    // The mesh feed needs the same surface hit as the wave window. Keep the last centre on a miss,
-    // but return no close detail there.
+    /**
+     * The mesh feed needs the same surface hit as the wave window. Keep the last centre on a miss,
+     * but return no close detail there.
+     */
     float CentreWaterWindow(
       State& s,
       const GeomCamera3& camera
@@ -1256,8 +1276,10 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
       return true;
     }
 
-    // How far to each side of the window's centre the view's middle row sees the water, in world units; 0 past the
-    // horizon.
+    /**
+     * How far to each side of the window's centre the view's middle row sees the water, in world units; 0 past the
+     * horizon.
+     */
     float WaterAcross(
       const GeomCamera3& camera,
       const float elevation
@@ -1282,8 +1304,10 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
       return std::isfinite(across) ? across : 0.0f;
     }
 
-    // The size of a texel of the result, from the one it had: doubled until the result, whose waves fade over the last
-    // 15 % of its window, covers the width in view or the map, and halved again only with room to spare.
+    /**
+     * The size of a texel of the result, from the one it had: doubled until the result, whose waves fade over the last
+     * 15 % of its window, covers the width in view or the map, and halved again only with room to spare.
+     */
     float ResultCell(
       const float held,
       const GeomCamera3& camera,
@@ -1309,8 +1333,10 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
       return cell;
     }
 
-    // The step of a map with water bodies (SimSource(true)), compiled the first time one is played. False when it does
-    // not compile: the map is then simulated at its one level, as before water bodies.
+    /**
+     * The step of a map with water bodies (SimSource(true)), compiled the first time one is played. False when it does
+     * not compile: the map is then simulated at its one level, as before water bodies.
+     */
     bool EnsureDomainProgram(
       State& s,
       Device& device
@@ -1444,19 +1470,40 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
 
   void BeginWaterFrame()
   {
-    GetState().frameServed = false;
+    GetState().rest.BeginFrame();
+  }
+
+  bool SimTakesPushes()
+  {
+    return GetState().rest.Now() == WaterRest::Phase::Running;
+  }
+
+  WaveLift SimWaveLift()
+  {
+    const State& s = GetState();
+    if (ren_WaterSim == 0 || ren_WaterGrid == 0 || s.texture == nullptr) {
+      return {};
+    }
+    constexpr float kSimHighest = 1.5f; // the step keeps every height within this
+    constexpr float kBowHighest = 0.5f; // the crest at a hull (ScfaAtHull)
+    const float drawn = 0.01f * std::fabs(static_cast<float>(ren_WaterDisplace));
+    const float swell = SwellHeight() * std::fabs(WindSwell());
+    // The swell fades out towards the shore by the field of the distance to it.
+    const bool fades = ren_WaterShoreWave > 0 && s.shore != nullptr;
+    return {(kSimHighest + kBowHighest + swell) * drawn, fades ? 0.0f : swell * drawn};
   }
 
   bool ClaimWaterFrame(
-    const GeomCamera3& camera
+    const GeomCamera3& camera,
+    const bool shows
   )
   {
     State& s = GetState();
     // the minimap and the other small views call the render too; only a world view takes the frame
-    if (s.frameServed || !(camera.viewport.r[3].z * camera.viewport.r[3].w >= 200000.0f)) {
+    const bool large = camera.viewport.r[3].z * camera.viewport.r[3].w >= 200000.0f;
+    if (!s.rest.Take(large, shows || ren_WaterSimRest <= 0)) {
       return false;
     }
-    s.frameServed = true;
     float elevation = 0.0f;
     const STIMap* const map = RenderMap();
     s.map = map;
@@ -1556,8 +1603,10 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
 
   namespace
   {
-    // What the simulation told the water since the last frame (SimWaterEvents.h: the sim thread only queues, this is
-    // the render thread working the events into the water's own state): a landing, a hull going down.
+    /**
+     * What the simulation told the water since the last frame (SimWaterEvents.h: the sim thread only queues, this is
+     * the render thread working the events into the water's own state): a landing, a hull going down.
+     */
     void WorkInSimEvents(
       State& s
     )
@@ -1571,6 +1620,31 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
         }
       }
       s.events.clear();
+    }
+
+    /**
+     * How fast the game runs, from the ticks that came over the real time since the last; 0 while it is paused.
+     */
+    float GameSpeedNow(
+      State& s,
+      const std::chrono::steady_clock::time_point now
+    )
+    {
+      const int tick = REN_GetGameTick();
+      if (!s.haveTick || tick != s.lastTick) {
+        if (s.haveTick && tick > s.lastTick) {
+          const float wall = std::chrono::duration<float>(now - s.lastTickWall).count();
+          if (wall > 0.0005f) {
+            const float rate = std::min(static_cast<float>(tick - s.lastTick) / wall * 0.1f, 8.0f);
+            s.gameSpeed += (rate - s.gameSpeed) * 0.3f;
+          }
+        }
+        s.lastTick = tick;
+        s.lastTickWall = now;
+        s.haveTick = true;
+      }
+      const bool paused = std::chrono::duration<float>(now - s.lastTickWall).count() > 0.35f;
+      return paused ? 0.0f : std::min(std::max(s.gameSpeed, 0.1f), 6.0f);
     }
   } // namespace
 
@@ -1682,7 +1756,9 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
 
   namespace
   {
-    // What the water effect was last built with: nothing yet (the first build decides), or with or without the patch.
+    /**
+     * What the water effect was last built with: nothing yet (the first build decides), or with or without the patch.
+     */
     struct SimPatchBuild
     {
       bool built = false;
@@ -1735,7 +1811,7 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
     const float elevation = s.waterElevation;
     // The sim's events (SimWaterEvents.h) come in while this runs, and only then: off with the simulation or where it
     // is not available (nothing queues), taken here once a frame and worked in below, by a world view.
-    EnableSimWaterEvents(ren_WaterSim != 0 && !s.loggedRefusal);
+    EnableSimWaterEvents(ren_WaterSim != 0 && !s.loggedRefusal && SimTakesPushes());
     DrainSimWaterEvents(s.events);
     if (s.events.size() > kMaxSimEvents) {
       s.events.erase(s.events.begin(), s.events.end() - static_cast<std::ptrdiff_t>(kMaxSimEvents));
@@ -1781,6 +1857,17 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
       if (!(viewWidth * viewHeight >= 200000.0f)) {
         return; // keeps the binding of the last frame
       }
+    }
+    if (!SimTakesPushes()) {
+      s.pending.clear();
+      s.events.clear();
+      s.timed.Clear();
+    }
+    // Asked in every such frame, so a paused game is known as one on the way back.
+    if (s.rest.Stands(GameSpeedNow(s, std::chrono::steady_clock::now()) <= 0.0f)) {
+      s.haveLast = false;
+      s.sourceWeight = 0.0f;
+      return;
     }
     WorkInSimEvents(s);
 
@@ -1922,25 +2009,9 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
     dt = std::min(std::max(dt, 0.0f), 0.1f);
     // The water keeps the time of the game, not the wall: it stops when the game is paused (no tick for a third of a
     // second) and runs as fast as the game does (the speed from the ticks that came over the real time since the last).
-    {
-      const int tick = REN_GetGameTick();
-      if (!s.haveTick || tick != s.lastTick) {
-        if (s.haveTick && tick > s.lastTick) {
-          const float wall = std::chrono::duration<float>(now - s.lastTickWall).count();
-          if (wall > 0.0005f) {
-            const float rate = std::min(static_cast<float>(tick - s.lastTick) / wall * 0.1f, 8.0f);
-            s.gameSpeed += (rate - s.gameSpeed) * 0.3f;
-          }
-        }
-        s.lastTick = tick;
-        s.lastTickWall = now;
-        s.haveTick = true;
-      }
-      const bool paused = std::chrono::duration<float>(now - s.lastTickWall).count() > 0.35f;
-      dt = paused ? 0.0f : dt * std::min(std::max(s.gameSpeed, 0.1f), 6.0f);
-      dt = std::min(dt, 0.1f);
-    }
+    dt = std::min(dt * GameSpeedNow(s, now), 0.1f);
     s.time += dt;
+    s.rest.Pass(dt);
     // What a moving hull pushes in is meant per step of the simulation (90 a second), but the feeds run once per frame:
     // at 200 frames a second the sources of two frames land in one step and a wake grows to a slab of foam and thick
     // ridges, at 30 it is thin, and while the game is paused the pending list filled up and burst on the next frame.
@@ -2467,8 +2538,10 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
 
   namespace
   {
-    // The part of the screen (the uv the grid vertex shader takes: 0 .. 1 over the screen with a margin of 25 % in x
-    // and 15 % in y, ScfaWaterGridPosition) that holds the rectangle of a water at its level.
+    /**
+     * The part of the screen (the uv the grid vertex shader takes: 0 .. 1 over the screen with a margin of 25 % in x
+     * and 15 % in y, ScfaWaterGridPosition) that holds the rectangle of a water at its level.
+     */
     bool GridWindowOf(
       const GeomCamera3& camera,
       const GridLevel& level,
@@ -2631,7 +2704,9 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
   // ------------------------------------------------------------------------------------------------ the effect patch
   namespace
   {
-    // Keep the tile lookup and the shader array extents in sync with the CPU grid.
+    /**
+     * Keep the tile lookup and the shader array extents in sync with the CPU grid.
+     */
     static_assert(WaterlineGrid::kAcross == 24 && WaterlineGrid::kSpan == 3.75f && WaterlineGrid::kLists == 4);
     static_assert(WaterlineGrid::kCapacity * WaterlineGrid::kVectors == 288);
     constexpr const char* kDeclarations = R"HLSL(
@@ -3045,8 +3120,10 @@ float3 ScfaWaterGridPosition(float2 uv, float elevation)
 }
 
 )HLSL";
-    // What goes after the alpha line of the pixel shader, in the shipped water and in the detailed one: the mask
-    // diagnostics (ren_WaterMaskDebug, waterGridParams2.z is set by BindWaterGrid) and the owner clip of the grid.
+    /**
+     * What goes after the alpha line of the pixel shader, in the shipped water and in the detailed one: the mask
+     * diagnostics (ren_WaterMaskDebug, waterGridParams2.z is set by BindWaterGrid) and the owner clip of the grid.
+     */
     constexpr const char* kMaskTailHlsl =
       "\n    float filterWidth=max(length(ddx(hullUv)),length(ddy(hullUv)));"
       "\n    if(scfaLip.wet>0.001 || scfaLip.sprayWeight>0.001) {"

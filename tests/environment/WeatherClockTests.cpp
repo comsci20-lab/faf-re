@@ -11,7 +11,9 @@ namespace
 {
   using moho::WeatherClock;
 
-  /** A clock with a wall time of its own, moved on in frames of a sixtieth of a second. */
+  /**
+   * A clock with a wall time of its own, moved on in frames of a sixtieth of a second.
+   */
   struct Player
   {
     WeatherClock clock;

@@ -38,7 +38,9 @@ namespace scfa::remote::net
         (static_cast<std::uint32_t>(bytes[at + 2]) << 8u) | bytes[at + 3];
     }
 
-    /** An address attribute's value; `xorred` undoes the XOR with the cookie (and the transaction id for IPv6). */
+    /**
+     * An address attribute's value; `xorred` undoes the XOR with the cookie (and the transaction id for IPv6).
+     */
     [[nodiscard]] std::optional<SStunMapped> ReadAddress(
       const std::span<const std::uint8_t> value,
       const bool xorred,

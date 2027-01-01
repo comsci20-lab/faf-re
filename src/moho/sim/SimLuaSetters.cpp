@@ -1,5 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include "legacy/math/X87Math.h"
 #include "moho/sim/SimLuaPrivate.h"
 
 namespace
@@ -85,7 +86,7 @@ namespace
       arg.TypeError("integer");
     }
 
-    const auto value = static_cast<std::int32_t>(lua_tonumber(state->m_state, StackIndex));
+    const auto value = fa::TruncateToInt(lua_tonumber(state->m_state, StackIndex));
     return static_cast<std::uint8_t>(value & 0xFF);
   }
 } // namespace
@@ -138,7 +139,7 @@ int moho::cfunc_SetTerrainTypeL(
   if (lua_type(rawState, 1) != LUA_TNUMBER) {
     LuaPlus::LuaStackObject::TypeError(&xArg, "integer");
   }
-  const std::uint32_t x = static_cast<std::uint32_t>(static_cast<std::int64_t>(lua_tonumber(rawState, 1)));
+  const std::uint32_t x = static_cast<std::uint32_t>(fa::TruncateToInt64(lua_tonumber(rawState, 1)));
 
   LuaPlus::LuaStackObject zArg{};
   zArg.m_state = state;
@@ -146,7 +147,7 @@ int moho::cfunc_SetTerrainTypeL(
   if (lua_type(rawState, 2) != LUA_TNUMBER) {
     LuaPlus::LuaStackObject::TypeError(&zArg, "integer");
   }
-  const std::uint32_t z = static_cast<std::uint32_t>(static_cast<std::int64_t>(lua_tonumber(rawState, 2)));
+  const std::uint32_t z = static_cast<std::uint32_t>(fa::TruncateToInt64(lua_tonumber(rawState, 2)));
 
   lua_pushstring(rawState, "TypeCode");
   lua_gettable(rawState, 3);
@@ -158,8 +159,7 @@ int moho::cfunc_SetTerrainTypeL(
   if (lua_type(rawState, typeCodeIndex) != LUA_TNUMBER) {
     LuaPlus::LuaStackObject::TypeError(&typeCodeArg, "integer");
   }
-  const std::uint8_t terrainType =
-    static_cast<std::uint8_t>(static_cast<std::int32_t>(lua_tonumber(rawState, typeCodeIndex)));
+  const std::uint8_t terrainType = static_cast<std::uint8_t>(fa::TruncateToInt(lua_tonumber(rawState, typeCodeIndex)));
 
   map->SetTerrainType(x, z, terrainType);
   return 0;
@@ -278,8 +278,7 @@ int moho::cfunc_SetTerrainTypeRectL(
   if (lua_type(rawState, typeCodeIndex) != LUA_TNUMBER) {
     LuaPlus::LuaStackObject::TypeError(&typeCodeArg, "integer");
   }
-  const std::uint8_t terrainType =
-    static_cast<std::uint8_t>(static_cast<std::int32_t>(lua_tonumber(rawState, typeCodeIndex)));
+  const std::uint8_t terrainType = static_cast<std::uint8_t>(fa::TruncateToInt(lua_tonumber(rawState, typeCodeIndex)));
 
   TerrainTypeGrid* const terrainTypeGrid = &map->mTerrainType;
   (void)FillTerrainTypeRectClamped(
@@ -310,7 +309,7 @@ int moho::cfunc_SetPlayableRectL(
   if (lua_type(rawState, 4) != LUA_TNUMBER) {
     LuaPlus::LuaStackObject::TypeError(&maxZArg, "integer");
   }
-  const std::int32_t maxZ = static_cast<std::int32_t>(lua_tonumber(rawState, 4));
+  const std::int32_t maxZ = fa::TruncateToInt(lua_tonumber(rawState, 4));
 
   LuaPlus::LuaStackObject maxXArg{};
   maxXArg.m_state = state;
@@ -318,7 +317,7 @@ int moho::cfunc_SetPlayableRectL(
   if (lua_type(rawState, 3) != LUA_TNUMBER) {
     LuaPlus::LuaStackObject::TypeError(&maxXArg, "integer");
   }
-  const std::int32_t maxX = static_cast<std::int32_t>(lua_tonumber(rawState, 3));
+  const std::int32_t maxX = fa::TruncateToInt(lua_tonumber(rawState, 3));
 
   LuaPlus::LuaStackObject minZArg{};
   minZArg.m_state = state;
@@ -326,7 +325,7 @@ int moho::cfunc_SetPlayableRectL(
   if (lua_type(rawState, 2) != LUA_TNUMBER) {
     LuaPlus::LuaStackObject::TypeError(&minZArg, "integer");
   }
-  const std::int32_t minZ = static_cast<std::int32_t>(lua_tonumber(rawState, 2));
+  const std::int32_t minZ = fa::TruncateToInt(lua_tonumber(rawState, 2));
 
   LuaPlus::LuaStackObject minXArg{};
   minXArg.m_state = state;
@@ -334,7 +333,7 @@ int moho::cfunc_SetPlayableRectL(
   if (lua_type(rawState, 1) != LUA_TNUMBER) {
     LuaPlus::LuaStackObject::TypeError(&minXArg, "integer");
   }
-  const std::int32_t minX = static_cast<std::int32_t>(lua_tonumber(rawState, 1));
+  const std::int32_t minX = fa::TruncateToInt(lua_tonumber(rawState, 1));
 
   Sim* const sim = ResolveGlobalSim(rawState);
   STIMap* const map = sim ? sim->mMapData : nullptr;
@@ -411,7 +410,7 @@ int moho::cfunc_SetArmyStatsSyncArmyL(
 
   Sim* const sim = ResolveGlobalSim(rawState);
   if (sim) {
-    sim->mSyncArmy = static_cast<std::int32_t>(lua_tonumber(rawState, 1));
+    sim->mSyncArmy = fa::TruncateToInt(lua_tonumber(rawState, 1));
   }
   return 0;
 }
@@ -454,6 +453,8 @@ int moho::cfunc_SetFocusArmySim(
     return 0;
   }
 
+  // Not fa::TruncateToInt: ReconBlip::UpdateVisibility takes the value as an army's index unchecked, and 0x80000000
+  // for NaN ends the x64 game there. Here NaN is army 0.
   const int focusArmy = static_cast<int>(lua_tonumber(luaContext, 1));
 
 #if SCFA_SERVER_MODE
@@ -495,8 +496,8 @@ int moho::cfunc_SetCommandSourceSim(
     return 0;
   }
 
-  const std::int32_t armyIndex = static_cast<std::int32_t>(lua_tonumber(luaContext, 1));
-  const std::int32_t sourceIndex = static_cast<std::int32_t>(lua_tonumber(luaContext, 2));
+  const std::int32_t armyIndex = fa::TruncateToInt(lua_tonumber(luaContext, 1));
+  const std::int32_t sourceIndex = fa::TruncateToInt(lua_tonumber(luaContext, 2));
   const bool enabled = lua_toboolean(luaContext, 3) != 0;
 
   Sim* const sim = ResolveGlobalSim(luaContext);
@@ -711,7 +712,7 @@ int moho::cfunc_SetArmyFactionIndexL(
   }
 
   if (army != nullptr) {
-    army->mVarDat.mFaction = static_cast<std::int32_t>(lua_tonumber(rawState, 2));
+    army->mVarDat.mFaction = static_cast<std::int32_t>(fa::TruncateToInt64(lua_tonumber(rawState, 2)));
   }
   return 0;
 }

@@ -4,6 +4,7 @@
 // GameFilesUpdate.h.
 
 #include "moho/misc/GameFilesUpdate.h"
+#include "platform/NumberText.h"
 
 #include <algorithm>
 #include <cctype>
@@ -24,7 +25,9 @@ namespace
 
   moho::GameFilesApply gLastApply;
 
-  /** A path as UTF-8 text, for the log; never throws for a name the code page lacks. */
+  /**
+   * A path as UTF-8 text, for the log; never throws for a name the code page lacks.
+   */
   std::string Utf8(
     const std::filesystem::path& path
   )
@@ -43,7 +46,9 @@ namespace
     return text;
   }
 
-  /** "<group>/<name>", each one plain name: nothing in the list leaves FAF's data folder. */
+  /**
+   * "<group>/<name>", each one plain name: nothing in the list leaves FAF's data folder.
+   */
   bool PlainEntry(
     const std::string& entry
   )
@@ -101,7 +106,9 @@ namespace
     return chosen.empty() ? Aside(file) : chosen;
   }
 
-  /** The featured mod an init file runs: init_faf.lua -> faf; "" for any other name. */
+  /**
+   * The featured mod an init file runs: init_faf.lua -> faf; "" for any other name.
+   */
   std::string InitMod(
     const std::filesystem::path& init
   )
@@ -133,7 +140,9 @@ namespace
     }
   }
 
-  /** Puts the finished `part` in place of `file`, or deletes it; a virus scanner may hold a new file for a moment. */
+  /**
+   * Puts the finished `part` in place of `file`, or deletes it; a virus scanner may hold a new file for a moment.
+   */
   void PutInPlace(
     const std::filesystem::path& part,
     const std::filesystem::path& file,
@@ -147,7 +156,9 @@ namespace
     }
   }
 
-  /** Copies `from` over `to`, which stays as it was when the copy fails. */
+  /**
+   * Copies `from` over `to`, which stays as it was when the copy fails.
+   */
   void CopyInPlace(
     const std::filesystem::path& from,
     const std::filesystem::path& to,
@@ -164,7 +175,9 @@ namespace
     }
   }
 
-  /** Puts `text` in place of `file` only once it is written whole; the old file stays when the disk refuses it. */
+  /**
+   * Puts `text` in place of `file` only once it is written whole; the old file stays when the disk refuses it.
+   */
   bool ReplaceFile(
     const std::filesystem::path& file,
     const std::string& text
@@ -186,7 +199,9 @@ namespace
     return !error;
   }
 
-  /** fa_path.lua with GameType and GameVersion set; every other line (the install, the vault) kept. */
+  /**
+   * fa_path.lua with GameType and GameVersion set; every other line (the install, the vault) kept.
+   */
   bool SetFaPathVersion(
     const std::filesystem::path& fafData,
     const std::string& mod,
@@ -218,7 +233,9 @@ namespace
     return ReplaceFile(file, kept);
   }
 
-  /** fa_path.lua's GameType and GameVersion (FAF's client writes them for the game files it put there last). */
+  /**
+   * fa_path.lua's GameType and GameVersion (FAF's client writes them for the game files it put there last).
+   */
   std::pair<std::string, int> FaPathVersion(
     const std::filesystem::path& fafData
   )
@@ -239,7 +256,7 @@ namespace
       if (key == "GameType") {
         found.first = value;
       } else if (key == "GameVersion") {
-        found.second = std::atoi(value.c_str());
+        found.second = platform::ReadInt(value.c_str());
       }
     }
     return found;
@@ -317,7 +334,7 @@ bool moho::GAMEFILES_ReadStage(
     if (line.starts_with("mod ")) {
       stage.mod = line.substr(4);
     } else if (line.starts_with("version ")) {
-      stage.version = std::atoi(line.c_str() + 8);
+      stage.version = platform::ReadInt(line.c_str() + 8);
     } else if (line.starts_with("file ") && PlainEntry(line.substr(5))) {
       stage.files.push_back(line.substr(5));
     } else if (!line.empty()) {

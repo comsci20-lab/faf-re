@@ -13,13 +13,19 @@ namespace moho
    */
   void SIM_BeatTimesStart();
 
-  /** Stops recording and returns the times recorded since the start, in beat order. */
+  /**
+   * Stops recording and returns the times recorded since the start, in beat order.
+   */
   [[nodiscard]] std::vector<std::uint64_t> SIM_BeatTimesTake();
 
-  /** Called by `Sim::AdvanceBeat`: the start of a beat in steady-clock nanoseconds, or 0 when not recording. */
+  /**
+   * Called by `Sim::AdvanceBeat`: the start of a beat in steady-clock nanoseconds, or 0 when not recording.
+   */
   [[nodiscard]] std::uint64_t SIM_BeatTimeBegin() noexcept;
 
-  /** Called by `Sim::AdvanceBeat` at its end with what `SIM_BeatTimeBegin` returned (nothing happens for 0). */
+  /**
+   * Called by `Sim::AdvanceBeat` at its end with what `SIM_BeatTimeBegin` returned (nothing happens for 0).
+   */
   void SIM_BeatTimeEnd(std::uint64_t begin);
 
   /**
@@ -55,31 +61,49 @@ namespace moho
     float simRate = 0.0f;             // Take: the game's sim rate then, 1.0 at speed 0
   };
 
-  /// Every how many beats a `Load` record is taken.
+  /**
+   * Every how many beats a `Load` record is taken.
+   */
   inline constexpr std::uint32_t kSimLoadTraceEvery = 10;
 
-  /** Starts recording load records (clears earlier ones). */
+  /**
+   * Starts recording load records (clears earlier ones).
+   */
   void SIM_LoadTraceStart();
 
-  /** Stops recording and returns the records since the start, in the order they were made. */
+  /**
+   * Stops recording and returns the records since the start, in the order they were made.
+   */
   [[nodiscard]] std::vector<SSimLoadRecord> SIM_LoadTraceTake();
 
-  /** The records since the start or the last drain, in order; recording goes on (`/simspeedtrace` writes them). */
+  /**
+   * The records since the start or the last drain, in order; recording goes on (`/simspeedtrace` writes them).
+   */
   [[nodiscard]] std::vector<SSimLoadRecord> SIM_LoadTraceDrain();
 
-  /** The clock of `atNanoseconds`: steady time in nanoseconds. */
+  /**
+   * The clock of `atNanoseconds`: steady time in nanoseconds.
+   */
   [[nodiscard]] std::uint64_t SIM_LoadTraceNow() noexcept;
 
-  /** Whether load records are being taken: one relaxed atomic load. */
+  /**
+   * Whether load records are being taken: one relaxed atomic load.
+   */
   [[nodiscard]] bool SIM_LoadTraceOn() noexcept;
 
-  /** The index the beat `Sim::AdvanceBeat` is running now gets in the records. */
+  /**
+   * The index the beat `Sim::AdvanceBeat` is running now gets in the records.
+   */
   [[nodiscard]] std::uint32_t SIM_LoadTraceBeatIndex() noexcept;
 
-  /** Adds one record while recording; nothing otherwise. */
+  /**
+   * Adds one record while recording; nothing otherwise.
+   */
   void SIM_LoadTraceNote(const SSimLoadRecord& record);
 
-  /** Called by `Sim::AdvanceBeat` at its end while recording: the next beat gets the next index. */
+  /**
+   * Called by `Sim::AdvanceBeat` at its end while recording: the next beat gets the next index.
+   */
   void SIM_LoadTraceEndBeat() noexcept;
 
   /**

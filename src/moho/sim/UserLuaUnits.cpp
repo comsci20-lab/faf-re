@@ -6,6 +6,7 @@
 #include "moho/sim/PlannedFactoryProxy.h"
 #include "moho/ui/QueueReorderPlan.h"
 #include "moho/ui/UiRuntimeTypes.h"
+#include "platform/NumberText.h"
 #include <utility>
 
 using EntId = std::int32_t;
@@ -14,6 +15,7 @@ namespace
 
   // Added in our engine implementation: helpers shared with the file these
   // functions came from.
+
   /**
    * Finds one command-issue helper by command id in the session command-manager
    * map and returns the mapped helper pointer, or `nullptr` when absent.
@@ -2206,7 +2208,9 @@ namespace
     "given one, to another item's place; the unit in production stays first. False when nothing was sent. Engine "
     "addition.";
 
-  /// The sim takes no further order for a unit that has this many.
+  /**
+   * The sim takes no further order for a unit that has this many.
+   */
   constexpr std::size_t kMostQueuedOrders = 500;
 
   /**
@@ -2434,7 +2438,7 @@ int moho::cfunc_GetUnitByIdUserL(
     entityIdText = "";
   }
 
-  const std::int32_t entityId = std::atoi(entityIdText);
+  const std::int32_t entityId = platform::ReadInt(entityIdText);
   UserEntity* const entity = FindUserSessionEntityById(session, entityId);
   UserUnit* const userUnit = entity ? entity->IsUserUnit() : nullptr;
   if (userUnit == nullptr) {

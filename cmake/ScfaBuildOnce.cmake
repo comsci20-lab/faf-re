@@ -12,6 +12,7 @@
 #     ENVIRONMENT <name=value>... all variables that the programs get, not on Windows. Without it they get the build's
 #     INPUTS <path>...            files and folders whose content decides the result
 #     ASK <program> <arg>...)     prints what else decides it, such as a version; ASK can be repeated
+#     CROSS <target>              cross-built target triple: ignores the host kernel release/version in the digest
 #
 # The digest covers this call, so also every option of the commands; the content of the INPUTS; the answers; and the
 # computer's system. Paths of this checkout, of its build folder and of dependencies/ count as names, so that another
@@ -66,7 +67,7 @@ endfunction()
 function(scfa_build_once target)
   # ---- The call as a script ----
   # Not cmake_parse_arguments, which would join the words of all COMMANDs.
-  set(keywords NAME TITLE FOLDER FILES COMMAND ENVIRONMENT INPUTS ASK)
+  set(keywords NAME TITLE FOLDER FILES COMMAND ENVIRONMENT INPUTS ASK CROSS)
   foreach(keyword IN LISTS keywords)
     set(${keyword} "")
   endforeach()

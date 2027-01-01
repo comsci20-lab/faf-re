@@ -149,10 +149,14 @@ namespace
       return sCaster;
     }
 
-    /** `ren_GpuFog` is on and the backend can draw this path (built on first use). */
+    /**
+     * `ren_GpuFog` is on and the backend can draw this path (built on first use).
+     */
     [[nodiscard]] bool IsActive();
 
-    /** Collects the emitters of `db` when they changed and starts to sort out the covered ones. */
+    /**
+     * Collects the emitters of `db` when they changed and starts to sort out the covered ones.
+     */
     void Collect(const moho::VisionDB& db);
 
     /**
@@ -161,10 +165,14 @@ namespace
      */
     [[nodiscard]] bool Prepare(moho::VisionRenderer& renderer, const moho::VisionDB& db);
 
-    /** How many emitters `TryAdd` would emit for `box` and `interpolant` (the `Vision_Total` stat). */
+    /**
+     * How many emitters `TryAdd` would emit for `box` and `interpolant` (the `Vision_Total` stat).
+     */
     [[nodiscard]] std::int32_t CountVisible(const moho::math::Box2f& box, float interpolant) const;
 
-    /** Stencils the prepared emitters as CastVision does. */
+    /**
+     * Stencils the prepared emitters as CastVision does.
+     */
     void Cast(
       moho::VisionRenderer& renderer,
       const moho::GeomCamera3& camera,
@@ -175,7 +183,9 @@ namespace
   private:
     [[nodiscard]] bool RefreshCylinder(moho::VisionRenderer& renderer);
 
-    /** Waits for the worker; until then only it may touch `mEmitters`, `mMerged`, `mNeeded` and `mCover`. */
+    /**
+     * Waits for the worker; until then only it may touch `mEmitters`, `mMerged`, `mNeeded` and `mCover`.
+     */
     void FinishReduce();
 
     struct Constants
@@ -675,7 +685,9 @@ namespace moho
 
   namespace
   {
-    /** Changed in our engine implementation: `CHeightField::ConvexIntersection` of a camera solid. */
+    /**
+     * Changed in our engine implementation: `CHeightField::ConvexIntersection` of a camera solid.
+     */
     [[nodiscard]] moho::math::AxisAlignedBox3f TerrainFootprintOf(
       const CHeightField& field,
       const CGeomSolid3& solid

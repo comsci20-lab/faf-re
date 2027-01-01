@@ -71,27 +71,14 @@ function(scfa_replays_need forged_alliance_out version_out)
   set(${version_out} "${version}" PARENT_SCOPE)
 endfunction()
 
-# Plays the replays of <set>, or only <ids> of the extended set, <slots> at a time, with the program <headless> and the
-# more options <options> for it, and compares each beat. Ends the command when one differs or was not compared; <again>
-# is what somebody types for only those. With two more arguments, <first> and <last> of scfa_read_stretch, only these
-# beats are looked at. Such a run has results of its own, and the last ones of whole games stay beside them. So has each
-# <kind>, the build that plays.
-function(scfa_play_replays kind set ids slots headless options forged_alliance version again_command)
+# Plans the replays of <set>, or only <ids> of the extended set, and gets the game's files. Sets <out> to what scfa_replays
+# has to be told of both. To call under the lock of tmp/replays; <again> is what somebody types for these replays.
+function(scfa_ready_replays out set ids slots forged_alliance version again_command)
   # ---- What to play ----
   scfa_replays_tool(replays)
   set(lists tools/parity-data)
   set(work tmp/replays)
-  set(stretch ${ARGN})
-  set(points "${work}/points")
-  if(stretch)
-    set(results "${work}/${kind}/stretch")
-    set(old "${points}")
-  else()
-    set(results "${work}/${kind}/results")
-    set(old "${work}/${kind}/report")
-  endif()
-  scfa_lock("${work}")
-  scfa_remove("${work}/plan" "${results}" "${old}")
+  scfa_remove("${work}/plan")
   scfa_run("" cmake -E make_directory "${work}/plan" "${work}/downloads")
   # `plan` spreads the replays over GitHub's machines (its --jobs) and minutes. Here this machine plays them all.
   set(machines 1)
@@ -149,14 +136,51 @@ function(scfa_play_replays kind set ids slots headless options forged_alliance v
     endif()
   endif()
   scfa_run_logged("" replays-downloads "${replays}" prewarm game --game-version ${version} --out "${pack}")
+  set(downloads "${work}/downloads")
+  set(${out} --plan "${work}/plan/plan.json" --shard 0 --pack "${pack}" --replays "${downloads}/dl"
+    --maps "${downloads}/maps" --m28 "${downloads}/m28" --work "${downloads}" --slots ${slots}
+    --game-version ${version} PARENT_SCOPE)
+endfunction()
+
+# Plays the replays of <set>, or only <ids> of the extended set, for nobody and once for each army, and compares <what>:
+# checksum, oracle or packets (tools/replays/Views.h). Ends the command when something differs.
+function(scfa_play_views kind what set ids slots headless forged_alliance version again_command)
+  scfa_replays_tool(replays)
+  set(work tmp/replays)
+  set(results "${work}/${kind}/views")
+  scfa_lock("${work}")
+  scfa_remove("${results}")
+  scfa_ready_replays(ready "${set}" "${ids}" ${slots} "${forged_alliance}" "${version}" "${again_command}")
+  scfa_run_logged("" replays-views "${replays}" views ${ready} --headless "${headless}" --out "${results}"
+    --compare "${what}" --minutes 1000000)
+endfunction()
+
+# Plays the replays of <set>, or only <ids> of the extended set, <slots> at a time, with the program <headless> and the
+# more options <options> for it, and compares each beat. Ends the command when one differs or was not compared; <again>
+# is what somebody types for only those. With two more arguments, <first> and <last> of scfa_read_stretch, only these
+# beats are looked at. Such a run has results of its own, and the last ones of whole games stay beside them. So has each
+# <kind>, the build that plays.
+function(scfa_play_replays kind set ids slots headless options forged_alliance version again_command)
+  scfa_replays_tool(replays)
+  set(lists tools/parity-data)
+  set(work tmp/replays)
+  set(stretch ${ARGN})
+  set(points "${work}/points")
+  if(stretch)
+    set(results "${work}/${kind}/stretch")
+    set(old "${points}")
+  else()
+    set(results "${work}/${kind}/results")
+    set(old "${work}/${kind}/report")
+  endif()
+  scfa_lock("${work}")
+  scfa_remove("${results}" "${old}")
+  scfa_ready_replays(ready "${set}" "${ids}" ${slots} "${forged_alliance}" "${version}" "${again_command}")
 
   # ---- Playing ----
   # It downloads what the caches lack into the folder `work`; those of the last run are the caches.
-  set(downloads "${work}/downloads")
-  set(play "${replays}" shard --plan "${work}/plan/plan.json" --shard 0
-    --headless "${headless}" --pack "${pack}" --replays "${downloads}/dl" --maps "${downloads}/maps"
-    --m28 "${downloads}/m28" --work "${downloads}" --out "${results}" --minutes 1000000 --slots ${slots}
-    --game-version ${version} "--engine-args=${options}")
+  set(play "${replays}" shard ${ready} --headless "${headless}" --out "${results}" --minutes 1000000
+    "--engine-args=${options}")
   if(stretch)
     list(GET stretch 0 first)
     list(GET stretch 1 last)

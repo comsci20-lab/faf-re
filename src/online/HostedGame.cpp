@@ -8,10 +8,13 @@
 #include <filesystem>
 #include <fstream>
 #include <random>
+#include <utility>
 
 #include "online/ControlService.h"
 #include "online/Json.h"
 #include "online/SeatMeeting.h"
+#include "online/SimulatingProgram.h"
+#include "online/SteamInvites.h"
 #include "update/Utf8Path.h"
 
 // Added in our engine implementation: see HostedGame.h.
@@ -22,6 +25,14 @@ namespace scfa::online
   {
     constexpr std::int32_t kFirstOpenUid = 1001; // as tools/cmd/server-host numbers open seats
     constexpr std::uint32_t kFactions = 4;       // UEF, Aeon, Cybran, Seraphim: Faction 1..4
+    constexpr int kMostSeats = 16;
+#if SCFA_PLATFORM_WINDOWS && SCFA_ARCH_X64
+    constexpr const char* kServerProgram = "server_x64.exe";
+#elif SCFA_PLATFORM_WINDOWS
+    constexpr const char* kServerProgram = "server.exe";
+#else
+    constexpr const char* kServerProgram = "server";
+#endif
 
     [[nodiscard]] std::string RandomHex(
       const std::size_t bytes
@@ -39,7 +50,9 @@ namespace scfa::online
       return out;
     }
 
-    /** A Lua string literal: single quotes, with backslashes, quotes and control characters escaped. */
+    /**
+     * A Lua string literal: single quotes, with backslashes, quotes and control characters escaped.
+     */
     [[nodiscard]] std::string LuaString(
       const std::string& text
     )
@@ -60,6 +73,13 @@ namespace scfa::online
       out.push_back('\'');
       return out;
     }
+
+    [[nodiscard]] std::string WindowStartFile(
+      const HostedGameSpec& spec
+    )
+    {
+      return moho::PathToUtf8(moho::PathFromUtf8(spec.folder) / "window.txt");
+    }
   } // namespace
 
   std::string PublicAddress(
@@ -74,7 +94,7 @@ namespace scfa::online
   )
   {
     std::vector<HostedSeat> seats;
-    const int count = std::clamp(spec.seats, 2, 16);
+    const int count = spec.ownTry ? 1 : std::clamp(spec.seats, 2, kMostSeats);
     std::int32_t next = kFirstOpenUid;
     for (int seat = 1; seat <= count; ++seat) {
       HostedSeat made;
@@ -102,9 +122,11 @@ namespace scfa::online
     std::string b;
     b += "-- Written by the game for a server game its player hosts (" + spec.name + ").\n";
     b += "MatchSeed = " + std::to_string(1u + seed % (1u << 30u)) + "\n";
-    // The host's lobby.lua runs the lobby with a host's powers (options, ejects), as in an ordinary game.
-    b += "MatchLobbyControl = 'player'\n";
-    b += "MatchRules = { MinPlayers = 2 }\n";
+    if (!spec.ownTry) {
+      // The host's lobby.lua runs the lobby with a host's powers (options, ejects), as in an ordinary game.
+      b += "MatchLobbyControl = 'player'\n";
+      b += "MatchRules = { MinPlayers = 2 }\n";
+    }
     b += "MatchTokens = {";
     for (const HostedSeat& seat : seats) {
       b += " ['" + std::to_string(seat.uid) + "'] = " + LuaString(seat.token) + ",";
@@ -112,6 +134,15 @@ namespace scfa::online
     b += " }\nMatchConfig = {\n  GameMods = {},\n  Observers = {},\n  GameOptions = {\n";
     b += "    ScenarioFile = " + LuaString(spec.scenarioFile) +
       ",\n    TeamLock = 'locked',\n    AllowObservers = true,\n";
+    if (spec.ownTry) {
+      // What a lobby would have filled in: FAF's defaults, and nothing that keeps the player from looking around.
+      // Without a computer player nobody could win, and the match would end at its first beat.
+      b += std::string("    Victory = ") + (spec.ais > 0 ? "'demoralization'" : "'sandbox'") + ",\n";
+      b += "    Share = 'FullShare',\n    UnitCap = '1000',\n    GameSpeed = 'normal',\n"
+           "    FogOfWar = 'explored',\n    CheatsEnabled = 'false',\n    CivilianAlliance = 'enemy',\n"
+           "    RevealCivilians = 'Yes',\n    PrebuiltUnits = 'Off',\n    NoRushOption = 'Off',\n    Timeouts = '3',\n"
+           "    TeamSpawn = 'fixed',\n    Score = 'no',\n";
+    }
     b += "  },\n  PlayerOptions = {\n";
     // Each seat's faction is drawn here, as tools/cmd/server-host draws a random one: a player-hosted lobby takes the
     // host's game options at launch but keeps the seats as written (ServerMain's TakeHostOptions), and the sim can't
@@ -128,6 +159,19 @@ namespace scfa::online
       b +=
         "      NG = 0, DIV = '', Country = '', Clan = '', BadMap = false, PlayerColor = " + std::to_string(seat.seat) +
         ", ArmyColor = " + std::to_string(seat.seat) + ",\n    },\n";
+    }
+    if (spec.ownTry) {
+      const int last = 1 + std::clamp(spec.ais, 0, kMostSeats - 1);
+      for (int seat = 2; seat <= last; ++seat) {
+        const std::string number = std::to_string(seat);
+        // Team 2 is the first real team (1 is none): the computer players stand together against the player.
+        b += "    [" + number + "] = {\n      PlayerName = 'AI " + std::to_string(seat - 1) +
+          "', Human = false, AIPersonality = 'adaptive', Ready = true, Civilian = false,\n";
+        b += "      Faction = " + std::to_string(1u + factions() % kFactions) + ", Team = 2, StartSpot = " + number +
+          ", MEAN = 1500, DEV = 500, PL = 1000,\n";
+        b += "      NG = 0, DIV = '', Country = '', Clan = '', BadMap = false, PlayerColor = " + number +
+          ", ArmyColor = " + number + ",\n    },\n";
+      }
     }
     b += "  },\n}\n";
     return b;
@@ -155,10 +199,14 @@ namespace scfa::online
       "--listen",
       // Both IPv4 and IPv6 (a dual-stack socket, UdpSocket.h): the listing is at an IPv4 address when the STUN check or
       // the router names one, at the master's view of the listing's sender (IPv6 too) otherwise.
-      "[::]:" + std::to_string(spec.port),
+      spec.ownTry ? std::string("127.0.0.1:0") : "[::]:" + std::to_string(spec.port),
       "--lobby-seconds",
-      std::to_string(std::max(1, spec.lobbyMinutes) * 60),
+      std::to_string(spec.ownTry ? 0 : std::max(1, spec.lobbyMinutes) * 60),
     };
+#if SCFA_PLATFORM_MACOS // Windows and Linux end the server with the game (Process.h, Child)
+    args.push_back("--parent");
+    args.push_back(std::to_string(platform::process::CurrentProcessId()));
+#endif
     if (spec.meeting && !spec.stunServers.empty()) {
       args.push_back("--meeting-folder");
       args.push_back(spec.folder);
@@ -171,8 +219,54 @@ namespace scfa::online
       args.push_back("--host-maps");
       args.push_back(spec.mapsFolder);
     }
+    if (spec.window != 0) {
+      args.push_back("--window");
+      args.push_back(std::to_string(spec.window));
+      args.push_back("--window-start");
+      args.push_back(WindowStartFile(spec));
+    }
     args.insert(args.end(), spec.engineArgs.begin(), spec.engineArgs.end());
     return args;
+  }
+
+  void OutliveThisWindow(
+    HostedGameSpec& spec,
+    const std::string& init
+  )
+  {
+    const auto own = platform::process::CurrentProgram();
+    if (!own || !platform::process::Child::kMayOutlive) {
+      return;
+    }
+    spec.window = platform::process::CurrentProcessId();
+    spec.windowProgram = *own;
+    spec.windowArgs = WithoutInvite(platform::process::CurrentArgs());
+    if (!init.empty()) {
+      spec.windowArgs = WithInitFile(std::move(spec.windowArgs), init);
+    }
+  }
+
+  std::string ListeningAt(
+    const std::string_view line
+  )
+  {
+    constexpr std::string_view kSays = "Listening on ";
+    const std::size_t at = line.find(kSays);
+    if (at == std::string_view::npos) {
+      return {};
+    }
+    const std::string_view rest = line.substr(at + kSays.size());
+    const std::size_t end = rest.find(','); // absent while the line is still being written
+    return end == std::string_view::npos ? std::string() : std::string(rest.substr(0, end));
+  }
+
+  std::expected<std::string, std::string> ServerProgramPath()
+  {
+    const auto program = platform::process::CurrentProgram();
+    if (!program) {
+      return std::unexpected(program.error());
+    }
+    return moho::PathToUtf8(moho::PathFromUtf8(*program).parent_path() / kServerProgram);
   }
 
   std::string WhyNoServer(
@@ -199,7 +293,7 @@ namespace scfa::online
     }
     const std::filesystem::path program = moho::PathFromUtf8(spec.serverProgram);
     std::error_code error;
-    if (spec.scenarioFile.empty() || spec.hostUid <= 0 || spec.port == 0u) {
+    if (spec.scenarioFile.empty() || spec.hostUid <= 0 || (spec.port == 0u && !spec.ownTry)) {
       return std::unexpected(std::string("a hosted game needs a map, the player's FAF id and a port"));
     }
     const std::filesystem::path folder = moho::PathFromUtf8(spec.folder);
@@ -224,24 +318,34 @@ namespace scfa::online
         return std::unexpected("unwritable: " + matchPath);
       }
     }
+    // An own try's port is known later (LobbyOpen); the server reads now whose window it is.
+    if (!game->WriteWindowStart("127.0.0.1:" + std::to_string(spec.port))) {
+      return std::unexpected("unwritable: " + WindowStartFile(spec));
+    }
     if (spec.portMapping) {
       // Asked before the server starts: the router answers within seconds, and the first listing waits for it.
       game->mMapping = PortMapping::Start(spec.port);
     }
     auto server = platform::process::Child::Spawn(
-      spec.serverProgram, HostedServerArgs(spec, matchPath), moho::PathToUtf8(program.parent_path()), game->LogFile()
+      spec.serverProgram,
+      HostedServerArgs(spec, matchPath),
+      moho::PathToUtf8(program.parent_path()),
+      game->LogFile(),
+      spec.window != 0
     );
     if (!server) {
       return std::unexpected(server.error());
     }
     game->mServer = std::move(*server);
-    game->mHostJoin = HostedJoinLine("127.0.0.1:" + std::to_string(spec.port), game->mSeats.front());
+    if (!spec.ownTry) { // LobbyOpen reads the port of an own try
+      game->mHostJoin = HostedJoinLine("127.0.0.1:" + std::to_string(spec.port), game->mSeats.front());
+    }
     game->mListedAddress = PublicAddress(spec);
     game->mListedMap = spec.mapId;
     for (std::size_t i = 1; i < game->mSeats.size(); ++i) {
       game->mOpenLines.push_back(HostedJoinLine(game->mListedAddress, game->mSeats[i]));
     }
-    game->SetStatus("the server starts on port " + std::to_string(spec.port));
+    game->SetStatus(spec.ownTry ? "the server starts" : "the server starts on port " + std::to_string(spec.port));
     if (control == nullptr) {
       game->mReachDecidedAt = std::chrono::steady_clock::now(); // not listed: nothing to decide
     } else {
@@ -291,7 +395,11 @@ namespace scfa::online
     // need 9 s.
     const auto deadline = Clock::now() + std::chrono::seconds(10);
     // The STUN check runs from a port of its own while the router answers: the server's port is the server's.
-    mStun = RunStunCheck(mSpec.stunServers, std::chrono::milliseconds(2500), &mStop);
+    std::vector<std::string> servers = mSpec.stunServers;
+    if (!servers.empty() && !mSpec.spareStun.empty()) {
+      servers.push_back(mSpec.spareStun);
+    }
+    mStun = RunStunCheck(servers, std::chrono::milliseconds(2500), &mStop);
     for (const SStunAnswer& answer : mStun) {
       Log(
         "STUN " + answer.server + ": " +
@@ -299,6 +407,7 @@ namespace scfa::online
                          : answer.error)
       );
     }
+    mStun = WithoutUnneededSpare(std::move(mStun), mSpec.spareStun);
     SPortMappingResult mapping;
     if (mMapping) {
       while (!mStop.load() && Clock::now() < deadline) {
@@ -418,6 +527,25 @@ namespace scfa::online
     return mServer && mServer->Running();
   }
 
+  unsigned long HostedGame::ServerThatGoesOn()
+  {
+    std::lock_guard<std::mutex> lock(mServerLock);
+    return mSpec.window != 0 && mServer ? static_cast<unsigned long>(mServer->Id()) : 0;
+  }
+
+  bool HostedGame::WriteWindowStart(
+    const std::string& address
+  ) const
+  {
+    if (mSpec.window == 0) {
+      return true;
+    }
+    const HostedSeat& host = mSeats.front();
+    std::ofstream file(moho::PathFromUtf8(WindowStartFile(mSpec)), std::ios::binary | std::ios::trunc);
+    file << WindowStartText(mSpec.windowProgram, mSpec.windowArgs, {address, host.token, host.uid, {}});
+    return static_cast<bool>(file.flush());
+  }
+
   bool HostedGame::LobbyOpen()
   {
     // Read at most 4 times a second: the launcher asks every frame while the server loads.
@@ -427,10 +555,31 @@ namespace scfa::online
       // The server says "Lobby open for <n> s, hosted by uid <uid>" once its port takes players (ServerMain.cpp).
       std::ifstream log(moho::PathFromUtf8(LogFile()), std::ios::binary);
       for (std::string line; !mLobbyOpen && std::getline(log, line);) {
-        mLobbyOpen = line.find("Lobby open for") != std::string::npos;
+        if (!mSpec.ownTry) {
+          mLobbyOpen = line.find("Lobby open for") != std::string::npos;
+        } else if (const std::string address = ListeningAt(line); !address.empty()) {
+          mHostJoin = HostedJoinLine(address, mSeats.front());
+          (void)WriteWindowStart(address);
+          mLobbyOpen = true;
+        }
       }
     }
     return mLobbyOpen;
+  }
+
+  std::string HostedGame::LastOutputLine() const
+  {
+    std::ifstream log(moho::PathFromUtf8(LogFile()), std::ios::binary);
+    std::string last;
+    for (std::string line; std::getline(log, line);) {
+      while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) {
+        line.pop_back();
+      }
+      if (!line.empty()) {
+        last = std::move(line);
+      }
+    }
+    return last;
   }
 
   std::string HostedGame::LogFile() const
@@ -460,6 +609,12 @@ namespace scfa::online
     mListedMap = std::move(mapId);
   }
 
+  int HostedGame::ExitCode() const
+  {
+    std::lock_guard<std::mutex> lock(mServerLock);
+    return mServer ? mServer->ExitCode() : -1;
+  }
+
   void HostedGame::Heartbeats()
   {
     PrepareMeeting();
@@ -467,12 +622,7 @@ namespace scfa::online
     int beatSeconds = 15;
     while (!mStop.load()) {
       if (!Running()) {
-        int code = -1;
-        {
-          std::lock_guard<std::mutex> lock(mServerLock);
-          code = mServer ? mServer->ExitCode() : -1;
-        }
-        SetStatus("the server ended (exit code " + std::to_string(code) + ")");
+        SetStatus("the server ended (exit code " + std::to_string(ExitCode()) + ")");
         break;
       }
       PlayerGame listing;

@@ -215,8 +215,7 @@ namespace moho
       DrawBatch(packedCount);
       SCFA_PROFILE_COUNT("mesh.draws", packedCount != 0 ? 1 : 0);
       SCFA_PROFILE_COUNT("mesh.instances", packedCount);
-      const std::int32_t drawnTriangles =
-        mDrawRange.count != 0U ? static_cast<std::int32_t>(mDrawRange.count / 3U) : mTriangleCount;
+      const std::int32_t drawnTriangles = DrawnTriangles();
       SCFA_PROFILE_COUNT("mesh.triangles", static_cast<std::int64_t>(packedCount) * drawnTriangles);
       geomdebug::NoteMeshDraw(packedCount, drawnTriangles, mTriangleCount, mDrawLevel);
     }

@@ -8,7 +8,9 @@
 
 namespace moho
 {
-  /** @brief Width and height of a display, a window's client area or a picture; `0` where not known. */
+  /**
+   * @brief Width and height of a display, a window's client area or a picture; `0` where not known.
+   */
   struct ScreenExtent
   {
     int width = 0;
@@ -22,7 +24,9 @@ namespace moho
     friend constexpr bool operator==(const ScreenExtent&, const ScreenExtent&) noexcept = default;
   };
 
-  /** @brief The size the game takes where neither the player nor the display gives one, in pixels. */
+  /**
+   * @brief The size the game takes where neither the player nor the display gives one, in pixels.
+   */
   inline constexpr ScreenExtent kDefaultScreen{1920, 1080};
 
   /**
@@ -32,11 +36,15 @@ namespace moho
    */
   inline constexpr ScreenExtent kSmallestScreen{1024, 768};
 
-  /** @brief What a new window leaves free on each axis for its border, its title bar and some of the desktop, in window
-   * units. */
+  /**
+   * @brief What a new window leaves free on each axis for its border, its title bar and some of the desktop, in window
+   * units.
+   */
   inline constexpr int kWindowFrameRoom = 80;
 
-  /** @brief The height of a window's title bar on macOS, in window units; a window there has no other border. */
+  /**
+   * @brief The height of a window's title bar on macOS, in window units; a window there has no other border.
+   */
   inline constexpr int kTitleBarHeight = 28;
 
   /**
@@ -105,14 +113,20 @@ namespace moho
     };
   }
 
-  /** @brief The `primary_adapter` key of the original game's (and FAF's) full-screen default (`1024,768,60`),
-   * as a profile holds it also when nobody chose a size. */
+  /**
+   * @brief The `primary_adapter` key of the original game's (and FAF's) full-screen default (`1024,768,60`),
+   * as a profile holds it also when nobody chose a size.
+   */
   inline constexpr std::string_view kLegacyPictureDefaultKey{"1024,768,60"};
 
-  /** @brief The `primary_adapter` key for borderless full screen at the display's own resolution. */
+  /**
+   * @brief The `primary_adapter` key for borderless full screen at the display's own resolution.
+   */
   inline constexpr char kBorderlessModeKey[] = "borderless";
 
-  /** @brief What a `primary_adapter` text asks for, for how many heads a start makes. */
+  /**
+   * @brief What a `primary_adapter` text asks for, for how many heads a start makes.
+   */
   enum class PrimaryAdapterKind
   {
     Windowed,
@@ -170,7 +184,9 @@ namespace moho
     return kind == PrimaryAdapterKind::Other && secondAdapterKept && secondDisplayThere ? 2 : 1;
   }
 
-  /** @brief Whether a start makes one head (`HeadsMadeAtStartup`): the `oneHead` of `EffectivePrimaryAdapter` there. */
+  /**
+   * @brief Whether a start makes one head (`HeadsMadeAtStartup`): the `oneHead` of `EffectivePrimaryAdapter` there.
+   */
   [[nodiscard]] constexpr bool OneHeadAtStartup(
     const PrimaryAdapterKind kind,
     const bool secondAdapterKept,
@@ -180,7 +196,9 @@ namespace moho
     return HeadsMadeAtStartup(kind, secondAdapterKept, secondDisplayThere) == 1;
   }
 
-  /** @brief Whether the heads this start made are one head: the live count `SC_PrimaryAdapter` and the list read. */
+  /**
+   * @brief Whether the heads this start made are one head: the live count `SC_PrimaryAdapter` and the list read.
+   */
   [[nodiscard]] constexpr bool OneHeadMade(
     const int headsMade
   ) noexcept

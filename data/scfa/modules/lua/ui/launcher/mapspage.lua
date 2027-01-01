@@ -12,7 +12,6 @@ local T = Lang.T
 EngineSays = Lang.EngineSays
 local N = Lang.N
 local Mark = Lang.Mark
-local SwitchMod = import('/scfa/modules/lua/ui/launcher/switchmod.lua')
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -429,18 +428,18 @@ function Build(launcher, page)
         self:Paint()
     end
 
+    --- The host dialog on the chosen map: it asks where the game runs (P2P, over Steam, on a server).
     function view:Host()
         local map = self.chosen
         if not map then
             return
         end
-        local status = launcher.lastStatus or {}
-        launcher.lastError = false
-        local ok, why = launcher:HostRequest({ title = (status.login ~= '' and status.login or 'My') .. '\'s game on ' ..
-            map.name, map = map.folder, mod = SwitchMod.ModForMaps(status), visibility = 'public' })
-        self.statusText = ok and T('Hosting a game on %s...', map.name) or EngineSays(why)
-        self.hosting = ok
-        self:Paint()
+        local login = (launcher.lastStatus or {}).login or ''
+        local title = (login ~= '' and login or 'My') .. (login ~= '' and "'s" or '') .. ' game on ' .. map.name
+        launcher:OpenHostDialog({ map = map.folder, title = title, onHosted = function(name)
+            self.statusText, self.hosting = T('Hosting a game on %s...', name), true
+            self:Paint()
+        end })
     end
 
     function view:Poll()

@@ -6,27 +6,32 @@
 #include <vector>
 
 #include "scfa/gal/DeviceContext.hpp"
+#include "moho/render/OptionNames.h"
 #include "moho/render/VisualPreset.h"
 
-// Added in our engine implementation: the registry of renderer features (docs/graphics/RENDERER_BACKENDS.md, "Render
-// features").
-//
-// Every visual feature the engine adds on top of the shipped renderer (dynamic lights, post-process anti-aliasing,
-// ambient occlusion, large-particle quality, ...) is registered here once, with what each render API can do with it.
-// The registry does three things:
-//   - the Options > Video entry of the feature is built from it (data/scfa/lua/options/options.lua asks the engine
-//   for the features of
-//     the active API through the Lua function GetRenderFeatures), so a feature appears only on the APIs that support
-//     it, with the levels and the default that API supports;
-//   - the engine asks it for the level the player chose (FeatureLevel) instead of reading a command-line switch and a
-//   console variable of its own;
-//   - the support table is the one place that says why an API does not get a feature (shown as the tip's last line and
-//   in the docs).
-//
-// The level of a feature is the index of the chosen state (0 = off). It is stored in the profile as the *key string* of
-// the state, like the Graphics API option, so a profile survives a reordered list.
+/**
+ * Added in our engine implementation: the registry of renderer features (docs/graphics/RENDERER_BACKENDS.md, "Render
+ * features").
+ *
+ * Every visual feature the engine adds on top of the shipped renderer (dynamic lights, post-process anti-aliasing,
+ * ambient occlusion, large-particle quality, ...) is registered here once, with what each render API can do with it.
+ * The registry does three things:
+ *   - the Options > Video entry of the feature is built from it (data/scfa/lua/options/options.lua asks the engine
+ *   for the features of
+ *     the active API through the Lua function GetRenderFeatures), so a feature appears only on the APIs that support
+ *     it, with the levels and the default that API supports;
+ *   - the engine asks it for the level the player chose (FeatureLevel) instead of reading a command-line switch and a
+ *   console variable of its own;
+ *   - the support table is the one place that says why an API does not get a feature (shown as the tip's last line and
+ *   in the docs).
+ *
+ * The level of a feature is the index of the chosen state (0 = off). It is stored in the profile as the *key string* of
+ * the state, like the Graphics API option, so a profile survives a reordered list.
+ */
 namespace moho::render
 {
+  enum class DeviceClass : int; // DeviceClass.h
+
   enum class Api : int
   {
     D3D9 = 0,
@@ -64,27 +69,36 @@ namespace moho::render
   {
     std::string key; // the Options entry key and profile option, e.g. "dynlights_quality"
     std::string title;
+    Quantity quantity = Quantity::Other; // what the title has to say that it changes (OptionNames.h)
     std::string tip;
     std::string console;              // console variable that takes the level live ("ren_DynLights"); empty = none
     std::string after;                // key of the entry this one is listed after; empty or absent = after Graphics API
     bool numericKeys = false;         // the state keys are numbers in the profile (0, 1, 2), not strings
     std::vector<FeatureState> states; // index = level
     int defaultLevel = 0;
-    // The profile option the feature was stored under before (empty: none). Read when `key` holds nothing, except for
-    // the state key `formerKeyDropped`, which then counts as unset: the options screen saved the old default for every
-    // player, so that one can't tell a choice from the old default.
+    /**
+     * The profile option the feature was stored under before (empty: none). Read when `key` holds nothing, except for
+     * the state key `formerKeyDropped`, which then counts as unset: the options screen saved the old default for every
+     * player, so that one can't tell a choice from the old default.
+     */
     std::string formerKey;
     std::string formerKeyDropped;
     bool needsRestart = false;
-    // The feature does something only on a device that traces rays (inline ray queries): the others do not list it
-    // (it shows in `unsupported` with that reason), whatever the API.
+    /**
+     * The feature does something only on a device that traces rays (inline ray queries): the others do not list it
+     * (it shows in `unsupported` with that reason), whatever the API.
+     */
     bool needsRayTracing = false;
-    // The Visual preset entry of Options > Video (VisualPresetFeatures.cpp): no console variable; its default is the
-    // preset the profile matches, and the options screen gives the other entries the preset's keys when it changes.
+    /**
+     * The Visual preset entry of Options > Video (VisualPresetFeatures.cpp): no console variable; its default is the
+     * preset the profile matches, and the options screen gives the other entries the preset's keys when it changes.
+     */
     bool visualPreset = false;
     ApiSupport apis[static_cast<int>(Api::Count)];
-    // Called once after the device exists, with the level the player chose, when the feature is supported on the active
-    // API.
+    /**
+     * Called once after the device exists, with the level the player chose, when the feature is supported on the active
+     * API.
+     */
     void (*apply)(int level) = nullptr;
   };
 
@@ -92,7 +106,9 @@ namespace moho::render
   [[nodiscard]] const std::vector<Feature>& Features();
   [[nodiscard]] const Feature* FindFeature(const std::string& key);
 
-  // The API the running device uses; set by the application when it creates the device.
+  /**
+   * The API the running device uses; set by the application when it creates the device.
+   */
   void SetActiveApi(scfa::gal::DeviceApi api) noexcept;
   [[nodiscard]] Api ActiveApi() noexcept;
   [[nodiscard]] bool
@@ -100,18 +116,31 @@ namespace moho::render
 
   [[nodiscard]] bool Supported(const Feature& feature, Api api) noexcept;
 
-  // The level the player chose for the feature (profile option, else the API's default), limited to what the API
-  // offers; -1 when the feature does not exist or the API does not support it.
+  /**
+   * The level the player chose for the feature (profile option, else the API's default), limited to what the API
+   * offers; -1 when the feature does not exist or the API does not support it.
+   */
   [[nodiscard]] int FeatureLevel(const std::string& key, Api api, bool fromOption = true);
 
-  // The level the Visual preset `preset` gives the feature on `api` (VisualPreset.h): its entry in the presets' table,
-  // or the default the feature registers (Enhanced, and any feature the table doesn't list).
+  /**
+   * The level the Visual preset `preset` gives the feature on `api` (VisualPreset.h): its entry in the presets' table,
+   * or the default the feature registers (Enhanced, and any feature the table doesn't list).
+   */
   [[nodiscard]] int FeaturePresetLevel(const Feature& feature, Api api, VisualPreset preset);
 
-  // Before the device is created: ren_RayTracing -1 where SetsUpRayTracing says no (a phone, a tablet or
-  // /deviceclass), unless it is 1 or -1 already; 0, the default, counts as unset.
+  /**
+   * The class of the device the game runs on: what a new profile starts on. High until the graphics card is known.
+   */
+  [[nodiscard]] DeviceClass CurrentDeviceClass();
+
+  /**
+   * Before the device is created: ren_RayTracing -1 where SetsUpRayTracing says no (a phone, a tablet or
+   * /deviceclass), unless it is 1 or -1 already; 0, the default, counts as unset.
+   */
   void DecideRayTracing();
 
-  // Calls every supported feature's `apply` with its level. Called once after the device has been created.
+  /**
+   * Calls every supported feature's `apply` with its level. Called once after the device has been created.
+   */
   void ApplyStartupSettings();
 } // namespace moho::render

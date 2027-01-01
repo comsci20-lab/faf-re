@@ -16,18 +16,20 @@ namespace scfa::replays
 {
   namespace
   {
-    /** headless, without a window or a console. */
+    /**
+     * headless, without a window or a console.
+     */
     class Hidden : public Program
     {
     public:
       Hidden(
         const fs::path& program,
         const Words& args,
+        const fs::path& folder,
         const fs::path& output
       )
       {
-        auto child =
-          platform::process::Child::Spawn(TextOf(program), args, TextOf(program.parent_path()), TextOf(output));
+        auto child = platform::process::Child::Spawn(TextOf(program), args, TextOf(folder), TextOf(output));
         if (!child) {
           throw Failure(child.error());
         }
@@ -58,7 +60,9 @@ namespace scfa::replays
       std::unique_ptr<platform::process::Child> child_;
     };
 
-    /** Whether the game wrote that it can't go on. FATAL counts as a whole word in capitals: players are named so. */
+    /**
+     * Whether the game wrote that it can't go on. FATAL counts as a whole word in capitals: players are named so.
+     */
     bool IsTrouble(
       std::string_view line
     )
@@ -154,6 +158,7 @@ namespace scfa::replays
     , course_([stream = home.Recording(recording_.id, "scfareplay")] {
       return ChecksumsOf(Load(stream));
     })
+    , profile_(home / std::format("profiles/{}/{}", build_.name, recording_.id))
   {
     fs::create_directories(log_.parent_path());
     fs::remove(log_);
@@ -178,7 +183,9 @@ namespace scfa::replays
         std::to_string(static_cast<long long>(config_.mostMinutes) + 5)
       };
       args.append_range(config_.headlessArgs);
-      program_ = std::make_unique<Hidden>(build_.exe, args, said_);
+      profile_.Start(build_.exe, std::move(args), [&](const fs::path& program, const Words& words) {
+        program_ = std::make_unique<Hidden>(program, words, build_.exe.parent_path(), said_);
+      });
       return;
     }
     // Steam doesn't count it as time that the player played.
@@ -198,11 +205,15 @@ namespace scfa::replays
       std::to_string(config_.height),
       "/log",
       TextOf(log_),
+      "/savereplay",
+      TextOf(profile_.Replay()),
       "/title",
       title
     };
     args.append_range(config_.args);
-    program_ = StartWithWindow(build_.exe, args, config_.windowMode);
+    profile_.Start(build_.exe, std::move(args), [&](const fs::path& program, const Words& words) {
+      program_ = StartWithWindow(program, words, config_.windowMode);
+    });
   }
 
   std::string HomeGame::TitleOf(

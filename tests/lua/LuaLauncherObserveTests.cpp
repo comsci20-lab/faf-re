@@ -22,7 +22,9 @@ namespace
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
   }
 
-  /** `text` as a Lua string literal (Lua 5.0 has no long brackets with levels). */
+  /**
+   * `text` as a Lua string literal (Lua 5.0 has no long brackets with levels).
+   */
   std::string Quoted(
     const std::string& text
   )
@@ -52,7 +54,9 @@ namespace
   class LuaLauncherObserve : public scfa_lua_tests::LuaFixture
   {
   protected:
-    /** `path` (under the launcher's Lua folder) run as a module of its own, into the global `name`. */
+    /**
+     * `path` (under the launcher's Lua folder) run as a module of its own, into the global `name`.
+     */
     void LoadModule(
       const std::string& name,
       const std::string& path
@@ -199,7 +203,9 @@ namespace
     EXPECT_FALSE(Bool("return JoinObserve.Pending()"));
   }
 
-  // FAF's own screen (the classic lobby, or the fallback after an error) still turns the seat into an observer's.
+  /**
+   * FAF's own screen (the classic lobby, or the fallback after an error) still turns the seat into an observer's.
+   */
   TEST_F(
     LuaRoomObserveWish,
     TheClassicScreenStillMovesASeatedJoiner

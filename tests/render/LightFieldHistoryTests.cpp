@@ -25,8 +25,10 @@ namespace
 {
   constexpr std::uint32_t kCells = 4096U;
 
-  // FRAMES of a cell whose rays get through with the chance OPEN; from frame TURNS on it has OPEN_THEN, and its light
-  // goes to LIGHT_THEN within RAMP frames. SETTLING frames from there on average over MOST_SETTLING frames.
+  /**
+   * FRAMES of a cell whose rays get through with the chance OPEN; from frame TURNS on it has OPEN_THEN, and its light
+   * goes to LIGHT_THEN within RAMP frames. SETTLING frames from there on average over MOST_SETTLING frames.
+   */
   constexpr char kRun[] = R"HLSL(
 RWStructuredBuffer<float2> Out : register(u0); // the visibility after the last frame, and after the one before it
 
@@ -63,8 +65,10 @@ void Main(uint3 id : SV_DispatchThreadID)
 }
 )HLSL";
 
-  // How often each of 64x64 tiles worked its sun out in the first eight frames after a change, in the window that
-  // moves.
+  /**
+   * How often each of 64x64 tiles worked its sun out in the first eight frames after a change, in the window that
+   * moves.
+   */
   constexpr char kSunTurns[] = R"HLSL(
 RWStructuredBuffer<float2> Out : register(u0);
 [numthreads(64, 1, 1)]

@@ -27,7 +27,9 @@ namespace
       platform::window::Shutdown();
     }
 
-    /// A window that has the mouse and the keyboard, without Vulkan: the dummy driver has none.
+    /**
+     * A window that has the mouse and the keyboard, without Vulkan: the dummy driver has none.
+     */
     static platform::window::Handle Create()
     {
       SDL_Window* const window = SDL_CreateWindow("mouse", 320, 240, 0);
@@ -38,7 +40,9 @@ namespace
       return window;
     }
 
-    /// What the game does once a frame.
+    /**
+     * What the game does once a frame.
+     */
     static void TakeEvents()
     {
       platform::window::Event event;

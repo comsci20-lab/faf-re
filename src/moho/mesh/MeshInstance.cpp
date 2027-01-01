@@ -402,7 +402,7 @@ namespace moho
   }
 
   /**
-   * Freezes the last rendered pose and invalidates interpolation on unlock.
+   * Freezes the mesh at the end pose of its stance and invalidates interpolation on unlock.
    */
   void MeshInstance::LockPose(
     const bool lockPose
@@ -413,11 +413,14 @@ namespace moho
       return;
     }
 
-    // Here the endpoint can still belong to the simulation's animation actor.
-    // UpdateInterpolatedFields already leaves the mesh's own curPose untouched
-    // while locked.
     isLocked = lockValue;
-    if (!lockPose) {
+    if (lockPose) {
+      // UpdateInterpolatedFields leaves curPose alone while locked, and a mesh made or last drawn before this sync
+      // holds no pose of this place yet. endPose is only read: the simulation's animation actor can still own it.
+      if (curPose && endPose) {
+        curPose->CopyPose(endPose.get(), false);
+      }
+    } else {
       frameCounter = sFrameCounter;
       currInterpolant = -1.0f;
       poseStill = 0;
@@ -458,8 +461,14 @@ namespace moho
       return ApplyStance(startTransformArg, endTransformArg);
     }
 
+    // Added in our engine implementation: two armies that remember the same building share its mesh, which stays locked
+    // when the view changes from one to the other. Each saw the building last in a pose of its own.
+    const bool otherMemory = isLocked != 0u && endPoseArg != nullptr && endPoseArg != endPose;
     startPose = startPoseArg;
     endPose = endPoseArg;
+    if (otherMemory && curPose) {
+      curPose->CopyPose(endPose.get(), false);
+    }
 
     frameCounter = sFrameCounter;
     currInterpolant = -1.0f;
@@ -492,7 +501,9 @@ namespace moho
       &ren_MeshPoseStill
     );
 
-    /// Whether blending the two poses gives the same result at any interpolant.
+    /**
+     * Whether blending the two poses gives the same result at any interpolant.
+     */
     [[nodiscard]] bool PosesMatch(
       const CAniPose& first,
       const CAniPose& second,
@@ -527,7 +538,9 @@ namespace moho
     }
   } // namespace
 
-  /** Recomputes interpolated transform fields for the current global interpolant. When a stance update is pending. */
+  /**
+   * Recomputes interpolated transform fields for the current global interpolant. When a stance update is pending.
+   */
   void MeshInstance::UpdateInterpolatedFields()
   {
     // SetStance resets currInterpolant to -1.0f but leaves frameCounter/
@@ -543,6 +556,15 @@ namespace moho
     interpolationStateFresh = 1;
     interpolation = Clamp01(interpolation);
 
+    const bool placedBefore = placedFrame != 0u;
+    const bool newFrame = placedFrame != sFrameSerial;
+    if (newFrame) {
+      lastOrientation = curOrientation;
+      lastPosition = interpolatedPosition;
+      lastFrame = placedFrame;
+      placedFrame = sFrameSerial;
+    }
+
     const moho::math::Vector3f startPos = startTransform.pos_;
     const moho::math::Vector3f endPos = endTransform.pos_;
     interpolatedPosition.x = endPos.x + (startPos.x - endPos.x) * interpolation;
@@ -552,6 +574,10 @@ namespace moho
     moho::math::Quaternionf blendedOrientation{};
     QuatLERP(&startTransform.orient_, &endTransform.orient_, &blendedOrientation, interpolation);
     curOrientation = blendedOrientation;
+    if (!placedBefore) {
+      lastOrientation = curOrientation;
+      lastPosition = interpolatedPosition;
+    }
 
     if (hasStanceUpdatePending == 0) {
       return;
@@ -646,7 +672,9 @@ namespace moho
     return self.interpolatedPosition;
   }
 
-  /** Refreshes the skeleton-debug pose and returns it as an additional shared reference. */
+  /**
+   * Refreshes the skeleton-debug pose and returns it as an additional shared reference.
+   */
   std::shared_ptr<CAniPose> MeshInstance::ComputeDebugPose()
   {
     if (isStaticPose == 0u || isLocked != 0u) {

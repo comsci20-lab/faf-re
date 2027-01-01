@@ -65,7 +65,9 @@ namespace scfa::remote::net
       return ioctlsocket(handle, FIONBIO, &enabled) == 0;
     }
 
-    /** An ICMP reply to something sent earlier shows up on the next receive here; the datagrams behind it are fine. */
+    /**
+     * An ICMP reply to something sent earlier shows up on the next receive here; the datagrams behind it are fine.
+     */
     [[nodiscard]] bool WorthRetry(
       const int error
     ) noexcept
@@ -157,7 +159,9 @@ namespace scfa::remote::net
       return false;
     }
 
-    /** One group of IPv6 text: 1 to 4 hex digits. */
+    /**
+     * One group of IPv6 text: 1 to 4 hex digits.
+     */
     [[nodiscard]] bool ParseGroup(
       const std::string_view text,
       std::uint16_t& out
@@ -175,7 +179,9 @@ namespace scfa::remote::net
       return true;
     }
 
-    /** a.b.c.d exactly, host order. */
+    /**
+     * a.b.c.d exactly, host order.
+     */
     [[nodiscard]] bool ParseIpv4(
       const std::string_view text,
       std::uint32_t& out
@@ -479,7 +485,9 @@ namespace scfa::remote::net
 
   namespace
   {
-    /** "name:port" split at its one colon, the name a DNS host name and the port 1-65535; false otherwise. */
+    /**
+     * "name:port" split at its one colon, the name a DNS host name and the port 1-65535; false otherwise.
+     */
     [[nodiscard]] bool SplitNamedEndpoint(
       const std::string_view text,
       std::string_view& name,

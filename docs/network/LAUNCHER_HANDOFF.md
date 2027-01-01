@@ -56,7 +56,7 @@ The check runs before the game opens a window (`src/moho/app/OutsideLaunch.h`). 
 
 - **A handoff or GPGNet, not both.** A command line with `/scfahandoff` and `/gpgnet` is refused in every build. `/gpgnet` alone is the legacy launch, with its own conditions ([LEGACY_GPGNET.md](LEGACY_GPGNET.md#who-may-start-the-game-this-way)).
 - **An official release.** Three things hold. `release.json` and `release.json.sig` lie next to the exe. The signature checks against the release key compiled into the exe (`src/update/ReleaseSigning.h`); the public half is `tools/release/release-signing.pub.pem`, an Ed25519 key of this project, unrelated to any of FAF's keys. And `release.json` lists a game file (an entry that is neither a package nor a setup) with the SHA-256 the exe has. The match is by content, so the exe may have any name. scfa-re-setup and the game's updater put both files there. A build from source, a changed exe or a copy without the files isn't a release, and its handoff is refused.
-- **No return to a match.** A handoff with `/rejoin` is refused: the game that crashed held the player's lobby connection, so a handed-over game can't come back after its own crash yet ([LAUNCHER_NATIVE_NETWORK.md](LAUNCHER_NATIVE_NETWORK.md#when-the-game-crashes-in-a-match)).
+- **No return to a match.** A handoff with `/rejoin` is refused: only the game knows the seat it fell out of. A handed-over game writes that down like any other, so after a crash the player starts the game itself, and its launcher has the way back ([LAUNCHER_NATIVE_NETWORK.md](LAUNCHER_NATIVE_NETWORK.md#when-the-game-crashes-in-a-match)).
 
 Test builds for the multiplayer test rigs (`build.ps1 -Name`, CMake `SCFA_EXTERNAL_LAUNCH_LINK`) take a handoff without being a signed release. They never refuse less than that: a handoff with `/gpgnet` is refused there too. Builds players get come only from the release workflow, which signs them.
 
@@ -65,7 +65,7 @@ A build with this check says so in its version resource: `ScfaOutsideLaunch` is 
 ## Inside the game
 
 - `src/online/LauncherHandoff.h`: the game's side of the channel above.
-- `src/moho/app/OnlineLauncher.cpp` (`StartHandoff`, `RunHandoff`): the in-game launcher's service with the handed token in place of its own sign-in; it signs in to FAF's lobby and runs the intent once, as its own Join, Create game and Search buttons do.
+- `src/moho/app/OnlineLauncher.cpp` (`StartHandoff`, `RunHandoff`): the in-game launcher's service with the handed token in place of its own sign-in; it signs in to FAF's lobby and runs the intent once, as its own Join, Host game and Search buttons do.
 - The match then runs exactly as one the in-game launcher starts: FAF's game messages (`GameState`, `JoinGame`, `ConnectToPeer`, `IceMsg`, ...) pass between FAF's lobby connection and the game's launcher link in memory (`moho::LAUNCHLINK_AttachInProcess`, `src/online/GameLink.h`). Their names are FAF's lobby server's, and FAF's lobby script still calls `GpgNetSend`, but nothing of it leaves the process.
 
 ## Testing

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "online/Zip.h"
+#include "platform/NewFile.h"
 
 /**
  * Added in our engine implementation: where the maps and mods go that the launcher downloads. On Android what the game
@@ -21,7 +22,9 @@
  */
 namespace moho::fetched
 {
-  /** The two folders for maps, or for mods; the same one where there is no cache folder. */
+  /**
+   * The two folders for maps, or for mods; the same one where there is no cache folder.
+   */
   struct Folders
   {
     std::filesystem::path own; ///< the player's (FAF's vault folder)
@@ -36,7 +39,9 @@ namespace moho::fetched
   [[nodiscard]] const std::filesystem::path&
   Place(const Folders& folders, const std::vector<std::string>& files, bool forGame);
 
-  /** The folder of the map `name`, in the cache if it is only there; else in the player's, there or not. */
+  /**
+   * The folder of the map `name`, in the cache if it is only there; else in the player's, there or not.
+   */
   [[nodiscard]] std::filesystem::path Find(const Folders& folders, const std::string& name);
 
   /**
@@ -54,7 +59,9 @@ namespace moho::fetched
    */
   [[nodiscard]] std::size_t BringSaves(const std::filesystem::path& documents, bool keep);
 
-  /** Whether `folder`, a map's or mod's, is one in the cache. */
+  /**
+   * Whether `folder`, a map's or mod's, is one in the cache.
+   */
   [[nodiscard]] bool Cached(const Folders& folders, const std::filesystem::path& folder);
 
   /**
@@ -81,10 +88,14 @@ namespace moho::fetched
    */
   void KeepWhole(const std::filesystem::path& folder);
 
-  /** Why the stream just failed, read at once: the C runtime's errno for its open or write. */
+  /**
+   * Why the stream just failed, read at once: the C runtime's errno for its open or write.
+   */
   [[nodiscard]] std::string StreamFailure();
 
-  /** "unwritable: <path> (<why>)", so a blocked folder (access denied) reads differently from a full disk. */
+  /**
+   * "unwritable: <path> (<why>)", so a blocked folder (access denied) reads differently from a full disk.
+   */
   [[nodiscard]] std::string Unwritable(const std::filesystem::path& path, const std::string& why);
 
   /**
@@ -92,4 +103,11 @@ namespace moho::fetched
    * folder when it isn't there; after a failure nothing of the new file is left, and `path` is as it was.
    */
   [[nodiscard]] std::expected<void, std::string> WriteWhole(const std::filesystem::path& path, std::string_view bytes);
+
+  /**
+   * Writes `bytes` to a new file in `folder`, for its Publish or Replace to name. Makes the folder when it isn't there;
+   * after a failure nothing of the file is left.
+   */
+  [[nodiscard]] std::expected<platform::NewFile, std::string>
+  WriteNew(const std::filesystem::path& folder, std::string_view bytes);
 } // namespace moho::fetched

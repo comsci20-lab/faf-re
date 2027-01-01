@@ -11,6 +11,8 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -19,7 +21,9 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-/** What a download of FAF's files gets, for a phone that holds version 3839 already. */
+/**
+ * What a download of FAF's files gets, for a phone that holds version 3839 already.
+ */
 public class FafFilesTest {
     private static final byte[] INIT = "-- init, the same for 3839 and 3840\n".getBytes(StandardCharsets.UTF_8);
 
@@ -89,5 +93,55 @@ public class FafFilesTest {
         assertFalse(FafFiles.plan(faf, 3839, "-- other\n".getBytes(StandardCharsets.UTF_8), published, null).inPlace);
         assertTrue(new File(faf.getPath() + ".whole").mkdirs());
         assertFalse(plan(3839).inPlace);
+    }
+
+    @Test public void parsesVersionsAndDetectsUpdates() {
+        assertEquals(3840, FafFiles.parseVersion("3840"));
+        assertEquals(0, FafFiles.parseVersion(""));
+        assertEquals(0, FafFiles.parseVersion(null));
+        assertEquals(0, FafFiles.parseVersion("v1.5.3634"));
+        assertEquals(0, FafFiles.parseVersion("99"));
+
+        assertFalse(FafFiles.isUpdateAvailable(3840, 0));
+        assertFalse(FafFiles.isUpdateAvailable(3840, 3840));
+        assertFalse(FafFiles.isUpdateAvailable(3841, 3840));
+        assertTrue(FafFiles.isUpdateAvailable(3840, 3841));
+        assertTrue(FafFiles.isUpdateAvailable(0, 3841));
+    }
+
+    @Test public void damagedArchivesFindsCorruptedNx2ByCrc() throws IOException {
+        assertTrue(FafFiles.damagedArchives(faf, new AtomicBoolean(false)).isEmpty());
+
+        byte[] payload = "ABCDEFGHIJKLMNOPQRSTUVWX".getBytes(StandardCharsets.UTF_8);
+        File units = new File(faf, "gamedata/units.nx2");
+        try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(units))) {
+            ZipEntry entry = new ZipEntry("stored.bin");
+            entry.setMethod(ZipEntry.STORED);
+            entry.setSize(payload.length);
+            entry.setCompressedSize(payload.length);
+            CRC32 crc = new CRC32();
+            crc.update(payload);
+            entry.setCrc(crc.getValue());
+            out.putNextEntry(entry);
+            out.write(payload);
+            out.closeEntry();
+        }
+        byte[] raw = Files.readAllBytes(units.toPath());
+        for (int i = 0; i <= raw.length - payload.length; i++) {
+            boolean match = true;
+            for (int j = 0; j < payload.length; j++) {
+                if (raw[i + j] != payload[j]) {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) {
+                raw[i + 4] ^= 0xFF;
+                break;
+            }
+        }
+        Files.write(units.toPath(), raw);
+
+        assertEquals(Set.of("faf/gamedata/units.nx2"), FafFiles.damagedArchives(faf, new AtomicBoolean(false)));
     }
 }

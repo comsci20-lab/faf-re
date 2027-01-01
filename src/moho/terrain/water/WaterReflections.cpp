@@ -29,14 +29,23 @@
 #include "moho/render/d3d/CD3DRenderTarget.h"
 #include "moho/render/d3d/ShaderVar.h"
 #include "moho/render/lighting/ModernLighting.h"
+#include "moho/render/tess/CTesselator.h"
 #include "moho/render/WRenViewport.h"
 #include "moho/sim/CWldMap.h"
 #include "moho/sim/STIMap.h"
+#include "moho/terrain/TerrainTessellation.h"
 #include "moho/terrain/water/BedHeights.h"
 #include "moho/terrain/water/UnderWater.h"
 #include "moho/terrain/water/WaterBodySurfaces.h"
 #include "moho/terrain/water/WaterInView.h"
+#include "moho/terrain/water/WaterOcean.h"
+#include "moho/terrain/water/WaterSimulation.h"
 #include "moho/render/IEdRenderHook.h"
+
+namespace moho
+{
+  extern float ren_ShoreTessCell;
+} // namespace moho
 
 namespace moho::water
 {
@@ -50,7 +59,8 @@ namespace moho::water
   static int ren_WaterDepthLook = -1;
   static int ren_WaterUnitShapes = -1;
   static int ren_WaterUnitShapesSkip = 1;
-  static int ren_WaterSkipUnseen = 1;
+  static int ren_WaterSkipUnseen = 2;
+  static int ren_WaterDepthShared = 1;
   static int ren_WaterMirror = -1;
   static int ren_WaterWaveSize = -1;
   static int ren_WaterCaustics = 50;
@@ -116,9 +126,16 @@ namespace moho::water
   );
   static TConVar<int> gTConVar_ren_WaterSkipUnseen(
     "ren_WaterSkipUnseen",
-    "1 (the default) a view that shows no water draws neither the water nor its reflections, 0 always. The picture is "
-    "the same.",
+    "A view that shows no water draws neither the water nor its reflections: 2 (the default) where no ground under "
+    "the water comes near the view, 1 where no ground lower than 8 units over it does, 0 every view draws them. The "
+    "picture is the same.",
     &ren_WaterSkipUnseen
+  );
+  static TConVar<int> gTConVar_ren_WaterDepthShared(
+    "ren_WaterDepthShared",
+    "1 (the default) the water reads the scene's depth itself where the renderer can (Direct3D 12 with "
+    "d3d_DepthShared 2), 0 a copy of it made every frame. The picture is the same.",
+    &ren_WaterDepthShared
   );
   static TConVar<int> gTConVar_ren_WaterMirror(
     "ren_WaterMirror",
@@ -227,8 +244,11 @@ namespace moho::water
       std::uint32_t copyWidth = 0U;
       std::uint32_t copyHeight = 0U;
       bool failed = false;
+      bool shared = false;        // the water effect holds the depth target itself
       bool meshUnderWater = true; // whether a mesh of this view reaches under water (NoteMeshesUnderWater)
-      // The height of the ground for the shapes of units under deep water, and what it was made from.
+      /**
+       * The height of the ground for the shapes of units under deep water, and what it was made from.
+       */
       std::shared_ptr<Texture> bed;
       const CHeightField* bedField = nullptr;
       std::uint64_t bedRevision = 0U;
@@ -248,10 +268,14 @@ namespace moho::water
       return ren_WaterDepthLook > 0 || (ren_WaterDepthLook < 0 && lighting::ModernLightingWanted());
     }
 
-    // Two half floats a texel, the format the strategic map's heights have; the shader reads the first.
+    /**
+     * Two half floats a texel, the format the strategic map's heights have; the shader reads the first.
+     */
     constexpr std::uint32_t kBedFormat = 14U;
 
-    // Sends the kept heights to the texture.
+    /**
+     * Sends the kept heights to the texture.
+     */
     bool SendBed(
       State& s
     )
@@ -276,8 +300,10 @@ namespace moho::water
       return true;
     }
 
-    // The heights of the ground as a texture: made once a map, and sent again when a foundation, a crater or a script
-    // moved the ground.
+    /**
+     * The heights of the ground as a texture: made once a map, and sent again when a foundation, a crater or a script
+     * moved the ground.
+     */
     bool PrepareBed(
       State& s,
       Device& device,
@@ -325,7 +351,9 @@ namespace moho::water
       return true;
     }
 
-    // Binds the bed and returns how dark a unit under deep water shows (0: off).
+    /**
+     * Binds the bed and returns how dark a unit under deep water shows (0: off).
+     */
     float BindBed(
       State& s,
       Device& device,
@@ -348,8 +376,10 @@ namespace moho::water
       return 0.01f * static_cast<float>(percent);
     }
 
-    // The shader constants of the sheen, the caustics' strength and the debug view. `depthBound`: the scene depth copy
-    // is bound (params2.w), so a traced reflection can be checked against it and the thickness can be on.
+    /**
+     * The shader constants of the sheen, the caustics' strength and the debug view. `depthBound`: the scene depth copy
+     * is bound (params2.w), so a traced reflection can be checked against it and the thickness can be on.
+     */
     void BindSheen(
       State& s,
       const bool depthBound = false,
@@ -384,7 +414,9 @@ namespace moho::water
       }
     }
 
-    // The scene depth is not available: the march, the thickness, the caustics and the shadow are off, the sheen stays.
+    /**
+     * The scene depth is not available: the march, the thickness, the caustics and the shadow are off, the sheen stays.
+     */
     void BindOff(
       State& s
     )
@@ -399,22 +431,47 @@ namespace moho::water
       BindSheen(s);
     }
 
-    // Where the water traces its reflections (ren_RayWaterReflections, a ray-tracing device) the marched ones step
-    // aside: the traced ones are exact where the march is approximate. The frame's scene must be published.
+    /**
+     * Where the water traces its reflections (ren_RayWaterReflections, a ray-tracing device) the marched ones step
+     * aside: the traced ones are exact where the march is approximate. The frame's scene must be published.
+     */
     bool TracedReflections()
     {
       return scfa::gal::effects::gRayShadows.vectors[8][0] > 0.0f;
     }
 
-    // The traced reflections check their hit against the scene depth, so they need its copy as well.
+    /**
+     * The traced reflections check their hit against the scene depth, so they need its copy as well.
+     */
     bool AnythingOn()
     {
       return ren_WaterSSR > 0 || ren_WaterAbsorb > 0 || DepthLook() || ren_WaterCaustics > 0 ||
         ren_WaterUnitShadows > 0 || TracedReflections();
     }
 
-    // The march reads a copy of the depth: the depth buffer itself stays a depth output while the water pass draws into
-    // it.
+    /**
+     * Another device: nothing made on the last one is of use.
+     */
+    void TakeDevice(
+      State& s,
+      Device& device
+    )
+    {
+      if (s.device == &device) {
+        return;
+      }
+      s.copy.reset();
+      s.copyWidth = 0U;
+      s.copyHeight = 0U;
+      s.failed = false;
+      s.bed.reset();
+      s.device = &device;
+    }
+
+    /**
+     * The march reads a copy of the depth where the depth buffer itself has to stay a depth output while the water pass
+     * draws into it.
+     */
     bool CopyDepth(
       State& s,
       Device& device,
@@ -424,14 +481,6 @@ namespace moho::water
       DepthStencilTargetContext* const context = source.GetContext();
       if (context == nullptr) {
         return false;
-      }
-      if (s.device != &device) {
-        s.copy.reset();
-        s.copyWidth = 0U;
-        s.copyHeight = 0U;
-        s.failed = false;
-        s.bed.reset();
-        s.device = &device;
       }
       if (s.failed) {
         return false;
@@ -533,6 +582,30 @@ namespace moho::water
     s.meshUnderWater = false;
   }
 
+  namespace
+  {
+    /**
+     * The largest a texel of the simulation's result can be in this view (ResultCell): it grows with the width of the
+     * water across the middle row, up to 8 cells of half a unit.
+     */
+    float WidestWaveCell(
+      const GeomCamera3& camera,
+      const float level
+    )
+    {
+      const auto& eye = camera.inverseView.r[3];
+      const auto& back = camera.inverseView.r[2];
+      if (!(back.y > 1.0e-3f)) {
+        return 4.0f;
+      }
+      const float ahead = (eye.y - level) / back.y;
+      const Vector4f& across = camera.viewport.r[0];
+      const float width =
+        across.x * (eye.x - ahead * back.x) + across.y * level + across.z * (eye.z - ahead * back.z) + across.w;
+      return std::clamp(width / 350.0f, 0.5f, 4.0f);
+    }
+  } // namespace
+
   bool WaterInView(
     const GeomCamera3& camera,
     const STIMap* const map
@@ -561,18 +634,60 @@ namespace moho::water
     const CHeightField& field = *map->mHeightField;
     const float level = map->mWaterElevation;
     const auto& eye = camera.inverseView.r[3];
-    const float farX = std::max(std::fabs(eye.x), std::fabs(eye.x - static_cast<float>(field.width)));
-    const float farZ = std::max(std::fabs(eye.z), std::fabs(eye.z - static_cast<float>(field.height)));
-    const float farthest = std::hypot(farX, eye.y - level, farZ);
-    const float wet = level + std::max(kWetMargin, kWetMarginByDistance * farthest);
-    return AnyWaterSeen([&field](const int tier, const int x, const int z) {
+    WaterSight sight;
+    sight.level = level;
+    sight.eye[0] = eye.x;
+    sight.eye[1] = eye.y;
+    sight.eye[2] = eye.z;
+    const Vector4f& across = camera.viewport.r[0];
+    sight.across[0] = across.x;
+    sight.across[1] = across.y;
+    sight.across[2] = across.z;
+    sight.across[3] = across.w;
+    // The narrow check needs the ground drawn finely at the shore, which a mesh without room for that gives up, and
+    // waves whose height is known, which the ocean's isn't.
+    const bool narrow =
+      ren_WaterSkipUnseen > 1 && ren_ShoreTessCell > 0.0f && CTesselator::LastRebuildPassCount() == 1 && !OceanActive();
+    if (narrow) {
+      const WaveLift waves = SimWaveLift();
+      // Ground is drawn between its height samples, so it only dips under the water in a cell with a sample under it.
+      constexpr float kRelief = 0.3f; // how deep the relief of terrain_tess.fx goes
+      sight.wet = level + 0.02f + waves.ashore + (ren_TerrainTessellation ? kRelief : 0.0f);
+      sight.lift = waves.water + 0.05f;
+      // The cut of the shore is made in blocks of 2 units, and a texel of the waves is mixed with its neighbours.
+      sight.spread = 2.0f + 1.5f * WidestWaveCell(camera, level);
+      sight.groundCell = ren_ShoreTessCell * camera.lodScale;
+      if (waves.water > 0.0f) {
+        const float tall = std::fabs(camera.projection.r[0].x / camera.projection.r[1].y);
+        sight.surfaceCell = kSurfaceGridMargin * std::max(1.0f, tall) / static_cast<float>(kSurfaceGridCells);
+      }
+      sight.smallestShare = 1.0f / 64.0f;
+    } else {
+      const float farX = std::max(std::fabs(eye.x), std::fabs(eye.x - static_cast<float>(field.width)));
+      const float farZ = std::max(std::fabs(eye.z), std::fabs(eye.z - static_cast<float>(field.height)));
+      const float farthest = std::hypot(farX, eye.y - level, farZ);
+      sight.wet = level + std::max(kWetMargin, kWetMarginByDistance * farthest);
+      sight.lift = kWaveReach;
+      sight.spread = kWaveReach;
+      sight.smallest = 3;
+    }
+    return AnyWaterSeen(
+      sight,
+      [&field](const int tier, const int x, const int z) {
       return field.GetTierBox(x, z, tier).Min.y;
-    }, [&camera, level](const float minX, const float minZ, const float maxX, const float maxZ) {
+    },
+      [&camera](
+        const float minX, const float minY, const float minZ, const float maxX, const float maxY, const float maxZ
+      ) {
       moho::math::AxisAlignedBox3f box{};
-      box.Min = {minX, level - kWaveReach, minZ};
-      box.Max = {maxX, level + kWaveReach, maxZ};
+      box.Min = {minX, minY, minZ};
+      box.Max = {maxX, maxY, maxZ};
       return camera.solid2.Intersects(box);
-    }, wet, field.width - 1, field.height - 1, static_cast<int>(field.mGrids.size()));
+    },
+      field.width - 1,
+      field.height - 1,
+      static_cast<int>(field.mGrids.size())
+    );
   }
 
   void BindWaterReflections(
@@ -595,14 +710,26 @@ namespace moho::water
     const RenderProfileScope profile("WaterDepth");
     OutputContext context;
     device->GetContext(&context);
-    if (context.depthStencil == nullptr || !CopyDepth(s, *device, *context.depthStencil)) {
+    TakeDevice(s, *device);
+    const DepthStencilTargetContext* const size =
+      context.depthStencil != nullptr ? context.depthStencil->GetContext() : nullptr;
+    // Added in our engine implementation (ren_WaterDepthShared): no pass of the water writes depth, so it can read the
+    // target it is tested against.
+    s.shared = ren_WaterDepthShared > 0 && device->SamplesDepth(context.depthStencil);
+    if (size == nullptr || (!s.shared && !CopyDepth(s, *device, *context.depthStencil))) {
       BindOff(s);
       return;
     }
-    s.vars.depth.mEffectVariable->SetDepthStencil(s.copy);
+    if (s.shared) {
+      s.copy.reset();
+    }
+    s.vars.depth.mEffectVariable->SetDepthStencil(s.shared ? context.depthStencil : s.copy);
     const float steps = (ren_WaterSSR <= 0 || TracedReflections()) ? 0.0f : 32.0f;
     const float params[4] = {
-      steps, static_cast<float>(ren_WaterSSRDistance), static_cast<float>(s.copyWidth), static_cast<float>(s.copyHeight)
+      steps,
+      static_cast<float>(ren_WaterSSRDistance),
+      static_cast<float>(size->width_),
+      static_cast<float>(size->height_)
     };
     s.vars.params.mEffectVariable->SetVector(params);
     BindSheen(s, true, BindBed(s, *device, ground));
@@ -631,9 +758,22 @@ namespace moho::water
     }
   }
 
+  void UnbindSceneDepth()
+  {
+    State& s = GetState();
+    if (!s.shared) {
+      return;
+    }
+    s.shared = false;
+    if (s.vars.depth.Exists()) {
+      s.vars.depth.mEffectVariable->SetDepthStencil(std::shared_ptr<DepthStencilTarget>());
+    }
+  }
+
   void ReleaseWaterReflections()
   {
     State& s = GetState();
+    s.shared = false;
     if (s.vars.depth.mEffectVariable && s.vars.depth.Exists()) {
       s.vars.depth.mEffectVariable->SetDepthStencil(std::shared_ptr<DepthStencilTarget>());
     }

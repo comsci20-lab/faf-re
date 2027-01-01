@@ -95,7 +95,6 @@
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/tasks/CAcquireTargetTask.h"
 #include "moho/unit/tasks/CFireWeaponTask.h"
-#include "legacy/containers/Tree.h"
 #include "ReadArchive.h"
 #include "Rect2.h"
 #include "String.h"
@@ -189,7 +188,9 @@ namespace
     }
   };
 
-  /** Constructs/preregisters RTTI metadata for `std::pair<moho::HPathCell,float>`. */
+  /**
+   * Constructs/preregisters RTTI metadata for `std::pair<moho::HPathCell,float>`.
+   */
   [[nodiscard]] scfa::RType* preregister_SPathNeighborTypeInfo()
   {
     static SPathNeighborTypeInfo typeInfo;
@@ -804,10 +805,6 @@ TrackedPointerInfo& scfa::ReadRawPointer(
     }
 
     const RRef objectRef = handle.type->newRefFunc_();
-    // Added in our engine implementation: the factories give no object when memory is refused.
-    if (objectRef.mObj == nullptr) {
-      throw std::bad_alloc{};
-    }
     constructResult.mInfo.object = objectRef.mObj;
     constructResult.mInfo.type = objectRef.mType ? objectRef.mType : handle.type;
     constructResult.mInfo.state = TrackedPointerState::Unowned;
@@ -900,7 +897,9 @@ namespace
 
 namespace scfa
 {
-  /** The real body lives in an anonymous namespace earlier in this TU (around line 6488) so it has internal linkage. */
+  /**
+   * The real body lives in an anonymous namespace earlier in this TU (around line 6488) so it has internal linkage.
+   */
   void SaveUnownedRawPointerFromManyToOneListener_EProjectileImpactEventIntrusiveHeadLane1(
     scfa::WriteArchive* archive,
     void* objectPtr,

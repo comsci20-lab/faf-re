@@ -65,7 +65,9 @@ namespace
       moho::GetWldSessionLoader()->mActiveLoadScenario = nullptr;
     }
 
-    /** The lobby's map is on its way until this is called with false. */
+    /**
+     * The lobby's map is on its way until this is called with false.
+     */
     void LobbyLoads(
       const bool loads
     )

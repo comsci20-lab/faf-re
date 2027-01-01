@@ -34,7 +34,9 @@ namespace scfa::gal
 
   namespace
   {
-    // Bindings of the GPU-driven descriptor set (GpuDrivenVulkan.h).
+    /**
+     * Bindings of the GPU-driven descriptor set (GpuDrivenVulkan.h).
+     */
     constexpr std::uint32_t kConstantBinding = 0U;
     constexpr std::uint32_t kFirstReadBinding = 1U;     // t0..t3
     constexpr std::uint32_t kFirstTextureBinding = 5U;  // t4..t5
@@ -45,8 +47,27 @@ namespace scfa::gal
     constexpr std::uint32_t kExtraTextureBinding = 12U; // t8, GpuBindings::extraTexture ([[vk::binding(12, 0)]])
     constexpr std::uint32_t kBindingCount = 13U;
     constexpr VkDeviceSize kNullBufferBytes = 256U;
+    constexpr VkFormat kWritableFormats[] = {VK_FORMAT_R8G8B8A8_UNORM};          // by GpuTargetFormat
+    constexpr DXGI_FORMAT kWritableDxgiFormats[] = {DXGI_FORMAT_R8G8B8A8_UNORM}; // the same
 
-    /** The Vulkan device, while it exists (buffers and programs can outlive it at exit). */
+    /**
+     * Whether compute programs can write images of `format` and shaders read them through a bilinear filter.
+     */
+    [[nodiscard]] bool TakesTextureWrites(
+      VkPhysicalDevice device,
+      const VkFormat format
+    ) noexcept
+    {
+      VkFormatProperties properties{};
+      Vk().vkGetPhysicalDeviceFormatProperties(device, format, &properties);
+      constexpr VkFormatFeatureFlags kNeeded = VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT |
+        VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+      return (properties.optimalTilingFeatures & kNeeded) == kNeeded;
+    }
+
+    /**
+     * The Vulkan device, while it exists (buffers and programs can outlive it at exit).
+     */
     [[nodiscard]] DeviceVulkan* ActiveDevice() noexcept
     {
       Device* const device = Device::GetInstance();
@@ -107,7 +128,9 @@ namespace scfa::gal
       return state;
     }
 
-    /** An effect pass's stencil face (D3D numbering, 1-based) with the engine's masks and reference. */
+    /**
+     * An effect pass's stencil face (D3D numbering, 1-based) with the engine's masks and reference.
+     */
     [[nodiscard]] VkStencilOpState ToVulkan(
       const effects::StencilFaceDesc& face,
       const effects::DepthStencilDesc& depth,
@@ -325,6 +348,40 @@ namespace scfa::gal
       Vk().vkCreatePipelineLayout(mDevice, &pipelineLayout, nullptr, &mGpuPipelineLayout)
     );
 
+    // Programs that write targets have their images as set 1, in a layout of their own, so that every other program's
+    // stays as it is.
+    VkDescriptorSetLayoutBinding targets[kGpuMaxWriteTargets]{};
+    for (std::uint32_t slot = 0U; slot < kGpuMaxWriteTargets; ++slot) {
+      targets[slot].binding = slot;
+      targets[slot].descriptorCount = 1U;
+      targets[slot].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+      targets[slot].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+    }
+    const bool targetsFit = vulkan::LayoutBeyondLimits(
+                              mProperties.limits,
+                              {{bindings, kBindingCount},
+                               {targets, kGpuMaxWriteTargets},
+                               {mRaySceneBindings.data(), static_cast<std::uint32_t>(mRaySceneBindings.size())}}
+    ).empty();
+    if (targetsFit && TakesTextureWrites(mPhysical, kWritableFormats[static_cast<int>(GpuTargetFormat::Rgba8)])) {
+      layout.bindingCount = kGpuMaxWriteTargets;
+      layout.pBindings = targets;
+      CheckVk(
+        "GpuDrivenVulkan.cpp",
+        __LINE__,
+        Vk().vkCreateDescriptorSetLayout(mDevice, &layout, nullptr, &mGpuTargetSetLayout)
+      );
+      const VkDescriptorSetLayout withTargets[3] = {mGpuSetLayout, mGpuTargetSetLayout, mRayLayout};
+      pipelineLayout.setLayoutCount = (mRayLayout != VK_NULL_HANDLE) ? 3U : 2U;
+      pipelineLayout.pSetLayouts = withTargets;
+      CheckVk(
+        "GpuDrivenVulkan.cpp",
+        __LINE__,
+        Vk().vkCreatePipelineLayout(mDevice, &pipelineLayout, nullptr, &mGpuTargetPipelineLayout)
+      );
+      mGpuFeatures |= kGpuFeatureTextureWrites;
+    }
+
     for (std::uint32_t kind = 0U; kind < 3U; ++kind) {
       VkSamplerCreateInfo sampler{};
       sampler.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -382,6 +439,14 @@ namespace scfa::gal
     if (mGpuSetLayout != VK_NULL_HANDLE) {
       Vk().vkDestroyDescriptorSetLayout(mDevice, mGpuSetLayout, nullptr);
       mGpuSetLayout = VK_NULL_HANDLE;
+    }
+    if (mGpuTargetPipelineLayout != VK_NULL_HANDLE) {
+      Vk().vkDestroyPipelineLayout(mDevice, mGpuTargetPipelineLayout, nullptr);
+      mGpuTargetPipelineLayout = VK_NULL_HANDLE;
+    }
+    if (mGpuTargetSetLayout != VK_NULL_HANDLE) {
+      Vk().vkDestroyDescriptorSetLayout(mDevice, mGpuTargetSetLayout, nullptr);
+      mGpuTargetSetLayout = VK_NULL_HANDLE;
     }
     if (mGpuEmptySetLayout != VK_NULL_HANDLE) {
       Vk().vkDestroyDescriptorSetLayout(mDevice, mGpuEmptySetLayout, nullptr);
@@ -566,6 +631,9 @@ namespace scfa::gal
     program->mDesc.sourceBytes = 0U;
 
     if (desc.computeEntry != nullptr) {
+      if (desc.writesTargets && (mGpuFeatures & kGpuFeatureTextureWrites) == 0U) {
+        return {};
+      }
       program->mComputeEntry = desc.computeEntry;
       program->mCompute =
         CompileModule(mDevice, mProperties.limits, mRayQuery, desc, desc.computeEntry, L"cs_6_0", false);
@@ -578,7 +646,7 @@ namespace scfa::gal
       pipeline.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
       pipeline.stage.module = program->mCompute;
       pipeline.stage.pName = program->mComputeEntry.c_str(); // DXC keeps the HLSL entry name
-      pipeline.layout = mGpuPipelineLayout;
+      pipeline.layout = desc.writesTargets ? mGpuTargetPipelineLayout : mGpuPipelineLayout;
       if (
         Vk().vkCreateComputePipelines(mDevice, mPipelineCache, 1U, &pipeline, nullptr, &program->mComputePipeline) !=
         VK_SUCCESS
@@ -680,20 +748,23 @@ namespace scfa::gal
     VkPipelineColorBlendAttachmentState attachment{};
     attachment.blendEnable = (state.blend != GpuBlend::Opaque) ? VK_TRUE : VK_FALSE;
     const bool premultiplied = state.blend == GpuBlend::PremultipliedOver;
-    attachment.srcColorBlendFactor = (state.blend == GpuBlend::Opaque || premultiplied) ? VK_BLEND_FACTOR_ONE
-      : (state.blend == GpuBlend::Multiply)                                             ? VK_BLEND_FACTOR_ZERO
-      : (state.blend == GpuBlend::Screen) ? VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR
+    attachment.srcColorBlendFactor = (state.blend == GpuBlend::Opaque || state.blend == GpuBlend::Sum || premultiplied)
+      ? VK_BLEND_FACTOR_ONE
+      : (state.blend == GpuBlend::Multiply) ? VK_BLEND_FACTOR_ZERO
+      : (state.blend == GpuBlend::Screen)   ? VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR
       : (state.blend == GpuBlend::Brighten || state.blend == GpuBlend::MultiplyDouble) ? VK_BLEND_FACTOR_DST_COLOR
                                                                                        : VK_BLEND_FACTOR_SRC_ALPHA;
     attachment.dstColorBlendFactor = (state.blend == GpuBlend::AlphaBlend || premultiplied)
       ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
       : (state.blend == GpuBlend::Additive || state.blend == GpuBlend::Brighten)       ? VK_BLEND_FACTOR_ONE
-      : (state.blend == GpuBlend::Screen)                                              ? VK_BLEND_FACTOR_ONE
+      : (state.blend == GpuBlend::Screen || state.blend == GpuBlend::Sum)              ? VK_BLEND_FACTOR_ONE
       : (state.blend == GpuBlend::Multiply || state.blend == GpuBlend::MultiplyDouble) ? VK_BLEND_FACTOR_SRC_COLOR
                                                                                        : VK_BLEND_FACTOR_ZERO;
     attachment.colorBlendOp = state.blend == GpuBlend::Darken ? VK_BLEND_OP_MIN : VK_BLEND_OP_ADD;
     attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-    attachment.dstAlphaBlendFactor = premultiplied ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA : VK_BLEND_FACTOR_ZERO;
+    attachment.dstAlphaBlendFactor = premultiplied ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
+      : state.blend == GpuBlend::Sum               ? VK_BLEND_FACTOR_ONE
+                                                   : VK_BLEND_FACTOR_ZERO;
     attachment.alphaBlendOp = VK_BLEND_OP_ADD;
     attachment.colorWriteMask = state.colorWriteMask;
     VkPipelineColorBlendStateCreateInfo colorBlend{};
@@ -753,6 +824,92 @@ namespace scfa::gal
     Vk().vkCmdPipelineBarrier2(mCommands, &dependency);
   }
 
+  std::shared_ptr<RenderTarget> DeviceVulkan::CreateWritableTarget(
+    const std::uint32_t width,
+    const std::uint32_t height,
+    const GpuTargetFormat format
+  )
+  {
+    if ((mGpuFeatures & kGpuFeatureTextureWrites) == 0U || width == 0U || height == 0U) {
+      return {};
+    }
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
+    std::vector<RenderTargetVulkan::Buffer> buffers{
+      CreateColorTargetImage(kWritableFormats[static_cast<int>(format)], width, height, VK_IMAGE_USAGE_STORAGE_BIT)
+    };
+    return std::shared_ptr<RenderTarget>(
+      new RenderTargetVulkan(std::move(buffers), kWritableDxgiFormats[static_cast<int>(format)], -1)
+    );
+  }
+
+  VkDescriptorSet DeviceVulkan::AllocateGpuSet(
+    const VkDescriptorSetLayout layout
+  )
+  {
+    Frame& frame = mFrames[mFrameIndex];
+    for (;;) {
+      if (frame.gpuPool == frame.gpuPools.size()) {
+        const VkDescriptorPoolSize sizes[5] = {
+          {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1024U},
+          {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1024U * 6U},
+          {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1024U * 5U}, // two textures, the depth, t7 and t8 per set
+          {VK_DESCRIPTOR_TYPE_SAMPLER, 1024U},
+          {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 64U}, // a few passes a frame write targets
+        };
+        VkDescriptorPoolCreateInfo info{};
+        info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+        info.maxSets = 1024U;
+        info.poolSizeCount = 5U;
+        info.pPoolSizes = sizes;
+        VkDescriptorPool pool = VK_NULL_HANDLE;
+        CheckVk("GpuDrivenVulkan.cpp", __LINE__, Vk().vkCreateDescriptorPool(mDevice, &info, nullptr, &pool));
+        frame.gpuPools.push_back(pool);
+      }
+      VkDescriptorSetAllocateInfo info{};
+      info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+      info.descriptorPool = frame.gpuPools[frame.gpuPool];
+      info.descriptorSetCount = 1U;
+      info.pSetLayouts = &layout;
+      VkDescriptorSet set = VK_NULL_HANDLE;
+      if (Vk().vkAllocateDescriptorSets(mDevice, &info, &set) == VK_SUCCESS) {
+        return set;
+      }
+      ++frame.gpuPool;
+    }
+  }
+
+  VkDescriptorSet DeviceVulkan::PrepareGpuTargets(
+    const GpuBindings& bindings
+  )
+  {
+    const VkDescriptorSet set = AllocateGpuSet(mGpuTargetSetLayout);
+    VkDescriptorImageInfo images[kGpuMaxWriteTargets]{};
+    VkWriteDescriptorSet writes[kGpuMaxWriteTargets]{};
+    std::uint32_t count = 0U;
+    for (std::uint32_t slot = 0U; slot < kGpuMaxWriteTargets; ++slot) {
+      auto* const target = static_cast<RenderTargetVulkan*>(bindings.writeTargets[slot]);
+      if (target == nullptr) {
+        continue; // the program doesn't name it
+      }
+      // The next read of it as a texture moves it back to SHADER_READ_ONLY_OPTIMAL.
+      RenderTargetVulkan::Buffer& buffer = target->Current();
+      Transition(buffer.image, VK_IMAGE_LAYOUT_GENERAL);
+      images[count].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+      images[count].imageView = buffer.view;
+      writes[count].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+      writes[count].dstSet = set;
+      writes[count].dstBinding = slot;
+      writes[count].descriptorCount = 1U;
+      writes[count].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+      writes[count].pImageInfo = &images[count];
+      ++count;
+    }
+    if (count != 0U) {
+      Vk().vkUpdateDescriptorSets(mDevice, count, writes, 0U, nullptr);
+    }
+    return set;
+  }
+
   VkDescriptorSet DeviceVulkan::PrepareGpuBindings(
     const GpuBindings& bindings,
     const GpuSampler sampler,
@@ -767,36 +924,7 @@ namespace scfa::gal
         buffer.Buffer().order.WorkInOrder(RecordingSerial());
       }
     };
-    // The set, from this frame's GPU-driven pools.
-    Frame& frame = mFrames[mFrameIndex];
-    VkDescriptorSet set = VK_NULL_HANDLE;
-    for (;;) {
-      if (frame.gpuPool == frame.gpuPools.size()) {
-        const VkDescriptorPoolSize sizes[4] = {
-          {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1024U},
-          {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1024U * 6U},
-          {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1024U * 5U}, // two textures, the depth, t7 and t8 per set
-          {VK_DESCRIPTOR_TYPE_SAMPLER, 1024U},
-        };
-        VkDescriptorPoolCreateInfo info{};
-        info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-        info.maxSets = 1024U;
-        info.poolSizeCount = 4U;
-        info.pPoolSizes = sizes;
-        VkDescriptorPool pool = VK_NULL_HANDLE;
-        CheckVk("GpuDrivenVulkan.cpp", __LINE__, Vk().vkCreateDescriptorPool(mDevice, &info, nullptr, &pool));
-        frame.gpuPools.push_back(pool);
-      }
-      VkDescriptorSetAllocateInfo info{};
-      info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-      info.descriptorPool = frame.gpuPools[frame.gpuPool];
-      info.descriptorSetCount = 1U;
-      info.pSetLayouts = &mGpuSetLayout;
-      if (Vk().vkAllocateDescriptorSets(mDevice, &info, &set) == VK_SUCCESS) {
-        break;
-      }
-      ++frame.gpuPool;
-    }
+    const VkDescriptorSet set = AllocateGpuSet(mGpuSetLayout);
 
     // b0 from the upload ring (the 256-byte alignment covers minUniformBufferOffsetAlignment).
     const std::uint32_t constantBytes =
@@ -981,15 +1109,21 @@ namespace scfa::gal
 
     if (indices != nullptr) {
       Vk().vkCmdBindIndexBuffer(mCommands, indexBuffer, indexOffset, indices->IndexType());
+    }
+    if (call.indirectArgs != nullptr) {
+      vulkan::TrackedBuffer& arguments = static_cast<GpuBufferVulkan*>(call.indirectArgs)->Buffer();
+      arguments.order.WorkInOrder(RecordingSerial());
+      if (indices != nullptr) {
+        Vk().vkCmdDrawIndexedIndirect(mCommands, arguments.buffer, call.indirectArgsOffset, 1U, 20U);
+      } else {
+        Vk().vkCmdDrawIndirect(mCommands, arguments.buffer, call.indirectArgsOffset, 1U, 16U);
+      }
+      RecordDraw(0U, 0U);
+    } else if (indices != nullptr) {
       Vk().vkCmdDrawIndexed(mCommands, call.vertexCountPerInstance, call.instanceCount, 0U, 0, call.firstInstance);
       RecordDraw(
         (call.vertexCountPerInstance / 3U) * call.instanceCount, call.vertexCountPerInstance * call.instanceCount
       );
-    } else if (call.indirectArgs != nullptr) {
-      vulkan::TrackedBuffer& arguments = static_cast<GpuBufferVulkan*>(call.indirectArgs)->Buffer();
-      arguments.order.WorkInOrder(RecordingSerial());
-      Vk().vkCmdDrawIndirect(mCommands, arguments.buffer, call.indirectArgsOffset, 1U, 16U);
-      RecordDraw(0U, 0U);
     } else {
       Vk().vkCmdDraw(mCommands, call.vertexCountPerInstance, call.instanceCount, 0U, call.firstInstance);
       RecordDraw(
@@ -1029,7 +1163,8 @@ namespace scfa::gal
       return;
     }
     const std::lock_guard<std::recursive_mutex> lock(mMutex);
-    if (DispatchMayGoAhead(dispatch.bindings)) {
+    const bool targets = program->mDesc.writesTargets;
+    if (!targets && DispatchMayGoAhead(dispatch.bindings)) {
       const VkDescriptorSet set = PrepareGpuBindings(dispatch.bindings, program->mDesc.sampler, true, true);
       // After the copies and dispatches that are ahead already: what it reads is mostly theirs.
       const VkCommandBuffer ahead = WorkAhead(true);
@@ -1041,18 +1176,19 @@ namespace scfa::gal
       RecordStateChange();
       return;
     }
+    const VkPipelineLayout layout = targets ? mGpuTargetPipelineLayout : mGpuPipelineLayout;
     const VkDescriptorSet set = PrepareGpuBindings(dispatch.bindings, program->mDesc.sampler, true, false);
+    const VkDescriptorSet written = targets ? PrepareGpuTargets(dispatch.bindings) : VK_NULL_HANDLE;
     // Compute runs outside a rendering scope; earlier writes (uploads, draws) come first.
     EndRendering();
     GpuWriteBarrier();
     Vk().vkCmdBindPipeline(mCommands, VK_PIPELINE_BIND_POINT_COMPUTE, program->mComputePipeline);
-    Vk().vkCmdBindDescriptorSets(
-      mCommands, VK_PIPELINE_BIND_POINT_COMPUTE, mGpuPipelineLayout, 0U, 1U, &set, 0U, nullptr
-    );
+    Vk().vkCmdBindDescriptorSets(mCommands, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0U, 1U, &set, 0U, nullptr);
+    if (written != VK_NULL_HANDLE) {
+      Vk().vkCmdBindDescriptorSets(mCommands, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 1U, 1U, &written, 0U, nullptr);
+    }
     if (mRaySet != VK_NULL_HANDLE) {
-      Vk().vkCmdBindDescriptorSets(
-        mCommands, VK_PIPELINE_BIND_POINT_COMPUTE, mGpuPipelineLayout, 2U, 1U, &mRaySet, 0U, nullptr
-      );
+      Vk().vkCmdBindDescriptorSets(mCommands, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 2U, 1U, &mRaySet, 0U, nullptr);
       if (mRayRecordsChunk != nullptr) {
         mRayRecordsChunk->serial = RecordingSerial();
       }

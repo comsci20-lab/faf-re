@@ -31,7 +31,9 @@ namespace moho
       &ren_FarTreesPixels
     );
 
-    // The row in Options > Video. Each frame reads the switch.
+    /**
+     * The row in Options > Video. Each frame reads the switch.
+     */
     const bool gRegisteredFeature = [] {
       render::Feature feature;
       feature.key = "far_trees";
@@ -115,7 +117,9 @@ namespace moho
     }
   }
 
-  /** Makes the stale records again. False when the model has nothing to draw with. */
+  /**
+   * Makes the stale records again. False when the model has nothing to draw with.
+   */
   bool FarTrees::Refresh(
     Kind& kind,
     MeshLOD& lod

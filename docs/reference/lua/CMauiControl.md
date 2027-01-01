@@ -2,7 +2,7 @@
 
 # Lua: CMauiControl
 
-8 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
+10 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
 
 ## CMauiControl:GetClip
 
@@ -17,6 +17,23 @@ Return whether child controls are clipped to this control's bounds
 **Returns**
 
 1. `boolean`: true when child controls are clipped to this control's bounds
+
+## CMauiControl:GetScreenRect
+
+```lua
+number, number, number, number CMauiControl:GetScreenRect()
+```
+
+*Interface · since 2026.12.007 · [source](../../../src/moho/ui/UiTransitionLua.cpp)*
+
+Where the control is on the screen, its placement and those of the controls above it included
+
+**Returns**
+
+1. `number` **left**: pixels from the window's left edge
+2. `number` **top**: pixels from the window's top edge
+3. `number` **right**
+4. `number` **bottom**
 
 ## CMauiControl:IsTransitioning
 
@@ -97,6 +114,32 @@ True: showing the parent leaves this control hidden when a script hid it, and sh
 **Arguments**
 
 1. `boolean` **keep**: true to stay hidden when the parent is shown
+
+## CMauiControl:SetPlacement
+
+```lua
+CMauiControl:SetPlacement( number scale, number x, number y )
+```
+
+*Interface · since 2026.12.007 · [source](../../../src/moho/ui/UiTransitionLua.cpp)*
+
+The control and its children are drawn at their layout times scale plus x, y (screen pixels), and the mouse finds them there, for good; 1, 0, 0 takes it back. Their layout stays: events and drags reach them with points in it
+
+The layout stays as it is: `Left`, `Top` and what hangs on them don't change, so the control's own script goes on as before. The control and everything under it are drawn elsewhere and at another size, and the mouse finds them there. Placements of controls inside each other add up. It lasts until it is set again; `SetPlacement(1, 0, 0)` ends it.
+
+**Arguments**
+
+1. `number` **scale**: the size, 0.1 to 10; 1 is the layout's
+2. `number` **x**: pixels to the right, added after the scaling from the window's left edge
+3. `number` **y**: pixels down, added after the scaling from the window's top edge
+
+**Example**
+
+The panel at half again its size, with its top left corner where it was.
+
+```lua
+panel:SetPlacement(1.5, -0.5 * panel.Left(), -0.5 * panel.Top())
+```
 
 ## CMauiControl:SetShowTransition
 

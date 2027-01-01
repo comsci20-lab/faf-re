@@ -33,7 +33,9 @@ namespace scfa::remote::client
       });
     }
 
-    /** Whether a unit looks for something to reclaim on an order of `type` (CUnitPatrolTask's own conditions). */
+    /**
+     * Whether a unit looks for something to reclaim on an order of `type` (CUnitPatrolTask's own conditions).
+     */
     [[nodiscard]] bool Searches(
       const moho::REntityBlueprint& unit,
       const EUnitCommandType type
@@ -47,7 +49,9 @@ namespace scfa::remote::client
         (!Has(unit, "COMMAND") && !Has(unit, "SACU_BEHAVIOR"));
     }
 
-    /** Over three quarters of a full store, as the sim's patrol task asks. */
+    /**
+     * Over three quarters of a full store, as the sim's patrol task asks.
+     */
     [[nodiscard]] bool NearFull(
       const float stored,
       const std::uint64_t most

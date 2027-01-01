@@ -295,6 +295,11 @@ bool Unit::IsUnitState(
   if (bit >= 64u) {
     return false;
   }
+#if SCFA_ARCH_64BIT // sim_PathWorkLater
+  if (PATH_WorkWaits() && (kPathUnitStates >> bit & 1u) != 0u) {
+    PATH_FinishArmyWork(); // a path queue whose turn has passed still has to write it
+  }
+#endif
   // A path search running ahead on a sim worker reads this while the sim thread may write it (SimSharedField.h).
   return (SIM_SharedRead(mUnitVarDat.mUnitStates) & (1ull << bit)) != 0ull;
 }
@@ -332,7 +337,9 @@ scfa::core::FastVectorN<WeakPtr<Entity>, 20>& Unit::GetBlipsInRange(
 #if SCFA_ARCH_64BIT
 namespace
 {
-  /// Check mode (sim_TargetSkipAllyCellsCheck): the non-ally units of a full gather against those of the skipping one.
+  /**
+   * Check mode (sim_TargetSkipAllyCellsCheck): the non-ally units of a full gather against those of the skipping one.
+   */
   void CheckTargetSkip(
     const Unit& unit,
     const scfa::core::FastVectorN<CollisionResult, 10>& skipped,
@@ -520,12 +527,14 @@ void Unit::SetGuardedUnit(
   }
 
   GuardedUnitRef.Set(guarded);
+  UNIT_NoteOwnInput(*this);
 
   Unit* const newGuardedUnit = GuardedUnitRef.GetObjectPtr();
   if (newGuardedUnit != nullptr) {
     (void)newGuardedUnit->GuardedByList.Add(this);
 #if SCFA_ARCH_64BIT
     newGuardedUnit->mGuardedByHint = 1u; // sim_HotHints
+    UNIT_NoteOwnInput(*newGuardedUnit);
 #endif
     ClearGuardFormation(newGuardedUnit);
   }

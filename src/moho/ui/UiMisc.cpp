@@ -17,7 +17,9 @@
 
 namespace moho
 {
-  // Added in our engine implementation: read once, when the front end's Lua state is made (USER_GetLuaState).
+  /**
+   * Added in our engine implementation: read once, when the front end's Lua state is made (USER_GetLuaState).
+   */
   bool lua_IncrementalGC = true;
   TConVar<bool> gTConVar_lua_IncrementalGC(
     "lua_IncrementalGC",
@@ -29,8 +31,10 @@ namespace moho
 
 namespace moho
 {
-  // Added in our engine implementation: on Windows the keyboard is read once after messages were taken from the
-  // system, in place of a system call for each key a frame asks about (the world views alone ask for some eighteen).
+  /**
+   * Added in our engine implementation: on Windows the keyboard is read once after messages were taken from the
+   * system, in place of a system call for each key a frame asks about (the world views alone ask for some eighteen).
+   */
   bool ui_KeyStateMemo = true;
   TConVar<bool> gTConVar_ui_KeyStateMemo(
     "ui_KeyStateMemo",
@@ -50,7 +54,9 @@ namespace moho
 
 namespace
 {
-  /** Whether `virtualKey` is down for this thread, as GetKeyState tells it. */
+  /**
+   * Whether `virtualKey` is down for this thread, as GetKeyState tells it.
+   */
   bool KeyStateDown(
     const int virtualKey
   )
@@ -137,8 +143,10 @@ namespace
 
 } // namespace
 
-/// The dragger that owns the mouse until it is released or replaced. A
-/// weak link, so a dragger that deletes itself drops out of it.
+/**
+ * The dragger that owns the mouse until it is released or replaced. A
+ * weak link, so a dragger that deletes itself drops out of it.
+ */
 moho::WeakPtr<IMauiDragger> sCurrentDragger{};
 moho::WeakPtr<moho::CMauiControl> sCurrentDraggerOwner{};
 std::int32_t sCurrentDraggerKeycode = 0;
@@ -149,13 +157,15 @@ POINT sMouseMoveStart{};
 POINT sMouseScrubDelta{};
 bool sInvertMidMouseScrub = false;
 POINT sMouseScrubAnchor{};
-// Added in our engine implementation: where the latest
-// SetCursorPos(sMouseScrubAnchor) actually put the cursor, re-read after every
-// warp. Under DPI scaling, or when the anchor falls outside the window's
-// ClipCursor rect, the cursor lands elsewhere, and not always on the same spot;
-// measuring against the requested anchor counted that gap as mouse motion on
-// every warp (a tiny drag spun the camera by hundreds of pixels). Where the
-// warp lands exactly, this equals the anchor and nothing changes.
+/**
+ * Added in our engine implementation: where the latest
+ * SetCursorPos(sMouseScrubAnchor) actually put the cursor, re-read after every
+ * warp. Under DPI scaling, or when the anchor falls outside the window's
+ * ClipCursor rect, the cursor lands elsewhere, and not always on the same spot;
+ * measuring against the requested anchor counted that gap as mouse motion on
+ * every warp (a tiny drag spun the camera by hundreds of pixels). Where the
+ * warp lands exactly, this equals the anchor and nothing changes.
+ */
 POINT sMouseScrubLanded{};
 
 fa::vector<moho::WeakPtr<moho::CMauiControl>> sInputCapture;
@@ -190,7 +200,9 @@ float moho::ui_FootprintMinThickness = 2.0f;
 float moho::cam_DefaultMiniLOD = 1.8f;
 bool moho::ui_WindowedAlwaysShowsCursor = false;
 bool moho::ui_DragSelect2D = true;
-// Byte-verified shipped defaults.
+/**
+ * Byte-verified shipped defaults.
+ */
 float moho::ui_KeyboardPanSpeed = 90.0f;
 float moho::ui_KeyboardPanAccelerateMultiplier = 4.0f;
 float moho::ui_KeyboardRotateSpeed = 10.0f;
@@ -1568,6 +1580,7 @@ namespace
    *
    * The doc string is empty in every one of them.
    */
+
   /**
    * Publishes CMauiBitmap's method table as `moho.bitmap_methods`.
    */
@@ -2333,17 +2346,23 @@ namespace moho
 {
   namespace
   {
-    // The "no water plane" sentinel elevation the skirt lift falls back to when
-    // the map has water disabled - low enough that the max() below always picks
-    // the terrain instead.
+    /**
+     * The "no water plane" sentinel elevation the skirt lift falls back to when
+     * the map has water disabled - low enough that the max() below always picks
+     * the terrain instead.
+     */
     constexpr float kNoWaterElevation = -10000.0f;
 
-    // The terrain clearance a skirt outline is lifted by so it does not z-fight
-    // the ground it is drawn on.
+    /**
+     * The terrain clearance a skirt outline is lifted by so it does not z-fight
+     * the ground it is drawn on.
+     */
     constexpr float kSkirtTerrainClearance = 0.1f;
 
-    // The outline's world thickness at unit view depth; divided by the point's
-    // post-projection W to keep the on-screen width constant.
+    /**
+     * The outline's world thickness at unit view depth; divided by the point's
+     * post-projection W to keep the on-screen width constant.
+     */
     constexpr float kSkirtThicknessAtUnitDepth = 0.15000001f;
   } // namespace
 

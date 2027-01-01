@@ -11,12 +11,14 @@
 #if SCFA_PLATFORM_POSIX
 
 #include <sys/statvfs.h>
+#include <termios.h>
 #include <unistd.h>
 
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <iostream>
 #include <iterator>
 #include <system_error>
 #include <thread>
@@ -61,7 +63,9 @@ namespace scfa::setup
     }
 
 #if SCFA_PLATFORM_LINUX // _LINUX: ldd and ldconfig, for glibc and libvulkan.so.1, and GNOME's gio
-    /** `name` in a folder of PATH (or one of `extra`), as a shell finds a program; empty when it isn't there. */
+    /**
+     * `name` in a folder of PATH (or one of `extra`), as a shell finds a program; empty when it isn't there.
+     */
     std::string FindProgram(
       const std::string& name,
       const std::vector<std::string>& extra = {}
@@ -85,7 +89,9 @@ namespace scfa::setup
     }
 #endif
 
-    /** The first string member named `key` anywhere in the JSON. */
+    /**
+     * The first string member named `key` anywhere in the JSON.
+     */
     std::string FindJsonString(
       const scfa::online::JsonNode& node,
       const std::string& key
@@ -136,7 +142,9 @@ namespace scfa::setup
       return dir;
     }
 
-    /** scfa-launch's arguments: only a FAF data folder given to setup; scfa-launch finds the default one itself. */
+    /**
+     * scfa-launch's arguments: only a FAF data folder given to setup; scfa-launch finds the default one itself.
+     */
     std::vector<std::string> LaunchArgs(
       const System& s
     )
@@ -147,7 +155,9 @@ namespace scfa::setup
       return {};
     }
 
-    /** A path as the value of a .desktop file's key, but for Exec. */
+    /**
+     * A path as the value of a .desktop file's key, but for Exec.
+     */
     std::string DesktopValue(
       const std::string& path
     )
@@ -159,7 +169,9 @@ namespace scfa::setup
       return out;
     }
 
-    /** A path quoted for a .desktop file's Exec key. */
+    /**
+     * A path quoted for a .desktop file's Exec key.
+     */
     std::string DesktopQuote(
       const std::string& path
     )
@@ -189,7 +201,9 @@ namespace scfa::setup
       return out + "\"";
     }
 
-    /** The entry that starts scfa-launch, which finds the game's files at each start. */
+    /**
+     * The entry that starts scfa-launch, which finds the game's files at each start.
+     */
     std::string EntryText(
       const System& s
     )
@@ -239,7 +253,9 @@ namespace scfa::setup
       return {};
     }
 
-    /** The desktop's folder; empty when it isn't there, or is the home folder, which means that there is no desktop. */
+    /**
+     * The desktop's folder; empty when it isn't there, or is the home folder, which means that there is no desktop.
+     */
     std::filesystem::path DesktopFolder()
     {
       const std::filesystem::path home = Home();
@@ -249,7 +265,9 @@ namespace scfa::setup
       return IsDir(desktop) && !std::filesystem::equivalent(desktop, home, error) ? desktop : std::filesystem::path();
     }
 
-    /** GNOME starts an entry on the desktop only once it is marked as trusted; elsewhere this does nothing. */
+    /**
+     * GNOME starts an entry on the desktop only once it is marked as trusted; elsewhere this does nothing.
+     */
     void TrustEntry(
       const std::filesystem::path& entry
     )
@@ -267,7 +285,9 @@ namespace scfa::setup
     }
 
 #if SCFA_PLATFORM_LINUX // _LINUX: glibc and libvulkan.so.1
-    /** glibc's version from `ldd --version` (musl's ldd exits 1 and prints to stderr: both outputs are read). */
+    /**
+     * glibc's version from `ldd --version` (musl's ldd exits 1 and prints to stderr: both outputs are read).
+     */
     std::expected<std::string, std::string> GlibcVersion()
     {
       const std::string ldd = FindProgram("ldd");
@@ -297,7 +317,9 @@ namespace scfa::setup
       return output && output->out.contains("libvulkan.so.1");
     }
 
-    /** Where the Vulkan loader looks for its drivers. */
+    /**
+     * Where the Vulkan loader looks for its drivers.
+     */
     std::vector<std::filesystem::path> VulkanDriverFolders()
     {
       std::vector<std::filesystem::path> folders;
@@ -342,7 +364,9 @@ namespace scfa::setup
 #endif
 
 #if SCFA_PLATFORM_MACOS // _MACOS: CrossOver and Whisky keep Windows programs in bottles under ~/Library
-    /** The C: drive of every CrossOver and Whisky bottle, where a Windows Steam or GOG copy of the game sits. */
+    /**
+     * The C: drive of every CrossOver and Whisky bottle, where a Windows Steam or GOG copy of the game sits.
+     */
     std::vector<std::filesystem::path> BottleDrives()
     {
       std::vector<std::filesystem::path> drives;
@@ -500,6 +524,28 @@ namespace scfa::setup
     }
 #endif
     return {}; // GOG has no Linux build of Forged Alliance; a Wine prefix's copy is named with --fa-dir
+  }
+
+  std::string ReadHidden(
+    const std::string& question
+  )
+  {
+    std::printf("%s", question.c_str());
+    std::fflush(stdout);
+    termios shown{};
+    const bool console = ::tcgetattr(STDIN_FILENO, &shown) == 0;
+    if (console) {
+      termios hidden = shown;
+      hidden.c_lflag &= ~static_cast<tcflag_t>(ECHO);
+      ::tcsetattr(STDIN_FILENO, TCSAFLUSH, &hidden);
+    }
+    std::string line;
+    std::getline(std::cin, line);
+    if (console) {
+      ::tcsetattr(STDIN_FILENO, TCSAFLUSH, &shown);
+    }
+    std::printf("\n");
+    return line;
   }
 
   std::filesystem::path DocumentsFolder()

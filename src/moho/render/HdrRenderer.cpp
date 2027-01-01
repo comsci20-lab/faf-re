@@ -18,6 +18,7 @@
 #include "scfa/gal/RenderTargetContext.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/render/HdrShader.h"
+#include "moho/render/HeadDraws.h"
 #include "moho/render/WideBloomRenderer.h"
 #include "moho/render/environment/Environment.h"
 #include "moho/render/WideBloomShader.h"
@@ -92,6 +93,26 @@ namespace moho
     "head "
     "is copied into it every frame, as before. The picture is the same.",
     &ren_HdrBeginClear
+  );
+
+  int ren_HdrBeginRect = 1;
+
+  TConVar<int> gTConVar_ren_HdrBeginRect(
+    "ren_HdrBeginRect",
+    "ren_HdrBeginClear on Direct3D 12 and Vulkan: 1 (the default) where only a part of the head was drawn into since "
+    "its clear, the float frame starts cleared and takes that part of the head; 0 the whole head is copied into it, as "
+    "before. The picture is the same.",
+    &ren_HdrBeginRect
+  );
+
+  int ren_HdrBeginUi = 1;
+
+  TConVar<int> gTConVar_ren_HdrBeginUi(
+    "ren_HdrBeginUi",
+    "ren_HdrBeginRect: 1 (the default) the interface's shapes, text and pictures drawn under the world say where they "
+    "are too, so with them the float frame still takes only their part of the head; 0 they make it take the whole "
+    "head, as before. The picture is the same.",
+    &ren_HdrBeginUi
   );
 
   int ren_HdrUiRect = 1;
@@ -206,12 +227,18 @@ namespace moho
 
   namespace
   {
-    // Render-target format token for R16G16B16A16_FLOAT (scfa/gal/backends/dxgi/DxgiFormats.cpp).
+    /**
+     * Render-target format token for R16G16B16A16_FLOAT (scfa/gal/backends/dxgi/DxgiFormats.cpp).
+     */
     constexpr int kFloatFrameFormat = 9;
-    // B8G8R8A8_UNORM: the interface mask.
+    /**
+     * B8G8R8A8_UNORM: the interface mask.
+     */
     constexpr int kMaskFormat = 2;
-    // The automatic exposure eases toward each frame's value at these rates per second: faster when the frame
-    // turns brighter, as an eye does.
+    /**
+     * The automatic exposure eases toward each frame's value at these rates per second: faster when the frame
+     * turns brighter, as an eye does.
+     */
     constexpr float kExposureBrighten = 1.2f;
     constexpr float kExposureDarken = 2.5f;
   } // namespace
@@ -381,6 +408,7 @@ namespace moho
   )
   {
     mClearedHead.reset();
+    HeadDraws::Get().Stop();
     CD3DDevice* const device = D3D_GetDevice();
     if (ren_HdrBeginClear == 0 || ren_Hdr == 0 || head < 0 || head > 1 || !device->mRenderTargetLocks[head]) {
       return;
@@ -416,6 +444,12 @@ namespace moho
     }
     mClearedHead = device->mRenderTargetLocks[head];
     mClearedDraws = scfa::gal::PendingDrawStatistics().drawCalls;
+    HeadDraws::Get().Start(mClearedDraws);
+  }
+
+  void HdrRenderer::EndHeadFrames() noexcept
+  {
+    HeadDraws::Get().Stop();
   }
 
   bool HdrRenderer::BeginView(
@@ -452,10 +486,24 @@ namespace moho
     const scfa::gal::RenderProfileScope profile("HdrBegin"); // FAF instrumentation (scfa/gal/RenderProfiler.h)
     // The float frame starts as what the head holds (its clear, the interface frames under the view), converted
     // by the backend's blit, so a pass that leaves pixels untouched shows what it would have shown.
-    const bool onlyCleared = ren_HdrBeginClear != 0 && headLock == mClearedHead.lock() &&
-      scfa::gal::PendingDrawStatistics().drawCalls == mClearedDraws;
+    const std::uint32_t draws = scfa::gal::PendingDrawStatistics().drawCalls;
+    const bool cleared = ren_HdrBeginClear != 0 && headLock == mClearedHead.lock();
+    const bool onlyCleared = cleared && draws == mClearedDraws;
     mClearedHead.reset();
-    if (!onlyCleared) {
+    // ren_HdrBeginRect: the part of the head that isn't as its clear left it.
+    std::optional<ScreenRect> drawnPart;
+    if (cleared && !onlyCleared && ren_HdrBeginRect != 0 && mCoverSupported) {
+      ID3DRenderTarget::SurfaceHandle from{};
+      (void)headLock->GetSurface(from);
+      if (
+        from && static_cast<int>(from->GetContext()->width_) == width &&
+        static_cast<int>(from->GetContext()->height_) == height
+      ) {
+        drawnPart = HeadDraws::Get().Part(draws);
+      }
+    }
+    HeadDraws::Get().Stop(); // a scaled world's own clear started it again
+    if (!onlyCleared && !drawnPart) {
       device->SetViewRect(headLock.get(), mScene.get(), nullptr, nullptr);
     }
     std::swap(headLock, mScene);
@@ -465,13 +513,25 @@ namespace moho
     mInView = true;
 
     device->SetRenderTarget2(head, false, 0, 1.0f, 0);
-    if (onlyCleared) {
+    if (onlyCleared || drawnPart) {
       moho::math::Vector2i corner{};
       moho::math::Vector2i whole{};
       whole.x = width;
       whole.y = height;
       device->SetViewport(&corner, &whole, 0.0f, 1.0f);
       scfa::gal::Device::GetInstance()->Clear(true, false, false, mClearedColor, 1.0f, 0);
+    }
+    if (drawnPart && !drawnPart->Empty()) {
+      const RECT part{
+        std::max(drawnPart->left, 0),
+        std::max(drawnPart->top, 0),
+        std::min(drawnPart->right, width),
+        std::min(drawnPart->bottom, height)
+      };
+      if (part.left < part.right && part.top < part.bottom) {
+        device->SetViewRect(mScene.get(), headLock.get(), &part, &part);
+        device->SetRenderTarget2(head, false, 0, 1.0f, 0);
+      }
     }
     device->SetViewport(&viewPos, &viewSize, viewMinZ, viewMaxZ);
     return true;

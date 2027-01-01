@@ -121,28 +121,34 @@ namespace moho::render
       {
         Feature feature;
         feature.key = "render_scale";
-        feature.title = "Render resolution";
+        feature.title = "3D resolution";
+        feature.quantity = Quantity::Resolution;
         feature.tip =
-          "Draws the 3D world at a fraction of the window size and scales it up before the interface is drawn, "
-          "so the interface and text stay sharp. With temporal anti-aliasing on, the picture is rebuilt from the "
-          "last frames; otherwise it is upscaled by a sharp filter. A cheap way to gain frame rate on a weak graphics "
-          "card or at 4K. Default takes 75% of each side, but at least 1920x1080, and the whole window where it is "
-          "smaller. Automatic takes the size that leaves about 1.5 million pixels, and the whole window where it "
-          "has fewer. Render only, never affects the game. Takes effect at once.";
-#if SCFA_PLATFORM_ANDROID // ren_RenderScaleFps is -1 there
-        feature.tip += " Automatic goes lower, down to 50%, while the frame rate limit doesn't hold otherwise.";
-#endif
+          "The pixels of the 3D world, as a share of the window's width and height. The interface and text stay sharp "
+          "at every size. Adaptive goes by the frame time: it draws less while the graphics card is too slow for the "
+          "Target frame rate, down to 960x540 pixels, or 33% on a 4K display, and more again when it has time to "
+          "spare, "
+          "up to the Highest 3D resolution; "
+          "on Direct3D 11 it is Default. Default takes 75% of each side, but at least 1920x1080, and the whole window "
+          "where it is smaller. Below 100% the picture is rebuilt from the last frames with temporal anti-aliasing "
+          "on, otherwise it is enlarged by a sharp filter. Above 100% the world is drawn larger and shrunk to the "
+          "window: smoother edges and finer detail, but 200% is four times the work for the graphics card. Render "
+          "only, never affects the game. Takes effect at once.";
         feature.console = "ren_RenderScale";
         feature.numericKeys = true;
         feature.after = "texture_anisotropy";
         feature.states = {
+          {"Adaptive", "0", "0"},
           {"Default", "-1", "-1", &REN_DefaultPictureText},
-          {"Automatic", "0", "0"},
+          {"200%", "200", "2"},
+          {"150%", "150", "1.5"},
+          {"125%", "125", "1.25"},
           {"100%", "100", "1"},
           {"85%", "85", "0.85"},
           {"75%", "75", "0.75"},
           {"67%", "67", "0.67"},
-          {"50%", "50", "0.5"}
+          {"50%", "50", "0.5"},
+          {"33%", "33", "0.33"}
         };
         // DeviceClass.cpp names the default, for every class.
         const std::string_view start = StartingStateKey(feature.key, DeviceClass::High, false);
@@ -152,32 +158,54 @@ namespace moho::render
         RegisterFeature(feature);
       }
       {
-        // Added in our engine implementation: the frame rate the render resolution is chosen to hold
-        // (DynamicResolution.cpp), listed right under the Render resolution row it works within.
+        // Added in our engine implementation: what Adaptive holds (DynamicResolution.cpp), listed right under the 3D
+        // resolution row it belongs to, as the next one.
         Feature feature;
         feature.key = "render_scale_fps";
-        feature.title = "Hold frame rate";
+        feature.title = "Target frame rate";
+        feature.quantity = Quantity::FrameRate;
         feature.tip =
-          "Holds this frame rate by drawing the 3D world at a lower resolution while the graphics card is too slow "
-          "for it, and at the Render resolution chosen above again when it has time to spare. It never goes below "
-          "half the window's width and height, and the interface and text stay sharp. Works with Temporal "
-          "anti-aliasing on, or with a Render resolution below 100%. Render only, never affects the game. Takes effect "
-          "at once.";
+          "The frame rate that 3D resolution holds on Adaptive: while the graphics card is too slow for it, the 3D "
+          "world is drawn at a lower resolution. Spare time gives more frames than that, up to the Frame rate limit, "
+          "which is never passed. Without Adaptive this changes nothing.";
         feature.console = "ren_RenderScaleFps";
         feature.numericKeys = true;
         feature.after = "render_scale";
         feature.states = {
-          {"Off", "0", "0"},
+          {"30 fps", "30", "30"},
           {"60 fps", "60", "60"},
           {"90 fps", "90", "90"},
           {"120 fps", "120", "120"},
           {"144 fps", "144", "144"}
         };
-        feature.defaultLevel = 0;
-#if SCFA_PLATFORM_ANDROID // the default there: -1, the frame rate limit
-        feature.states.insert(feature.states.begin(), {"Automatic", "-1", "-1"});
-        feature.tip += " Automatic holds the frame rate limit while Render resolution is Automatic too.";
-#endif
+        feature.defaultLevel = 1;
+        SupportOn(feature, false, true, true, "needs Direct3D 12 or Vulkan");
+        RegisterFeature(feature);
+      }
+      {
+        Feature feature;
+        feature.key = "render_scale_highest";
+        feature.title = "Highest 3D resolution";
+        feature.quantity = Quantity::Resolution;
+        feature.tip =
+          "How far up 3D resolution goes on Adaptive. Above 100% the world is drawn larger and shrunk to the window, "
+          "for smoother edges and finer detail, but only while the graphics card holds the Frame rate limit at 100%, "
+          "and never with an unlimited frame rate. Automatic takes the size that leaves about 1.5 million pixels, for "
+          "phones and weak graphics chips. Without Adaptive this changes nothing.";
+        feature.console = "ren_RenderScaleHighest";
+        feature.numericKeys = true;
+        feature.after = "render_scale_fps";
+        feature.states = {
+          {"Automatic", "0", "0"},
+          {"100%", "100", "1"},
+          {"125%", "125", "1.25"},
+          {"150%", "150", "1.5"},
+          {"200%", "200", "2"}
+        };
+        // DeviceClass.cpp names the default, for every class.
+        const std::string_view start = StartingStateKey(feature.key, DeviceClass::High, false);
+        feature.defaultLevel =
+          static_cast<int>(std::ranges::find(feature.states, start, &FeatureState::key) - feature.states.begin());
         SupportOn(feature, false, true, true, "needs Direct3D 12 or Vulkan");
         RegisterFeature(feature);
       }

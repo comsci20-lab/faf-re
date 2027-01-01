@@ -790,7 +790,9 @@ float4 CloudShadowPS(float4 position : SV_Position) : SV_Target
 }
 )hlsl";
 
-  /** `CloudsUpPS` with its samples shared by a 2x2 block of pixels; goes after QuadShare.h's helpers and the source. */
+  /**
+   * `CloudsUpPS` with its samples shared by a 2x2 block of pixels; goes after QuadShare.h's helpers and the source.
+   */
   inline constexpr char kSkySimQuadsShaderSource[] = R"hlsl(
 // ren_CloudsQuads: `CloudsUpPS` where the four pixels of a block lie between the same samples (QuadShare.h): each reads
 // four of the sixteen and weighs them for all four.

@@ -7,7 +7,9 @@
 
 namespace moho::water
 {
-  // The room something takes: a ball round (x, y, z).
+  /**
+   * The room something takes: a ball round (x, y, z).
+   */
   struct Reach
   {
     float x;
@@ -21,7 +23,9 @@ namespace moho::water
     }
   };
 
-  // The ball round a box.
+  /**
+   * The ball round a box.
+   */
   [[nodiscard]] inline Reach ReachOfBox(
     const float minX,
     const float minY,

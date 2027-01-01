@@ -6,6 +6,7 @@
 #include <array>
 #include <bit>
 #include <chrono>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 #include <thread>
@@ -35,17 +36,25 @@
 #include <string>
 #include <stdexcept>
 
+#include "legacy/algorithms/Sort.h"
 #include "LuaAssertion.h"
 #include "LuaCallGate.h"
 #include "LuaCrashDump.h"
 #include "LuaError.h"
 #include "LuaGcEventLog.h"
+#include "LuaGcSweepAfter.h"
 #include "LuaGcIncremental.h"
 #include "LuaGcSwitches.h"
 #include "LuaGcLinkLog.h"
+#include "LuaJoinedOps.h"
+#include "LuaNameRecords.h"
+#include "LuaProfile.h"
 #include "LuaMemAccounting.h"
-#include "LuaNumberText.h"
+#include "LuaObjectLinks.h"
+#include "LuaScriptEnd.h"
+#include "LuaScriptWatch.h"
 #include "platform/NanSign.h"
+#include "platform/NumberText.h"
 #include "platform/ProcessUsage.h"
 #include "platform/SpinPause.h"
 #include "scfa/core/diagnostics/ProbeWatch.h"
@@ -59,6 +68,7 @@
 #include "scfa/core/containers/String.h"
 #include "scfa/core/containers/ReadArchive.h"
 #include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/reflection/BadRefCast.h"
 #include "scfa/core/reflection/Reflection.h"
 #include "scfa/core/reflection/SerializationError.h"
@@ -66,6 +76,8 @@
 #include "scfa/core/streams/Stream.h"
 #include "scfa/core/utils/Global.h"
 #include "scfa/core/utils/Logging.h"
+#include "moho/entity/EntityCategoryReflection.h"
+#include "moho/entity/EntityCategoryTypeInfo.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/sim/CVFSImpl.h"
 #include "moho/sim/SimArchiveMode.h"
@@ -77,6 +89,7 @@
 #include "moho/console/CConCommand.h"
 #if SCFA_PLATFORM_POSIX
 #include "platform/posix/NativePath.h"
+#include "platform/posix/SystemPosix.h"
 
 #include <sys/stat.h>
 #include <unistd.h>
@@ -125,8 +138,10 @@ namespace
 
     struct HeapBoundaries
     {
-      // Read by the link sites on any thread (the user Lua state links on the main thread); every other member is
-      // touched only by the thread running the heap this names, so only that heap's sweep gives it back (`Forget`).
+      /**
+       * Read by the link sites on any thread (the user Lua state links on the main thread); every other member is
+       * touched only by the thread running the heap this names, so only that heap's sweep gives it back (`Forget`).
+       */
       std::atomic<const global_State*> g{nullptr};
       std::array<std::vector<GCObject*>, kListCount> survivors; // from the last sweep, in list order
       std::array<std::vector<GCObject*>, kListCount> linked;    // linked at the head since, oldest first
@@ -167,8 +182,10 @@ namespace
       b->g.store(nullptr, std::memory_order_release); // last: from here on another heap may take it
     }
 
-    /// Empty boundaries for `g` after a sweep on this thread; null when both belong to other heaps, or for a heap this
-    /// thread sweeps only once in a while (the rules' one), which would keep them from the sim's or the interface's.
+    /**
+     * Empty boundaries for `g` after a sweep on this thread; null when both belong to other heaps, or for a heap this
+     * thread sweeps only once in a while (the rules' one), which would keep them from the sim's or the interface's.
+     */
     [[nodiscard]] inline HeapBoundaries* ClaimBoundaries(
       const global_State* const g
     ) noexcept
@@ -189,7 +206,9 @@ namespace
       return nullptr;
     }
 
-    /// `object` was just linked at the head of `list`: remember every Nth one.
+    /**
+     * `object` was just linked at the head of `list`: remember every Nth one.
+     */
     void NoteLinked(
       const global_State* const g,
       const EList list,
@@ -239,7 +258,9 @@ namespace
     }
   } // namespace link_log
 
-  /// SCFA_LUAGC_TIMING: charges the time since the previous call to a named sub-phase of the collection.
+  /**
+   * SCFA_LUAGC_TIMING: charges the time since the previous call to a named sub-phase of the collection.
+   */
   class GcDetailLaps
   {
   public:
@@ -270,9 +291,22 @@ namespace moho
   extern bool lua_LeanInterpreter; // LuaObjectBaseLib.inl
   extern bool lua_LeanHookTable;   // LuaObjectBaseLib.inl
   extern bool lua_TailDispatch;    // LuaObjectBaseLib.inl
+  extern bool lua_JoinedOps;       // LuaObjectBaseLib.inl
   extern bool lua_InlineNext;      // LuaObjectBaseLib.inl
   extern bool lua_FastBuiltins;    // LuaObjectBaseLib.inl
+  extern bool lua_QuickCalls;      // LuaObjectBaseLib.inl
+  extern bool lua_QuickTables;     // LuaObjectBaseLib.inl
+  extern bool lua_QuickReturns;    // LuaObjectBaseLib.inl
+  extern bool lua_TypeTests;       // LuaObjectBaseLib.inl
+  extern bool lua_DeepIndex;       // LuaObjectBaseLib.inl
+  extern bool lua_NameRecords;     // LuaObjectBaseLib.inl
   extern bool lua_FastTableLength; // LuaObjectBaseLib.inl
+  extern bool lua_GlobalCache;     // LuaObjectBaseLib.inl
+  extern bool lua_GlobalCacheCheck;
+  extern bool lua_Profile;    // LuaObjectBaseLib.inl
+  extern bool lua_FastSort;   // LuaObjectBaseLib.inl
+  extern bool lua_SortByKeys; // LuaObjectBaseLib.inl
+  extern std::atomic<std::uint32_t> gLuaSortsByKeys;
 } // namespace moho
 
 namespace
@@ -313,9 +347,11 @@ namespace
   }
 
 #if defined(__SIZEOF_INT128__)
-  // Added in our engine implementation (lua_LeanInterpreter): one 64-bit magic number per hash size
-  // for LuaHashModOdd, ceil(2^64 / d) for d = LuaHashOddModulus (0 for d = 1, which wraps to the
-  // right answer).
+  /**
+   * Added in our engine implementation (lua_LeanInterpreter): one 64-bit magic number per hash size
+   * for LuaHashModOdd, ceil(2^64 / d) for d = LuaHashOddModulus (0 for d = 1, which wraps to the
+   * right answer).
+   */
   struct LuaOddModulusMagic
   {
     std::uint64_t magic[32];
@@ -334,7 +370,9 @@ namespace
   constexpr LuaOddModulusMagic kLuaOddModulusMagic = MakeLuaOddModulusMagic();
 #endif
 
-  /** `value % LuaHashOddModulus(table)`, the bucket of a number, light userdata or other pointer key. */
+  /**
+   * `value % LuaHashOddModulus(table)`, the bucket of a number, light userdata or other pointer key.
+   */
   [[nodiscard]] inline std::uint32_t LuaHashModOdd(
     const std::uint32_t value,
     const Table* const table
@@ -382,6 +420,7 @@ int _errorfb(lua_State* L, int level);
 [[noreturn]] void luaG_runerror(lua_State* L, const char* format, ...);
 void luaV_concat(lua_State* L, int total, int last);
 int luaV_tostring(lua_State* L, TObject* obj);
+const TObject* luaV_index(lua_State* L, const TObject* t, const TObject* key, int loop);
 int luaV_equalval(lua_State* L, const TObject* left, const TObject* right);
 int luaV_lessthan(lua_State* L, const TObject* left, const TObject* right);
 Proto* luaF_newproto(lua_State* L);
@@ -393,13 +432,16 @@ void luaK_nil(FuncState* fs, int from, int n);
 void luaX_checklimit(LexState* ls, int v, int l, const char* what);
 void luaX_syntaxerror(LexState* ls, const char* msg);
 TString* luaS_newlstr(lua_State* L, const char* str, size_t len);
-// Lua nil sentinel TObject. The Lua VM core that originally owned this global
-// is not part of the link set, so it is defined here with external linkage
-// (extern + initializer). A default-constructed TObject is the nil value (tt ==
-// LUA_TNIL, value.p == nullptr).
+/**
+ * Lua nil sentinel TObject. The Lua VM core that originally owned this global
+ * is not part of the link set, so it is defined here with external linkage
+ * (extern + initializer). A default-constructed TObject is the nil value (tt ==
+ * LUA_TNIL, value.p == nullptr).
+ */
 extern const TObject luaO_nilobject{};
 int luaO_rawequalObj(const TObject* t1, const TObject* t2);
 Node* luaH_mainposition(const Table* t, const TObject* key);
+static void LuaRawSetLength(lua_State* state); // LuaObjectVm.inl
 const TObject* luaH_getany(const TObject* key, Table* t);
 const TObject* luaH_get(Table* t, const TObject* key);
 const TObject* luaH_getstr(Table* t, TString* key);
@@ -440,8 +482,10 @@ extern const char* luaT_typenames[]{
   "upval",     // LUA_TUPVALUE       11
 };
 
-// Sizes of the three interned-name tables the bootstrap walks, each taken
-// from the loop bound in the function that fills it.
+/**
+ * Sizes of the three interned-name tables the bootstrap walks, each taken
+ * from the loop bound in the function that fills it.
+ */
 constexpr int kLuaTypeTagCount = 12;
 constexpr int kLuaTagMethodCount = 18;
 constexpr int kLuaReservedWordCount = 22; // the reserved words luaX_init interns
@@ -450,7 +494,9 @@ constexpr int kLuaReservedWordCount = 22; // the reserved words luaX_init intern
 // laid down during bootstrap gets it.
 constexpr lu_byte kLuaFixedStringMark = 0x10;
 
-// Bucket count the string table opens with (luaS_resize).
+/**
+ * Bucket count the string table opens with (luaS_resize).
+ */
 constexpr int kLuaInitialStringTableSize = 32;
 
 /**
@@ -598,6 +644,9 @@ void lua_setglobaluserdata(
   state->l_G->globalUserData = static_cast<moho::Sim*>(globalUserData);
 }
 
+// LuaPrimitives.h macros the name onto the typed inline wrapper for call
+// sites; the definition itself has to be spelled without it.
+#undef lua_getglobaluserdata
 /**
  * Reads back what lua_setglobaluserdata stored - the Sim every sim-side
  * Lua binding starts from.
@@ -605,9 +654,6 @@ void lua_setglobaluserdata(
  * Every binding that asked for the Sim got a null back, and the first one to do
  * so - the initial-unit spawn - reported the ACU blueprint as unknown.
  */
-// LuaPrimitives.h macros the name onto the typed inline wrapper for call
-// sites; the definition itself has to be spelled without it.
-#undef lua_getglobaluserdata
 void* lua_getglobaluserdata(
   lua_State* const state
 )
@@ -640,11 +686,24 @@ lua_State* lua_newthread(
   return newThread;
 }
 
+/**
+ * Added in our engine implementation (lua_QuickCalls): the function of a C closure, and which built-in it is.
+ */
+static void LuaSetCFunction(CClosure& closure, lua_CFunction function) noexcept;
+
 extern "C++" {
-// lua_LeanInterpreterCheck (LuaObjectBaseLib.inl): checks a Lua frame's savedpc against the
-// instruction the lean interpreter noted for it; does nothing unless the check mode is on.
+/**
+ * lua_LeanInterpreterCheck (LuaObjectBaseLib.inl): checks a Lua frame's savedpc against the
+ * instruction the lean interpreter noted for it; does nothing unless the check mode is on.
+ */
 void LuaLeanCheckFrame(const CallInfo* ci, const char* where);
+/**
+ * lua_FastSort (LuaTableSort.inl): LuaTableAuxSort(state, 1, count) with fewer calls.
+ */
+static void LuaTableFastSort(lua_State* state, int count);
 } // extern "C++"
+
+#include "LuaGlobalCache.inl" // Added in our engine implementation: lua_GlobalCache
 
 #include "LuaObjectApi.inl"
 
@@ -671,6 +730,9 @@ void LuaLeanCheckFrame(const CallInfo* ci, const char* where);
 #include "LuaObjectAuxLib.inl"
 
 #include "LuaObjectVm.inl"
+
+#include "LuaTableSort.inl"     // Added in our engine implementation: lua_FastSort
+#include "LuaTableSortKeys.inl" // Added in our engine implementation: lua_SortByKeys
 
 #include "LuaObjectSerialize.inl"
 

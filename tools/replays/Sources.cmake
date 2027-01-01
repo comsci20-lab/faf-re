@@ -3,7 +3,8 @@
 # Engine addition: https://github.com/Draiget/scfa-re/issues/908
 set(SCFA_REPLAYS_SOURCES "")
 foreach(_scfa_source Api Charts Corpus Course Export Faf Files Home HomeCommands HomeGame HomePool HomeRunner HomeScreen
-  Measure Options Pack PerfReport Plan Prepare Prewarm Recording Report Shard ShardCommand Stage Stretch Text Zip)
+  ManifestCommand Measure Options Pack PerfReport Plan Prepare Prewarm Probe Recording Report ServerGame Shard
+  ShardCommand Stage Stretch SyncCommand SyncRules SyncTable SyncWriters Text UnpackCommand Views Zip)
   list(APPEND SCFA_REPLAYS_SOURCES "${CMAKE_CURRENT_LIST_DIR}/${_scfa_source}.cpp")
 endforeach()
 if(SCFA_PLATFORM_WINDOWS)

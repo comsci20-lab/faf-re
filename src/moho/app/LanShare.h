@@ -4,6 +4,8 @@
 
 namespace moho
 {
-  /** Ends what the host of a LAN game gives the other players (LanShare.cpp), its threads and its archives. */
+  /**
+   * Ends what the host of a LAN game gives the other players (LanShare.cpp), its threads and its archives.
+   */
   void LANSHARE_Shutdown();
 } // namespace moho

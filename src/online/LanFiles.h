@@ -22,15 +22,25 @@
 
 namespace scfa::online
 {
-  /** The most a map or mod may be, packed and unpacked. */
+  /**
+   * The most a map or mod may be, packed and unpacked.
+   */
   inline constexpr std::uint64_t kLanMostBytes = 512ull * 1024 * 1024;
-  /** Its files and the folders they are in. */
+  /**
+   * Its files and the folders they are in.
+   */
   inline constexpr std::size_t kLanMostFiles = 20000;
-  /** The bytes of a file's path in it, its folder's name included: Windows takes 260 with everything before that. */
+  /**
+   * The bytes of a file's path in it, its folder's name included: Windows takes 260 with everything before that.
+   */
   inline constexpr std::size_t kLanMostPath = 240;
-  /** How much larger than its files an archive can be: the headers and names of so many. */
+  /**
+   * How much larger than its files an archive can be: the headers and names of so many.
+   */
   inline constexpr std::uint64_t kLanArchiveMore = 16ull * 1024 * 1024;
-  /** How much of a mod's name goes through the lobby, in bytes (Text in lanshare.lua). */
+  /**
+   * How much of a mod's name goes through the lobby, in bytes (Text in lanshare.lua).
+   */
   inline constexpr std::size_t kLanNameBytes = 200;
 
   enum class LanKind
@@ -46,10 +56,14 @@ namespace scfa::online
    */
   [[nodiscard]] bool OnLocalNetwork(std::string_view address, std::span<const OwnNetwork> own);
 
-  /** The same with this computer's networks as they were at most ten seconds ago. */
+  /**
+   * The same with this computer's networks as they were at most ten seconds ago.
+   */
   [[nodiscard]] bool OnLocalNetwork(std::string_view address);
 
-  /** Whether a file of a map or mod goes over the network: only kinds that the game reads from one, no program. */
+  /**
+   * Whether a file of a map or mod goes over the network: only kinds that the game reads from one, no program.
+   */
   [[nodiscard]] bool LanFileKind(std::string_view name);
 
   /**
@@ -68,10 +82,14 @@ namespace scfa::online
    * arrive as another one.
    */
   [[nodiscard]] std::uint32_t LanKib(std::uint64_t bytes);
-  /** The bytes of such a size from another player; 0 for what is none, or more than a map or mod may be. */
+  /**
+   * The bytes of such a size from another player; 0 for what is none, or more than a map or mod may be.
+   */
   [[nodiscard]] std::uint64_t LanBytes(double kib);
 
-  /** What this computer lacks, and for a mod what the player agreed to. */
+  /**
+   * What this computer lacks, and for a mod what the player agreed to.
+   */
   struct LanWanted
   {
     LanKind kind = LanKind::Map;
@@ -87,11 +105,15 @@ namespace scfa::online
     std::string modInfo; ///< the text of the mod's mod_info.lua that was read
   };
 
-  /** The files of the archive that a host gave, or why they aren't what was wanted, also once `stop` is set. */
+  /**
+   * The files of the archive that a host gave, or why they aren't what was wanted, also once `stop` is set.
+   */
   [[nodiscard]] std::expected<LanContent, std::string>
   OpenLanArchive(const std::string& zip, const LanWanted& wanted, const std::atomic<bool>* stop = nullptr);
 
-  /** A file that a host gives: where it is, and its size there. */
+  /**
+   * A file that a host gives: where it is, and its size there.
+   */
   struct LanFile
   {
     std::string url;

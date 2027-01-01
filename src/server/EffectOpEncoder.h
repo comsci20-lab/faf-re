@@ -16,14 +16,18 @@
 
 namespace scfa::server
 {
-  /** Which name table a name is in. */
+  /**
+   * Which name table a name is in.
+   */
   enum class EEffectNameTable : std::uint8_t
   {
     Blueprints = 0,
     Textures = 1,
   };
 
-  /** One name a beat's ops refer to. `text` stays valid as long as its encoder. */
+  /**
+   * One name a beat's ops refer to. `text` stays valid as long as its encoder.
+   */
   struct SEffectBeatName
   {
     EEffectNameTable table = EEffectNameTable::Blueprints;
@@ -31,13 +35,29 @@ namespace scfa::server
     const std::string* text = nullptr;
   };
 
-  /** Plan WP9.2: one op of a beat, where its bytes are and what routing it to the views needs. */
+  /**
+   * Optional view lane 13. Bit i refers to op i of this client's effects
+   * lane, after filtering and including any re-sends. Omit trailing zeros.
+   */
+  inline void MarkLandMovement(
+    std::vector<std::uint8_t>& bits,
+    std::size_t i
+  )
+  {
+    bits.resize(i / 8 + 1);
+    bits.back() |= static_cast<std::uint8_t>(1u << (i % 8));
+  }
+
+  /**
+   * Plan WP9.2: one op of a beat, where its bytes are and what routing it to the views needs.
+   */
   struct SEffectBeatOp
   {
     std::uint32_t offset = 0; // in `SEffectBeat::ops`
     std::uint32_t size = 0;
     moho::EEffectOp op = moho::EEffectOp::Count;
     std::uint8_t nameCount = 0;
+    bool landMovement = false;
     std::uint32_t id = 0;                   // the effect's (not for `CreateLightParticle`)
     std::int32_t entity = -1;               // the entities it names: creates, `SetEntity`, `SetBone`
     std::int32_t entity2 = -1;              // a beam's other end
@@ -48,7 +68,9 @@ namespace scfa::server
     std::uint32_t views = 0;    // `CreateLightParticle`: the views it goes to, set by the server before the views
   };
 
-  /** One beat's encoded ops, the same for every view (`CEffectLaneNames` makes each view's lane of it). */
+  /**
+   * One beat's encoded ops, the same for every view (`CEffectLaneNames` makes each view's lane of it).
+   */
   struct SEffectBeat
   {
     std::vector<std::uint8_t> ops; // the ops, names as references only
@@ -56,8 +78,10 @@ namespace scfa::server
     std::vector<SEffectBeatName> names; // every name the ops refer to, once, in first-use order
     std::vector<SEffectBeatOp> list;    // plan WP9.2: each op of `ops`, in order
     std::vector<std::uint32_t> ended;   // plan WP9.2: effects destroyed this beat (any destroy, derived ones too)
-    // Plan WP9.5: the sim ticked its effects this beat. A beat it didn't (paused, the game over) goes to each view as
-    // the unticked lane (remote/wire/EffectLane.h) when it has no op, so a client holds its effects as the sim does.
+    /**
+     * Plan WP9.5: the sim ticked its effects this beat. A beat it didn't (paused, the game over) goes to each view as
+     * the unticked lane (remote/wire/EffectLane.h) when it has no op, so a client holds its effects as the sim does.
+     */
     bool ticked = true;
   };
 
@@ -92,7 +116,9 @@ namespace scfa::server
 
     void Record(moho::EEffectOp op, const moho::SEffectOpArgs& args);
 
-    /** Encodes the ops recorded since the last call; `ticked`: whether the sim ticked its effects in that beat. */
+    /**
+     * Encodes the ops recorded since the last call; `ticked`: whether the sim ticked its effects in that beat.
+     */
     [[nodiscard]] SEffectBeat EndBeat(bool ticked = true);
 
     [[nodiscard]] std::uint64_t EncodedOps(
@@ -101,7 +127,9 @@ namespace scfa::server
     {
       return mEncodedOps[Index(op)];
     }
-    /** The op's bytes in the beats' ops, without the name texts (those go once per view). */
+    /**
+     * The op's bytes in the beats' ops, without the name texts (those go once per view).
+     */
     [[nodiscard]] std::uint64_t EncodedBytes(
       moho::EEffectOp op
     ) const noexcept
@@ -115,12 +143,16 @@ namespace scfa::server
       return mDropped[Index(op)];
     }
     [[nodiscard]] std::uint64_t DroppedTotal() const noexcept;
-    /** `Destroy`s left out: those not following a `DestroyByScript` of the same effect. */
+    /**
+     * `Destroy`s left out: those not following a `DestroyByScript` of the same effect.
+     */
     [[nodiscard]] std::uint64_t DerivedDestroys() const noexcept
     {
       return mDerivedDestroys;
     }
-    /** `SetFloat`s replaced by a later one to the same (effect, parameter) in the same beat. */
+    /**
+     * `SetFloat`s replaced by a later one to the same (effect, parameter) in the same beat.
+     */
     [[nodiscard]] std::uint64_t Coalesced() const noexcept
     {
       return mCoalesced;
@@ -137,7 +169,9 @@ namespace scfa::server
     {
       return mEffects.size();
     }
-    /** Plan WPR.10: the id a live effect was given at its create; false for one never seen created, or destroyed. */
+    /**
+     * Plan WPR.10: the id a live effect was given at its create; false for one never seen created, or destroyed.
+     */
     [[nodiscard]] bool IdOf(
       const moho::IEffect* const effect,
       std::uint32_t& id
@@ -178,6 +212,7 @@ namespace scfa::server
       std::uint32_t floatOffset = 0;
       std::uint32_t floatCount = 0;
       std::uint32_t armies = ~0u;
+      bool landMovement = false;
     };
 
     struct SEffectEntry
@@ -247,7 +282,9 @@ namespace scfa::server
   class CEffectLaneNames
   {
   public:
-    /** The client holds no name: a new client, or one back from a lost connection. Names keep their numbers. */
+    /**
+     * The client holds no name: a new client, or one back from a lost connection. Names keep their numbers.
+     */
     void Reset() noexcept
     {
       mSent[0].clear();
@@ -270,7 +307,9 @@ namespace scfa::server
       mNew.clear();
     }
     void Need(const SEffectBeatName& name);
-    /** The number this view's client knows an entry of the encoder's table by, given out in order of first use. */
+    /**
+     * The number this view's client knows an entry of the encoder's table by, given out in order of first use.
+     */
     [[nodiscard]] std::uint32_t Number(EEffectNameTable table, std::uint32_t entry);
     /**
      * The lane (cleared first): empty without an op (the unticked lane when `ticked` is false), else the names `Need`
@@ -283,14 +322,18 @@ namespace scfa::server
       bool ticked = true
     );
 
-    /** Name texts this view was sent, over its whole life. */
+    /**
+     * Name texts this view was sent, over its whole life.
+     */
     [[nodiscard]] std::uint64_t NamesSent() const noexcept
     {
       return mNamesSent;
     }
 
   private:
-    /** Lists the name for the client as entry `number`, unless it was sent. */
+    /**
+     * Lists the name for the client as entry `number`, unless it was sent.
+     */
     void Send(const SEffectBeatName& name, std::uint32_t number);
 
     std::vector<bool> mSent[2];            // per table, by the client's number

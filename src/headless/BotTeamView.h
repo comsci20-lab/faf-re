@@ -60,25 +60,37 @@ namespace scfa::headless
   public:
     static constexpr std::uint32_t kPictureCells = 64;
 
-    /** `every`: the beats between two samples, the only ones whose sight is copied. */
+    /**
+     * `every`: the beats between two samples, the only ones whose sight is copied.
+     */
     CBotTeamView(int army, int every);
     ~CBotTeamView();
 
     CBotTeamView(const CBotTeamView&) = delete;
     CBotTeamView& operator=(const CBotTeamView&) = delete;
 
-    /** Copies the team's sight on the sim's thread from now on (the sim's one sync observer). */
+    /**
+     * Copies the team's sight on the sim's thread from now on (the sim's one sync observer).
+     */
     void Install();
     void Uninstall();
 
-    /** One published beat, on the thread that takes packets off the driver. */
+    /**
+     * One published beat, on the thread that takes packets off the driver.
+     */
     void OnPacket(const moho::SSyncData& packet);
-    /** Adds `,"props":..` and the other fields for the beat of the last packet, which must be a sample's. */
+    /**
+     * Adds `,"props":..` and the other fields for the beat of the last packet, which must be a sample's.
+     */
     void AppendSample(int beat, std::string& line);
-    /** The same with that beat's grids given; null: there are none. */
+    /**
+     * The same with that beat's grids given; null: there are none.
+     */
     void AppendSample(int beat, const std::vector<remote::wire::SGridSlot>* sight, std::string& line);
 
-    /** Where the prop with this id stands or last stood; null for anything else. */
+    /**
+     * Where the prop with this id stands or last stood; null for anything else.
+     */
     [[nodiscard]] const SBotPlace* PropPlace(std::uint32_t id) const noexcept;
 
     [[nodiscard]] std::string Summary() const;
@@ -92,7 +104,9 @@ namespace scfa::headless
       bool fromStart = false;
     };
 
-    /** The grid's columns or rows that one of the picture's covers, `to` not included. */
+    /**
+     * The grid's columns or rows that one of the picture's covers, `to` not included.
+     */
     struct SCellRange
     {
       std::uint32_t from = 0;

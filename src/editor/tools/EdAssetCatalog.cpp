@@ -34,7 +34,9 @@ namespace scfa::editor
       return s;
     }
 
-    /** The search text: key, name, sub and the tag values, lower case. */
+    /**
+     * The search text: key, name, sub and the tag values, lower case.
+     */
     void Finish(
       AssetEntry& e
     )
@@ -54,7 +56,9 @@ namespace scfa::editor
       return slash == std::string::npos ? path : path.substr(slash + 1);
     }
 
-    /** The folder after /env/ (`Evergreen`), or "" outside /env/. */
+    /**
+     * The folder after /env/ (`Evergreen`), or "" outside /env/.
+     */
     std::string EnvFolder(
       const std::string& path
     )

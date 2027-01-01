@@ -68,6 +68,19 @@ TEST_F(
 
 TEST_F(
   LaunchArgsTest,
+  TheNextGameHasNoWayBackOfTheMatchBefore
+)
+{
+  moho::CFG_SetLaunchArgs({"/rejoinkeyfile", "seat.key", "/rejoinoffer", "/rejoin", "2=1", "0", "0"});
+  ASSERT_TRUE(moho::CFG_GetArgOption("/rejoinoffer", 0, nullptr));
+  moho::CFG_ClearLaunchArgs();
+  for (const char* const option : {"/rejoinkeyfile", "/rejoinoffer", "/rejoin"}) {
+    EXPECT_FALSE(moho::CFG_GetArgOption(option, 0, nullptr)) << option;
+  }
+}
+
+TEST_F(
+  LaunchArgsTest,
   ASecondMatchReplacesTheFirstOnesSwitches
 )
 {

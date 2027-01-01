@@ -27,7 +27,12 @@ The collector URL gets `/v1/logs` appended. Each `faf.desync` record carries `fa
 
 ```sh
 cd tools/desync-server
-cp .env.example .env        # set FAF_UPLOAD_TOKEN and FAF_READ_TOKEN
+cp .env.example .env
+```
+
+Set `FAF_UPLOAD_TOKEN` and `FAF_READ_TOKEN` in `.env`, then
+
+```sh
 docker compose up -d
 docker compose logs -f
 ```
@@ -38,10 +43,10 @@ docker compose logs -f
 
 ## Kubernetes
 
-`k8s/desync-server.yaml` has a namespace `faf-desync`, one 10 Gi volume (both services, by subPath), the two Deployments with their Services, and one Ingress for both paths. The receiver's pod builds it from its Go sources in a ConfigMap (an init container with `golang`) and runs it in `alpine`, so no image has to be built or pushed. Before applying it:
+`k8s/desync-server.yaml` has a namespace `faf-desync`, one 10 Gi volume (both services, by subPath), the two Deployments with their Services, and one Ingress for both paths. The receiver's pod builds it from its Go sources in a ConfigMap (an init container with `golang`) and runs it in `alpine`, so no image has to be built or pushed. The first command only checks that the file parses:
 
 ```sh
-kubectl apply -f k8s/desync-server.yaml --dry-run=client   # check it parses
+kubectl apply -f k8s/desync-server.yaml --dry-run=client
 kubectl create namespace faf-desync
 kubectl -n faf-desync create secret generic faf-desync-tokens \
   --from-literal=FAF_UPLOAD_TOKEN=<upload token> --from-literal=FAF_READ_TOKEN=<read token>
@@ -80,8 +85,10 @@ Anyone with the game can send a record (the upload token ships with it), so trea
 
 ```sh
 curl -X POST -H 'Content-Type: application/json' -d '{"resourceLogs":[]}' \
-  -H 'Authorization: Bearer <upload token>' https://<host>/v1/logs     # 200; without the token 401
-curl -H 'Authorization: Bearer <read token>' https://<host>/dumps/    # the games list
+  -H 'Authorization: Bearer <upload token>' https://<host>/v1/logs
+curl -H 'Authorization: Bearer <read token>' https://<host>/dumps/
 ```
+
+The first answers 200, and 401 without the token. The second gives the list of games.
 
 Then a real desync: `tools/scenarios/2p-desync-state.yaml` with the game-side switches above added to both players' `args`. Both clients log `Telemetry: dump desync_<id>_beat300_army<A>.tar.gz (<bytes> bytes) posted, HTTP status 201`, and `https://<host>/dumps/<id>/report.txt` names the nudged health value.

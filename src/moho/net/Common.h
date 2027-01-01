@@ -106,7 +106,9 @@ namespace moho
     uint64_t windowDurationUs{0}; // (endTimeUs - startTimeUs)
     uint64_t windowEndTimeUs{0};  // end of requested window
 
-    /** NOTE: Inlined */
+    /**
+     * NOTE: Inlined
+     */
     SSendStampWindow(uint64_t durationUs, uint64_t endTimeUs);
 
     /**
@@ -314,7 +316,9 @@ namespace moho
    */
   [[nodiscard]] bool NET_UDPConnectorOpen() noexcept;
 
-  /** Added in our engine implementation: whether a TCP connector is open in this process, as in a TCP lobby. */
+  /**
+   * Added in our engine implementation: whether a TCP connector is open in this process, as in a TCP lobby.
+   */
   [[nodiscard]] bool NET_TCPConnectorOpen() noexcept;
 
   /**

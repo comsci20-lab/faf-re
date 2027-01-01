@@ -7,6 +7,10 @@
 // HLSL helpers of `ren_RayRoofs` (RayRoofs.h), put in front of a tracing kernel's own source together with
 // `#define SCFA_RAY_ROOFS 1`: whether a ray stays above everything the ray scene holds along its way, so that tracing
 // it would find nothing. `grid` and `size` are a RayRoofGrid's `place` and `size`.
+//
+// `RAY_MISSES_ROOFS` asks it of the kernel's constants `GroundRoofs` and `GroundRoofsSize`, or those of `Mesh`. With
+// `SCFA_RAY_ROOFS_CLOSER` (`ren_RayRoofsCloser`) a ray that the cells don't rule out is asked again with cells half as
+// wide, those of `GroundRoofsCloser` and so on, where there are any.
 
 namespace moho
 {
@@ -44,5 +48,23 @@ bool RayMissesRoofs(float3 origin, float3 direction, float from, float to, float
     }
     return misses;
 }
+
+#ifdef SCFA_RAY_ROOFS_CLOSER
+bool RayMissesRoofsTwice(float3 origin, float3 direction, float from, float to, float4 grid, float4 size,
+                         float4 closer, float4 closerSize)
+{
+    bool misses = RayMissesRoofs(origin, direction, from, to, grid, size);
+    [branch]
+    if (!misses && closerSize.w > 0.0) {
+        misses = RayMissesRoofs(origin, direction, from, to, closer, closerSize);
+    }
+    return misses;
+}
+#define RAY_MISSES_ROOFS(origin, direction, from, to, of) \
+    RayMissesRoofsTwice(origin, direction, from, to, of##Roofs, of##RoofsSize, of##RoofsCloser, of##RoofsCloserSize)
+#else
+#define RAY_MISSES_ROOFS(origin, direction, from, to, of) \
+    RayMissesRoofs(origin, direction, from, to, of##Roofs, of##RoofsSize)
+#endif
 )hlsl";
 } // namespace moho

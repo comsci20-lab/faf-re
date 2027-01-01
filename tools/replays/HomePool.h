@@ -12,7 +12,9 @@
 
 namespace scfa::replays
 {
-  /** What fills the pool of the runner at home. It writes in fetch.json how far it is, for the console. */
+  /**
+   * What fills the pool of the runner at home. It writes in fetch.json how far it is, for the console.
+   */
   class Filler
   {
   public:
@@ -20,20 +22,30 @@ namespace scfa::replays
 
     Filler(Home& home, Faf& faf, Tell tell);
 
-    /** Looks at the .fafreplay that is in the pool already, and brings its map and its mod. */
+    /**
+     * Looks at the .fafreplay that is in the pool already, and brings its map and its mod.
+     */
     Pooled Prepare(long long id);
-    /** Takes the recordings of a folder that the pool doesn't have. */
+    /**
+     * Takes the recordings of a folder that the pool doesn't have.
+     */
     void Import(const fs::path& folder);
-    /** Tries those again that a download failed for. */
+    /**
+     * Tries those again that a download failed for.
+     */
     void Retry();
-    /** Looks at recordings of the vault by chance until <count> more can be played, or <stop> says so. */
+    /**
+     * Looks at recordings of the vault by chance until <count> more can be played, or <stop> says so.
+     */
     void Fetch(long long count, const std::function<bool()>& stop);
 
   private:
     [[nodiscard]] bool HasMap(const std::string& folder) const;
     void BringMap(const std::string& folder);
     void BringM28(long long version);
-    /** Unpacks a zip of the cache, which is fetched when it isn't there. A damaged one is removed. */
+    /**
+     * Unpacks a zip of the cache, which is fetched when it isn't there. A damaged one is removed.
+     */
     void Unpacked(
       const std::string& name,
       const std::function<void(const fs::path& to)>& bring,
@@ -49,6 +61,8 @@ namespace scfa::replays
     JsonNode shown_; ///< fetch.json, while Fetch runs
   };
 
-  /** The folder of M28AI <version> in the runner's own folder. */
+  /**
+   * The folder of M28AI <version> in the runner's own folder.
+   */
   [[nodiscard]] std::optional<fs::path> M28At(const Home& home, long long version);
 } // namespace scfa::replays

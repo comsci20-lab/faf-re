@@ -26,8 +26,10 @@ namespace moho::lights
     // ------------------------------------------------------------------------------------------------ HLSL (effect
     // dialect)
 
-    // Declarations and the grid walk both effects share. Positions are absolute world units. The data layout is
-    // LightGrid.h's.
+    /**
+     * Declarations and the grid walk both effects share. Positions are absolute world units. The data layout is
+     * LightGrid.h's.
+     */
     constexpr const char* kCommonDecl = R"HLSL(
 // ---- FAF dynamic lights (LightEffectPatch): light data and light grid textures, see docs/graphics/DYNAMIC_LIGHTS.md ----
 texture dynLightData;
@@ -313,10 +315,14 @@ float3 DynFieldTerrain(float3 worldPos, float3 normal)
 // ---- end FAF light field ----
 )HLSL";
 
-    // The field as light of the water surface: glints of the combined light on the wave normal and the light scattered
-    // back out of the water.
+    /**
+     * The field as light of the water surface: glints of the combined light on the wave normal and the light scattered
+     * back out of the water.
+     */
     constexpr const char* kWaterLightCode = R"HLSL(
 // ---- FAF dynamic lights on the water (LightEffectPatch): the light field at the water surface ----
+// tells the detailed water (water_hd.fx, appended after this file) that the function is here
+#define SCFA_WATER_LIGHTS 1
 float3 ScfaWaterLights(float3 worldPos, float3 N, float3 V, float depth)
 {
     float3 total = float3(0, 0, 0);
@@ -325,6 +331,9 @@ float3 ScfaWaterLights(float3 worldPos, float3 N, float3 V, float depth)
         float3 E;
         float4 DW;
         DynFieldSample(float3(worldPos.x, WaterElevation + 0.3, worldPos.z), E, DW);
+        // most of the water holds no light
+        if (!any(E))
+            return total;
         float lenD = length(DW.xyz);
         float3 l = DW.xyz / max(lenD, 0.0001);
         float dirness = saturate(lenD / max(DW.w, 0.0001));
@@ -346,9 +355,11 @@ float3 ScfaWaterLights(float3 worldPos, float3 N, float3 V, float depth)
 }
 )HLSL";
 
-    // The sun's shadow of the terrain, into the shadow term both effects already use: the shadow coordinates of a pixel
-    // come from its world position through the sun's shadow matrix, so the inverse matrix gives the world position back
-    // and the field says how much sun reaches it.
+    /**
+     * The sun's shadow of the terrain, into the shadow term both effects already use: the shadow coordinates of a pixel
+     * come from its world position through the sun's shadow matrix, so the inverse matrix gives the world position back
+     * and the field says how much sun reaches it.
+     */
     constexpr const char* kSunDecl = R"HLSL(
 float4x4 dynShadowInv;   // inverse of the sun shadow matrix
 float4 dynSunInfo;       // x: 1 when the sun shadow camera is valid
@@ -601,8 +612,10 @@ float4 DynLightsVertexNormalPS(VERTEXNORMAL_VERTEX vertex) : COLOR0
 }
 )HLSL";
 
-    // Terrain: the light term at a world position with a normal, shared by the composite light pass and
-    // CalculateLighting.
+    /**
+     * Terrain: the light term at a world position with a normal, shared by the composite light pass and
+     * CalculateLighting.
+     */
     constexpr const char* kTerrainLightFunction = R"HLSL(
 void DynLightTerrainOne(float entry, float3 worldPos, float2 occ, float3 normal, inout float3 total)
 {
@@ -680,8 +693,10 @@ float3 DynLightsGroundSun(float3 normal)
 }
 )HLSL";
 
-    // The light pass of a single-pass composite: the composite's own shader again where a light reaches, with the light
-    // over its result. NAME and CALL are filled in per composite shader.
+    /**
+     * The light pass of a single-pass composite: the composite's own shader again where a light reaches, with the light
+     * over its result. NAME and CALL are filled in per composite shader.
+     */
     constexpr const char* kTerrainOverCode = R"HLSL(
 float4 NAME( VS_OUTPUT inV ) : COLOR
 {
@@ -778,7 +793,9 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
       return i;
     }
 
-    // `needle` at the start of a line (position 0 or after '\n') from `from`; npos if none.
+    /**
+     * `needle` at the start of a line (position 0 or after '\n') from `from`; npos if none.
+     */
     size_t FindAtLineStart(
       const string& s,
       const string_view needle,
@@ -809,8 +826,10 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
       return n;
     }
 
-    // The end of a function that starts at `start`: the first "\n}\n" after it (the engine's FX style closes functions
-    // at column 0).
+    /**
+     * The end of a function that starts at `start`: the first "\n}\n" after it (the engine's FX style closes functions
+     * at column 0).
+     */
     size_t FunctionEnd(
       const string& s,
       const size_t start
@@ -820,7 +839,9 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
       return p == npos ? npos : p + 3;
     }
 
-    // Parses `<key> = compile <profile> <name>(<args>);` anywhere in `block`; false if absent or oddly shaped.
+    /**
+     * Parses `<key> = compile <profile> <name>(<args>);` anywhere in `block`; false if absent or oddly shaped.
+     */
     struct ShaderCall
     {
       string profile;
@@ -872,7 +893,9 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
       return false;
     }
 
-    // The first line of `block` whose text (ignoring blanks) is `RasterizerState(...)`; the trimmed line, or empty.
+    /**
+     * The first line of `block` whose text (ignoring blanks) is `RasterizerState(...)`; the trimmed line, or empty.
+     */
     string FindRasterizerLine(
       const string& block
     )
@@ -896,7 +919,9 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
       return {};
     }
 
-    // `#ifndef DIRECT3D10 / AlphaTestEnable = true; ... #endif` as written in the block, or empty.
+    /**
+     * `#ifndef DIRECT3D10 / AlphaTestEnable = true; ... #endif` as written in the block, or empty.
+     */
     string FindAlphaTestBlock(
       const string& block
     )
@@ -952,8 +977,10 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
       return spans;
     }
 
-    // Puts `annotation` (one line, no newline) at the start of the technique's annotation block `< ... >`; false if it
-    // has none.
+    /**
+     * Puts `annotation` (one line, no newline) at the start of the technique's annotation block `< ... >`; false if it
+     * has none.
+     */
     bool AddAnnotation(
       string& block,
       const string_view annotation
@@ -993,8 +1020,10 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
 
     // ------------------------------------------------------------------------------------------------ mesh.fx
 
-    // Mesh techniques with a tangent frame that get the light pass (their name, with or without _HighFidelity), as
-    // make_lab_shaders.py.
+    /**
+     * Mesh techniques with a tangent frame that get the light pass (their name, with or without _HighFidelity), as
+     * make_lab_shaders.py.
+     */
     constexpr const char* kLitTangent[] = {
       "Unit",
       "Insect",
@@ -1018,8 +1047,10 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
     constexpr const char* kTangentVertexShaders[] =
       {"NormalMappedVS", "UnitFalloffVS", "UndulatingNormalMappedVS", "BloatingNormalMappedVS"};
 
-    // Vertex shaders that return the lit structs: store the view distance (the pixel shader rebuilds the world position
-    // from it).
+    /**
+     * Vertex shaders that return the lit structs: store the view distance (the pixel shader rebuilds the world position
+     * from it).
+     */
     bool PatchVertexShaders(
       string& s,
       int& patched,
@@ -1101,8 +1132,10 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
     return PatchedEffect::None;
   }
 
-  // Best effort, after the lights patch: moves the field block ahead of ComputeShadow and wraps that function so the
-  // terrain's sun shadow (the field's third part) multiplies the shadow term.
+  /**
+   * Best effort, after the lights patch: moves the field block ahead of ComputeShadow and wraps that function so the
+   * terrain's sun shadow (the field's third part) multiplies the shadow term.
+   */
   static int AddSunShadow(
     std::string& s,
     const bool mesh,

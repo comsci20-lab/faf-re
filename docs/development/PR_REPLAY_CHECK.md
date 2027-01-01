@@ -11,7 +11,7 @@ Every replay here plays back on master with every recorded checksum matching, so
 - **Core set:** required in full, on x64 and on x86, for any PR that touches sim code, shared containers included, one row per replay and architecture in the PR's Testing table. The `PR sim impact` check fails with fewer than 3 different replays on x64 or on x86. Eight games, 2 to 12 players, the built-in AI and two M28AI versions.
 - **Extended set:** the core set plus ten longer or larger games. Run it as well for changes to pathfinding, formations, x87 math helpers, engine functions the AI scripts call, and sim worker threading, where past divergences only showed up late in long games ([Where divergences came from](RETAIL_REPLAY_PARITY.md#where-divergences-came-from)).
 - **Performance switches:** play the core set with the switch on and with it off. Both runs must match ([Switches](../reference/SWITCHES.md)).
-- **Server mode:** for a server-mode build, also run the [focus gate](../servers/FOCUS_GATE.md) on the core set: the sim must give the same game whichever army it builds its view for.
+- **Server mode:** for a server-mode build, also run the [focus gate](../servers/FOCUS_GATE.md) on the core set, `scfa test release replays --views checksum`: the sim must give the same game whichever army it builds its view for.
 - **Routing spy:** the Replay check workflow plays each replay on linux-x64 with one sim worker through the view bench with Lua routing and the spy; a replay whose routed `Sync` reaches a player it shouldn't fails with the verdict `spy` ([parity-data README](../../tools/parity-data/README.md)).
 
 ### Core set
@@ -90,7 +90,7 @@ Every replay here plays back on master with every recorded checksum matching, so
    main_test.exe /init init.lua /nobugreport /replay C:\full\path\26902315.fafreplay /replayid 26902315 /nosound /windowed 1280 720 /log game.log
    ```
 
-   For x86, run `main_test_x86.exe` from the `bin` folder the same way. Press `=` (or numpad `+`) a few times once the game starts so the sim runs flat out. Add `/simworkers 8` to test the threaded sim. Replays without a game-over event stop on their last frame; close the game once the game time stops moving. More options: [scripts/perf/README.md](../../scripts/perf/README.md#playing-a-replay-on-the-rebuilt-engine).
+   For x86, run `main_test_x86.exe` from the `bin` folder the same way. Press `=` (or numpad `+`) a few times once the game starts so the sim runs flat out. Add `/simworkers 8` to test the threaded sim. Replays without a game-over event stop on their last frame; close the game once the game time stops moving. More options: [SWITCHES.md](../reference/SWITCHES.md).
 
 ### With the pieces of a parallel phase in another order
 

@@ -22,7 +22,9 @@ namespace scfa::netmodel
   inline constexpr double kInfinity = std::numeric_limits<double>::infinity();
   inline constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
 
-  /** `x` without its fraction; the nearest value of `To` when it is out of range, 0 for NaN. */
+  /**
+   * `x` without its fraction; the nearest value of `To` when it is out of range, 0 for NaN.
+   */
   template <class To>
   [[nodiscard]] To Whole(
     const double x
@@ -40,7 +42,9 @@ namespace scfa::netmodel
     return static_cast<To>(x);
   }
 
-  /** `x` held in [low, high]; NaN stays NaN. A range that is upside down is an error of the input. */
+  /**
+   * `x` held in [low, high]; NaN stays NaN. A range that is upside down is an error of the input.
+   */
   template <class T>
   [[nodiscard]] T Within(
     const T x,
@@ -54,7 +58,9 @@ namespace scfa::netmodel
     return x < low ? low : x > high ? high : x;
   }
 
-  /** x^n by squaring: always the same multiplications, where std::pow differs between math libraries. */
+  /**
+   * x^n by squaring: always the same multiplications, where std::pow differs between math libraries.
+   */
   [[nodiscard]] inline double PowWhole(
     double x,
     std::uint32_t n
@@ -73,7 +79,9 @@ namespace scfa::netmodel
     }
   }
 
-  /** The remainder of x / m in [0, m). */
+  /**
+   * The remainder of x / m in [0, m).
+   */
   [[nodiscard]] inline double Modulo(
     const double x,
     const double m
@@ -130,7 +138,9 @@ namespace scfa::netmodel
       mHeap[place] = std::move(moved);
     }
 
-    /** The first event goes down to a leaf along the earlier children, then up to its place. */
+    /**
+     * The first event goes down to a leaf along the earlier children, then up to its place.
+     */
     void SinkThenRise()
     {
       const std::size_t end = mHeap.size();
@@ -156,10 +166,14 @@ namespace scfa::netmodel
     std::vector<Event> mHeap;
   };
 
-  /** `text` as a number: digits with a point and an exponent, inf or nan, nothing before or after it. */
+  /**
+   * `text` as a number: digits with a point and an exponent, inf or nan, nothing before or after it.
+   */
   [[nodiscard]] std::optional<double> ParseNumber(std::string_view text);
 
-  /** `text` as a whole number that `To` holds. */
+  /**
+   * `text` as a whole number that `To` holds.
+   */
   template <class To>
   [[nodiscard]] std::optional<To> ParseWhole(
     std::string_view text
@@ -185,15 +199,23 @@ namespace scfa::netmodel
     return static_cast<To>(value);
   }
 
-  /** The value of the environment variable `name`, nullopt when it is not set. */
+  /**
+   * The value of the environment variable `name`, nullopt when it is not set.
+   */
   [[nodiscard]] std::optional<std::string> Environment(const char* name);
 
-  /** `x` with `digits` places after the point. */
+  /**
+   * `x` with `digits` places after the point.
+   */
   [[nodiscard]] std::string Fixed(double x, int digits);
 
-  /** The fewest digits that read back as `x`: 75.0, 0.1, or with an exponent below `pointFrom` and from 1e16 on. */
+  /**
+   * The fewest digits that read back as `x`: 75.0, 0.1, or with an exponent below `pointFrom` and from 1e16 on.
+   */
   [[nodiscard]] std::string Shortest(double x, double pointFrom = 1e-4);
 
-  /** The same without ".0" and without an exponent: 75, 0.1. */
+  /**
+   * The same without ".0" and without an exponent: 75, 0.1.
+   */
   [[nodiscard]] std::string Plain(double x);
 } // namespace scfa::netmodel

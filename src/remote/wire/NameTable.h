@@ -21,10 +21,14 @@ namespace scfa::remote::wire
   class CNameTableWriter
   {
   public:
-    /** `name`'s id, the next one when it is new. */
+    /**
+     * `name`'s id, the next one when it is new.
+     */
     [[nodiscard]] std::uint32_t Intern(std::string_view name);
 
-    /** Name `id` as entry `clientId` of a client's table. Entry record: varuint id, varuint byte length, the bytes. */
+    /**
+     * Name `id` as entry `clientId` of a client's table. Entry record: varuint id, varuint byte length, the bytes.
+     */
     void WriteEntry(std::uint32_t id, std::uint32_t clientId, BitWriter& writer) const;
 
     [[nodiscard]] std::uint32_t Size() const noexcept
@@ -43,7 +47,9 @@ namespace scfa::remote::wire
     static constexpr std::size_t kMaxNameBytes = 512;
     static constexpr std::uint32_t kMaxEntries = 1u << 16;
 
-    /** False (table unchanged) for a malformed record, an id out of order, or a full table. */
+    /**
+     * False (table unchanged) for a malformed record, an id out of order, or a full table.
+     */
     [[nodiscard]] bool ReadEntry(BitReader& reader);
 
     [[nodiscard]] const std::string* Find(std::uint32_t id) const noexcept;

@@ -2,6 +2,7 @@
 # other part of the game, and starts it. The workflows and `scfa check` run the same line.
 #
 #   cmake -P cmake/gates/Check.cmake platform-macros [<base> <head> | <file>]   the lines that <head> adds, or all
+#   cmake -P cmake/gates/Check.cmake nothrow-new [<base> <head> | <file>]
 #   cmake -P cmake/gates/Check.cmake shared-fields [<base> <head> | <file>]
 #   cmake -P cmake/gates/Check.cmake license-line [<file>]
 #   cmake -P cmake/gates/Check.cmake faf-game
@@ -35,11 +36,11 @@ list(POP_FRONT words check)
 list(LENGTH words count)
 
 set(options "root=${ROOT}")
-if("${check}" MATCHES "^(platform-macros|shared-fields)$" AND count EQUAL 2)
+if("${check}" MATCHES "^(platform-macros|nothrow-new|shared-fields)$" AND count EQUAL 2)
   list(GET words 0 base)
   list(GET words 1 head)
   list(APPEND options "base=${base}" "head=${head}")
-elseif("${check}" MATCHES "^(platform-macros|shared-fields|license-line)$" AND count LESS 2)
+elseif("${check}" MATCHES "^(platform-macros|nothrow-new|shared-fields|license-line)$" AND count LESS 2)
   if(count)
     file(TO_CMAKE_PATH "${words}" file)
     list(APPEND options "file=${file}")

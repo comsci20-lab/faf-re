@@ -11,7 +11,9 @@
 
 namespace moho
 {
-  /** A mark for the search below: its middle, its radius and how far its ground goes (0: it takes no part). */
+  /**
+   * A mark for the search below: its middle, its radius and how far its ground goes (0: it takes no part).
+   */
   struct HitMarkDisc
   {
     float x;

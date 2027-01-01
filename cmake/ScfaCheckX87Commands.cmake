@@ -50,6 +50,9 @@ endif()
 
 # The software's files. X87SoftTesting.cpp is the routines too: it holds the exact model for the tests and tools.
 set(_library X87SoftAngles.cpp X87SoftArithmetic.cpp X87SoftLogExp.cpp X87SoftTrig.cpp)
+if(ARCH STREQUAL "x86_64")
+  list(APPEND _library X87SoftFma.cpp) # sim_FmaMath
+endif()
 set(_software ${_library} X87SoftTesting.cpp)
 # Options that may change a stored bit, or that need a newer processor than the build supports.
 string(CONCAT _forbidden "-ffast-math|-Ofast|-funsafe-math-optimizations|-fassociative-math|-freciprocal-math"

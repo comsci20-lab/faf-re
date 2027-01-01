@@ -167,8 +167,10 @@ if(NOT SCFA_CCACHE OR SCFA_NO_CCACHE)
 endif()
 message(STATUS "Compiler cache: ${SCFA_CCACHE}")
 
-# No precompiled header: the digest is of the whole text of a source (ScfaCompile.sh, ScfaCompile.h), and with one the
-# compiler would read that in the place of the headers. The objects are the same.
+# No precompiled header: the digest is of the whole text of a source (ScfaCompile.sh), and with one the compiler would
+# read that in the place of the headers. The objects are the same. On Windows ScfaCompile.h proves that such a header was
+# made of what the text has, so the engine keeps its own there (cmake/ScfaPrecompiledHeaders.cmake). The one of SDL names
+# the folder of the checkout, so it stays off.
 # https://github.com/Draiget/scfa-re/blob/master/docs/reference/SWITCHES.md#a-file-that-is-saved-during-a-compile
 set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)
 

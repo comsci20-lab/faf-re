@@ -61,7 +61,9 @@ namespace
     lua_settable(L, -3);
   }
 
-  /** The lane a link's game traffic takes, as the F11 panel names it. */
+  /**
+   * The lane a link's game traffic takes, as the F11 panel names it.
+   */
   const char* LaneName(
     const moho::SNetlinkPeerInfo& p
   )
@@ -75,9 +77,11 @@ namespace
     return "off";
   }
 
-  /** table = ScfaNet_Links(): { mode = 'server'|'peer', links = 'native'|'adapter'|'none', peers = { {id, login, state,
-   *  connected, path, localType, remoteType, rtt, lane, sent, resends, copies, received, lost, loss}, ... },
-   *  announced = { [client] = bool }, native = { [client] = bool } } (clients 1-based, as GetSessionClients). */
+  /**
+   * table = ScfaNet_Links(): { mode = 'server'|'peer', links = 'native'|'adapter'|'none', steam, peers = { {id, login,
+   * state, connected, path, localType, remoteType, rtt, lane, sent, resends, copies, received, lost, loss}, ... },
+   * announced = { [client] = bool }, native = { [client] = bool } } (clients 1-based, as GetSessionClients).
+   */
   int LinksBody(
     lua_State* const L
   )
@@ -87,6 +91,7 @@ namespace
     lua_newtable(L);
     SetString(L, "mode", server ? "server" : "peer");
     SetString(L, "links", view.adapterLinks ? "adapter" : view.mode.empty() ? "none" : "native");
+    SetBoolean(L, "steam", view.steamGame);
 
     lua_pushstring(L, "peers");
     lua_newtable(L);
@@ -98,8 +103,15 @@ namespace
       SetString(L, "login", p.login);
       SetString(L, "state", p.state);
       SetBoolean(L, "connected", p.connected);
-      const bool relayed = p.localType == "relay" || p.remoteType == "relay";
-      SetString(L, "path", !p.connected || p.localType.empty() ? "" : relayed ? "relayed" : "direct");
+      const bool relayed = p.Relayed();
+      SetString(
+        L,
+        "path",
+        p.onSteam                               ? "steam"
+          : !p.connected || p.localType.empty() ? ""
+          : relayed                             ? "relayed"
+                                                : "direct"
+      );
       SetString(L, "pathText", moho::NETPANEL_PathText(p));
       SetNumber(L, "rtt", p.rttMs);
       SetString(L, "lane", LaneName(p));

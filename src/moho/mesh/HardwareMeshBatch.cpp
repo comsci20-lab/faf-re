@@ -24,6 +24,7 @@
 
 #include "moho/animation/CAniPose.h"
 #include "moho/animation/CAniSkel.h"
+#include "moho/app/UserWorkerPool.h"
 #include "moho/math/QuaternionMath.h"
 #include "moho/math/VMatrix4.h"
 #include "scfa/gal/EffectVariable.hpp"
@@ -67,15 +68,30 @@ namespace moho
 {
   namespace
   {
-    /// Wrap period the mesh shader's animated-time lane is reduced modulo;
-    /// shared with the frame/effect shader-time lanes in Mesh.cpp.
+    bool ren_MeshParallelRecords = true;
+    TConVar<bool> gTConVar_ren_MeshParallelRecords(
+      "ren_MeshParallelRecords",
+      "Direct3D 11, 12 and Vulkan, with ren_MeshBoneTexture: the bones and the vertex record of every mesh a pass "
+      "gathered are written on the user worker pool, once a frame, unskinned meshes included (1, the default), or "
+      "bones and records one by one, and an unskinned mesh's record again in every pass (0).",
+      &ren_MeshParallelRecords
+    );
+
+    /**
+     * Wrap period the mesh shader's animated-time lane is reduced modulo;
+     * shared with the frame/effect shader-time lanes in Mesh.cpp.
+     */
     constexpr float kMeshShaderTimeWrapSeconds = 36000.0f;
 
-    /// Normalized dissolve is handed to the shader as a byte.
+    /**
+     * Normalized dissolve is handed to the shader as a byte.
+     */
     constexpr float kDissolveToByteScale = 255.0f;
 
-    /// Y a bone is parked at when the pose hides it or its remap index is out of
-    /// range; combined with a zero scale it collapses the bone's geometry.
+    /**
+     * Y a bone is parked at when the pose hides it or its remap index is out of
+     * range; combined with a zero scale it collapses the bone's geometry.
+     */
     constexpr float kHiddenBoneDepth = -1000.0f;
 
     /**
@@ -172,6 +188,16 @@ namespace moho
     }
 
     /**
+     * The fade of the pass that last chose `meshInstance`'s detail level, as its vertex record holds it.
+     */
+    [[nodiscard]] std::uint8_t DissolveByte(
+      const MeshInstance& meshInstance
+    )
+    {
+      return static_cast<std::uint8_t>(static_cast<std::int32_t>(meshInstance.dissolve * kDissolveToByteScale));
+    }
+
+    /**
      * The mesh effect's two bone palette texture parameters, which it only
      * declares when compiled with FAF_BONE_TEXTURE.
      */
@@ -221,12 +247,16 @@ namespace moho
       static constexpr std::uint32_t kWidth = 1024u;
       static constexpr std::uint32_t kBonesPerRow = kWidth / 2u;
       static constexpr std::uint32_t kIdentityBones = 256u;
-      /// A place travels as two bytes.
+      /**
+       * A place travels as two bytes.
+       */
       static constexpr std::uint32_t kMaxPlaces = 0x10000u;
       static constexpr std::uint32_t kMinRows = 8u;
       static constexpr std::uint32_t kNoBase = 0xFFFFFFFFu;
       static constexpr std::uint32_t kNoRecord = 0xFFFFFFFFu;
-      /// Uploads in a row a texture may be four times taller than its bones need before it is made again.
+      /**
+       * Uploads in a row a texture may be four times taller than its bones need before it is made again.
+       */
       static constexpr std::uint32_t kShrinkAfter = 240u;
 
       BonePaletteTexture()
@@ -235,7 +265,9 @@ namespace moho
         mTexels.assign(2u * kIdentityBones, SkinPaletteEntry{0.0f, 0.0f, 0.0f, 1.0f});
       }
 
-      /// Starts over when a new frame began since the last set of buckets.
+      /**
+       * Starts over when a new frame began since the last set of buckets.
+       */
       void BeginSet()
       {
         if (mFrame != MeshInstance::sFrameSerial || mUnit != meshbones::PlaceBones()) {
@@ -244,11 +276,15 @@ namespace moho
         }
       }
 
-      /// Keeps only the identity block: no instance's place or record holds any more.
+      /**
+       * Keeps only the identity block: no instance's place or record holds any more.
+       */
       void Restart()
       {
         mTexels.resize(2u * kIdentityBones);
         mRecords.clear();
+        mPending.clear();
+        mRecordsEnd = 0u;
         mUnit = meshbones::PlaceBones();
         if (++mEpoch == 0u) {
           mEpoch = 1u; // 0 is an instance nothing was written for
@@ -256,7 +292,9 @@ namespace moho
         mDirty = true;
       }
 
-      /// The place of `meshInstance`'s bones when this frame wrote them for `batch`, else kNoBase.
+      /**
+       * The place of `meshInstance`'s bones when this frame wrote them for `batch`, else kNoBase.
+       */
       [[nodiscard]] std::uint32_t Find(
         const MeshInstance& meshInstance,
         const std::uint32_t batch
@@ -324,7 +362,9 @@ namespace moho
         return kept[0] == dissolve ? kept + 1 : nullptr;
       }
 
-      /// Whether this frame kept a record for `meshInstance` and `batch`, for any fade.
+      /**
+       * Whether this frame kept a record for `meshInstance` and `batch`, for any fade.
+       */
       [[nodiscard]] bool HasRecord(
         const MeshInstance& meshInstance,
         const std::uint32_t batch
@@ -333,8 +373,10 @@ namespace moho
         return Find(meshInstance, batch) != kNoBase && meshInstance.boneRecord != kNoRecord;
       }
 
-      /// Keeps the vertex record just formatted, with `dissolve`, for an instance whose bones this frame wrote for
-      /// `batch`.
+      /**
+       * Keeps the vertex record just formatted, with `dissolve`, for an instance whose bones this frame wrote for
+       * `batch`.
+       */
       void KeepRecord(
         MeshInstance& meshInstance,
         const std::uint32_t batch,
@@ -357,14 +399,107 @@ namespace moho
         mRecords.insert(mRecords.end(), record, record + stride);
       }
 
-      /// A later set of buckets found an instance's bones written.
+      /**
+       * Takes the places for what this frame still lacks of one instance, for `WritePending`: its bones when `batch` is
+       * skinned, and with `stride` its vertex record for the fade it has now. Each instance once a set. A full texture
+       * leaves the instance to FillBatch, which starts the texture over.
+       */
+      void Want(
+        const HardwareMeshBatch& batch,
+        MeshInstance& meshInstance,
+        const std::uint32_t bones,
+        const std::uint32_t stride
+      )
+      {
+        Pending pending{&batch, &meshInstance, kNoBase, kNoRecord};
+        if (Find(meshInstance, batch.mBoneBatchId) != kNoBase) {
+          if (bones != 0u) {
+            CountReuse();
+          }
+        } else {
+          std::uint32_t place = 0u; // the identity block
+          if (bones != 0u) {
+            const auto first = static_cast<std::uint32_t>(mTexels.size() / 2u);
+            place = first / mUnit;
+            if (place >= kMaxPlaces) {
+              return;
+            }
+            pending.firstBone = first;
+            mTexels.resize(mTexels.size() + 2u * static_cast<std::size_t>((bones + mUnit - 1u) / mUnit * mUnit));
+            mDirty = true;
+            mWritten += bones;
+            geomdebug::NoteBones(bones);
+          }
+          meshInstance.boneEpoch = mEpoch;
+          meshInstance.boneBatch = batch.mBoneBatchId;
+          meshInstance.boneBase = place;
+          meshInstance.boneRecord = kNoRecord;
+        }
+        if (stride != 0u && mRecords.empty() && mRecordsEnd == 0u) {
+          mRecordStride = stride;
+        }
+        if (
+          stride != 0u && stride == mRecordStride &&
+          (meshInstance.boneRecord == kNoRecord || mRecords[meshInstance.boneRecord] != DissolveByte(meshInstance))
+        ) {
+          mRecordsEnd = std::max(mRecordsEnd, mRecords.size());
+          pending.record = static_cast<std::uint32_t>(mRecordsEnd);
+          meshInstance.boneRecord = pending.record;
+          mRecordsEnd += 1u + static_cast<std::size_t>(stride);
+        }
+        if (pending.firstBone != kNoBase || pending.record != kNoRecord) {
+          mPending.push_back(pending);
+        }
+      }
+
+      /**
+       * Writes what `Want` took places for, on the worker pool when it is worth a job.
+       */
+      void WritePending()
+      {
+        if (mPending.empty()) {
+          return;
+        }
+        mRecords.resize(std::max(mRecords.size(), mRecordsEnd));
+        const auto write = [this](const std::size_t begin, const std::size_t end) {
+          for (std::size_t index = begin; index < end; ++index) {
+            const Pending& pending = mPending[index];
+            MeshInstance& instance = *pending.instance;
+            instance.UpdateInterpolatedFields();
+            if (pending.firstBone != kNoBase) {
+              SkinPaletteEntry* const texels = &mTexels[2u * static_cast<std::size_t>(pending.firstBone)];
+              pending.batch->WriteBones(instance, texels);
+            }
+            if (pending.record != kNoRecord) {
+              std::uint8_t* const record = mRecords.data() + pending.record;
+              record[0] = DissolveByte(instance);
+              pending.batch->FormatPlaced(instance, record[0], record + 1);
+            }
+          }
+        };
+        constexpr std::size_t kParallelMin = 128U;
+        constexpr std::size_t kParallelGrain = 32U;
+        if (mPending.size() >= kParallelMin && CUserWorkerPool::ConfiguredWorkerCount() != 0U) {
+          CUserWorkerPool::Get().ParallelFor(mPending.size(), kParallelGrain, write);
+        } else {
+          write(0U, mPending.size());
+        }
+        SCFA_PROFILE_COUNT("mesh.records.written", static_cast<std::int64_t>(mPending.size()));
+        mPending.clear();
+      }
+
+      /**
+       * A later set of buckets found an instance's bones written.
+       */
       void CountReuse() noexcept
       {
         ++mReused;
         geomdebug::NoteBoneReuse();
       }
 
-      /// Bones per place: a record's two bytes times this is its instance's first bone.
+      /**
+       * Bones per place: a record's two bytes times this is its instance's first bone.
+       */
       [[nodiscard]] std::uint32_t Unit() const noexcept
       {
         return mUnit;
@@ -470,6 +605,19 @@ namespace moho
         }
       }
 
+      /**
+       * What one instance lacks: the first of its bones to write, or kNoBase, and its record's place, or kNoRecord.
+       */
+      struct Pending
+      {
+        const HardwareMeshBatch* batch;
+        MeshInstance* instance;
+        std::uint32_t firstBone;
+        std::uint32_t record;
+      };
+
+      std::vector<Pending> mPending;
+      std::size_t mRecordsEnd = 0u; // where the next pending record goes in mRecords
       std::vector<SkinPaletteEntry> mTexels;
       std::vector<std::uint8_t> mRecords; // the frame's kept vertex records: the fade byte, then mRecordStride bytes
       std::shared_ptr<scfa::gal::Texture> mTexture;
@@ -507,7 +655,9 @@ namespace moho
     public:
       static constexpr std::uint32_t kDefaultRecords = 0x4000u;
 
-      /// Copies `count` records of `stride` bytes in and returns the first one's index.
+      /**
+       * Copies `count` records of `stride` bytes in and returns the first one's index.
+       */
       [[nodiscard]] std::uint32_t Append(
         const void* const records,
         const std::uint32_t count,
@@ -557,7 +707,9 @@ namespace moho
         return mBuffer;
       }
 
-      /// Drops the buffer, a default-pool resource, ahead of a device reset or shutdown.
+      /**
+       * Drops the buffer, a default-pool resource, ahead of a device reset or shutdown.
+       */
       void Release() noexcept
       {
         mBuffer.reset();
@@ -589,7 +741,9 @@ namespace moho
       &ren_MeshPackedVertices
     );
 
-    /// The static vertex layout a mesh's values allow.
+    /**
+     * The static vertex layout a mesh's values allow.
+     */
     enum class PackedLayout
     {
       None,   ///< a direction is longer than one: `HardwareVertex`, 72 bytes
@@ -652,7 +806,9 @@ namespace moho
       return static_cast<std::uint16_t>(RoundHalfAway(value * 65535.0f));
     }
 
-    /// Every 256 meshes, how many vertices went in which format, for the memory this saves.
+    /**
+     * Every 256 meshes, how many vertices went in which format, for the memory this saves.
+     */
     void NotePackedVertices(
       const PackedLayout layout,
       const std::int32_t vertexCount
@@ -685,7 +841,9 @@ namespace moho
       }
     }
 
-    /// The ring buffer record FillBatch put the current draw's first instance at.
+    /**
+     * The ring buffer record FillBatch put the current draw's first instance at.
+     */
     std::uint32_t sDrawFirstInstanceRecord = 0u;
 
     /**
@@ -698,7 +856,9 @@ namespace moho
     scfa::gal::EffectTechnique* sOpenPassTechnique = nullptr;
   } // namespace
 
-  /** Destroys one `HardwareMeshBatch`: releases this batch's own GPU resources through `ReleaseGpuResources`. */
+  /**
+   * Destroys one `HardwareMeshBatch`: releases this batch's own GPU resources through `ReleaseGpuResources`.
+   */
   HardwareMeshBatch::~HardwareMeshBatch()
   {
     ReleaseGpuResources();
@@ -728,8 +888,10 @@ namespace moho
     }
   }
 
-  // Added in our engine implementation (ren_ModernProps): missiles, some units and effects draw with the shaders of
-  // trees and rocks. Their folder tells them apart.
+  /**
+   * Added in our engine implementation (ren_ModernProps): missiles, some units and effects draw with the shaders of
+   * trees and rocks. Their folder tells them apart.
+   */
   static bool DrawsLikePropButIsNone(
     const fa::string& annotation,
     const RScmResource& model
@@ -961,7 +1123,9 @@ namespace moho
     device->SetBufferIndices(mIndexBuffer);
   }
 
-  /** Hardware-instanced draw of one packed slice. */
+  /**
+   * Hardware-instanced draw of one packed slice.
+   */
   void HardwareMeshBatch::DrawBatch(
     const std::int32_t packedCount
   )
@@ -1098,7 +1262,9 @@ namespace moho
       &ren_MeshPaletteUsedOnly
     );
 
-    /// Hands the first bones of the two constant palettes, those of `instances` instances, to the mesh effect.
+    /**
+     * Hands the first bones of the two constant palettes, those of `instances` instances, to the mesh effect.
+     */
     void SendBonePalettes(
       const std::int32_t instances,
       const std::int32_t boneCount
@@ -1132,6 +1298,77 @@ namespace moho
       }
     }
   } // namespace
+
+  void HardwareMeshBatch::StageLook(
+    const MeshInstance& instance,
+    const std::uint8_t dissolve,
+    scfa::gal::MeshVertex& staging
+  ) const
+  {
+    staging.color = instance.color;
+    staging.meshColor = instance.meshColor;
+    // `fmod(float, float)`.
+    staging.shaderTime =
+      static_cast<float>(fa::fmod(static_cast<float>(instance.gameTick), kMeshShaderTimeWrapSeconds));
+    // Added in our engine implementation (ren_WreckGlow): the shader's clock starts over after an hour, when an old
+    // wreck would look new again; it counts as made with the map then.
+    if (mIsWreckage && lights::ren_WreckGlow != 0) {
+      const auto frameTick = static_cast<std::int32_t>(MeshRenderer::GetInstance()->instanceListSize);
+      if (frameTick - instance.gameTick > static_cast<std::int32_t>(kMeshShaderTimeWrapSeconds) - 100) {
+        staging.shaderTime = 0.0f;
+      }
+    }
+    staging.useSecondaryData = mUseSecondaryData;
+    staging.parameter = (&instance.parameters)[mParameterAnnotation];
+    staging.scroll[0] =
+      instance.scroll1.x + ((instance.scroll2.x - instance.scroll1.x) * MeshInstance::sCurrentInterpolant);
+    staging.scroll[1] =
+      instance.scroll1.y + ((instance.scroll2.y - instance.scroll1.y) * MeshInstance::sCurrentInterpolant);
+    // Meshes with a second texture place scroll with it; the shaders of trees and rocks leave it alone otherwise.
+    if (mIsNoProp && mUseSecondaryData == 0U) {
+      staging.scroll[1] = 1.0f;
+    }
+    staging.dissolve = dissolve;
+  }
+
+  void HardwareMeshBatch::StagePlace(
+    const MeshInstance& instance,
+    scfa::gal::MeshVertex& staging
+  )
+  {
+    VMatrix4 place;
+    place.Set(instance.curOrientation, instance.interpolatedPosition);
+    ScaleTransformRows(place, instance.scale);
+    CopyTransform4x4(&staging.transform, place);
+  }
+
+  void HardwareMeshBatch::WriteBones(
+    const MeshInstance& instance,
+    SkinPaletteEntry* const texels
+  ) const
+  {
+    const CAniPose& pose = *instance.curPose;
+    FillInstanceBonePalettes(instance, pose, *pose.mSkeleton, mBoneRemapIndices, mBoneCount, texels, texels + 1, 2u);
+  }
+
+  void HardwareMeshBatch::FormatPlaced(
+    const MeshInstance& instance,
+    const std::uint8_t dissolve,
+    std::uint8_t* const record
+  ) const
+  {
+    scfa::gal::MeshVertex staging{};
+    StageLook(instance, dissolve, staging);
+    // Where its bones are, or the identity block at 0 and its own transform.
+    staging.instanceIndex = static_cast<std::uint8_t>(instance.boneBase >> 8u);
+    staging.bonePaletteBase = static_cast<std::uint8_t>(instance.boneBase & 0xFFu);
+    if (mUseBoneRemap != 0) {
+      CopyTransform4x4(&staging.transform, VMatrix4::sIdentity);
+    } else {
+      StagePlace(instance, staging);
+    }
+    scfa::gal::GetHardwareVertexFormatter()->WriteFormattedVertex(1, record, staging, 0);
+  }
 
   std::int32_t HardwareMeshBatch::FillBatch(
     MeshInstance**& current,
@@ -1187,11 +1424,10 @@ namespace moho
     if (boneTexture) {
       bonePalette.BeginSet(); // a draw outside MeshRenderer::Batch may be the frame's first
     }
-    const bool keepRecords = boneTexture && mUseBoneRemap != 0 && !geomdebug::ren_GeometryDebug;
+    const bool keepRecords =
+      boneTexture && (mUseBoneRemap != 0 || ren_MeshParallelRecords) && !geomdebug::ren_GeometryDebug;
 
     scfa::gal::MeshVertex staging{};
-    const auto frameTick = static_cast<std::int32_t>(MeshRenderer::GetInstance()->instanceListSize);
-
     const std::uint32_t instanceStride = formatter->GetVertexStride(1, 0);
 
     std::int32_t packedCount = 0;
@@ -1203,8 +1439,7 @@ namespace moho
 
       // The reflection pass only draws instances that are flagged reflectable.
       if (!reflectedOnly || meshInstance->isReflected == 1U || (shipsMirror && meshInstance->isReflected != 0U)) {
-        const auto dissolveByte =
-          static_cast<std::uint8_t>(static_cast<std::int32_t>(meshInstance->dissolve * kDissolveToByteScale));
+        const std::uint8_t dissolveByte = DissolveByte(*meshInstance);
         if (keepRecords) {
           const std::uint8_t* const kept =
             bonePalette.Record(*meshInstance, mBoneBatchId, instanceStride, dissolveByte);
@@ -1235,34 +1470,11 @@ namespace moho
 
         if (pose != nullptr && skeleton != nullptr) {
           staging.instanceIndex = static_cast<std::uint8_t>(packedCount);
-          staging.color = meshInstance->color;
+          StageLook(*meshInstance, dissolveByte, staging);
           if (geomdebug::ren_GeometryDebug) {
             // The geometry debug view: team colour by the level drawn.
             staging.color = static_cast<std::int32_t>(geomdebug::LevelColor(mDrawLevel));
           }
-          staging.meshColor = meshInstance->meshColor;
-          // `fmod(float, float)`.
-          staging.shaderTime =
-            static_cast<float>(fa::fmod(static_cast<float>(meshInstance->gameTick), kMeshShaderTimeWrapSeconds));
-          // Added in our engine implementation (ren_WreckGlow): the shader's clock starts over after an hour, when an
-          // old wreck would look new again; it counts as made with the map then.
-          if (
-            mIsWreckage && lights::ren_WreckGlow != 0 &&
-            frameTick - meshInstance->gameTick > static_cast<std::int32_t>(kMeshShaderTimeWrapSeconds) - 100
-          ) {
-            staging.shaderTime = 0.0f;
-          }
-          staging.useSecondaryData = mUseSecondaryData;
-          staging.parameter = (&meshInstance->parameters)[mParameterAnnotation];
-          staging.scroll[0] = meshInstance->scroll1.x +
-            ((meshInstance->scroll2.x - meshInstance->scroll1.x) * MeshInstance::sCurrentInterpolant);
-          staging.scroll[1] = meshInstance->scroll1.y +
-            ((meshInstance->scroll2.y - meshInstance->scroll1.y) * MeshInstance::sCurrentInterpolant);
-          // Meshes with a second texture place scroll with it; the shaders of trees and rocks leave it alone otherwise.
-          if (mIsNoProp && mUseSecondaryData == 0U) {
-            staging.scroll[1] = 1.0f;
-          }
-          staging.dissolve = dissolveByte;
 
           bool packInstance = true;
           if (mUseBoneRemap != 0 && boneTexture) {
@@ -1313,11 +1525,7 @@ namespace moho
 
             meshInstance->UpdateInterpolatedFields();
 
-            VMatrix4 instanceTransform;
-            instanceTransform.Set(meshInstance->curOrientation, meshInstance->interpolatedPosition);
-            ScaleTransformRows(instanceTransform, meshInstance->scale);
-
-            CopyTransform4x4(&staging.transform, instanceTransform);
+            StagePlace(*meshInstance, staging);
           }
 
           if (packInstance) {
@@ -1396,19 +1604,39 @@ namespace moho
     GetBonePaletteTexture().BeginSet();
   }
 
+  bool HardwareMeshBatch::PreparesRecords()
+  {
+    return ren_MeshParallelRecords;
+  }
+
   /**
    * Writes the bones of every posed instance of one skinned bucket into the bone palette texture, unless this frame
-   * already did; `FillBatch` finds each instance's place in the instance.
+   * already did; `FillBatch` finds each instance's place in the instance. With ren_MeshParallelRecords the vertex
+   * records too, of unskinned buckets as well, and `UploadBonePalettes` writes them all.
    */
   void HardwareMeshBatch::PrepareBonePalettes(
     const fa::vector<MeshInstance*>& instances
   )
   {
-    if (mBoneCount <= 0 || instances.empty()) {
+    BonePaletteTexture& palette = GetBonePaletteTexture();
+    if (ren_MeshParallelRecords) {
+      const std::uint32_t bones = mUseBoneRemap != 0 ? static_cast<std::uint32_t>(std::max(mBoneCount, 0)) : 0u;
+      if (mUseBoneRemap != 0 && bones == 0u) {
+        return;
+      }
+      const std::uint32_t stride = geomdebug::ren_GeometryDebug ? 0u : RecordStride();
+      for (MeshInstance* const meshInstance : instances) {
+        const CAniPose* const pose = meshInstance->curPose.get();
+        if (pose != nullptr && pose->mSkeleton.get() != nullptr) {
+          palette.Want(*this, *meshInstance, bones, stride);
+        }
+      }
+      return;
+    }
+    if (mUseBoneRemap == 0 || mBoneCount <= 0 || instances.empty()) {
       return;
     }
 
-    BonePaletteTexture& palette = GetBonePaletteTexture();
     for (MeshInstance* const meshInstance : instances) {
       if (palette.Find(*meshInstance, mBoneBatchId) != BonePaletteTexture::kNoBase) {
         palette.CountReuse();
@@ -1432,6 +1660,7 @@ namespace moho
    */
   void HardwareMeshBatch::UploadBonePalettes()
   {
+    GetBonePaletteTexture().WritePending();
     GetBonePaletteTexture().Upload();
   }
 

@@ -13,7 +13,9 @@ namespace scfa::netmodel
 {
   namespace
   {
-    /** Bins that `shift` ms are. */
+    /**
+     * Bins that `shift` ms are.
+     */
     std::ptrdiff_t BinsOf(
       const double shift
     )
@@ -21,7 +23,9 @@ namespace scfa::netmodel
       return Whole<std::ptrdiff_t>(std::round(shift / kStep));
     }
 
-    /** Bin `i` moved by `bins`, also when the sum passes the type: a delay that never ends is infinite. */
+    /**
+     * Bin `i` moved by `bins`, also when the sum passes the type: a delay that never ends is infinite.
+     */
     std::ptrdiff_t Moved(
       const std::size_t i,
       const std::ptrdiff_t bins

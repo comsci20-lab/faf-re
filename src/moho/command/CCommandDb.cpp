@@ -82,7 +82,9 @@ namespace
 
 namespace moho
 {
-  /** Initializes one command database with its owning Sim and empty container/id-pool lanes. */
+  /**
+   * Initializes one command database with its owning Sim and empty container/id-pool lanes.
+   */
   CCommandDB::CCommandDB(
     Sim* const sim
   )
@@ -140,7 +142,8 @@ namespace moho
    */
   void CCommandDB::PublishSyncData(
     SSyncData* const syncData,
-    const bool forceRefresh
+    const bool forceRefresh,
+    const bool withRecords
   )
   {
     // The iterator is advanced *before* the call, then runs the successor walk.
@@ -154,7 +157,7 @@ namespace moho
       CUnitCommand* const command = entry->second;
       ++entry;
       if (command != nullptr) {
-        command->RefreshPublishedCommandEvent(forceRefresh, syncData);
+        command->RefreshPublishedCommandEvent(forceRefresh, withRecords ? syncData : nullptr);
       }
     }
 

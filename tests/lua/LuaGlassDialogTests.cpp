@@ -176,5 +176,17 @@ namespace
       2.0
     );
     EXPECT_EQ(Num("return table.getn(GlassOf('holo', 1500, 800)) - table.getn(GlassOf('holo_full', 1500, 800))"), 0.0);
+    // The launcher's window is the open one: the coat that a match's windows have over their glass isn't in it.
+    EXPECT_TRUE(Bool("return Has('holo_open') and HasShapes('holo_open') and Lines('holo_open') == 0"));
+    EXPECT_EQ(
+      Num(
+        "return table.getn(ShapesOf('holo_full', 'uef', 1500, 800)) - "
+        "table.getn(ShapesOf('holo_open', 'uef', 1500, 800))"
+      ),
+      1.0
+    );
+    EXPECT_EQ(
+      Num("return table.getn(GlassOf('holo_open', 1500, 800)) - table.getn(GlassOf('holo_full', 1500, 800))"), 0.0
+    );
   }
 } // namespace

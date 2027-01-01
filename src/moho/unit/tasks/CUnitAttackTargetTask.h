@@ -42,13 +42,15 @@ namespace moho
     using CCommandTask::CCommandTask;
 
     /**
-     * Chooses melee-vs-ranged attack task allocation from dispatch unit state,
-     * then forwards into the corresponding dispatch-bound constructor lane.
+     * Chooses melee-vs-ranged attack task allocation from dispatch unit state, then forwards into the corresponding
+     * dispatch-bound constructor lane. Returns nothing: a script of the constructor can end the order, which deletes
+     * the new task at once.
      */
-    /// Returns nothing: a script of the constructor can end the order, which deletes the new task at once.
     static void Create(CCommandTask* dispatchTask, CAiTarget* target, CAiFormationInstance* formation);
 
-    /** Formation-respecting attack task allocation overload. */
+    /**
+     * Formation-respecting attack task allocation overload.
+     */
     static void CreateRespectFormation(
       CCommandTask* dispatchTask,
       CAiTarget* target,
@@ -210,8 +212,10 @@ namespace moho
     [[nodiscard]] bool UpdateAttacker(CAiTarget* desiredTarget);
 
   public:
-    // Are the bases: `CCommandTask`, the
-    // attacker-event listener and the command-event listener.
+    /**
+     * Are the bases: `CCommandTask`, the
+     * attacker-event listener and the command-event listener.
+     */
     CAiFormationInstance* mFormation;
     UnitWeapon* mWeapon;
     CAiTarget mTarget;

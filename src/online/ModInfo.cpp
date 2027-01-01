@@ -10,7 +10,9 @@ namespace scfa::online
 {
   namespace
   {
-    /** Reads a script of plain assignments with the tokens the game's own reader has (lua/LuaParser.cpp, luaX_lex). */
+    /**
+     * Reads a script of plain assignments with the tokens the game's own reader has (lua/LuaParser.cpp, luaX_lex).
+     */
     class PlainLua
     {
     public:
@@ -20,14 +22,18 @@ namespace scfa::online
         : mText(text)
       {}
 
-      /** What a value is, as far as it matters here: `text` for a text without an escape. */
+      /**
+       * What a value is, as far as it matters here: `text` for a text without an escape.
+       */
       struct Value
       {
         bool isFalse = false; ///< nil or false
         std::optional<std::string> text;
       };
 
-      /** The next `name = value`; nothing at the end, or once something else stands there (Failed). */
+      /**
+       * The next `name = value`; nothing at the end, or once something else stands there (Failed).
+       */
       std::optional<std::pair<std::string, Value>> Next()
       {
         Skip();
@@ -93,7 +99,9 @@ namespace scfa::online
         return std::string(mText.substr(from, mAt - from));
       }
 
-      /** Spaces, a byte-order mark, and comments: from # or -- to the line's end, and --[[ ]]. */
+      /**
+       * Spaces, a byte-order mark, and comments: from # or -- to the line's end, and --[[ ]].
+       */
       void Skip()
       {
         while (mAt < mText.size() && !mFailed) {
@@ -112,7 +120,9 @@ namespace scfa::online
         }
       }
 
-      /** The rest of a [[text]] after its brackets; brackets within it count, as in Lua 5.0. */
+      /**
+       * The rest of a [[text]] after its brackets; brackets within it count, as in Lua 5.0.
+       */
       std::string Long()
       {
         const std::size_t from = mAt;

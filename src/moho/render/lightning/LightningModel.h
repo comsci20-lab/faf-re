@@ -17,14 +17,22 @@
 
 namespace moho::lightning
 {
-  /** Strikes alight at once, at most; the drawing keeps a piece of its buffer for each. */
+  /**
+   * Strikes alight at once, at most; the drawing keeps a piece of its buffer for each.
+   */
   constexpr std::size_t kMaxStrikes = 3U;
-  /** The shortest wait between two strikes, in seconds of the wall clock: at any speed at most this many flashes. */
+  /**
+   * The shortest wait between two strikes, in seconds of the wall clock: at any speed at most this many flashes.
+   */
   constexpr float kShortestGap = 0.7f;
-  /** Seconds of the wall clock after which nothing of a strike is left. */
+  /**
+   * Seconds of the wall clock after which nothing of a strike is left.
+   */
   constexpr float kStrikeSeconds = 1.1f;
 
-  /** A strike the sky holds ready: where, when, and what it is made from. */
+  /**
+   * A strike the sky holds ready: where, when, and what it is made from.
+   */
   struct Strike
   {
     std::uint32_t seed = 0U; // of this strike: its shape and its flicker
@@ -35,7 +43,9 @@ namespace moho::lightning
     float age = 0.0f;     // seconds of the wall clock since it began
   };
 
-  /** What a strike shows at an age. */
+  /**
+   * What a strike shows at an age.
+   */
   struct Glow
   {
     float bolt = 0.0f;   // the channel's brightness, 0 to 1
@@ -46,7 +56,9 @@ namespace moho::lightning
 
   [[nodiscard]] Glow GlowAt(const Strike& strike) noexcept;
 
-  /** Where the camera looks, and how much of the land it shows. */
+  /**
+   * Where the camera looks, and how much of the land it shows.
+   */
   struct View
   {
     float x = 0.0f;
@@ -56,11 +68,15 @@ namespace moho::lightning
     float mapDepth = 0.0f;
   };
 
-  /** The storm's lightning over time. */
+  /**
+   * The storm's lightning over time.
+   */
   class Storm
   {
   public:
-    /** Once a frame: `wall` seconds pass on the wall clock and the game's clock reads `gameSeconds`. */
+    /**
+     * Once a frame: `wall` seconds pass on the wall clock and the game's clock reads `gameSeconds`.
+     */
     void Advance(float wall, double gameSeconds) noexcept;
 
     /**
@@ -69,7 +85,9 @@ namespace moho::lightning
      */
     void Watch(std::uint32_t seed, const View& view) noexcept;
 
-    /** Forgets everything: the storm is over, or another game began. */
+    /**
+     * Forgets everything: the storm is over, or another game began.
+     */
     void Reset() noexcept;
 
     [[nodiscard]] const std::array<Strike, kMaxStrikes>& Strikes() const noexcept
@@ -87,7 +105,9 @@ namespace moho::lightning
       return mAlight[0] || mAlight[1] || mAlight[2];
     }
 
-    /** The light of all strikes over the whole picture of `view`, 0 to 1: less from far away. */
+    /**
+     * The light of all strikes over the whole picture of `view`, 0 to 1: less from far away.
+     */
     [[nodiscard]] float SkyLight(const View& view) const noexcept;
 
   private:
@@ -101,7 +121,9 @@ namespace moho::lightning
     float mStood = 0.0f; // seconds of the wall clock since the game's clock moved
   };
 
-  /** A corner of a bolt's path, as the shader reads it. */
+  /**
+   * A corner of a bolt's path, as the shader reads it.
+   */
   struct Point
   {
     float position[3];
@@ -113,9 +135,13 @@ namespace moho::lightning
   };
   static_assert(sizeof(Point) == 32U, "Point matches the shader's");
 
-  /** The points of one bolt, at most: LightningShader.h's draw covers no more. */
+  /**
+   * The points of one bolt, at most: LightningShader.h's draw covers no more.
+   */
   constexpr std::size_t kMaxPoints = 448U;
 
-  /** The path of a bolt from the clouds to (`x`, `groundY`, `z`), with its branches, always the same for one seed. */
+  /**
+   * The path of a bolt from the clouds to (`x`, `groundY`, `z`), with its branches, always the same for one seed.
+   */
   void BuildBolt(std::uint32_t seed, float x, float groundY, float z, std::vector<Point>& out);
 } // namespace moho::lightning

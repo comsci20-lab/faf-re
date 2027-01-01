@@ -33,11 +33,18 @@ namespace
     Command{"stage", StageCommand, "gathers what a plan needs into one folder"},
     Command{"sets", SetsCommand, "makes the replays of tests/replay_sets ready"},
     Command{"shard", ShardCommand, "plays the replays of one shard"},
+    Command{"views", ViewsCommand, "plays replays once for each army and compares them with a server's game"},
+    Command{"server-game", ServerGameCommand, "plays the recording of a server's game again and compares each beat"},
+    Command{"server-watch", ServerWatchCommand, "plays a server's game while it runs, and compares the checksums"},
     Command{"runner", RunnerCommand, "plays recordings on this computer day and night, with a live console"},
     Command{"report", ReportCommand, "merges the results of the shards and judges the run"},
     Command{"perf-report", PerfReportCommand, "shows how fast the replays of a timed run were"},
     Command{"charts", ChartsCommand, "draws the charts of a whole run for the README"},
     Command{"corpus", CorpusCommand, "lists the replays of a game version that may be played, by FAF's API"},
+    Command{"sync-rules", SyncRulesCommand, "works out what a game server may tell which player"},
+    Command{"unpack", UnpackCommand, "unpacks a recording for the original game"},
+    Command{"manifest", ManifestCommand, "lists recorded games for the training of a computer player"},
+    Command{"probe", ProbeCommand, "writes the recording that measures how fast a computer simulates"},
   };
 
   void Explain()

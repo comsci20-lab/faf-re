@@ -140,8 +140,10 @@ namespace
     )LUA");
   }
 
-  // Two rows of buttons, inside the card and clear of each other; the way to the server makes room for the sign-in's
-  // code and its buttons, which stand there once there is a code.
+  /**
+   * Two rows of buttons, inside the card and clear of each other; the way to the server makes room for the sign-in's
+   * code and its buttons, which stand there once there is a code.
+   */
   TEST_F(
     LuaLauncherServers,
     TheSignInCardChoosesTheServerAndTheWayToIt

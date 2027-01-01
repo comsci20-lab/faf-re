@@ -31,7 +31,9 @@ namespace
     return 100.0 * std::pow(10.0, -speed / 10.0);
   }
 
-  /** The last 24 dispatch times and their median, as NetSpeeds keeps them (the element at count / 2 when sorted). */
+  /**
+   * The last 24 dispatch times and their median, as NetSpeeds keeps them (the element at count / 2 when sorted).
+   */
   class Ring
   {
   public:
@@ -57,7 +59,9 @@ namespace
     std::vector<double> mSorted;
   };
 
-  /** Pool-adjacent-violators: the nondecreasing sequence closest to `values` in least squares. */
+  /**
+   * Pool-adjacent-violators: the nondecreasing sequence closest to `values` in least squares.
+   */
   [[nodiscard]] std::vector<double> Isotonic(
     const std::vector<double>& values
   )
@@ -133,7 +137,9 @@ namespace
     return values.empty() ? 0.0 : scfa::headless::SIMSPEED_WeightedQuantile(std::move(values), 0.5);
   }
 
-  /** The lowest value that at least `weight` of the values' weight lies at or below. */
+  /**
+   * The lowest value that at least `weight` of the values' weight lies at or below.
+   */
   [[nodiscard]] double LowestCarrying(
     std::vector<SWeighted> values,
     const double weight
@@ -640,11 +646,26 @@ scfa::headless::SSimSpeedGamePrediction scfa::headless::SIMSPEED_Predict(
   const std::size_t referenceCount
 )
 {
+  SSimSpeedPicked picked;
+  picked.games = SIMSPEED_Pick(references, game, referenceCount);
+  picked.references = std::min(referenceCount, references.size());
+  picked.game = [&references](const std::size_t index) -> const SSimSpeedReference& {
+    return references[index];
+  };
+  return *SIMSPEED_PredictPicked(picked, curves, game, nullptr);
+}
+
+std::optional<scfa::headless::SSimSpeedGamePrediction> scfa::headless::SIMSPEED_PredictPicked(
+  const SSimSpeedPicked& picked,
+  const std::vector<const SProbeCurve*>& curves,
+  const SSimSpeedGame& game,
+  const std::function<bool()>& stop
+)
+{
   SSimSpeedGamePrediction out;
   out.players.resize(curves.size());
-  const std::vector<SSimSpeedPick> picked = SIMSPEED_Pick(references, game, referenceCount);
-  out.references = std::min(referenceCount, references.size());
-  out.games = picked.size();
+  out.references = picked.references;
+  out.games = picked.games.size();
   std::vector<SimSpeedCurve> fitted;
   std::vector<std::size_t> owners; // the curve index of each fitted curve
   for (std::size_t i = 0; i < curves.size(); ++i) {
@@ -657,12 +678,15 @@ scfa::headless::SSimSpeedGamePrediction scfa::headless::SIMSPEED_Predict(
   std::vector<bool> beyond(fitted.size(), false);
   std::vector<SSimSpeedGameOutcome> perGame;
   bool gameBeyond = false;
-  for (const auto& [r, weight] : picked) {
-    const SSimSpeedReference& reference = references[r];
+  for (const auto& [r, weight] : picked.games) {
+    const SSimSpeedReference& reference = picked.game(r);
     const float maxUnits = *std::max_element(reference.units.begin(), reference.units.end());
     std::vector<double> slowest(reference.ratio.size(), 0.0);
     std::vector<int> lowest(reference.ratio.size(), kMaxSpeed);
     for (std::size_t m = 0; m < fitted.size(); ++m) {
+      if (stop && stop()) {
+        return std::nullopt;
+      }
       const std::vector<double> beats = SIMSPEED_PredictBeats(reference, fitted[m]);
       const std::vector<int> speeds = SIMSPEED_AdvertisedSpeeds(beats);
       perPlayer[m].push_back(Evaluate(beats, speeds, game));

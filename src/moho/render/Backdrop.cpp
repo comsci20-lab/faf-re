@@ -10,6 +10,7 @@
 #include "scfa/gal/backends/common/RenderScale.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/StartupHelpers.h"
+#include "moho/render/DynamicResolution.h"
 #include "moho/render/TemporalAA.h"
 #include "moho/sim/CWldSession.h"
 
@@ -46,11 +47,13 @@ namespace moho
     TConVar<float> gTConVar_ren_BackdropScale(
       "ren_BackdropScale",
       "Render scale while the launcher covers the battle behind it (ren_Backdrop), 0.5 to 1; 1 = the player's own "
-      "Render resolution. Default 0.5. Also /backdropscale N (percent) on the command line.",
+      "3D resolution. Default 0.5. Also /backdropscale N (percent) on the command line.",
       &ren_BackdropScale
     );
 
-    /** `/<name> N`: N into `value`, scaled by `unit`; a value that isn't a number >= 0 is said and left out. */
+    /**
+     * `/<name> N`: N into `value`, scaled by `unit`; a value that isn't a number >= 0 is said and left out.
+     */
     void ReadFlag(
       const char* const name,
       const double unit,
@@ -144,7 +147,12 @@ namespace moho
   )
   {
     const float own = scfa::gal::RequestedRenderScale(
-      ren_RenderScale, REN_PictureShare(windowWidth, windowHeight), windowWidth, windowHeight, viewWidth, viewHeight
+      REN_RenderScaleSetting(),
+      REN_PictureShare(windowWidth, windowHeight),
+      windowWidth,
+      windowHeight,
+      viewWidth,
+      viewHeight
     );
     return REN_BackdropScaleFor(REN_BackdropActive(), own, ren_BackdropScale);
   }

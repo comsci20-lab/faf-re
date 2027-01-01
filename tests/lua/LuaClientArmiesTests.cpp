@@ -24,7 +24,9 @@ namespace
     }
   };
 
-  // The clients are the people alone, the armies are everybody in the order of their places.
+  /**
+   * The clients are the people alone, the armies are everybody in the order of their places.
+   */
   TEST_F(
     LuaClientArmies,
     AnAiBeforeAPlayerShiftsNobodysArmy

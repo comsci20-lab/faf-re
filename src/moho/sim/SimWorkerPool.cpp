@@ -20,7 +20,9 @@
 
 #include "legacy/math/X87Block.h"
 #include "platform/FpControl.h"
+#include "platform/SimulationThread.h"
 #include "platform/SpinPause.h"
+#include "platform/NumberText.h"
 
 #include "scfa/core/utils/Global.h"
 #include "scfa/core/utils/Logging.h"
@@ -29,6 +31,7 @@
 #include "moho/core/ThreadPlacement.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/sim/SimWorkerOrder.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 
 namespace moho
 {
@@ -36,29 +39,39 @@ namespace moho
 
   namespace
   {
-    // More workers than usable CPUs only adds contention.
+    /**
+     * More workers than usable CPUs only adds contention.
+     */
     constexpr unsigned int kMaxWorkers = 64u;
 
-    // No setting gives this count: a pool that has it asks the system again at its next dispatch.
+    /**
+     * No setting gives this count: a pool that has it asks the system again at its next dispatch.
+     */
     constexpr unsigned int kAskAgain = ~0u;
 
-    // True on a thread while it is inside CSimWorkerPool::Run as the dispatcher, so a job body that
-    // calls Run again takes the serial path instead of deadlocking on its own dispatch.
+    /**
+     * True on a thread while it is inside CSimWorkerPool::Run as the dispatcher, so a job body that
+     * calls Run again takes the serial path instead of deadlocking on its own dispatch.
+     */
     thread_local bool tIsDispatchingSimJob = false;
 
-    /// `/simworkers N` on the command line, otherwise the exe's default, leaving two CPUs for the main and sim threads.
+    /**
+     * `/simworkers N` on the command line, otherwise the exe's default, leaving two CPUs for the main and sim threads.
+     */
     [[nodiscard]] int CommandLineWorkerCount()
     {
       fa::vector<fa::string> args;
       if (CFG_GetArgOption("/simworkers", 1u, &args) && !args.empty()) {
-        return static_cast<int>(std::max(0L, std::strtol(args[0].c_str(), nullptr, 10)));
+        return std::max(0, platform::ReadInt(args[0].c_str()));
       }
       // Kept in `sim_Workers` until it is set again, so from the OS now; the clamp then sees the same count.
       const unsigned int cpus = ProcessCpusNow();
       return cpus > 2u ? std::min(gSimDefaultWorkers, static_cast<int>(cpus - 2u)) : 0;
     }
 
-    /// Clamps a requested worker count to [0, min(usable CPUs, kMaxWorkers)].
+    /**
+     * Clamps a requested worker count to [0, min(usable CPUs, kMaxWorkers)].
+     */
     [[nodiscard]] unsigned int ClampWorkerCount(
       const int requested
     )
@@ -69,7 +82,9 @@ namespace moho
       return std::min({static_cast<unsigned int>(requested), UsableProcessCpus(), kMaxWorkers});
     }
 
-    /// The serial path: the chunks of the parallel one, in order, on this thread.
+    /**
+     * The serial path: the chunks of the parallel one, in order, on this thread.
+     */
     void RunAlone(
       const std::size_t count,
       const std::size_t grain,
@@ -124,8 +139,10 @@ namespace moho
 
   TConVar<int> gTConVar_sim_WorkerStartLimit(
     "sim_WorkerStartLimit",
-    "Debug: every worker pool acts as if the system refused each thread past this many (-1 = no limit). Set it "
-    "before the pools start; results are identical with any value.",
+    "Debug: every worker pool acts as if the system refused each thread past this many (-1 = no limit), and with 0 the "
+    "threads that read ahead, encode the normal map, move keyframe files, send the live replay, serve observers and "
+    "predict the lobby's sim speed are refused too. "
+    "Set it before they start; results are identical with any value.",
     &sim_WorkerStartLimit
   );
 
@@ -134,6 +151,25 @@ namespace moho
   )
   {
     if (sim_WorkerStartLimit >= 0 && started >= static_cast<std::size_t>(sim_WorkerStartLimit)) {
+      throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again));
+    }
+  }
+
+  int sim_RefuseNeededThread = 0;
+
+  TConVar<int> gTConVar_sim_RefuseNeededThread(
+    "sim_RefuseNeededThread",
+    "Debug: acts as if the system refused a thread that a game needs, each time it is started: 1 the simulation's, 2 "
+    "the one that issues its beats, 3 the map reader, 4 the map's own load, 5 the desync recorder's, 6 the one for a "
+    "replay's keyframe files, 7 the one that waits for more of a live replay (0 = none).",
+    &sim_RefuseNeededThread
+  );
+
+  void CheckNeededThread(
+    const ENeededThread thread
+  )
+  {
+    if (sim_RefuseNeededThread == static_cast<int>(thread)) {
       throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again));
     }
   }
@@ -148,15 +184,15 @@ namespace moho
   SFpuControlState SFpuControlState::Capture() noexcept
   {
     SFpuControlState state{};
-#if SCFA_ARCH_X86
+#if SCFA_ARCH_X86 // math/rounding#control-registers
     std::uint16_t controlWord = 0;
     SCFA_X87("fnstcw %[controlWord]\n", ([controlWord] "=m"(controlWord)));
     state.mX87ControlWord = controlWord;
 #endif
-#if SCFA_ARCH_X86 || SCFA_ARCH_X64
+#if SCFA_ARCH_X86 || SCFA_ARCH_X64 // math/rounding#control-registers
     state.mMxcsr = platform::ReadMxcsr() & platform::kMxcsrControlMask;
 #endif
-#if SCFA_ARCH_ARM64
+#if SCFA_ARCH_ARM64 // math/rounding#control-registers
     state.mFpcr = platform::ReadFpcr();
 #endif
     return state;
@@ -164,16 +200,16 @@ namespace moho
 
   void SFpuControlState::Apply() const noexcept
   {
-#if SCFA_ARCH_X86
+#if SCFA_ARCH_X86 // math/rounding#control-registers
     std::uint16_t controlWord = static_cast<std::uint16_t>(mX87ControlWord);
     SCFA_X87("fldcw %[controlWord]\n", (), [controlWord] "m"(controlWord));
 #endif
-#if SCFA_ARCH_X86 || SCFA_ARCH_X64
+#if SCFA_ARCH_X86 || SCFA_ARCH_X64 // math/rounding#control-registers
     platform::WriteMxcsr(
       (platform::ReadMxcsr() & ~platform::kMxcsrControlMask) | (mMxcsr & platform::kMxcsrControlMask)
     );
 #endif
-#if SCFA_ARCH_ARM64
+#if SCFA_ARCH_ARM64 // math/rounding#control-registers
     platform::WriteFpcr(mFpcr);
 #endif
   }
@@ -204,6 +240,7 @@ namespace moho
       std::size_t grain = 1;
       std::size_t chunkCount = 0;
       SFpuControlState fpu{};
+      scfa::RefusalRule refusal;         ///< the waiting thread's
       std::int64_t workerDelayTicks = 0; // sim_WorkerJobDelayUs in QueryPerformanceCounter ticks
       bool helpers = false;              // StartHelpers: no chunks, each worker runs `fn` once with `count` as its tag
     };
@@ -213,13 +250,17 @@ namespace moho
     std::mutex errorMutex;
     std::exception_ptr firstError;
 
-    // StartAsync's dispatch, held until FinishAsync; touched only by the dispatching thread.
+    /**
+     * StartAsync's dispatch, held until FinishAsync; touched only by the dispatching thread.
+     */
     std::unique_lock<std::mutex> asyncDispatchLock;
     std::atomic<bool> asyncPending{false}; // also read by a thread that wants the workers to end
 
 #if defined(SCFA_WORKER_ORDER_CHECK)
-    /// sim_WorkerOrderCheck: a job the dispatching thread runs alone. The workers never see it, so it is kept apart
-    /// from the fields above, which one that woke late may still read.
+    /**
+     * sim_WorkerOrderCheck: a job the dispatching thread runs alone. The workers never see it, so it is kept apart
+     * from the fields above, which one that woke late may still read.
+     */
     struct SOrderedJob
     {
       int order = 0; // the switch's value when the job was dispatched; 0: no such job
@@ -228,7 +269,9 @@ namespace moho
       std::size_t count = 0;
       std::size_t grain = 1;
 
-      /// Runs every chunk once in the switch's order and returns the first error one threw.
+      /**
+       * Runs every chunk once in the switch's order and returns the first error one threw.
+       */
       [[nodiscard]] std::exception_ptr Run(
         const worker_order::EPlace place
       ) const
@@ -253,7 +296,9 @@ namespace moho
     std::exception_ptr asyncOrderedError;
 #endif
 
-    /// Makes this the current job and wakes the workers. Only while the job before it is done.
+    /**
+     * Makes this the current job and wakes the workers. Only while the job before it is done.
+     */
     void Open(
       const std::size_t count,
       const std::size_t grain,
@@ -273,6 +318,7 @@ namespace moho
           .grain = grain,
           .chunkCount = helpers ? 0u : (count + grain - 1u) / grain,
           .fpu = SFpuControlState::Capture(),
+          .refusal = scfa::RefusalRule::Here(),
           .helpers = helpers,
         };
         if (sim_WorkerJobDelayUs > 0) {
@@ -286,7 +332,9 @@ namespace moho
       wake.notify_all();
     }
 
-    /// The dispatching thread's part: takes chunks as long as there are some, then waits for those others claimed.
+    /**
+     * The dispatching thread's part: takes chunks as long as there are some, then waits for those others claimed.
+     */
     void HelpAndWait()
     {
       RunChunks(job);
@@ -298,7 +346,9 @@ namespace moho
       }
     }
 
-    /// Runs chunks of `job` until none is left to claim.
+    /**
+     * Runs chunks of `job` until none is left to claim.
+     */
     void RunChunks(
       const SJob& job
     )
@@ -349,6 +399,7 @@ namespace moho
       std::snprintf(name, sizeof(name), collector ? "SimGcWorker %u" : "SimWorker %u", index);
       scfa::SetThreadName(0xFFFFFFFFu, name);
       PlaceCurrentThread(placement);
+      platform::SetUpSimulationThread(); // each job sets the rounding of its own dispatcher besides
 
       // `seenGeneration` is the generation current when this thread was started, so a pool that
       // was resized wakes it only for jobs dispatched after that.
@@ -367,6 +418,7 @@ namespace moho
         }
 
         own.fpu.Apply();
+        const scfa::WithRefusalRule refusals(own.refusal);
 #if MOHO_SIM_AFFINITY_CHECKS
         if (!(SFpuControlState::Capture() == own.fpu)) {
           scfa::HandleAssertFailure(
@@ -425,7 +477,9 @@ namespace moho
       scfa::Logf("SimWorkerPool: started %u %s threads", wanted, kind);
     }
 
-    /// Starts the threads on first use. False: there are none, and the caller runs its job alone.
+    /**
+     * Starts the threads on first use. False: there are none, and the caller runs its job alone.
+     */
     [[nodiscard]] bool Ready()
     {
       if (threads.empty() && workerCount > 0u) {
@@ -434,7 +488,9 @@ namespace moho
       return workerCount > 0u;
     }
 
-    /// Takes a new count from the setting: retires the old threads, the new ones start on demand.
+    /**
+     * Takes a new count from the setting: retires the old threads, the new ones start on demand.
+     */
     void Take(
       const unsigned int wanted
     )
@@ -445,7 +501,9 @@ namespace moho
       workerCount = wanted;
     }
 
-    /// The thread count this pool should have now: `sim_Workers`, or `lua_GcWorkers` for the collectors' pool.
+    /**
+     * The thread count this pool should have now: `sim_Workers`, or `lua_GcWorkers` for the collectors' pool.
+     */
     [[nodiscard]] unsigned int Wanted() const
     {
       if (collector) {

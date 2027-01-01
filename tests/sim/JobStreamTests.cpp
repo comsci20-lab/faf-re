@@ -24,7 +24,9 @@ namespace
   using Clock = std::chrono::steady_clock;
   constexpr auto kPatience = std::chrono::seconds(5);
 
-  /// One worker, and each job shown to it as it is queued: the first job queued is the worker's at once.
+  /**
+   * One worker, and each job shown to it as it is queued: the first job queued is the worker's at once.
+   */
   moho::CSimJobStream& OneWorkerStream()
   {
     moho::sim_Workers = 1;
@@ -36,9 +38,11 @@ namespace
     return moho::CSimJobStream::Get();
   }
 
-  // The first job holds the pool's one worker until every job queued behind it has run elsewhere, kPatience at most.
-  // A FinishAll that waits for the oldest job before it runs the rest waits out that patience, and runs the others
-  // only after it.
+  /**
+   * The first job holds the pool's one worker until every job queued behind it has run elsewhere, kPatience at most.
+   * A FinishAll that waits for the oldest job before it runs the rest waits out that patience, and runs the others
+   * only after it.
+   */
   struct SHeldWorker
   {
     static constexpr int kJobs = 64;
@@ -137,10 +141,12 @@ TEST(
   EXPECT_FALSE(stream.IsOpen());
 }
 
-// Rounds of jobs of a few microseconds each, some finished on their own as a pose reader does (Finish). A round ends
-// with FinishAll, the stream kept open; every fourth instead with Close while its jobs are pending, as the end of task
-// stage A closes it, and the next round opens the stream again with the switch flipped, so that both of FinishAll's
-// orders run. Every job runs once, before its round ends.
+/**
+ * Rounds of jobs of a few microseconds each, some finished on their own as a pose reader does (Finish). A round ends
+ * with FinishAll, the stream kept open; every fourth instead with Close while its jobs are pending, as the end of task
+ * stage A closes it, and the next round opens the stream again with the switch flipped, so that both of FinishAll's
+ * orders run. Every job runs once, before its round ends.
+ */
 TEST(
   SimJobStream,
   EveryJobRunsOnceWithFinishFinishAllAndCloseAmongTheJobs
@@ -191,8 +197,10 @@ TEST(
   EXPECT_GT(stream.Stats().mStolen, stolenBefore);
 }
 
-// A worker that is about to claim a job and loses its core: Close runs the job itself and returns, and the worker, back
-// after the round was closed, runs nothing.
+/**
+ * A worker that is about to claim a job and loses its core: Close runs the job itself and returns, and the worker, back
+ * after the round was closed, runs nothing.
+ */
 TEST(
   SimJobStream,
   CloseDoesNotWaitForAWorkerThatRunsNoJob
@@ -225,8 +233,10 @@ TEST(
   }
 }
 
-// Many short rounds with workers that come late: every job runs once and in its own round. The jobs' data is on this
-// stack, so a worker that ran one of a closed round would count in the next.
+/**
+ * Many short rounds with workers that come late: every job runs once and in its own round. The jobs' data is on this
+ * stack, so a worker that ran one of a closed round would count in the next.
+ */
 TEST(
   SimJobStream,
   LateWorkersStayOutOfTheRoundsAfterTheirs

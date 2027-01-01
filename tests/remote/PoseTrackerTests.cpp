@@ -27,7 +27,9 @@
 
 namespace scfa::remote
 {
-  /** Units whose poses the test writes: `Refresh` takes them for read. */
+  /**
+   * Units whose poses the test writes: `Refresh` takes them for read.
+   */
   struct PoseTrackerTestAccess
   {
     static CPoseTracker::SUnit& AddUnit(
@@ -78,7 +80,9 @@ namespace
   constexpr std::uint32_t kViewBit = 1u << kView;
   constexpr std::uint32_t kOtherViewBit = 1u << kOtherView;
 
-  /** One client of a view: what its lanes made of the poses it holds. */
+  /**
+   * One client of a view: what its lanes made of the poses it holds.
+   */
   struct SClient
   {
     std::size_t view = kView;
@@ -98,7 +102,9 @@ namespace
       mUnit.sent[3].visible = false; // an upgrade that isn't built
     }
 
-    /** A beat of the sim: who sees the unit now, if that changed, and whether the unit is still there. */
+    /**
+     * A beat of the sim: who sees the unit now, if that changed, and whether the unit is still there.
+     */
     void Beat(
       const std::optional<std::uint32_t> sight = {},
       const bool alive = true,
@@ -122,7 +128,9 @@ namespace
       );
     }
 
-    /** After `Beat`: the unit moves a bone, as reading its pose finds. */
+    /**
+     * After `Beat`: the unit moves a bone, as reading its pose finds.
+     */
     void Move(
       const std::uint16_t bone,
       const std::int32_t by
@@ -138,7 +146,9 @@ namespace
       PoseTrackerTestAccess::Touch(mTracker, mUnit);
     }
 
-    /** The view's lane of this beat, applied as a client applies it; what it carried. */
+    /**
+     * The view's lane of this beat, applied as a client applies it; what it carried.
+     */
     std::vector<SUnitPose> Send(
       SClient& client,
       const bool fresh = false,
@@ -192,7 +202,9 @@ namespace
       return lane;
     }
 
-    /** Never read: the tracker only compares it. */
+    /**
+     * Never read: the tracker only compares it.
+     */
     [[nodiscard]] moho::Entity* Entity() noexcept
     {
       return reinterpret_cast<moho::Entity*>(&mEntity);
@@ -434,7 +446,9 @@ TEST_F(
 
 namespace
 {
-  /** A blip as four armies' recon records hold it. */
+  /**
+   * A blip as four armies' recon records hold it.
+   */
   struct SBlipOfArmies
   {
     std::vector<moho::SPerArmyReconInfo> records = std::vector<moho::SPerArmyReconInfo>(4);
@@ -449,7 +463,9 @@ namespace
       records[army].mReconFlags = flags;
       facts.blipNeedsFlush |= std::uint64_t{1} << army;
     }
-    /** Who sees the unit: armies 0 to 3, each with a view of its own. */
+    /**
+     * Who sees the unit: armies 0 to 3, each with a view of its own.
+     */
     [[nodiscard]] std::uint32_t Seeing() const
     {
       constexpr scfa::remote::SBlipViewer kViewers[] = {{0, 0x1}, {1, 0x2}, {2, 0x4}, {3, 0x8}};

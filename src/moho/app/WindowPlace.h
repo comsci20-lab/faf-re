@@ -12,7 +12,9 @@
 
 namespace moho
 {
-  /** @brief A window or a display, in window units. */
+  /**
+   * @brief A window or a display, in window units.
+   */
   struct WindowArea
   {
     int x = 0;
@@ -64,7 +66,9 @@ namespace moho
     return placed;
   }
 
-  /** @brief `PlaceOnDisplays` with the displays there now; a negative size is not known. */
+  /**
+   * @brief `PlaceOnDisplays` with the displays there now; a negative size is not known.
+   */
   [[nodiscard]] inline WindowArea PlaceOnDisplays(
     const WindowArea& saved
   )

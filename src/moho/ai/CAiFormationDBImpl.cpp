@@ -110,10 +110,12 @@ namespace
   constexpr const char* kPickBestFinalFormationIndexName = "PickBestFinalFormationIndex";
   constexpr int kFormationBucketCount = static_cast<int>(sizeof(kFormationBuckets) / sizeof(kFormationBuckets[0]));
 
-  /// Distinct from `kFormationBuckets`: `PickBestTravelFormationIndex` (Lua)
-  /// takes a per-type name string covering all three `EFormationType` values,
-  /// including a dedicated "Combo" name for `Mixed`, unlike the two-entry
-  /// script-bucket table the other `FORMATION_*` helpers clamp into.
+  /**
+   * Distinct from `kFormationBuckets`: `PickBestTravelFormationIndex` (Lua)
+   * takes a per-type name string covering all three `EFormationType` values,
+   * including a dedicated "Combo" name for `Mixed`, unlike the two-entry
+   * script-bucket table the other `FORMATION_*` helpers clamp into.
+   */
   constexpr const char* kFormationTravelTypeNames[] = {
     "SurfaceFormations",
     "AirFormations",

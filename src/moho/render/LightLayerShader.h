@@ -16,6 +16,11 @@
 //   z  bounce light, w the lamps' light: red and green as floats of 11 bits, blue of 10
 // After the points come the depths of their blocks' pixels (RayDepthSlot). Whoever writes the first term writes x and y
 // and zeroes the rest: AoCS, or LayerSurfaceCS without traced ambient light.
+//
+// `kLightLayerFusedShaderSource` (`ren_LightFuse`), after all of those, puts the clouds' shadows (SkySimShader.h) on
+// the frame in the same draw, and leaves out the points where none of the sixteen around a pixel holds any light.
+
+#include <cstdint>
 
 #include "moho/render/lights/NightLimitShader.h"
 
@@ -111,7 +116,8 @@ cbuffer LayerConstants : register(b0)
     row_major float4x4 InverseViewProjection; // without the camera's position: the place from the camera is p.xyz / p.w (EyeRelative.h)
     float4 ViewRect;   // origin and size of the view, in target pixels
     float4 BufferSize; // points across and down, then their reciprocals
-    float4 Params;     // 1 when the frame holds no more than 1 (8 bits a channel), unused, unused, unused
+    float4 Params;     // 1 when the frame holds no more than 1 (8 bits a channel); 1 when CloudShade holds the clouds'
+                       // shadows, 1 when LayerOpen is filled (ren_LightFuse); unused
     float4 RayGrid;    // the points' grid (RayPointsShader.h)
     float4 Lamps;      // LayerLampsOver's limits
     float4 LampsBright; // its falloff on bright pixels, and how much more light open ground has at noon
@@ -375,6 +381,254 @@ float4 LayerOverInQuadsPS(float4 position : SV_Position) : SV_Target
     float3 bounce;
     LayerAtInQuads(position, ambient, lamps, bounce);
     return LayerOver(position, ambient, lamps, bounce);
+}
+)hlsl";
+
+  /**
+   * One element of the open cells: 8 cells across and 4 down, one bit each.
+   */
+  inline constexpr std::uint32_t kLayerOpenAcross = 8U;
+  inline constexpr std::uint32_t kLayerOpenDown = 4U;
+
+  /**
+   * Elements across or down for `points` points: a pixel can lie before the first of them, so a cell more.
+   */
+  [[nodiscard]] constexpr std::uint32_t LayerOpenBlocks(
+    const std::uint32_t points,
+    const std::uint32_t cells
+  ) noexcept
+  {
+    return (points + cells) / cells;
+  }
+
+  /**
+   * ren_LightFuse: goes after the source above.
+   */
+  inline constexpr char kLightLayerFusedShaderSource[] = R"hlsl(
+StructuredBuffer<uint> LayerOpen : register(t1);
+StructuredBuffer<float4> CloudShade : register(t2); // SkySim's shadow terms, one every second pixel; z the frame's factor
+RWStructuredBuffer<uint> LayerOpenOut : register(u1);
+
+// LayerOpenBlocks for both axes: kLayerOpenAcross by kLayerOpenDown cells an element.
+uint2 LayerOpenSize()
+{
+    return (uint2(BufferSize.xy) + uint2(8, 4)) >> uint2(3, 2);
+}
+
+// A cell is the pixels between four points, which take their light from the 4x4 points around it. Its bit is set when
+// none of those takes or gives any light, as on open ground.
+[numthreads(8, 8, 1)]
+void LayerOpenCS(uint3 id : SV_DispatchThreadID)
+{
+    const int2 size = int2(BufferSize.xy);
+    const uint2 blocks = LayerOpenSize();
+    if (id.x >= blocks.x || id.y >= blocks.y) {
+        return;
+    }
+    const int2 first = int2(id.xy) * int2(8, 4) - 2; // the first cell lies before the first point
+    uint rows[7];
+    [loop]
+    for (int y = 0; y < 7; ++y) {
+        const int row = clamp(first.y + y, 0, size.y - 1) * size.x;
+        uint open = 0u;
+        [loop]
+        for (int x = 0; x < 11; ++x) {
+            const uint4 stored = LayerInput[row + clamp(first.x + x, 0, size.x - 1)];
+            open |= ((stored.x >> 24) == 255u && (stored.z | stored.w) == 0u) ? (1u << x) : 0u;
+        }
+        rows[y] = open & (open >> 1) & (open >> 2) & (open >> 3) & 255u;
+    }
+    LayerOpenOut[id.y * blocks.x + id.x] =
+        (rows[0] & rows[1] & rows[2] & rows[3]) | ((rows[1] & rows[2] & rows[3] & rows[4]) << 8) |
+        ((rows[2] & rows[3] & rows[4] & rows[5]) << 16) | ((rows[3] & rows[4] & rows[5] & rows[6]) << 24);
+}
+
+// Whether the pixel at `local`, from the view's corner, lies in an open cell.
+bool LayerIsOpen(int2 local)
+{
+    uint open = 0u;
+    [branch]
+    if (Params.z > 0.0) {
+        const uint2 cell = uint2(int2(floor((float2(local) - RayGrid.yz) / RayGrid.x)) + 1);
+        open = LayerOpen[(cell.y >> 2) * LayerOpenSize().x + (cell.x >> 3)] >> ((cell.y & 3u) * 8u + (cell.x & 7u));
+    }
+    return (open & 1u) != 0u;
+}
+
+float CloudShadeAt(int2 cell)
+{
+    const int2 size = (int2(ViewRect.zw) + 1) >> 1;
+    cell = min(cell, size - 1);
+    return CloudShade[cell.y * size.x + cell.x].z;
+}
+
+// What CloudShadowPS multiplies the frame with at `local`; a factor it leaves out is 1.
+float CloudsOver(int2 local)
+{
+    float factor = 1.0;
+    [branch]
+    if (Params.y > 0.0) {
+        const int2 base = local >> 1;
+        const float2 f = float2(local & 1) * 0.5;
+        factor = lerp(lerp(CloudShadeAt(base), CloudShadeAt(base + int2(1, 0)), f.x),
+                      lerp(CloudShadeAt(base + int2(0, 1)), CloudShadeAt(base + int2(1, 1)), f.x), f.y);
+    }
+    return abs(factor - 1.0) <= 1.0e-3 ? 1.0 : factor;
+}
+
+// The same for a view at even pixels: a block of 2x2 pixels lies between the same four samples, and each reads one.
+float CloudsOverInQuads(int2 corner, uint2 place)
+{
+    float factor = 1.0;
+    [branch]
+    if (Params.y > 0.0) {
+        factor = CloudShadeAt((corner >> 1) + int2(place));
+    }
+    const float2 turn = QuadTurn(place);
+    const float beside = QuadBeside(factor.xxxx, turn).x;
+    factor = place.x != 0u ? (factor + beside) * 0.5 : factor;
+    const float under = QuadUnder(factor.xxxx, turn).x;
+    factor = place.y != 0u ? (factor + under) * 0.5 : factor;
+    return abs(factor - 1.0) <= 1.0e-3 ? 1.0 : factor;
+}
+
+float4 LayerFactorOpen(float clouds)
+{
+    if (clouds == 1.0) {
+        discard;
+    }
+    return float4((clouds * 0.5).xxx, 1.0);
+}
+
+float4 LayerFactorFusedPS(float4 position : SV_Position) : SV_Target
+{
+    const int2 local = clamp(int2(position.xy) - int2(ViewRect.xy), int2(0, 0), int2(ViewRect.zw) - 1);
+    const float clouds = CloudsOver(local);
+    [branch]
+    if (LayerIsOpen(local)) {
+        return LayerFactorOpen(clouds);
+    }
+    float ambient;
+    float3 lamps;
+    float3 bounce;
+    LayerAt(position, ambient, lamps, bounce);
+    return float4(ambient * (1.0 + bounce) * (0.5 * clouds), 1.0);
+}
+
+float4 LayerFactorFusedInQuadsPS(float4 position : SV_Position) : SV_Target
+{
+    const uint2 place = uint2(position.xy) & 1u;
+    const int2 corner = int2(position.xy) - int2(ViewRect.xy) - int2(place); // the same way for the whole block
+    const float clouds = CloudsOverInQuads(corner, place);
+    [branch]
+    if (LayerIsOpen(corner)) {
+        return LayerFactorOpen(clouds);
+    }
+    float ambient;
+    float3 lamps;
+    float3 bounce;
+    LayerAtInQuads(position, ambient, lamps, bounce);
+    return float4(ambient * (1.0 + bounce) * (0.5 * clouds), 1.0);
+}
+
+float4 LayerOverOpen(float4 position, float clouds)
+{
+    if (clouds == 1.0) {
+        discard;
+    }
+    return float4(Frame.Load(int3(position.xy, 0)).rgb * clouds, 1.0);
+}
+
+float4 LayerOverClouds(float4 position, float ambient, float3 lamps, float3 bounce, float clouds)
+{
+    float3 lit = LayerOver(position, ambient, lamps, bounce).rgb;
+    if (Params.x > 0.0) {
+        lit = saturate(lit); // as the target holds it before the clouds' own draw
+    }
+    return float4(lit * clouds, 1.0);
+}
+
+float4 LayerOverFusedPS(float4 position : SV_Position) : SV_Target
+{
+    const int2 local = clamp(int2(position.xy) - int2(ViewRect.xy), int2(0, 0), int2(ViewRect.zw) - 1);
+    const float clouds = CloudsOver(local);
+    [branch]
+    if (LayerIsOpen(local)) {
+        return LayerOverOpen(position, clouds);
+    }
+    float ambient;
+    float3 lamps;
+    float3 bounce;
+    LayerAt(position, ambient, lamps, bounce);
+    return LayerOverClouds(position, ambient, lamps, bounce, clouds);
+}
+
+float4 LayerOverFusedInQuadsPS(float4 position : SV_Position) : SV_Target
+{
+    const uint2 place = uint2(position.xy) & 1u;
+    const int2 corner = int2(position.xy) - int2(ViewRect.xy) - int2(place);
+    const float clouds = CloudsOverInQuads(corner, place);
+    [branch]
+    if (LayerIsOpen(corner)) {
+        return LayerOverOpen(position, clouds);
+    }
+    float ambient;
+    float3 lamps;
+    float3 bounce;
+    LayerAtInQuads(position, ambient, lamps, bounce);
+    return LayerOverClouds(position, ambient, lamps, bounce, clouds);
+}
+)hlsl";
+
+  /**
+   * ren_LightOpenShared: a thread group of LayerOpenSharedCS makes this many elements each way.
+   */
+  inline constexpr std::uint32_t kLayerOpenShared = 4U;
+
+  /**
+   * LayerOpenCS with the points read once for sixteen elements; goes after the source above.
+   */
+  inline constexpr char kLightLayerOpenSharedShaderSource[] = R"hlsl(
+groupshared uint OpenLit[19 * 2]; // a bit for each point that takes or gives light, two words a row of 35 points
+
+// 4x4 elements ask 35x19 points between them, where each of its own would ask 11x7.
+[numthreads(64, 1, 1)]
+void LayerOpenSharedCS(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
+{
+    if (thread < 38u) {
+        OpenLit[thread] = 0u;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    const int2 size = int2(BufferSize.xy);
+    const int2 first = int2(group.xy) * int2(32, 16) - 2; // the first cell lies before the first point
+    [unroll]
+    for (uint turn = 0; turn < 11; ++turn) {
+        const uint asked = min(thread + turn * 64u, 35u * 19u - 1u); // the last turn asks the last point more than once
+        const uint2 at = uint2(asked % 35u, asked / 35u);
+        const int2 place = clamp(first + int2(at), int2(0, 0), size - 1);
+        const uint4 stored = LayerInput[place.y * size.x + place.x];
+        if ((stored.x >> 24) != 255u || (stored.z | stored.w) != 0u) {
+            InterlockedOr(OpenLit[at.y * 2u + (at.x >> 5)], 1u << (at.x & 31u));
+        }
+    }
+    GroupMemoryBarrierWithGroupSync();
+    const uint2 blocks = LayerOpenSize();
+    const uint2 within = uint2(thread & 3u, thread >> 2);
+    const uint2 id = group.xy * 4u + within;
+    if (thread >= 16u || id.x >= blocks.x || id.y >= blocks.y) {
+        return;
+    }
+    const uint shift = within.x * 8u;
+    uint rows[7];
+    [unroll]
+    for (uint y = 0; y < 7; ++y) {
+        const uint word = (within.y * 4u + y) * 2u;
+        const uint lit = (OpenLit[word] >> shift) | ((OpenLit[word + 1u] << (31u - shift)) << 1);
+        rows[y] = ~(lit | (lit >> 1) | (lit >> 2) | (lit >> 3)) & 255u;
+    }
+    LayerOpenOut[id.y * blocks.x + id.x] =
+        (rows[0] & rows[1] & rows[2] & rows[3]) | ((rows[1] & rows[2] & rows[3] & rows[4]) << 8) |
+        ((rows[2] & rows[3] & rows[4] & rows[5]) << 16) | ((rows[3] & rows[4] & rows[5] & rows[6]) << 24);
 }
 )hlsl";
 } // namespace moho

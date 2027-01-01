@@ -94,7 +94,9 @@ namespace moho
     }
   };
 
-  // The record itself is the element.
+  /**
+   * The record itself is the element.
+   */
   using ResourceRecordSet = fa::set<ResourceRecord, ResourceRecordLess>;
 
   /**
@@ -186,7 +188,9 @@ namespace moho
      */
     void PrefetchThread();
 
-    /** Added in our engine implementation: the worker of `PrefetchResourceSoon`. */
+    /**
+     * Added in our engine implementation: the worker of `PrefetchResourceSoon`.
+     */
     void PrefetchSoonThread();
 
     /**

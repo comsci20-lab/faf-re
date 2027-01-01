@@ -25,6 +25,7 @@
 
 #include <memory>
 #include "scfa/core/containers/String.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/utils/Global.h"
 
 using namespace scfa;
@@ -233,9 +234,11 @@ namespace
     }
 
     std::recursive_mutex mLock{};
-    // A list, which is an O(1) unlink here. As a vector, each eviction shifted
-    // every retained entry - on every log line, since `EnableLogHistory(100)`
-    // runs at startup.
+    /**
+     * A list, which is an O(1) unlink here. As a vector, each eviction shifted
+     * every retained entry - on every log line, since `EnableLogHistory(100)`
+     * runs at startup.
+     */
     fa::list<Entry> mEntries{};
     std::int32_t mMaxMessages = 0;
     std::int32_t mMessageCount = 0;
@@ -347,6 +350,38 @@ namespace
   }
 
   /**
+   * Added in our engine implementation (issue #1415): runs `work`, which writes a line of the log. Nothing depends on
+   * a line, so without memory it is left out and the game goes on.
+   */
+  template <class Work>
+  void OrNoLine(
+    Work&& work
+  )
+  {
+    try {
+      const scfa::MayBeRefused without(scfa::RefusableRequest::LogLine);
+      work();
+    } catch (const std::bad_alloc&) {
+      // The next line may have its memory.
+    }
+  }
+
+  void WriteLine(
+    const scfa::LogSeverity level,
+    const char* fmt,
+    va_list va
+  )
+  {
+    OrNoLine([&] {
+      const fa::string message = STR_Va(fmt, va);
+      std::call_once(scfa::g_LogOnce, &scfa::InitLogSingleton);
+      if (scfa::g_LogCtx != nullptr) {
+        scfa::g_LogCtx->Dispatch(level, message);
+      }
+    });
+  }
+
+  /**
    * Formats one vararg log message, ensures the log singleton is initialized,
    * then forwards the message to `LogContext::Dispatch` with the supplied level.
    */
@@ -358,14 +393,8 @@ namespace
   {
     va_list va;
     va_start(va, fmt);
-    const char* formatCursor = fmt;
-    const fa::string message = STR_Va(formatCursor, va);
+    WriteLine(static_cast<scfa::LogSeverity>(level), fmt, va);
     va_end(va);
-
-    std::call_once(scfa::g_LogOnce, &scfa::InitLogSingleton);
-    if (scfa::g_LogCtx != nullptr) {
-      scfa::g_LogCtx->Dispatch(static_cast<scfa::LogSeverity>(level), message);
-    }
   }
 } // namespace
 
@@ -631,6 +660,9 @@ void StreamLogTarget::OnMessage(
   }
 
   std::ostream& out = *mStream;
+  // Fixed in our engine implementation (issue #1415): a line that failed, as for want of memory, is left out, not all
+  // that come after it.
+  out.clear(out.rdstate() & ~std::ios::badbit);
   if (previousDepth < 0) {
     previousDepth = 0;
   }
@@ -1068,6 +1100,8 @@ void LogContext::Dispatch(
     if (current->obj) {
       try {
         current->obj->OnMessage(level, msg, snapshot, sendPrev);
+      } catch (const std::bad_alloc&) {
+        // Added in our engine implementation: no fault of the target, which only misses this line.
       } catch (const std::exception& ex) {
         // Its node goes, so the target must not take it out a second time. One that has taken itself out may be gone.
         if (!current->pendingRemove) {
@@ -1160,8 +1194,10 @@ fa::string scfa::g_LogScopePadding{};
 namespace
 {
 
-  /// Rebuilds `scfa::g_LogScopePadding` to `width` space characters, using the
-  /// owning-copy lane so the embedded SSO limit of `fa::string` is not a cap.
+  /**
+   * Rebuilds `scfa::g_LogScopePadding` to `width` space characters, using the
+   * owning-copy lane so the embedded SSO limit of `fa::string` is not a cap.
+   */
   void RefreshLogScopePadding(
     const unsigned int width
   )
@@ -1239,10 +1275,12 @@ void scfa::LogMessage(
   const fa::string& message
 )
 {
-  std::call_once(g_LogOnce, &InitLogSingleton);
-  if (g_LogCtx) {
-    g_LogCtx->Dispatch(level, message);
-  }
+  OrNoLine([&] {
+    std::call_once(g_LogOnce, &InitLogSingleton);
+    if (g_LogCtx) {
+      g_LogCtx->Dispatch(level, message);
+    }
+  });
 }
 
 /**
@@ -1255,13 +1293,8 @@ void scfa::Logf(
 {
   va_list va;
   va_start(va, fmt);
-  const fa::string msg = STR_Va(fmt, va);
+  WriteLine(LogSeverity::Info, fmt, va);
   va_end(va);
-
-  std::call_once(g_LogOnce, &InitLogSingleton);
-  if (g_LogCtx) {
-    g_LogCtx->Dispatch(LogSeverity::Info, msg);
-  }
 }
 
 /**
@@ -1274,13 +1307,8 @@ void scfa::Warnf(
 {
   va_list va;
   va_start(va, fmt);
-  const fa::string msg = STR_Va(fmt, va);
+  WriteLine(LogSeverity::Warn, fmt, va);
   va_end(va);
-
-  std::call_once(g_LogOnce, &InitLogSingleton);
-  if (g_LogCtx) {
-    g_LogCtx->Dispatch(LogSeverity::Warn, msg);
-  }
 }
 
 /**
@@ -1293,13 +1321,8 @@ void scfa::Debugf(
 {
   va_list va;
   va_start(va, fmt);
-  const fa::string msg = STR_Va(fmt, va);
+  WriteLine(LogSeverity::Debug, fmt, va);
   va_end(va);
-
-  std::call_once(g_LogOnce, &InitLogSingleton);
-  if (g_LogCtx) {
-    g_LogCtx->Dispatch(LogSeverity::Debug, msg);
-  }
 }
 
 /**

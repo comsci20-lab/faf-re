@@ -16,7 +16,9 @@
 
 namespace scfa::headless
 {
-  /** What a report says besides the beats. */
+  /**
+   * What a report says besides the beats.
+   */
   struct SSimSpeedReportGame
   {
     std::string id;  // the online game's id, or "" for a game without one
@@ -27,12 +29,18 @@ namespace scfa::headless
     SSimSpeedGame game;
   };
 
-  /** A game with fewer dispatched beats than this (5 game minutes) sends no report. */
+  /**
+   * A game with fewer dispatched beats than this (5 game minutes) sends no report.
+   */
   inline constexpr std::size_t kSimSpeedReportMinBeats = 3000;
-  /** The game minutes a report lists at most; the rest of a longer game counts in its other parts only. */
+  /**
+   * The game minutes a report lists at most; the rest of a longer game counts in its other parts only.
+   */
   inline constexpr std::size_t kSimSpeedReportMaxMinutes = 600;
 
-  /** The folder name of a map's file ("/maps/SCMP_009/SCMP_009.scmap" gives "SCMP_009"), or "" without one. */
+  /**
+   * The folder name of a map's file ("/maps/SCMP_009/SCMP_009.scmap" gives "SCMP_009"), or "" without one.
+   */
   [[nodiscard]] std::string SIMSPEED_MapFolder(const std::string& mapFile);
 
   /**

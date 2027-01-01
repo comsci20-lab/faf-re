@@ -61,7 +61,9 @@ namespace
     return file;
   }
 
-  // The colour half is painted in every block, so a test fails if it is taken for alpha.
+  /**
+   * The colour half is painted in every block, so a test fails if it is taken for alpha.
+   */
   constexpr Block kNoAlpha{0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255};
 
   [[nodiscard]] Block Interpolated(

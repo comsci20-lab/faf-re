@@ -1,7 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/UiBackdrop.h"
+#include "moho/ui/UiMapPreviewCache.h"
 #include "moho/ui/CUIManager.h"
+#include "moho/ui/UiPlacement.h"
 #include "scfa/core/profiling/Profiler.h"
 
 #include <Windows.h>
@@ -188,9 +190,13 @@ namespace
     &ui_EngineStatsOnDemand
   );
 
-  /// Counts UI frames from 1, so a stamp of 0 (a light userdata of null) never matches.
+  /**
+   * Counts UI frames from 1, so a stamp of 0 (a light userdata of null) never matches.
+   */
   std::uintptr_t sEngineStatsFrame = 1U;
-  /// The UI state whose `__EngineStats` is the proxy; null while the plain table is published.
+  /**
+   * The UI state whose `__EngineStats` is the proxy; null while the plain table is published.
+   */
   LuaPlus::LuaState* sEngineStatsProxyState = nullptr;
 
   int EngineStatsProxyIndex(
@@ -244,7 +250,9 @@ namespace
     lua_settop(L, top);
   }
 
-  /** Once a UI frame: the proxy when ui_EngineStatsOnDemand is on, else the whole tree as the original does. */
+  /**
+   * Once a UI frame: the proxy when ui_EngineStatsOnDemand is on, else the whole tree as the original does.
+   */
   void UpdateEngineStatsForLua(
     LuaPlus::LuaState* const state
   )
@@ -267,7 +275,9 @@ namespace
     PublishEngineStatsToLua(state);
   }
 
-  /** The mouse cursor in the pixels of the picture that a head's window shows, or outside it. */
+  /**
+   * The mouse cursor in the pixels of the picture that a head's window shows, or outside it.
+   */
   [[nodiscard]] scfa::view::Point MouseInPicture(
     const ShellWindow& window
   )
@@ -555,6 +565,7 @@ void moho::CUIManager::UpdateFrameRate(
       const scfa::gal::CpuProfileScope profileFallbacks("UiShapeFallbacks");
       UI_RunShapeFallbacks();
     }
+    UI_TakeMapPictures(); // Added in our engine implementation (ui_SharpMapPictures)
     SCFA_PROFILE_COUNT("ui.lua.allocs.onframe", onFrameAllocations.Blocks());
     SCFA_PROFILE_COUNT("ui.lua.allocbytes.onframe", onFrameAllocations.Bytes());
   }
@@ -879,10 +890,11 @@ void moho::CUIManager::DebugMouseOverControl(
   const std::shared_ptr<CD3DBatchTexture> texture = CD3DBatchTexture::FromSolidColor(0xFFFF00FFu);
   primBatcher->SetTexture(texture);
 
-  const float left = control->Layout(moho::CMauiControl::kLayoutLeft);
-  const float right = control->Layout(moho::CMauiControl::kLayoutRight);
-  const float top = control->Layout(moho::CMauiControl::kLayoutTop);
-  const float bottom = control->Layout(moho::CMauiControl::kLayoutBottom);
+  const UiPlacement placement = UI_PlacementOf(control);
+  const float left = control->Layout(moho::CMauiControl::kLayoutLeft) * placement.mScale + placement.mX;
+  const float right = control->Layout(moho::CMauiControl::kLayoutRight) * placement.mScale + placement.mX;
+  const float top = control->Layout(moho::CMauiControl::kLayoutTop) * placement.mScale + placement.mY;
+  const float bottom = control->Layout(moho::CMauiControl::kLayoutBottom) * placement.mScale + placement.mY;
 
   const Vector3f topLeft{left, top, 0.0f};
   const Vector3f widthAxis{right - left, 0.0f, 0.0f};

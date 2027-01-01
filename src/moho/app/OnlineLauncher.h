@@ -17,10 +17,13 @@
 #include <vector>
 
 #include "online/LanFiles.h"
+#include "online/ReturnPlan.h"
 
 namespace moho
 {
-  /** The service's step on the main thread, each frame: the lobby's messages, a match's start and end. */
+  /**
+   * The service's step on the main thread, each frame: the lobby's messages, a match's start and end.
+   */
   void ONLINE_Frame();
 
   /**
@@ -30,13 +33,24 @@ namespace moho
   [[nodiscard]] bool ONLINE_CanReturnToLauncher();
   [[nodiscard]] bool ONLINE_ReturnToLauncherInsteadOfQuitting();
 
-  /** Ends the service (its threads, the lobby connection), before launcher link goes at the program's end. */
+  /**
+   * Whether the launcher keeps the server game that runs, so that the player can come back to it later.
+   */
+  [[nodiscard]] bool ONLINE_ServerMatchKept();
+
+  /**
+   * Ends the service (its threads, the lobby connection), before launcher link goes at the program's end.
+   */
   void ONLINE_Shutdown();
 
-  /** After ONLINE_Shutdown, once the window is gone: waits for a request or a viewer that takes its time to end. */
+  /**
+   * After ONLINE_Shutdown, once the window is gone: waits for a request or a viewer that takes its time to end.
+   */
   void ONLINE_JoinThreads();
 
-  /** Ends the sharing to phones and the download of the app for them (LauncherPhoneShare.cpp). Not on Android. */
+  /**
+   * Ends the sharing to phones and the download of the app for them (LauncherPhoneShare.cpp). Not on Android.
+   */
   void PHONESHARE_Shutdown();
 
   /**
@@ -45,35 +59,80 @@ namespace moho
    */
   void ONLINE_HostedMapChanged(const std::string& scenario);
 
+  // For the way back to a match (PeerReturn.cpp).
+
+  /**
+   * What the launcher's FAF connection knows of `match`; `keyThere` is left to the caller.
+   */
+  [[nodiscard]] scfa::online::ReturnFacts ONLINE_ReturnFacts(const scfa::online::RunningMatch& match);
+  /**
+   * Asks FAF for `match` back and for its ICE servers; ONLINE_Frame then starts the way back.
+   */
+  [[nodiscard]] std::expected<void, std::string> ONLINE_BeginReturn(const scfa::online::RunningMatch& match);
+  /**
+   * The match is no longer returned to: its file, its key and what the launcher noted of it go.
+   */
+  void ONLINE_ForgetReturn(const scfa::online::RunningMatch& match);
+  /**
+   * PEERRETURN_SetupFailed's.
+   */
+  [[nodiscard]] bool ONLINE_ReturnFailed(const std::string& why);
+
   // For the launcher's replays and mods (LauncherLibrary.cpp).
 
-  /** Where the launcher keeps its files: %LOCALAPPDATA%, $XDG_DATA_HOME or ~/.local/share, then scfa-re/online
-   * (scfa-re/online before 2026-12-08, moved over). */
+  /**
+   * Where the launcher keeps its files: %LOCALAPPDATA%, $XDG_DATA_HOME or ~/.local/share, then scfa-re/online
+   * (scfa-re/online before 2026-12-08, moved over).
+   */
   [[nodiscard]] std::filesystem::path ONLINE_DataFolder();
-  /** Where it keeps what it can download or make again: the app's cache on Android, else ONLINE_DataFolder(). */
+  /**
+   * Where it keeps what it can download or make again: the app's cache on Android, else ONLINE_DataFolder().
+   */
   [[nodiscard]] std::filesystem::path ONLINE_CacheFolder();
-  /** FAF's API (https://api.faforever.com, the test server's, or a test stack's). */
+  /**
+   * FAF's API (https://api.faforever.com, the test server's, or a test stack's).
+   */
   [[nodiscard]] std::string ONLINE_ApiBase();
-  /** The chosen FAF server's content server (mods, map pictures): https://content.faforever.com or the test one. */
+  /**
+   * The chosen FAF server's content server (mods, map pictures): https://content.faforever.com or the test one.
+   */
   [[nodiscard]] std::string ONLINE_ContentBase();
-  /** A link to FAF's content server as the chosen server's addresses reach it (scfa::update::ContentUrlOn). */
+  /**
+   * A link to FAF's content server as the chosen server's addresses reach it (scfa::update::ContentUrlOn).
+   */
   [[nodiscard]] std::string ONLINE_ContentUrl(const std::string& url);
-  /** A link to any of FAF's services, the same way (scfa::update::ServiceUrlOn). */
+  /**
+   * A link to any of FAF's services, the same way (scfa::update::ServiceUrlOn).
+   */
   [[nodiscard]] std::string ONLINE_ServiceUrl(const std::string& url);
-  /** Whether FAF is reached through its relay in Russia, not at its usual addresses. */
+  /**
+   * Whether FAF is reached through its relay in Russia, not at its usual addresses.
+   */
   [[nodiscard]] bool ONLINE_ThroughRelay();
-  /** The chosen FAF server's replay host: https://replay.faforever.com or the test one. */
+  /**
+   * The chosen FAF server's replay host: https://replay.faforever.com or the test one.
+   */
   [[nodiscard]] std::string ONLINE_ReplayBase();
-  /** The chosen FAF server's website, whose news the launcher shows: https://direct.faforever.com or the test one. */
+  /**
+   * The chosen FAF server's website, whose news the launcher shows: https://direct.faforever.com or the test one.
+   */
   [[nodiscard]] std::string ONLINE_WebsiteBase();
-  /** The player's FAF access token, refreshed when near its end; for a worker thread. The error when not signed in. */
+  /**
+   * The player's FAF access token, refreshed when near its end; for a worker thread. The error when not signed in.
+   */
   [[nodiscard]] std::expected<std::string, std::string> ONLINE_AccessToken();
-  /** The FAF init file the game runs on (its folder is FAF's bin folder); empty when it isn't on FAF's files. */
+  /**
+   * The FAF init file the game runs on (its folder is FAF's bin folder); empty when it isn't on FAF's files.
+   */
   [[nodiscard]] std::filesystem::path ONLINE_InitFile();
-  /** That file, and while the game runs on a replay's own game files also the one it goes back to. */
+  /**
+   * That file, and while the game runs on a replay's own game files also the one it goes back to.
+   */
   [[nodiscard]] std::vector<std::filesystem::path> ONLINE_InitFiles();
 
-  /** Mounts the maps that are in the app's cache (Android, FetchedFiles.h), which FAF's init file doesn't know. */
+  /**
+   * Mounts the maps that are in the app's cache (Android, FetchedFiles.h), which FAF's init file doesn't know.
+   */
   void LIBRARY_MountFetchedMaps();
 
   /**
@@ -88,10 +147,14 @@ namespace moho
    */
   void LIBRARY_BringBackSaves();
 
-  /** Stops the library's downloads and searches (LauncherLibrary.cpp), before the service they sign in with goes. */
+  /**
+   * Stops the library's downloads and searches (LauncherLibrary.cpp), before the service they sign in with goes.
+   */
   void LIBRARY_Shutdown();
 
-  /** A library job (LauncherLibrary.cpp) as LIBRARY_PollJob finds it. */
+  /**
+   * A library job (LauncherLibrary.cpp) as LIBRARY_PollJob finds it.
+   */
   struct LibraryJobState
   {
     bool done = false;   ///< finished: `failed` says how
@@ -103,9 +166,13 @@ namespace moho
     std::string step;        ///< a generated map's job: "java", "generator" or "making"
   };
 
-  /** The folder the player's maps are in, the downloaded and generated ones among them. */
+  /**
+   * The folder the player's maps are in, the downloaded and generated ones among them.
+   */
   [[nodiscard]] std::filesystem::path LIBRARY_MapsFolder();
-  /** Whether the game's file system has a map in the folder `folder`: a <name>_scenario.lua in /maps/<folder>. */
+  /**
+   * Whether the game's file system has a map in the folder `folder`: a <name>_scenario.lua in /maps/<folder>.
+   */
   [[nodiscard]] bool LIBRARY_HasMap(const std::string& folder);
   /**
    * Starts getting the map `folder` as FAF's client does before a game: a generated map (neroxis_map_generator_...) is
@@ -113,7 +180,9 @@ namespace moho
    */
   [[nodiscard]] std::expected<int, std::string> LIBRARY_FetchMap(const std::string& folder);
 
-  /** A map or sim mod of a LAN game, and where its host gives it (online/LanFiles.h). */
+  /**
+   * A map or sim mod of a LAN game, and where its host gives it (online/LanFiles.h).
+   */
   struct LanFetch
   {
     scfa::online::LanWanted wanted;
@@ -123,9 +192,13 @@ namespace moho
     std::string file; ///< the share's name for it
   };
 
-  /** Starts getting it, installed beside what the player has and usable at once: a job as LIBRARY_FetchMap's. */
+  /**
+   * Starts getting it, installed beside what the player has and usable at once: a job as LIBRARY_FetchMap's.
+   */
   [[nodiscard]] std::expected<int, std::string> LIBRARY_FetchFromHost(const LanFetch& fetch);
-  /** A map or mod packed for the other players of a LAN game. */
+  /**
+   * A map or mod packed for the other players of a LAN game.
+   */
   struct LanArchive
   {
     std::uint64_t packed = 0;   ///< the archive's bytes
@@ -143,8 +216,10 @@ namespace moho
     const std::filesystem::path& archive,
     const std::atomic<bool>& stop
   );
-  /// The replay file the game plays for `path`: the path itself, or for FAF's .fafreplay the replay stream inside it,
-  /// written to the launcher's downloads; the error when it can't be read.
+  /**
+   * The replay file the game plays for `path`: the path itself, or for FAF's .fafreplay the replay stream inside it,
+   * written to the launcher's downloads; the error when it can't be read.
+   */
   [[nodiscard]] std::expected<std::string, std::string> LIBRARY_PlayableReplay(const std::string& path);
   /**
    * The job `id` now; on the main thread. A finished map is mounted at /maps/<folder> here, and a finished or failed
@@ -152,8 +227,15 @@ namespace moho
    */
   [[nodiscard]] LibraryJobState LIBRARY_PollJob(int id);
 
-  /** Ends the update and game files downloads (moho/app/LauncherUpdates.cpp). */
+  /**
+   * Ends the update and game files downloads (moho/app/LauncherUpdates.cpp).
+   */
   void UPDATES_Shutdown();
+
+  /**
+   * The init file whose game files this game has: UTF-8 path; empty when it ran none of FAF's.
+   */
+  [[nodiscard]] std::string ONLINE_LoadedInitFile();
 
   // What goes on once the player has left the app on a phone (moho/app/BackgroundRule.h), on the main thread.
 
@@ -161,10 +243,16 @@ namespace moho
    * Whether the launcher waits for an answer the player asked for: a sign-in in the browser, a match, a server's lobby.
    */
   [[nodiscard]] bool ONLINE_Asking();
-  /** Whether a map, a mod or a replay is being downloaded or unpacked. */
+  /**
+   * Whether a map, a mod or a replay is being downloaded or unpacked.
+   */
   [[nodiscard]] bool LIBRARY_Downloading();
-  /** Whether an update or FAF's game files are being downloaded. */
+  /**
+   * Whether an update or FAF's game files are being downloaded.
+   */
   [[nodiscard]] bool UPDATES_Downloading();
-  /** Whether an update of FAF's game files is being looked for or downloaded, or waits to go into place. */
+  /**
+   * Whether an update of FAF's game files is being looked for or downloaded, or waits to go into place.
+   */
   [[nodiscard]] bool UPDATES_GameFilesPending();
 } // namespace moho

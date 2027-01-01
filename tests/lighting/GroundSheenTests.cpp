@@ -22,7 +22,9 @@ using Microsoft::WRL::ComPtr;
 
 namespace
 {
-  // The places the patch looks for in terrain.fx, and nothing else.
+  /**
+   * The places the patch looks for in terrain.fx, and nothing else.
+   */
   constexpr char kTerrain[] = R"HLSL(
 float3 SunDirection, SunColor, SunAmbience, ShadowFillColor; float LightingMultiplier;
 static float4 SpecularColor;
@@ -44,8 +46,10 @@ float3 PBR(VS_OUTPUT inV, float3 albedo, float3 n, float roughness, float waterD
 }
 )HLSL";
 
-  // Level ground, the eye looking towards the sun: x the sun's height and y the view's (degrees), z the shine of
-  // the ground's texture, w the map's.
+  /**
+   * Level ground, the eye looking towards the sun: x the sun's height and y the view's (degrees), z the shine of
+   * the ground's texture, w the map's.
+   */
   constexpr char kRun[] = R"HLSL(
 static const float4 Cases[6] = {
     float4(15, 25, 0, 0.31), float4(8, 8, 0, 0.31), float4(15, 25, 1, 0.31), float4(8, 8, 1, 0.31), float4(45, 45, 1, 0.31),
@@ -63,8 +67,10 @@ RWStructuredBuffer<float> Out : register(u0);
 }
 )HLSL";
 
-  // A pixel of ground two units wide whose normals stay as they are, lean together, lean apart, lean together seen from
-  // the other side of the screen, and lean together as far as they can; then the second one with the effect off.
+  /**
+   * A pixel of ground two units wide whose normals stay as they are, lean together, lean apart, lean together seen from
+   * the other side of the screen, and lean together as far as they can; then the second one with the effect off.
+   */
   constexpr char kCreaseRun[] = R"HLSL(
 static const float4 Cases[6] = {
     float4(0, 1, 1, 0), float4(-0.02, 1, 1, 0), float4(0.1, 1, 1, 0), float4(-0.02, -1, 1, 0), float4(-9, 1, 1, 0),
@@ -78,8 +84,10 @@ RWStructuredBuffer<float> Out : register(u0);
 }
 )HLSL";
 
-  // What `run` writes for its six cases: with kRun, what the highlight adds to the ground's own colour as a share of
-  // the sun's light; with kCreaseRun, the share of the sky's light that is left.
+  /**
+   * What `run` writes for its six cases: with kRun, what the highlight adds to the ground's own colour as a share of
+   * the sun's light; with kCreaseRun, the share of the sky's light that is left.
+   */
   [[nodiscard]] std::vector<float> RunCases(
     const std::string& terrain,
     const char* const run

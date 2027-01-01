@@ -3,6 +3,8 @@
 #include "moho/net/CClientManagerImpl.h"
 #include "moho/sim/EmbeddedSim.h"
 #include "moho/sim/SimDriver.h"
+#include "moho/sim/BeatAhead.h"
+#include "moho/particles/PackedParticles.h"
 #include "moho/sim/SimKeyframe.h"
 #include "moho/sim/SimSpeedTrace.h"
 #include "moho/sim/CWldSessionPrivate.h"
@@ -21,28 +23,38 @@
 #include "moho/render/UnitReadAhead.h"
 #include "scfa/gal/LongFrameLog.h"
 #include "scfa/gal/RenderProfiler.h"
+#include "platform/NumberText.h"
+#include "remote/client/InterpBuffer.h"
 
 namespace moho
 {
 
-  // Beat-scoped console toggles, defined in `moho/misc/RuntimeTuningGlobals.cpp`.
+  /**
+   * Beat-scoped console toggles, defined in `moho/misc/RuntimeTuningGlobals.cpp`.
+   */
   extern bool ren_FogOfWar;
   extern bool dbg_Metronome;
   extern bool wld_RunWithTheWind;
 
-  /// Lazily-bound engine-stat handles. `DoBeat` publishes how many units it
-  /// ticked; `SessionFrame` publishes how many beats the drain consumed.
+  /**
+   * Lazily-bound engine-stat handles. `DoBeat` publishes how many units it
+   * ticked; `SessionFrame` publishes how many beats the drain consumed.
+   */
   StatItem* sEngineStat_UserSync_SessionTick_NumTickers = nullptr;
   StatItem* sEngineStat_Sync_Count = nullptr;
 
-  /// Added in our engine implementation (wld_FrameClock): whether the current session has
-  /// shown a tick yet, and whether the app should start its frame-time window afresh
-  /// (`WLD_TakeFrameClockReset`). Main thread only.
+  /**
+   * Added in our engine implementation (wld_FrameClock): whether the current session has
+   * shown a tick yet, and whether the app should start its frame-time window afresh
+   * (`WLD_TakeFrameClockReset`). Main thread only.
+   */
   bool gSessionShowedTick = false;
   bool gFrameClockResetPending = false;
 
-  /// Added in our engine implementation: this client's ready message waits for the frame after
-  /// the one that built the game interface (WLD_DoPostInitializing). Main thread only.
+  /**
+   * Added in our engine implementation: this client's ready message waits for the frame after
+   * the one that built the game interface (WLD_DoPostInitializing). Main thread only.
+   */
   bool gReadyAfterFirstFrame = false;
 
   bool WLD_TakeFrameClockReset() noexcept
@@ -52,9 +64,11 @@ namespace moho
     return pending;
   }
   bool UI_SelectAnything = false;
-  // Added in our engine implementation (`ui_IconRecords`): counts applied sync beats on the
-  // user side, so the strategic-icon pass can tell that no entity changed since it last looked.
-  // Main thread only.
+  /**
+   * Added in our engine implementation (`ui_IconRecords`): counts applied sync beats on the
+   * user side, so the strategic-icon pass can tell that no entity changed since it last looked.
+   * Main thread only.
+   */
   std::uint64_t gUserSyncBeats = 0u;
   namespace
   {
@@ -189,6 +203,7 @@ namespace moho
     ourCmdSource = static_cast<std::int32_t>(sessionInfo.mSourceId);
     IsReplay = sessionInfo.mIsReplay;
     IsBeingRecorded = sessionInfo.mIsBeingRecorded;
+    ReplayWanted = sessionInfo.mReplayWanted;
     IsMultiplayer = sessionInfo.mIsMultiplayer;
     IsGameOver = 0;
 
@@ -355,11 +370,22 @@ namespace moho
       }
     }
 
+    // A loaded game brings the player's unit groups; the first beat, which has the units, hands them out
+    // (`ApplyPendingSaveData`).
+    if (sessionLaunchInfo != nullptr) {
+      if (const LaunchInfoLoad* const loaded = sessionLaunchInfo->GetLoad(); loaded != nullptr) {
+        mPendingSaveData = loaded->mLoadSessionData;
+      }
+    }
+
     gActiveWldSession = this;
+    gOnBeatSynced = &beat_ahead::Queued; // Added in our engine implementation (wld_BeatAhead)
   }
 
   CWldSession::~CWldSession()
   {
+    gOnBeatSynced = nullptr; // Added in our engine implementation (wld_BeatAhead)
+    beat_ahead::Clear();
     unit_read_ahead::Clear();   // Added in our engine implementation (ren_UnitReadAhead)
     SIMSPEEDTRACE_SessionEnd(); // Added in our engine implementation (/simspeedtrace, issue #779)
     // Added in our engine implementation (`ui_FactoryPreOrders`): the planned factories' units sit in this
@@ -522,12 +548,9 @@ namespace moho
   {
 
     /**
-     * Not a distinct binary function - every caller inlines the same
-     * `mCursorInfo.mUnitHover` weak-link decode. Promoted to a public accessor
-     * so callers outside this TU don't need their own copy.
+     * Engine test hook (`ui_TestHover`): an entity that stands in for the one under the cursor,
+     * so the hovered-unit paths can be exercised without moving the mouse.
      */
-    // Engine test hook (`ui_TestHover`): an entity that stands in for the one under the cursor,
-    // so the hovered-unit paths can be exercised without moving the mouse.
     WeakPtr<UserEntity> sTestHoveredEntity;
     bool sTestHoverActive = false;
 
@@ -549,7 +572,7 @@ namespace moho
       }
       UserEntity* first = nullptr;
       if (mode == "id") {
-        first = args.size() >= 3U ? session->LookupEntityId(std::atoi(args[2].c_str())) : nullptr;
+        first = args.size() >= 3U ? session->LookupEntityId(platform::ReadInt(args[2].c_str())) : nullptr;
       } else {
         for (UserEntity* const entity : session->mSelection) {
           first = entity;
@@ -1112,18 +1135,9 @@ namespace moho
     }
 
     /**
-     * Re-seats one raw shared-pointer lane onto the beat payload's owner. The
-     * raw pointer is copied unconditionally; the control block is only swapped
-     * when it actually changes, taking the new reference before dropping the
-     * old one so a self-assignment cannot free what it is about to keep.
-     *
-     * (Stranded note: the helper this documented is no longer in this file. The
-     * pruning cursor that sat under it, is now `WeakSet<UserEntity>::begin()`
-     * over `mOrphans`/`mVizUpdates`.)
+     * Added in our engine implementation: `wld_ParallelSync`, user-side. Apply each beat's
+     * unit/entity updates with their per-entity copies on CUserWorkerPool.
      */
-
-    /// Added in our engine implementation: `wld_ParallelSync`, user-side. Apply each beat's
-    /// unit/entity updates with their per-entity copies on CUserWorkerPool.
     bool wld_ParallelSync = true;
 
     TConVar<bool> gTConVar_wld_ParallelSync(
@@ -1134,8 +1148,10 @@ namespace moho
       &wld_ParallelSync
     );
 
-    /// Added in our engine implementation: the sync apply's main-thread walks load the next records'
-    /// entities ahead. Live.
+    /**
+     * Added in our engine implementation: the sync apply's main-thread walks load the next records'
+     * entities ahead. Live.
+     */
     bool wld_SyncPrefetch = true;
 
     TConVar<bool> gTConVar_wld_SyncPrefetch(
@@ -1146,8 +1162,10 @@ namespace moho
       &wld_SyncPrefetch
     );
 
-    /// Added in our engine implementation: units' beat ticks load the next units'
-    /// fields ahead. Live.
+    /**
+     * Added in our engine implementation: units' beat ticks load the next units'
+     * fields ahead. Live.
+     */
     bool wld_TickPrefetch = true;
 
     TConVar<bool> gTConVar_wld_TickPrefetch(
@@ -1157,8 +1175,10 @@ namespace moho
       &wld_TickPrefetch
     );
 
-    /// Added in our engine implementation: what prepares the parallel part of `wld_ParallelSync` runs on
-    /// the workers too. Live.
+    /**
+     * Added in our engine implementation: what prepares the parallel part of `wld_ParallelSync` runs on
+     * the workers too. Live.
+     */
     bool wld_ParallelSyncPrep = true;
 
     TConVar<bool> gTConVar_wld_ParallelSyncPrep(
@@ -1169,7 +1189,9 @@ namespace moho
       &wld_ParallelSyncPrep
     );
 
-    // Below this many updates a beat applies serially; chunk size for the parallel part.
+    /**
+     * Below this many updates a beat applies serially; chunk size for the parallel part.
+     */
     constexpr std::size_t kParallelSyncMinUpdates = 256u;
     constexpr std::size_t kParallelSyncGrain = 64u;
 
@@ -1180,8 +1202,10 @@ namespace moho
       return wld_ParallelSync && count >= kParallelSyncMinUpdates && CUserWorkerPool::ConfiguredWorkerCount() != 0u;
     }
 
-    /// Added in our engine implementation (`wld_ParallelSyncPrep`): whether `targets` holds a null or
-    /// the same entity twice.
+    /**
+     * Added in our engine implementation (`wld_ParallelSyncPrep`): whether `targets` holds a null or
+     * the same entity twice.
+     */
     [[nodiscard]] bool HasNullOrRepeat(
       const std::vector<UserEntity*>& targets
     )
@@ -1235,7 +1259,9 @@ namespace moho
         std::adjacent_find(sorted.begin(), sorted.end()) == sorted.end();
     }
 
-    /** Added in our engine implementation (`wld_ParallelSync`): one packet loop applied in segments. */
+    /**
+     * Added in our engine implementation (`wld_ParallelSync`): one packet loop applied in segments.
+     */
     template <class IsBarrier, class IsLocal, class ApplyLocal, class Finish, class ApplyWhole, class Ahead>
     void ApplyPacketInSegments(
       const std::size_t count,
@@ -1308,8 +1334,10 @@ namespace moho
       }
     }
 
-    /// Added in our engine implementation (`wld_ParallelSync`): `DoBeat`'s unit-update loop. False:
-    /// run the serial loop.
+    /**
+     * Added in our engine implementation (`wld_ParallelSync`): `DoBeat`'s unit-update loop. False:
+     * run the serial loop.
+     */
     [[nodiscard]] bool ApplyUnitUpdatesParallel(
       CWldSession& session,
       const fa::vector<SUnitVariableUpdateEntry>& updates
@@ -1351,8 +1379,10 @@ namespace moho
       return true;
     }
 
-    /// Added in our engine implementation (`wld_ParallelSync`): `DoBeat`'s entity-update loop. False:
-    /// run the serial loop.
+    /**
+     * Added in our engine implementation (`wld_ParallelSync`): `DoBeat`'s entity-update loop. False:
+     * run the serial loop.
+     */
     [[nodiscard]] bool ApplyEntityUpdatesParallel(
       CWldSession& session,
       const fa::vector<SEntityVariableUpdateEntry>& updates
@@ -1389,8 +1419,10 @@ namespace moho
       return true;
     }
 
-    /// Added in our engine implementation (issue #793): an update for an id the session does not hold (or holds as
-    /// another kind) is skipped. A game server's view sent one; the first few are logged with what the id was.
+    /**
+     * Added in our engine implementation (issue #793): an update for an id the session does not hold (or holds as
+     * another kind) is skipped. A game server's view sent one; the first few are logged with what the id was.
+     */
     void NoteUnknownUpdate(
       const CWldSession& session,
       const char* const kind,
@@ -1498,6 +1530,7 @@ namespace moho
     USER_GetSound()->StopAllSounds();
     USER_GetSound()->SetListenerArmy(nullptr);
     sWorldParticles.ClearRenderBuckets();
+    beat_ahead::Clear(); // Added in our engine implementation (wld_BeatAhead)
     gFormationPreviews.clear();
 
     DeleteEntitiesAndOrders();
@@ -1555,9 +1588,10 @@ namespace moho
       SetSelection(WeakSet<UserEntity>());
     }
 
+    std::shared_ptr<const PackedParticles> packed;
     {
       const scfa::gal::CpuProfileScope profileEffects("BeatEffects");
-      ApplyBeatEffects(beat, worldCamera, terrainRes);
+      packed = ApplyBeatEffects(beat, worldCamera, terrainRes);
     }
 
     ApplyBeatArmies(beat);
@@ -1696,11 +1730,17 @@ namespace moho
     if (dbg_Metronome && USER_GetSound() != nullptr) {
       USER_GetSound()->Play(fa::string("Tick", 4u), fa::string("TestBank", 8u));
     }
+
+    if (wld_BeatAhead) { // Added in our engine implementation
+      beat_ahead::GiveBack(std::unique_ptr<SSyncData>(syncData.release()), std::move(packed));
+    }
   }
 
-  // Part of DoBeat. Sounds, particles, decals, camera shakes, waves and
-  // playable-area changes.
-  void CWldSession::ApplyBeatEffects(
+  /**
+   * Part of DoBeat. Sounds, particles, decals, camera shakes, waves and
+   * playable-area changes.
+   */
+  std::shared_ptr<const PackedParticles> CWldSession::ApplyBeatEffects(
     const SSyncData& beat,
     CameraImpl* const worldCamera,
     IWldTerrainRes* const terrainRes
@@ -1711,20 +1751,29 @@ namespace moho
     if (beat.mAdvanced) {
       sWorldParticles.AdvancementBeat();
     }
+    std::shared_ptr<const PackedParticles> packed;
     if (beat.mParticleBuffer) {
+      const auto batch = std::static_pointer_cast<const SParticleBuffer>(beat.mParticleBuffer);
+      // Added in our engine implementation (wld_BeatAhead): sorted and packed by its own thread.
+      if (wld_BeatAhead) {
+        packed = beat_ahead::Take(batch);
+      } else {
+        beat_ahead::Clear();
+      }
       // Added in our engine implementation (ren_DynamicLights): the beat's light sources, stamped with the beat's game
       // tick (the clock the particle shader and DynamicLights::Render age by; the beat count runs on through pauses).
-      DynamicLights::Get().AddParticles(
-        *static_cast<const SParticleBuffer*>(beat.mParticleBuffer.get()), beat.mCurTick
-      );
-      sWorldParticles.AddParticlesOverFrames(std::static_pointer_cast<const SParticleBuffer>(beat.mParticleBuffer));
+      DynamicLights::Get().AddParticles(*batch, beat.mCurTick, packed.get());
+      if (packed != nullptr) {
+        sWorldParticles.AddPackedParticles(*batch, packed);
+      } else {
+        sWorldParticles.AddParticlesOverFrames(batch);
+      }
       // Dynamic Lights (docs/graphics/DYNAMIC_LIGHTS.md), render only: the irradiance field's own feed of the same
       // beat. While it is on, the screen-space effect lights above neither collect nor draw (DynamicLights::IsActive),
       // so the two never run together.
-      lights::FeedParticleBuffer(*static_cast<const SParticleBuffer*>(beat.mParticleBuffer.get()), beat.mCurTick);
+      lights::FeedParticleBuffer(*batch, beat.mCurTick, packed.get());
       // The map environment (docs/modding/MAP_ENVIRONMENT.md), render only: what the sim's scripts ask as of this beat.
-      const auto& effects = *static_cast<const SParticleBuffer*>(beat.mParticleBuffer.get());
-      for (const SWorldEnvironment& asked : effects.mEnvironment) {
+      for (const SWorldEnvironment& asked : batch->mEnvironment) {
         Environment::Get().TakeSimSpec(asked.spec, asked.serial);
       }
     }
@@ -1758,10 +1807,13 @@ namespace moho
     // `NotifyMapChange` for each in order (IWldTerrainRes::NotifyMapChanges); SCMP_021's first beat
     // carries 3584.
     terrainRes->NotifyMapChanges(beat.mPlayableRectUpdates.begin(), beat.mPlayableRectUpdates.size());
+    return packed;
   }
 
-  // Part of DoBeat. A new army grid means new armies; each lands in its own index slot, and the listener is re-seated
-  // afterwards because the focus army may now exist.
+  /**
+   * Part of DoBeat. A new army grid means new armies; each lands in its own index slot, and the listener is re-seated
+   * afterwards because the focus army may now exist.
+   */
   void CWldSession::ApplyBeatArmies(
     const SSyncData& beat
   )
@@ -1784,7 +1836,9 @@ namespace moho
     }
   }
 
-  // Part of DoBeat. New entities, then new units.
+  /**
+   * Part of DoBeat. New entities, then new units.
+   */
   void CWldSession::CreateBeatEntities(
     const SSyncData& beat
   )
@@ -1798,7 +1852,9 @@ namespace moho
     }
   }
 
-  // Part of DoBeat. A helper for every command the sim published this beat.
+  /**
+   * Part of DoBeat. A helper for every command the sim published this beat.
+   */
   void CWldSession::PublishBeatCommandDescriptors(
     const SSyncData& beat
   )
@@ -1817,8 +1873,10 @@ namespace moho
     }
   }
 
-  // Part of DoBeat. Unit and entity updates, erases, poses and deletes, in that
-  // order.
+  /**
+   * Part of DoBeat. Unit and entity updates, erases, poses and deletes, in that
+   * order.
+   */
   void CWldSession::UpdateBeatEntities(
     const SSyncData& beat
   )
@@ -1892,7 +1950,9 @@ namespace moho
     }
   }
 
-  // Part of DoBeat. Command variable data, then removed and released commands.
+  /**
+   * Part of DoBeat. Command variable data, then removed and released commands.
+   */
   void CWldSession::ApplyBeatCommandPackets(
     const SSyncData& beat
   )
@@ -1919,8 +1979,10 @@ namespace moho
     DeleteCommandIssueHelpers(*mCommandManager, beat.mPendingReleasedCommandIds);
   }
 
-  // Part of DoBeat. Hand the sim's Lua payload to the UI: last beat's table becomes `PreviousSync`, this beat's stream
-  // becomes `Sync`, then `OnSync()` runs.
+  /**
+   * Part of DoBeat. Hand the sim's Lua payload to the UI: last beat's table becomes `PreviousSync`, this beat's stream
+   * becomes `Sync`, then `OnSync()` runs.
+   */
   void CWldSession::HandSyncToUi(
     const SSyncData& beat
   )
@@ -1940,8 +2002,10 @@ namespace moho
     SIM_AddRestoredUiData(currentSync, mState, IsReplay != 0); // Added in our engine implementation (replay keyframes)
   }
 
-  // Part of DoBeat.
-  // Desyncs the sim found this beat: reported to FAF and shown, unless the orders were altered.
+  /**
+   * Part of DoBeat.
+   * Desyncs the sim found this beat: reported to FAF and shown, unless the orders were altered.
+   */
   void CWldSession::ReportBeatDesyncs(
     const SSyncData& beat
   )
@@ -1994,14 +2058,17 @@ namespace moho
     }
   }
 
-  // Part of DoBeat. Added in our engine implementation (issue #218), test only: `/exitattick N` quits the app at game
-  // tick N the way /exitongameover does.
+  /**
+   * Part of DoBeat. Added in our engine implementation (issue #218), test only: `/exitattick N` quits the app at game
+   * tick N the way /exitongameover does.
+   */
   void CWldSession::ExitAtTickIfAsked()
   {
     static int sExitAtTick = -2;
     if (sExitAtTick == -2) {
       fa::vector<fa::string> args;
-      sExitAtTick = CFG_GetArgOption("/exitattick", 1u, &args) && !args.empty() ? std::atoi(args[0].c_str()) : -1;
+      sExitAtTick =
+        CFG_GetArgOption("/exitattick", 1u, &args) && !args.empty() ? platform::ReadInt(args[0].c_str()) : -1;
     }
     if (sExitAtTick >= 0 && static_cast<int>(mGameTick) >= sExitAtTick) {
       sExitAtTick = -1;
@@ -2010,8 +2077,10 @@ namespace moho
     }
   }
 
-  // Part of DoBeat. Every registered unit gets its beat. The stat is what the profiler reads as "how much work is one
-  // beat", so it is published even for an empty list.
+  /**
+   * Part of DoBeat. Every registered unit gets its beat. The stat is what the profiler reads as "how much work is one
+   * beat", so it is published even for an empty list.
+   */
   void CWldSession::TickBeatUnits(
     const std::int32_t takenCookie
   )
@@ -2054,8 +2123,10 @@ namespace moho
     }
   }
 
-  // Part of DoBeat. Both weak-set drains prune as they go. The orphan walk steps the cursor before it calls out,
-  // because `OrphanUpdate` can unlink the entity it was just handed; the visibility walk steps after.
+  /**
+   * Part of DoBeat. Both weak-set drains prune as they go. The orphan walk steps the cursor before it calls out,
+   * because `OrphanUpdate` can unlink the entity it was just handed; the visibility walk steps after.
+   */
   void CWldSession::UpdateOrphansAndVisibility()
   {
     for (auto orphan = mOrphans.begin(); orphan != mOrphans.end();) {
@@ -2100,6 +2171,13 @@ namespace moho
 
     const std::int32_t tickAtFrameStart = mGameTick;
     const std::int32_t targetTick = mGameTick + fa::FloorToIntX87(mTimeSinceLastTick);
+    // Added in our engine implementation: a game that plays from views and fell far behind the ones it holds (a long
+    // frame, a burst after a cut) takes those beats now, for a part of each frame, instead of staying that far behind.
+    // The driver counts what is left after each beat: a beat of a pause is one of them and no tick.
+    constexpr std::chrono::milliseconds kCatchUpFrameBudget{20};
+    // GUARDED(sim-parity):
+    // https://github.com/Draiget/scfa-re/blob/master/docs/platforms/system/time.md#clock-of-the-engine
+    const auto drainStart = std::chrono::steady_clock::now();
 
     // Added in our engine implementation (issue #275): a client catching up
     // shows nothing worth waiting for, and its driver needs the queue to have
@@ -2127,15 +2205,30 @@ namespace moho
       REPLAY_AfterFastForwardFrame(*this, beatsApplied);
     } else
       for (; beatsApplied < 100 && !WLD_IsReplaySimSwapping(); ++beatsApplied) {
+#if SCFA_SERVER_MODE
+        const bool catchingUp = scfa::remote::client::SessionCatchUpBeats() > 0;
+#else
+        constexpr bool catchingUp = false;
+#endif
         if (mReplayIsPaused) {
           // A paused replay still applies beats until it lands on a tick.
           if (mLastBeatWasTick != 0) {
             break;
           }
-        } else if (mGameTick >= targetTick && !wld_RunWithTheWind && !rejoinCatchingUp) {
+        } else if (mGameTick >= targetTick && !catchingUp && !wld_RunWithTheWind && !rejoinCatchingUp) {
           break;
         }
 
+        if (catchingUp) {
+          // Issue #717: those beats are the long frame's time, so the clock doesn't make up for it again in the next
+          // frames, whose mean frame it would still be in. Both together ran past the newest view.
+          gFrameClockResetPending = true;
+          // GUARDED(sim-parity):
+          // https://github.com/Draiget/scfa-re/blob/master/docs/platforms/system/time.md#clock-of-the-engine
+          if (beatsApplied > 0 && std::chrono::steady_clock::now() - drainStart >= kCatchUpFrameBudget) {
+            break;
+          }
+        }
         if (!simDriver->HasSyncData()) {
           break;
         }

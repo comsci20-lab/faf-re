@@ -32,8 +32,10 @@ namespace
   class WorkerOrder : public testing::Test
   {
   protected:
-    /// The first line makes the log. Made on a worker, ThreadSanitizer reports it: it cannot see std::call_once, which
-    /// is in the C++ library.
+    /**
+     * The first line makes the log. Made on a worker, ThreadSanitizer reports it: it cannot see std::call_once, which
+     * is in the C++ library.
+     */
     static void SetUpTestSuite()
     {
       scfa::Logf("worker order tests\n");
@@ -58,7 +60,9 @@ namespace
     }
   };
 
-  /// What one dispatch did: the pieces in the order they ran, how often each item ran, and on how many other threads.
+  /**
+   * What one dispatch did: the pieces in the order they ran, how often each item ran, and on how many other threads.
+   */
   struct SSeen
   {
     std::vector<std::size_t> pieces;
@@ -101,7 +105,9 @@ namespace
     return seen.pieces;
   }
 
-  /// A phase that breaks the contract: each item mixes into one value they all share.
+  /**
+   * A phase that breaks the contract: each item mixes into one value they all share.
+   */
   [[nodiscard]] std::uint64_t OrderDependent()
   {
     std::uint64_t mixed = 1u;
@@ -113,7 +119,9 @@ namespace
     return mixed;
   }
 
-  /// The same work by the contract: each item writes its own slot, the caller mixes them in item order.
+  /**
+   * The same work by the contract: each item writes its own slot, the caller mixes them in item order.
+   */
   [[nodiscard]] std::uint64_t OrderFree()
   {
     std::vector<std::uint64_t> own(kItems);
@@ -314,6 +322,30 @@ TEST_F(
     }
   }
   EXPECT_EQ(late.order, expected); // each once, the dropped one never
+}
+
+TEST_F(
+  WorkerOrder,
+  AJobInAnotherPhasesGroupCountsForItsOwnPhase
+)
+{
+  moho::CSimJobStream& stream = moho::CSimJobStream::Get();
+  SStreamRun first(2, 40);
+  first.Queue();
+  int ran = 0;
+  for (int job = 0; job < 20; ++job) {
+    (void)stream.Enqueue([](void* const context) {
+      ++*static_cast<int*>(context);
+    }, &ran);
+  }
+  stream.FinishAll();
+  stream.Close();
+  EXPECT_EQ(ran, 20);
+  const std::string report = moho::worker_order::Report();
+  const std::string line = report.substr(report.find_last_of('\n') + 1u);
+  EXPECT_NE(line.find("several=0 reordered=0 (in a run 0, early 0, late 0) single=0 pieces=0 moved="), line.npos)
+    << report;
+  EXPECT_EQ(line.find("NOT COVERED"), line.npos) << report;
 }
 
 TEST_F(

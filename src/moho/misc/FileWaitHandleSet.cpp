@@ -35,7 +35,7 @@
 #include "moho/console/CConCommand.h"
 #include "legacy/thread/Mutex.h"
 #include "platform/PlatformDefines.h"
-#if SCFA_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX // system/files-and-paths#text-of-a-path
 #include "platform/posix/NativePath.h"
 #endif
 
@@ -46,7 +46,9 @@ namespace moho
 
 namespace
 {
-  // Stored by every thread that asks for the set (FILE_EnsureWaitHandleSet), always the same address.
+  /**
+   * Stored by every thread that asks for the set (FILE_EnsureWaitHandleSet), always the same address.
+   */
   std::atomic<moho::FWaitHandleSet*> sPFWaitHandleSet{nullptr};
 
   [[nodiscard]] moho::FWaitHandleSet* WaitHandles() noexcept
@@ -54,8 +56,10 @@ namespace
     return sPFWaitHandleSet.load(std::memory_order_relaxed);
   }
 
-  // Added in our engine implementation (`DISK_SetAccessTrace`): the trace file, and the
-  // lock that keeps the loader, sim and main threads' lines whole.
+  /**
+   * Added in our engine implementation (`DISK_SetAccessTrace`): the trace file, and the
+   * lock that keeps the loader, sim and main threads' lines whole.
+   */
   std::atomic<std::FILE*> sAccessTrace{nullptr};
   std::mutex sAccessTraceLock;
 
@@ -94,7 +98,9 @@ namespace
     delete value;
   }
 
-  /** Deletes a thread's error string, when the thread ends or the slot is released. */
+  /**
+   * Deletes a thread's error string, when the thread ends or the slot is released.
+   */
   struct DiskThreadStateStringDeleter
   {
     static void operator()(
@@ -150,64 +156,7 @@ namespace
     return LuaPlus::LuaStackObject(state, lua_gettop(state->m_state));
   }
 
-  /**
-   * Allocates raw storage for one-or-more zip-entry map nodes with overflow
-   * guard semantics.
-   */
   [[maybe_unused]]
-  /**
-   * Allocates raw storage for one-or-more file-info map nodes with overflow
-   * guard semantics.
-   */
-  /**
-   * Allocates raw storage for one file-info map node.
-   */
-  /**
-   * Returns the first zip-entry node whose key is not less than the canonical
-   * path.
-   */
-  /**
-   * Finds one exact canonical-path match in the zip-entry map and returns the
-   * map head sentinel when not found.
-   */
-  /**
-   * Returns the first file-info node whose key is not less than the canonical
-   * path.
-   */
-  /**
-   * Finds one exact canonical-path match in the file-info map and returns the
-   * map head sentinel when not found.
-   */
-  /**
-   * Allocates and initializes one file-info map node for insertion.
-   */
-  /**
-   * Allocates and initializes one file-info map head/sentinel node.
-   */
-  /**
-   * Returns the left-most descendant from one file-info tree node.
-   */
-  /**
-   * Returns the right-most descendant from one file-info tree node.
-   */
-  /**
-   * Moves one file-info iterator node to its in-order successor.
-   */
-  /**
-   * Moves one file-info iterator node to its in-order predecessor.
-   */
-  /**
-   * Returns the first file-info node whose key is greater than the canonical
-   * path.
-   */
-  /**
-   * Finds or creates one file-info cache record for the canonical path and
-   * returns a typed reference to the value payload.
-   */
-  /**
-   * Removes file-info cache nodes for one canonical key and returns the number
-   * of erased nodes.
-   */
   [[nodiscard]]
   bool HasWriteTime(
     const moho::SDiskFileInfo& info
@@ -401,22 +350,6 @@ namespace
   }
 
   /**
-   * Moves one zip-map iterator node to its in-order predecessor.
-   */
-  /**
-   * Advances one zip-map node iterator to its in-order successor.
-   */
-  /**
-   * Allocates and initializes one zip-entry map node for insertion.
-   */
-  /**
-   * Allocates and initializes one zip-entry map head/sentinel node.
-   */
-  /**
-   * Erases one half-open zip-map iterator range `[first, last)` and returns
-   * the first iterator not erased.
-   */
-  /**
    * Every entry the given archive contributed to the mounted-file index. The map is keyed on the path, not on the
    * handle, so unmounting scans it, over and over, until the walk comes back empty.
    */
@@ -448,18 +381,22 @@ namespace
     return nullptr;
   }
 
-  // Added in our engine implementation (the launcher's game-file update without a restart): the file each mounted
-  // archive was opened from, by size and write time, so a mount of the same path after the file was replaced on
-  // disk opens the new one instead of handing back the old archive. Read and written under the wait-handle set's
-  // exclusive lock.
+  /**
+   * Added in our engine implementation (the launcher's game-file update without a restart): the file each mounted
+   * archive was opened from, by size and write time, so a mount of the same path after the file was replaced on
+   * disk opens the new one instead of handing back the old archive. Read and written under the wait-handle set's
+   * exclusive lock.
+   */
   struct ArchiveStamp
   {
     std::uintmax_t size = 0;
     std::filesystem::file_time_type time{};
   };
 
-  // Only found and erased by key, never walked: the map's order reaches nothing (mounting is outside the sim). Never
-  // destroyed: the wait-handle set is made before it.
+  /**
+   * Only found and erased by key, never walked: the map's order reaches nothing (mounting is outside the sim). Never
+   * destroyed: the wait-handle set is made before it.
+   */
   std::unordered_map<const moho::SFileWaitHandle*, ArchiveStamp>& ArchiveStamps()
   {
     static auto* const stamps = new std::unordered_map<const moho::SFileWaitHandle*, ArchiveStamp>();
@@ -471,7 +408,7 @@ namespace
     const fa::string& canonicalPath
   )
   {
-#if SCFA_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX // system/files-and-paths#text-of-a-path
     // The canonical path is the engine's form (`\users\...\lua.nx2`), which only the Win32 file calls convert here
     // (CZipFile opens the archive through CreateFileW).
     const std::filesystem::path path(platform::posix::NativePath(canonicalPath.c_str()));
@@ -491,7 +428,9 @@ namespace
     return stamp;
   }
 
-  /** Whether the file at the archive's path is no longer the one it was opened from (renamed aside, replaced). */
+  /**
+   * Whether the file at the archive's path is no longer the one it was opened from (renamed aside, replaced).
+   */
   [[nodiscard]]
   bool ReplacedOnDisk(
     const moho::SFileWaitHandle* const handle,

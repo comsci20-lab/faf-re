@@ -27,7 +27,9 @@ namespace scfa::remote::wire
       return static_cast<std::int32_t>(value >> 1) ^ -static_cast<std::int32_t>(value & 1u);
     }
 
-    /** `value * steps` rounded, clamped to a range a zigzag varuint holds (and NaN to 0). */
+    /**
+     * `value * steps` rounded, clamped to a range a zigzag varuint holds (and NaN to 0).
+     */
     [[nodiscard]] std::int32_t Quantize(
       const float value,
       const float steps
@@ -71,7 +73,9 @@ namespace scfa::remote::wire
       bone.skipInterp = in.ReadBool();
       return in.Ok();
     }
-    /** Plan WP8.5: a unit's playback after its bones (PoseLane.h); false on a malformed one. */
+    /**
+     * Plan WP8.5: a unit's playback after its bones (PoseLane.h); false on a malformed one.
+     */
     [[nodiscard]] bool WritePlayback(
       const SUnitPose& unit,
       BitWriter& out,

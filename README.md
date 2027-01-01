@@ -100,7 +100,7 @@ Real games from the FAF replay vault (stock and community maps, 1–12 human pla
 | 17/11/2026, nightly set | 3840 | master `816c37942` | 2,575 | **2,572 (99.88 %)** | **0** | 2 |
 
 - **Live game splits count as passes.** In 22 games of the 3841 run, and 6 sample and 18 nightly games on 3840, the live players themselves recorded different checksums at one beat. The engine matches one side; no build can match both.
-- **Five more replays are not counted.** The live players recorded another checksum, and the original `ForgedAlliance.exe` of that game version gives ours: 28139736, 28223942, 28227690 and 28234273 on 3841, 28002823 on 3840. In 28139736 the original gives either one, depending on how long the path of the maps folder is.
+- **Six more replays are not counted.** The live players recorded another checksum, and the original `ForgedAlliance.exe` of that game version gives ours: 28139736, 28223942, 28227690, 28234273 and 28240194 on 3841, 28002823 on 3840. In 28139736 the original gives either one, depending on how long the path of the maps folder is.
 - **Fixed since the 3841 run:** the crash in 28221238 (`43d206fda`).
 - **Open on 3840:** the crashes in 27990940 (both runs) and 28044601 (nightly).
 - **Left out:** replays with sim mods or for another game version (1,138 on 3841; 287 in the sample and 1,368 in the nightly on 3840), and replays the run had no time for (1,503; 10 and 1,057).
@@ -133,15 +133,15 @@ The game starts into its own launcher. It signs in to FAF, lists FAF's games nex
 
 #### Sizing the menus and the game interface
 
-In the launcher's **Options**, **Menu Settings** holds the two pre-game sizes and **Interface** the in-game UI scale (FAF's classic options dialog keeps all three under **Interface**). To make player names and chat easier to read, increase **Pre-game text size** and click **Apply**. Choose **Match menu scale** to make text follow the size of the controls again.
+In the launcher's **Options**, **Menu Settings** holds the two pre-game sizes and **Interface** the size in matches, **Interface size** (FAF's classic options dialog keeps all three under **Interface**). To make player names and chat easier to read, increase **Pre-game text size** and click **Apply**. Choose **Match menu size** to make text follow the size of the controls again.
 
 | Setting | What it changes |
 |---|---|
-| **Pre-game menu scale** | The game browser, lobby and other menus. Existing profiles start with their saved UI scale. |
-| **Pre-game text size** | Text in those menus. Percentages use the original font size. To fit the rows, text is capped at 1.5 times the active menu scale. |
-| **In-game UI scale** | The HUD in matches and replays. **Match in-game UI to display scale** lets this setting follow the monitor. |
+| **Pre-game menu size** | The game browser, lobby and other menus. Existing profiles start with their saved interface size. |
+| **Pre-game text size** | Text in those menus. Percentages use the original font size. To fit the rows, text is capped at 1.5 times the active menu size. |
+| **Interface size** | The HUD in matches and replays. **Interface size follows the display** takes it from the monitor. |
 
-For example, set the menu to **125%**, text to **150%** and the in-game UI to **100%**. A 14-point label then uses 21 points in the lobby and 14 points in a match. Applying a menu size change during a background battle ends that battle and returns you to Options.
+For example, set the menu to **125%**, text to **150%** and the interface to **100%**. A 14-point label then uses 21 points in the lobby and 14 points in a match. Applying a menu size change during a background battle ends that battle and returns you to Options.
 
 ### Map editor
 
@@ -180,7 +180,7 @@ You need your own copy of Forged Alliance (Steam or GOG) and a FAF account. FAF'
 ### Windows
 
 1. **Download** `scfa-re-setup.exe` from the [latest release](https://github.com/Draiget/scfa-re/releases/latest). Setup isn't code-signed, so Windows may say it "protected your PC": choose **More info**, then **Run anyway**. Its SHA-256 is in the release's `SHA256SUMS.txt`.
-2. **Run it.** It finds Forged Alliance (FAF's `fa_path.lua`, Steam, GOG, or `--fa-dir <folder>`) and checks that there's room and that the game isn't running.
+2. **Run it.** It finds Forged Alliance (FAF's `fa_path.lua`, Steam, GOG, or `--fa-dir <folder>`) and checks that there's room and that the game isn't running. When the game isn't on the computer, setup offers to [download it from Steam](#forged-alliance-from-steam).
 3. **Sign in to FAF** when it asks: it shows a code and opens FAF's page in your browser. Setup then downloads FAF's latest game files into FAF's usual folder (`C:\ProgramData\FAForever`), each checked against FAF's MD5, and keeps the sign-in for the game, so you sign in once. When FAF's client already put the files there, this step is skipped.
 4. **Play.** Setup downloads the engine, checks it against the release's SHA-256 list, installs it and adds a shortcut.
 5. **From FAF's own client too, if you like.** Setup asks whether that client should start this engine for FAF, FAF Beta and FAF Develop games and replays. Close the client first. Other featured mods still start FAF's game ([how it works](docs/network/LEGACY_GPGNET.md#getting-fafs-client-to-start-this-engine)).
@@ -203,6 +203,15 @@ Every Mac with an Apple processor (M1 or later), with macOS from the row `MACOS 
 3. **Open it.** When the release's notes say that Apple has not checked the app, macOS asks for your word once: [Opening it the first time](docs/playing/MACOS.md#opening-it-the-first-time).
 4. **Sign in to FAF** when it asks, as on Windows. The app finds Forged Alliance's files or asks for their folder: [Getting the game files](docs/playing/MACOS.md#getting-the-game-files).
 
+### Forged Alliance from Steam
+
+If you own Forged Alliance on Steam but it isn't installed, `scfa-re-setup --steam` downloads it (about 8.5 GB). Steam's own program isn't needed, so this also works on a Mac, where Steam doesn't install the game.
+
+- **Sign in** by scanning a QR code with Steam's phone app, or with your account's name, password and Steam Guard code. The sign-in goes only to Steam and isn't saved.
+- **The game** goes into a folder you choose, or `--fa-dir <folder>`. Only the parts the engine reads are downloaded.
+- **An interrupted download** goes on from where it stopped when you run the same command again. On a finished game, the command checks every file and repairs damaged ones. In a copy that setup didn't download (`--fa-dir`), it asks first, as it replaces every file that differs from Steam's.
+- **Language:** `--steam-language german` (or french, spanish, italian, russian, polish, czech, tchinese) adds that language's texts, and its speech where the game has it.
+
 ### Staying up to date
 
 A new release downloads while you're in the launcher and installs when you close the game, or at once with Restart now (Options, "Update automatically"). FAF's game updates download after you sign in and go into place without a restart. The launcher's top bar shows what is downloading and how far it is. An interrupted download waits and goes on from where it stopped.
@@ -212,7 +221,7 @@ A new release downloads while you're in the launcher and installs when you close
 <details>
 <summary><b>Install by hand</b></summary>
 
-- **Windows x64:** unzip `scfa-engine-<version>-x64.zip` into `C:\ProgramData\FAForever\bin_x64` (create the folder; it sits next to FAF's `bin` folder) and start it from there. The engine's own Lua, effects and interface textures are inside the exe; a `scfa` folder or `scfa-ui.nx2` an older package left there is no longer used and can be deleted:
+- **Windows x64:** unzip `scfa-engine-<version>-x64.zip` into `C:\ProgramData\FAForever\bin_x64` (create the folder; it sits next to FAF's `bin` folder) and start it from there. The engine's own Lua, effects and interface files are inside the exe; a `scfa` folder or `scfa-ui.nx2` an older package left there is no longer used and can be deleted:
 
   ```
   main_x64.exe /init init_faf.lua /nobugreport /log C:\ProgramData\FAForever\logs\main_x64.log
@@ -226,7 +235,7 @@ Each package carries an `INSTALL.txt` with the steps.
 
 </details>
 
-If the game crashes, it writes `scfa_crash_<date>.txt` next to the exe, beside the log from `/log`.
+If the game crashes, it writes `scfa_crash_<date>.txt` next to the exe, beside the log from `/log`. If its window stops responding for 10 seconds in a match on Windows, it writes `scfa_freeze_<date>.txt` there, with what every thread was doing.
 
 To report a problem in a FAF Develop game, fill in the [FAF Develop report](https://github.com/Draiget/scfa-re/issues/new?template=faf-develop.yml).
 
@@ -287,6 +296,7 @@ Run the command in a terminal, from the checkout; on Windows write `scfa`. Or do
 | `scfa test races` | finds data races between threads in what the tests run | [macOS](launch/macos/test-races.command), [Linux](launch/linux/test-races.sh), [Windows](launch/windows/test-races.cmd) |
 | `scfa test dev replays`, `scfa test release replays`, `scfa test debug replays` | plays recorded games and compares every beat's checksum with the players'. Run it after a change to the simulation, a container, the network code or the replay code; it needs a network and the game's files | dev: [macOS](launch/macos/test-dev-replays.command), [Linux](launch/linux/test-dev-replays.sh), [Windows](launch/windows/test-dev-replays.cmd); release: [macOS](launch/macos/test-release-replays.command), [Linux](launch/linux/test-release-replays.sh), [Windows](launch/windows/test-release-replays.cmd); debug: [macOS](launch/macos/test-debug-replays.command), [Linux](launch/linux/test-debug-replays.sh), [Windows](launch/windows/test-debug-replays.cmd) |
 | `scfa test release scripts` | looks for faults in scripts, Python and workflows | only in a terminal |
+| `scfa test shipped` | runs the tests on the very code that people download; with `--target windows-x86` on Windows on the 32-bit game | [macOS](launch/macos/test-shipped.command), [Linux](launch/linux/test-shipped.sh), [Windows](launch/windows/test-shipped.cmd) |
 | `scfa test coverage` | runs every test and shows which lines of `src/` they reach | [macOS](launch/macos/test-coverage.command), [Linux](launch/linux/test-coverage.sh), [Windows](launch/windows/test-coverage.cmd) |
 | **Make it faster** | | |
 | `scfa perf` | starts the game as `play` does and lists the functions it spent its time in | [macOS](launch/macos/perf.command), [Linux](launch/linux/perf.sh), [Windows](launch/windows/perf.cmd) |
@@ -305,7 +315,7 @@ Run the command in a terminal, from the checkout; on Windows write `scfa`. Or do
 - [docs/development/BUILDING.md](docs/development/BUILDING.md) says which command to use for what, which settings of a build you may change, and which nobody may.
 - [docs/development/COMMANDS.md](docs/development/COMMANDS.md) says why the commands and their cache are as they are, and what a change of them needs.
 - **For scripts and AI agents** the output is short: when it does not go to a terminal, a long step prints one line at its start and one at its end, and after a failure the errors and the failed tests. The whole output is in `tmp/logs/`. `--quiet` and `--verbose`, right after the command, choose the form.
-- **All your checkouts on one computer share one cache**, worktrees too: downloads, compiled code, what the linker compiled, on macOS and Linux also the pictures, and on macOS FFmpeg and the shader compiler. The first build fills it; another checkout then needs no network, and it compiles only what the cache lacks. `health` shows where it is and what it takes; [Shared cache](docs/reference/SWITCHES.md#shared-cache) says how to move it or to switch it off.
+- **All your checkouts on one computer share one cache**, worktrees too: downloads, compiled code, what the linker compiled, on macOS and Linux also the pictures, and on macOS and for Android FFmpeg and the shader compiler. The first build fills it; another checkout then needs no network, and it compiles only what the cache lacks. `health` shows where it is and what it takes; [Shared cache](docs/reference/SWITCHES.md#shared-cache) says how to move it or to switch it off.
 - **A further worktree,** for a second branch beside the first, needs no download and no submodule step by hand:
 
   ```
@@ -325,10 +335,10 @@ CMake and clang-cl build the game for x64 and x86. The C/C++ runtime is linked s
 
 - **[LLVM](https://github.com/llvm/llvm-project/releases)** in `C:\Program Files\LLVM`, or set `LLVM_ROOT`. The releases are built with `WINDOWS llvm` of [`cmake/settings/tools.cmake`](cmake/settings/tools.cmake).
 - **Visual Studio** with the C++ workload; Visual Studio Build Tools work too. The build uses its MSVC headers and static libraries and the Windows SDK, not the IDE. A Visual Studio whose own toolset is a newer one also needs the toolset of the releases (below).
-- **CMake and Ninja**, from their `RELEASE` in [`tools.cmake`](cmake/settings/tools.cmake) on, on `PATH` or from Visual Studio's "C++ CMake tools for Windows" component.
+- **CMake and Ninja**, on `PATH` or from Visual Studio's "C++ CMake tools for Windows" component. `build.ps1` and `scfa` [fetch the right ones](docs/development/TOOLCHAINS.md#an-older-tool-is-replaced-by-itself), LLVM too, when yours are older than [`tools.cmake`](cmake/settings/tools.cmake) says; a build with plain `cmake` needs those.
 - **Git**.
 
-CI and the releases build with the MSVC toolset of the row `WINDOWS msvc` of [`cmake/settings/tools.cmake`](cmake/settings/tools.cmake). A newer Visual Studio installs it as one of the components "MSVC ... C++ x64/x86 build tools"; its own default toolset is not the one the releases are built with. The build takes the toolset of the developer prompt it runs in, else the default toolset of the newest Visual Studio installed. So with a newer one, build from a prompt set up for that toolset (`"<Visual Studio>\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=<release>`), or configure with `-DSCFA_MSVC_TOOLS_DIR=<Visual Studio>\VC\Tools\MSVC\<release>.<build>`. A build folder keeps the toolset it was first configured with; `.\build.ps1 -Rebuild` configures it again.
+CI and the releases build with the MSVC toolset of the row `WINDOWS msvc` of [`cmake/settings/tools.cmake`](cmake/settings/tools.cmake). A newer Visual Studio installs it as one of the components "MSVC ... C++ x64/x86 build tools"; its own default toolset is not the one the releases are built with. The build takes the toolset of the developer prompt it runs in, else the default toolset of the newest Visual Studio installed. So with a newer one, build from a prompt set up for that toolset (`"<Visual Studio>\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=<release>`), or configure with `-DSCFA_MSVC_TOOLS_DIR=<Visual Studio>\VC\Tools\MSVC\<release>.<build>`. A build folder keeps the toolset it was first configured with. `.\build.ps1 -Rebuild` configures it again, and so does `.\build.ps1` by itself once the CMake, Ninja or LLVM that the folder was set up with is gone or replaced; both choose the toolset anew, so give `-DSCFA_MSVC_TOOLS_DIR` again after them.
 
 #### Building
 
@@ -429,10 +439,10 @@ For work on the engine, each task is [one command](#one-command-for-each-task). 
 xcode-select --install
 ```
 
-Then, with [Homebrew](https://brew.sh), the tools of the build. `ccache` keeps what was compiled for the next build. `numpy` and `pillow`, with Chrome or Chromium, draw the pictures of "Updated UI visuals"; the game works without them.
+Then, with [Homebrew](https://brew.sh), the tools of the build. `ccache` keeps what was compiled for the next build.
 
 ```sh
-brew install cmake ninja ccache numpy pillow
+brew install cmake ninja ccache
 ```
 
 **2. Get the code and make the command yours,** once. `path` makes `scfa` work in every folder, without the `./` in front. It puts one small program into a folder of yours and says whether you need a new terminal.
@@ -473,8 +483,8 @@ cmake --build --preset android-arm64-release --target scfa_client
 cd android && ./gradlew assembleRelease
 ```
 
-For generated maps the APK includes a headless Android build of OpenJDK. The Gradle build uses Python 3 to fetch
-and check the archives of `LIBRARY map-java` in [`tools.cmake`](cmake/settings/tools.cmake),
+For generated maps the APK includes a headless Android build of OpenJDK. The Gradle build fetches
+and checks the archives of `LIBRARY map-java` in [`tools.cmake`](cmake/settings/tools.cmake),
 from [MojoLauncher's Android OpenJDK build](https://github.com/MojoLauncher/android-openjdk-build-17-25).
 The app unpacks the runtime into its private code cache only when a replay or match first needs it. Allow about
 150 MiB for that copy, plus the generator and its maps. Each generator downloads once from
@@ -482,7 +492,7 @@ The app unpacks the runtime into its private code cache only when a replay or ma
 listed in `AndroidGeneratorSha256` in `src/moho/app/MapGenerator.cpp` and verifies the JAR before running it.
 Already installed maps also work without a listed generator. Choose Watch again to retry an interrupted generation.
 
-The app's first start connects over Wi-Fi to a computer running scfa-re (**Options → Share to phone**): tap **Scan QR** (built-in camera scanner) or **PC / PIN** to transfer Forged Alliance's files, UI mods, and FAF's game files (FAF's init file and any missing packages come from FAF's update server, about 700 MB total). Every start after that goes straight to the game's menu. The bottom **Game files** bar keeps **Default (internal)** storage or lets the player choose a custom folder on device storage (such as `/sdcard/SCFA`) so files, mods and replays survive reinstalls; FAF's data uses a visible `faf/` folder (migrating any legacy `.faforever/` automatically). The setup screen also has an `EN`/`RU` language toggle, and **Verify files** beside **Play** checks every FA and FAF file against the computer's share (missing files, size mismatches, and archive CRC32) with one-tap **Repair**. The fingers play by the touch scheme Griff, which gives the selection a route from a handle beside it, or as the mouse (Options → Gameplay → Touch controls; see [docs/playing/TOUCH_CONTROLS.md](docs/playing/TOUCH_CONTROLS.md)). Back is Escape. A player who leaves the app finds a game played alone, a replay or the campaign as they left it, for two hours; loading and downloads go on until they are done, and a lobby or a game with others for half an hour (`KeepRunning.java`, `src/moho/app/BackgroundRule.h`). Share log, in the game menu, on the launcher's bar and on the app icon's menu, hands the game's logs to the system's share sheet for a bug report. The launcher says when a newer release is out and opens its APK in the phone's browser; opening the download installs it over the app, whose files and settings stay. At the sign-in to FAF's lobby the app makes the unique_id from what Android tells an app about the phone: its id for this app, the maker, model, board and processor, and Android's version.
+The app's first start connects over Wi-Fi to a computer running scfa-re (**Options → Share to phone**): tap **Scan QR** (built-in camera scanner) or **PC / PIN** to transfer Forged Alliance's files, UI mods, and FAF's game files (FAF's init file and any missing packages come from FAF's update server, about 700 MB total). Without a computer, **Download from Steam** gets Forged Alliance's files (about 8.5 GB) with a Steam account that owns the game. Every start after that goes straight to the game's menu. The bottom **Game files** bar keeps **Default (internal)** storage or lets the player choose a custom folder on device storage (such as `/sdcard/SCFA`) so files, mods and replays survive reinstalls; FAF's data uses a visible `faf/` folder (migrating any legacy `.faforever/` automatically). The setup screen also has an `EN`/`RU` language toggle, and **Verify files** beside **Play** checks every FA and FAF file against the computer's share (missing files, size mismatches, and archive CRC32) with one-tap **Repair**. The fingers play by the touch scheme Griff, which gives the selection a route from a handle beside it, or as the mouse (Options → Gameplay → Touch controls; see [docs/playing/TOUCH_CONTROLS.md](docs/playing/TOUCH_CONTROLS.md)). Back is Escape. A player who leaves the app finds a game played alone, a replay or the campaign as they left it, for two hours; loading and downloads go on until they are done, and a lobby or a game with others for half an hour (`KeepRunning.java`, `src/moho/app/BackgroundRule.h`). Share log, in the game menu, on the launcher's bar and on the app icon's menu, hands the game's logs to the system's share sheet for a bug report. The launcher says when a newer release is out and opens its APK in the phone's browser; opening the download installs it over the app, whose files and settings stay. At the sign-in to FAF's lobby the app makes the unique_id from what Android tells an app about the phone: its id for this app, the maker, model, board and processor, and Android's version.
 
 To verify files, sync UI mods, or change the **Game files** folder later, open **Options → Game files → Open** in the launcher (which restarts into setup) or hold the app's icon and choose **Game files**. An import replaces the files it brings once all of them are in, and settings, saved games and replays stay.
 

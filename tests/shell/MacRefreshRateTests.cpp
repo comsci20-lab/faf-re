@@ -16,7 +16,9 @@ namespace
   using platform::window::mac::Place;
   using platform::window::mac::ShortestRefreshInterval;
 
-  // Two displays side by side, the second one left of the first.
+  /**
+   * Two displays side by side, the second one left of the first.
+   */
   constexpr unsigned int kSlow = 1;
   constexpr unsigned int kFast = 3;
   constexpr Place kSlowPlace{0, 0, 1512, 982};
@@ -29,7 +31,9 @@ namespace
     return display == kSlow ? kSlowPlace : display == kFast ? kFastPlace : Place{};
   }
 
-  // An object that answers what the engine asks an NSScreen.
+  /**
+   * An object that answers what the engine asks an NSScreen.
+   */
   template <unsigned int kDisplay>
   id Screen(
     const char* const name,
@@ -92,7 +96,9 @@ namespace
     EXPECT_EQ(ShortestRefreshInterval(Screens(), &PlaceOf, Place{}), 0.0);
   }
 
-  // SDL's drivers without a screen make no application. Asking for one here would put the program into the Dock.
+  /**
+   * SDL's drivers without a screen make no application. Asking for one here would put the program into the Dock.
+   */
   TEST(
     MacRefreshRate,
     WithoutAnApplicationNoScreenIsAsked

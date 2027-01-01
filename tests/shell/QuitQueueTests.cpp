@@ -33,7 +33,9 @@ namespace
       platform::window::Shutdown();
     }
 
-    /// Empties the queue as the game's loop does. Returns how many of the events were a player's quit.
+    /**
+     * Empties the queue as the game's loop does. Returns how many of the events were a player's quit.
+     */
     static int Quits()
     {
       int quits = 0;
@@ -56,10 +58,14 @@ TEST_F(
   EXPECT_EQ(Quits(), 0);
 }
 
-// ShellApp's own answer ends the program at once, so the game has to give its own (WSupComFrame.cpp).
+/**
+ * ShellApp's own answer ends the program at once, so the game has to give its own (WSupComFrame.cpp).
+ */
 static_assert(std::is_same_v<decltype(&moho::MohoApp::OnQuitRequested), void (moho::MohoApp::*)()>);
 
-// The game may be busy for so long that SDL takes no more events.
+/**
+ * The game may be busy for so long that SDL takes no more events.
+ */
 TEST_F(
   QuitQueue,
   AFullQueueDoesNotLoseIt
@@ -78,8 +84,10 @@ TEST_F(
 }
 
 #if SCFA_PLATFORM_MACOS // Cocoa's terminate:
-// Dummy SDL creates no application. Let the real startup hook install itself on the stand-in.
-// Without that hook terminate: increments the stand-in counter and the queue stays empty.
+/**
+ * Dummy SDL creates no application. Let the real startup hook install itself on the stand-in.
+ * Without that hook terminate: increments the stand-in counter and the queue stays empty.
+ */
 TEST_F(
   QuitQueue,
   TheApplicationsQuitArrives

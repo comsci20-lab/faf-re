@@ -20,7 +20,9 @@ namespace
   using scfa::headless::SProbeCurve;
   using scfa::headless::SSimSpeedReference;
 
-  /** lobby_vectors.synthetic(). */
+  /**
+   * lobby_vectors.synthetic().
+   */
   std::vector<SSimSpeedReference> Synthetic()
   {
     SSimSpeedReference a;
@@ -54,7 +56,9 @@ namespace
     return {a, b};
   }
 
-  /** lobby_vectors.tied(): 1003 is as similar to a 6-army AI game as 1002. */
+  /**
+   * lobby_vectors.tied(): 1003 is as similar to a 6-army AI game as 1002.
+   */
   std::vector<SSimSpeedReference> Tied()
   {
     std::vector<SSimSpeedReference> refs = Synthetic();
@@ -86,7 +90,9 @@ namespace
     return Curve({{12, 0.8}, {510, 6.4}, {1510, 10.6}, {3010, 20.9}, {5010, 44.9}, {8010, 58.2}}, 3.0, 4e-8);
   }
 
-  /** Its 1510-unit step is faster than its 510-unit one, so the fit has to pool them. */
+  /**
+   * Its 1510-unit step is faster than its 510-unit one, so the fit has to pool them.
+   */
   SProbeCurve Slow()
   {
     return Curve({{12, 1.5}, {510, 14.0}, {1510, 13.0}, {3010, 46.0}, {5010, 99.0}, {8010, 140.0}}, 5.0, 9e-8);

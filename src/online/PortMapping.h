@@ -33,7 +33,9 @@ namespace scfa::online
     std::uint16_t externalPort = 0; ///< the outside port players reach
   };
 
-  /** The kind of an address, for what a router's or a STUN server's answer says about the network in between. */
+  /**
+   * The kind of an address, for what a router's or a STUN server's answer says about the network in between.
+   */
   enum class EAddressKind
   {
     Invalid,
@@ -46,31 +48,43 @@ namespace scfa::online
   };
   [[nodiscard]] EAddressKind ClassifyAddress(std::string_view address);
 
-  /** Where libplum's warnings go (the launcher's log); none: they are dropped. */
+  /**
+   * Where libplum's warnings go (the launcher's log); none: they are dropped.
+   */
   using PortMappingLog = void (*)(const char* message);
   void SetPortMappingLog(PortMappingLog sink) noexcept;
 
   class PortMapping
   {
   public:
-    /** Asks the router to forward UDP `port` (the same port outside); nullptr in a build that can't. */
+    /**
+     * Asks the router to forward UDP `port` (the same port outside); nullptr in a build that can't.
+     */
     [[nodiscard]] static std::unique_ptr<PortMapping> Start(std::uint16_t port);
-    /** Removes the forward. */
+    /**
+     * Removes the forward.
+     */
     ~PortMapping();
     PortMapping(const PortMapping&) = delete;
     PortMapping& operator=(const PortMapping&) = delete;
 
     [[nodiscard]] SPortMappingResult Result() const;
-    /** Waits until the router has answered (no longer Pending) or `limit` passes; the result then. */
+    /**
+     * Waits until the router has answered (no longer Pending) or `limit` passes; the result then.
+     */
     [[nodiscard]] SPortMappingResult WaitAnswer(std::chrono::milliseconds limit) const;
 
-    /** For libplum's callback, on its own thread. */
+    /**
+     * For libplum's callback, on its own thread.
+     */
     void Update(const SPortMappingResult& result);
 
   private:
     PortMapping() = default;
 
-    // A build without libplum, as Android's, has no use for these three.
+    /**
+     * A build without libplum, as Android's, has no use for these three.
+     */
     [[maybe_unused]] int mId = -1;
     [[maybe_unused]] std::uintptr_t mToken = 0; ///< how libplum's callback finds this mapping
     [[maybe_unused]] bool mUsesPlum = false;

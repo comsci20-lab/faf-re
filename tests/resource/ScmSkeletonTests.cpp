@@ -33,7 +33,9 @@
 
 namespace
 {
-  // One bone as a model file stores it.
+  /**
+   * One bone as a model file stores it.
+   */
   struct BoneImage
   {
     float basis[3][4];
@@ -50,8 +52,10 @@ namespace
   constexpr std::uint32_t kVertexCount = 3u;
   constexpr std::uint32_t kIndexCount = 3u;
 
-  // Where each part of the image starts. The names follow the header's 64 bytes; every later part starts on a
-  // four-byte boundary.
+  /**
+   * Where each part of the image starts. The names follow the header's 64 bytes; every later part starts on a
+   * four-byte boundary.
+   */
   constexpr std::size_t kNamesAt = 64u;
   constexpr std::size_t kBonesAt = 96u;
   constexpr std::size_t kVerticesAt = kBonesAt + kBoneCount * sizeof(BoneImage);
@@ -94,7 +98,9 @@ namespace
     return vertex;
   }
 
-  // The model: bone "root" at the origin with two vertices, and its child "arm" ten units along x with one.
+  /**
+   * The model: bone "root" at the origin with two vertices, and its child "arm" ten units along x with one.
+   */
   std::shared_ptr<const moho::SScmFile> MakeModelFile()
   {
     const auto image = std::make_shared<std::vector<std::uint8_t>>(kImageBytes, std::uint8_t{0});
@@ -139,7 +145,9 @@ namespace
     return std::make_shared<moho::RScmResource>("/units/test/test_lod0.scm", MakeModelFile());
   }
 
-  /** An animation of two bones and three frames, of the version before 5 whose rotations are turned in place. */
+  /**
+   * An animation of two bones and three frames, of the version before 5 whose rotations are turned in place.
+   */
   std::vector<char> MakeAnimation()
   {
     constexpr std::size_t kAt = sizeof(moho::SScaHeader) + 12u; // the names in between
@@ -158,7 +166,9 @@ namespace
     return bytes;
   }
 
-  /** `bytes` with the 32-bit word at `at` replaced. */
+  /**
+   * `bytes` with the 32-bit word at `at` replaced.
+   */
   std::vector<char> With(
     std::vector<char> bytes,
     const std::size_t at,
@@ -169,7 +179,9 @@ namespace
     return bytes;
   }
 
-  /** What `load` makes of a file with these bytes. */
+  /**
+   * What `load` makes of a file with these bytes.
+   */
   template <class Load>
   auto LoadedFrom(
     const std::vector<char>& bytes,
@@ -503,7 +515,9 @@ TEST(
   EXPECT_FLOAT_EQ(model->mBounds.Max.z, 6.0f);
 }
 
-// Models and animations hold floats as a PC does (src/platform/NanSign.h).
+/**
+ * Models and animations hold floats as a PC does (src/platform/NanSign.h).
+ */
 TEST(
   ScmSkeleton,
   TheFloatsOfAModelAndAnAnimationComeAsAPcHoldsThem

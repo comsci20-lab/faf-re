@@ -6,7 +6,9 @@
 
 namespace scfa::tests
 {
-  /// Rules without a blueprint or a category; a test overrides what it needs.
+  /**
+   * Rules without a blueprint or a category; a test overrides what it needs.
+   */
   class NoRules : public moho::RRuleGameRules
   {
   public:

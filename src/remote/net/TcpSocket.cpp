@@ -178,7 +178,9 @@ namespace scfa::remote::net::tcp
       return ::accept4(listener, reinterpret_cast<sockaddr*>(&from), &size, SOCK_NONBLOCK | SOCK_CLOEXEC);
     }
 #else
-    // macOS: a new or accepted socket takes close-on-exec through fcntl.
+    /**
+     * macOS: a new or accepted socket takes close-on-exec through fcntl.
+     */
     [[nodiscard]] Native Prepared(
       const Native socket
     ) noexcept

@@ -3,6 +3,7 @@
 #include "headless/ReplayRunner.h"
 #include "headless/BotObservation.h"
 #include "headless/SessionLoad.h"
+#include "headless/ReplayLuaBadCalls.h"
 #include "headless/ReplayLuaState.h"
 #include "headless/ReplayModCheck.h"
 #include "headless/ReplaySyncWriters.h"
@@ -35,6 +36,7 @@
 #include <utility>
 #include <vector>
 
+#include "platform/OpenFile.h"
 #include "scfa/core/algorithms/MD5.h"
 #include "scfa/core/containers/ReadArchive.h"
 #include "scfa/core/streams/BinaryReader.h"
@@ -50,7 +52,9 @@
 #include "moho/misc/CVirtualFileSystem.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/LaunchInfoBase.h"
+#include "moho/misc/ReplaySeal.h"
 #include "moho/misc/SessionStartup.h"
+#include "moho/misc/StartupHelpers.h"
 #include "scfa/core/streams/MemBufferStream.h"
 #include "moho/render/CDecalTypes.h"
 #include "moho/render/camera/CameraImpl.h"
@@ -69,6 +73,7 @@
 #include "moho/sim/Sim.h"
 #include "moho/sim/SimDebugCommandRegistrations.h"
 #include "moho/sim/SimDriver.h"
+#include "moho/sim/SyncWalkChunks.h"
 #include "moho/sim/SimBeatTimes.h"
 #include "moho/sim/SimKeyframe.h"
 #include "moho/sim/WldSessionInfo.h"
@@ -84,6 +89,7 @@
 #include "server/ServerViews.h"
 #endif
 #include "headless/ReplayFile.h"
+#include "update/Utf8Path.h"
 #include "headless/ReplayFpuReport.h"
 #include "headless/ReplayEffectOps.h"
 #include "headless/ReplayKeyframes.h"
@@ -149,7 +155,9 @@ namespace scfa::headless
       return files != nullptr && files->mHandle != nullptr;
     }
 
-    /** `<location>/mod_info.lua` from the game's file tree, for `MODCHECK_Differences`. */
+    /**
+     * `<location>/mod_info.lua` from the game's file tree, for `MODCHECK_Differences`.
+     */
     [[nodiscard]] bool ReadModInfo(
       const std::string& location,
       std::string& text
@@ -169,7 +177,9 @@ namespace scfa::headless
       return true;
     }
 
-    /** The sim mods a launch names, from its serialised mod table. */
+    /**
+     * The sim mods a launch names, from its serialised mod table.
+     */
     [[nodiscard]] std::vector<SReplayMod> RecordedMods(
       const fa::string& gameMods
     )
@@ -201,7 +211,9 @@ namespace scfa::headless
       return mods;
     }
 
-    /** This process's private bytes (Linux: resident), in MB. */
+    /**
+     * This process's private bytes (Linux: resident), in MB.
+     */
     [[nodiscard]] double ProcessMegabytes()
     {
 #if SCFA_PLATFORM_WINDOWS
@@ -229,8 +241,10 @@ namespace scfa::headless
 #endif
     }
 
-    // The game logs every recorded checksum that differs from the sim's as
-    // "Beat N checksum does not match: <sim> (sim) != <recorded> (<player>)." (moho/sim/SimChecksumMessage.h).
+    /**
+     * The game logs every recorded checksum that differs from the sim's as
+     * "Beat N checksum does not match: <sim> (sim) != <recorded> (<player>)." (moho/sim/SimChecksumMessage.h).
+     */
     class ChecksumLogWatch final : public scfa::LogTarget
     {
     public:
@@ -270,8 +284,10 @@ namespace scfa::headless
 
     ChecksumLogWatch* gChecksumWatch = nullptr;
 
-    // The world session's client-manager callbacks (chat, disconnects, speed changes) have no
-    // one to tell here; the client manager calls some of them without a null check.
+    /**
+     * The world session's client-manager callbacks (chat, disconnects, speed changes) have no
+     * one to tell here; the client manager calls some of them without a null check.
+     */
     class ReplayClientEvents final : public moho::IClientMgrUIInterface
     {};
 
@@ -384,7 +400,9 @@ namespace scfa::headless
       std::fflush(stdout);
     }
 
-    /** When and how often one top-level `Sync` key was present. */
+    /**
+     * When and how often one top-level `Sync` key was present.
+     */
     struct SSyncKeySeen
     {
       int beats = 0;
@@ -488,7 +506,9 @@ namespace scfa::headless
       return !gameEnded.IsNil() && (!gameEnded.IsBoolean() || gameEnded.GetBoolean());
     }
 
-    /** The Lua `Sync` payload's size in bytes, leaving the stream at its start. */
+    /**
+     * The Lua `Sync` payload's size in bytes, leaving the stream at its start.
+     */
     [[nodiscard]] std::uint64_t SyncStreamBytes(
       const moho::SSyncData& packet
     )
@@ -507,7 +527,9 @@ namespace scfa::headless
       "cam_follows,pose_updates,audio_requests,playable_rects,print_lines,extra_unit_data,desyncs,"
       "entity_update_bytes,unit_update_bytes,army_update_bytes,lua_sync_bytes\n";
 
-    /** One CSV row of per-lane element counts and the in-memory bytes of the big lanes (M0.2). */
+    /**
+     * One CSV row of per-lane element counts and the in-memory bytes of the big lanes (M0.2).
+     */
     void WriteLaneSizes(
       std::FILE* const file,
       const moho::SSyncData& packet
@@ -595,17 +617,27 @@ namespace scfa::headless
     SReplayResult result{};
     const Clock::time_point loadStart = Clock::now();
     const char* const label = options.label.c_str();
-#if SCFA_ARCH_64BIT
-    // sim_SyncUnitDelta: these read every unit's whole record from the packets.
-    if (
-      options.changeSetCheck || options.loopback || !options.viewPacketsPath.empty() ||
+    // These read every unit's whole record from the packets.
+    const bool readsWholeRecords = options.changeSetCheck || options.loopback || !options.viewPacketsPath.empty() ||
       !options.viewFramesPath.empty() || !options.viewBenchPath.empty() || !options.stateDigestPath.empty() ||
       !options.botObsPath.empty() || !options.predictTracePath.empty() || !options.boneStatsPath.empty() ||
-      !options.laneSizesPath.empty() || !options.wireStatsPath.empty()
-    ) {
-      moho::BlockSyncUnitDelta();
+      !options.laneSizesPath.empty() || !options.wireStatsPath.empty();
+#if SCFA_ARCH_64BIT
+    if (readsWholeRecords) {
+      moho::BlockSyncUnitDelta(); // sim_SyncUnitDelta
     }
 #endif
+    // sim_SkipUnreadSync: these read some of the records, or save or publish what the sync writes on the entities.
+    // Beat times are kept to compare with a player's game, so a run that measures them does that work too.
+    moho::SYNC_SetRecordsRead(
+      readsWholeRecords || !options.analysisPath.empty() || options.keepClientData || options.oracleCheck || options.seats || options.targetAudit ||
+      options.focusSwitchBeat >= 0 || options.keyframeEvery > 0 || options.rejoinSource >= 0 ||
+      options.loader != nullptr || options.loadTraceOut != nullptr || !options.loadTracePath.empty() ||
+      !options.tickTimesPath.empty() || !options.resumeFrom.empty() || !options.live.matchPath.empty() ||
+      !options.rejoinPeers.empty() || !options.seatsListen.empty() || !options.effectDumpPath.empty() ||
+      !options.poseDumpPath.empty() || !options.commandDumpPath.empty() || !options.luaBadCallsPath.empty() ||
+      !options.effectOpsPath.empty() || !options.effectRecordPath.empty() || options.viewTables || options.commandCheck
+    );
 
     // `--resume-from`: the keyframe's header says how far into the stream the session starts.
     std::shared_ptr<std::FILE> keyframeFile;
@@ -618,8 +650,8 @@ namespace scfa::headless
         return result;
       }
     } else if (!options.resumeFrom.empty()) {
-      std::FILE* rawFile = nullptr;
-      if (fopen_s(&rawFile, options.resumeFrom.c_str(), "rb") != 0 || rawFile == nullptr) {
+      std::FILE* const rawFile = platform::OpenFile(moho::DISK_PathFromText(options.resumeFrom.c_str()), "rb");
+      if (rawFile == nullptr) {
         result.error = "unreadable: " + options.resumeFrom;
         return result;
       }
@@ -825,7 +857,7 @@ namespace scfa::headless
 
     // `WLD_DoLoading`: the game version (and with it the engine patches) is fixed before the
     // driver creates the sim.
-    moho::SCFA_BeginSession(sessionInfo->mIsReplay, moho::SCFA_SessionScenarioText(*sessionInfo));
+    moho::SCFA_BeginSession(*sessionInfo);
 
     // The session keeps these for the whole game; so does this run.
     std::unique_ptr<LuaPlus::LuaState> sessionState(gameData.mState);
@@ -927,6 +959,12 @@ namespace scfa::headless
     const bool attributeSyncWrites = !options.syncWritersPath.empty();
     if (attributeSyncWrites) {
       syncWriters.Enable();
+    }
+    if (!options.luaBadCallsPath.empty()) {
+      if (auto planned = LUABAD_Start(options.luaBadCallsPath); !planned) {
+        result.error = "--lua-bad-calls: " + planned.error();
+        return result;
+      }
     }
 
 #if SCFA_SERVER_MODE
@@ -1083,6 +1121,9 @@ namespace scfa::headless
           return result;
         }
         viewBench->EnableTeamViews();
+      }
+      if (options.viewArmies != 0u) {
+        viewBench->SetViewArmies(options.viewArmies);
       }
       if (options.viewPoses) {
         viewBench->EnablePoses();
@@ -1309,9 +1350,14 @@ namespace scfa::headless
     // saved game's replay, so it plays from the start of the game.
     std::unique_ptr<scfa::Stream> recording;
     if (liveLockstep && !options.live.recordPath.empty()) {
-      recording = moho::SESSIONSAVE_BeginRecording(
-        moho::VCR_OpenLinkStreamURI(options.live.recordPath.c_str(), moho::ELinkStreamMode::Write), *sessionInfo, true
-      );
+      std::unique_ptr<scfa::Stream> file =
+        moho::VCR_OpenLinkStreamURI(options.live.recordPath.c_str(), moho::ELinkStreamMode::Write);
+      if (!options.live.recordSeal.empty()) {
+        file = moho::REPLAY_SealRecording(
+          std::move(file), options.live.recordPath, moho::PathFromUtf8(options.live.recordSeal)
+        );
+      }
+      recording = moho::SESSIONSAVE_BeginRecording(std::move(file), *sessionInfo, true);
       if (recording == nullptr) {
         LIVE_Say(std::format("LIVE: --record: {} isn't recorded", options.live.recordPath));
       }
@@ -1334,8 +1380,10 @@ namespace scfa::headless
       moho::CSimDriver* driver{nullptr};
       std::shared_ptr<moho::LaunchInfoBase> launch;
       std::string map;
-      // Each army's command sources and whether it is out of the game, from the last published beat, as the client's
-      // UserArmy list gives them to the vote (SessionStartup.cpp): a defeated player isn't asked.
+      /**
+       * Each army's command sources and whether it is out of the game, from the last published beat, as the client's
+       * UserArmy list gives them to the vote (SessionStartup.cpp): a defeated player isn't asked.
+       */
       std::vector<moho::SSessionSaveArmy> armies;
     };
     static SLiveSaveWorld sLiveSaveWorld;
@@ -1441,7 +1489,7 @@ namespace scfa::headless
     std::unique_ptr<CReplayMoments> moments;
     if (keyframes && options.keyframePrepare) {
       moments = std::make_unique<CReplayMoments>();
-      if (!moments->Open(options.keyframeDir + "/moments.txt")) {
+      if (!moments->Open(moho::DISK_PathFromText(options.keyframeDir.c_str()) / "moments.txt")) {
         std::println("[{}] moments: cannot write {}/moments.txt", label, options.keyframeDir);
         moments.reset();
       }
@@ -1541,7 +1589,9 @@ namespace scfa::headless
       }
       if (simDriver->DiagDriverState() == moho::EDriverState::Failed) {
         result.crashed = true;
-        result.error = "the sim driver failed";
+        std::string why;
+        (void)moho::SIM_DriverFailure(simDriver, &why);
+        result.error = "the sim driver failed: " + why;
         break;
       }
 
@@ -1681,7 +1731,7 @@ namespace scfa::headless
         }
         if (!options.syncAlliesPath.empty()) {
           // `<beat> <army>:<ally>,<ally>;...` (0-based armies, an army not listed with itself), the first beat and
-          // each one whose alliances differ from the last line's. tools/sync-routing/policy_gen.py reads it.
+          // each one whose alliances differ from the last line's. scfa_replays sync-rules observe reads it.
           static std::string sLastAllies;
           static bool sAlliesStarted = false;
           std::string allies;

@@ -44,7 +44,9 @@ namespace
     return std::to_string(GetCurrentProcessId());
   }
 
-  /// GoogleTest reads the path as bytes and can lose other letters, so a folder that has some goes by its short name.
+  /**
+   * GoogleTest reads the path as bytes and can lose other letters, so a folder that has some goes by its short name.
+   */
   std::filesystem::path Plain(
     const std::filesystem::path& folder
   )
@@ -127,7 +129,9 @@ namespace
     return WEXITSTATUS(status);
   }
 
-  /// Ends as the program did, without a second core file.
+  /**
+   * Ends as the program did, without a second core file.
+   */
   void EndBySignal()
   {
     const rlimit none{};

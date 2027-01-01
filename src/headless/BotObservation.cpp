@@ -198,7 +198,9 @@ namespace scfa::headless
     }
   } // namespace
 
-  /** A command as JSON, the beat it runs in, and the entity it points at (0: none). */
+  /**
+   * A command as JSON, the beat it runs in, and the entity it points at (0: none).
+   */
   struct SBotCommand
   {
     int beat = 0;
@@ -222,7 +224,9 @@ namespace scfa::headless
       , mSources(std::move(sources))
     {}
 
-    /** Hands over the commands of beats up to `beat`, oldest first. */
+    /**
+     * Hands over the commands of beats up to `beat`, oldest first.
+     */
     void Take(
       const int beat,
       std::vector<SBotCommand>& out
@@ -407,7 +411,9 @@ namespace scfa::headless
       Record(std::move(json));
     }
 
-    // Not a player's decision (the client manager's own, cheats, or the end of the stream).
+    /**
+     * Not a player's decision (the client manager's own, cheats, or the end of the stream).
+     */
     void OnCommandSourceTerminated() override {}
     void VerifyChecksum(
       const scfa::MD5Digest&,
@@ -453,8 +459,10 @@ namespace scfa::headless
     void EndGame() override {}
 
   private:
-    // Units are filtered to the focus army's. The count, retarget, retype and cells ops name a command, not a unit;
-    // they are dropped for a command whose issue was dropped as another army's, and kept otherwise.
+    /**
+     * Units are filtered to the focus army's. The count, retarget, retype and cells ops name a command, not a unit;
+     * they are dropped for a command whose issue was dropped as another army's, and kept otherwise.
+     */
     [[nodiscard]] bool Foreign(
       const moho::CmdId id
     ) const
@@ -552,9 +560,11 @@ namespace scfa::headless
     std::vector<std::uint32_t> mSources;
     std::unordered_set<std::int32_t> mForeignCommands; // ids of issued commands that held none of the army's units
     bool mOurs = false;
-    // The beat the next command runs in. The driver publishes beat 0 as its opening sync, before any Advance message
-    // (CSimDriver, SimDriver.cpp: `FinalizeSyncDispatchLocked` ahead of the loop, `mDispatchBeat(1)`), and each Advance
-    // then runs the next beat; so the commands before the first Advance run in beat 1, and so on.
+    /**
+     * The beat the next command runs in. The driver publishes beat 0 as its opening sync, before any Advance message
+     * (CSimDriver, SimDriver.cpp: `FinalizeSyncDispatchLocked` ahead of the loop, `mDispatchBeat(1)`), and each Advance
+     * then runs the next beat; so the commands before the first Advance run in beat 1, and so on.
+     */
     int mBeat = 1;
     mutable std::mutex mMutex;
     std::vector<SBotCommand> mCommands;
@@ -658,7 +668,9 @@ namespace scfa::headless
     }
   }
 
-  // Visibility modes: only MapPlayableRect and ReconGrid ever show a unit.
+  /**
+   * Visibility modes: only MapPlayableRect and ReconGrid ever show a unit.
+   */
   bool CBotObservation::TypeKnown(
     const SEntity& entity
   ) const noexcept
@@ -741,7 +753,9 @@ namespace scfa::headless
     }
   }
 
-  // As `CWldSession::DoBeat` keeps its command helpers from the same four lists.
+  /**
+   * As `CWldSession::DoBeat` keeps its command helpers from the same four lists.
+   */
   void CBotObservation::TakeOrders(
     const moho::SSyncData& packet
   )
@@ -768,7 +782,9 @@ namespace scfa::headless
     }
   }
 
-  // The end of an own unit's row, `,{...}` with only the fields that are set; nothing when none is.
+  /**
+   * The end of an own unit's row, `,{...}` with only the fields that are set; nothing when none is.
+   */
   void CBotObservation::AppendOwnState(
     const SEntity& entity,
     const int cargo,

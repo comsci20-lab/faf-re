@@ -19,7 +19,9 @@ namespace
 
   constexpr std::int32_t kSize = 1; // a T1 engineer's footprint
 
-  /** A `skirt` cells wide building at (x, z) for a T1 engineer: build distance 5, its own size 1 and the skirt. */
+  /**
+   * A `skirt` cells wide building at (x, z) for a T1 engineer: build distance 5, its own size 1 and the skirt.
+   */
   [[nodiscard]] Site Building(
     const float x,
     const float z,

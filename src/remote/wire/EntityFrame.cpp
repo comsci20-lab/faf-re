@@ -59,14 +59,18 @@ namespace scfa::remote::wire
       return static_cast<std::int32_t>(value >> 1) ^ -static_cast<std::int32_t>(value & 1u);
     }
 
-    // Entities 11: a changed position or yaw goes as the step from the client's record when that is shorter,
-    // in exponential-Golomb codes of order k (k low bits always, small values in few bits). Horizontal moves of
-    // a unit run a few to a few dozen 1/64 steps a beat, height changes far fewer, turns a few hundredths of 2^16.
+    /**
+     * Entities 11: a changed position or yaw goes as the step from the client's record when that is shorter,
+     * in exponential-Golomb codes of order k (k low bits always, small values in few bits). Horizontal moves of
+     * a unit run a few to a few dozen 1/64 steps a beat, height changes far fewer, turns a few hundredths of 2^16.
+     */
     constexpr int kStepOrderXZ = 3;
     constexpr int kStepOrderY = 1;
     constexpr int kStepOrderYaw = 3;
-    // Entities 13 (#312): a full rotation's three 10-bit packed components (Quantize.cpp's PackQuaternion: the
-    // largest component's index in the low 2 bits, then the other three) step by a few units a beat.
+    /**
+     * Entities 13 (#312): a full rotation's three 10-bit packed components (Quantize.cpp's PackQuaternion: the
+     * largest component's index in the low 2 bits, then the other three) step by a few units a beat.
+     */
     constexpr int kStepOrderQuaternion = 1;
     constexpr int kQuaternionComponentBits = 10;
     constexpr std::uint32_t kQuaternionComponentMask = (1u << kQuaternionComponentBits) - 1u;
@@ -116,7 +120,9 @@ namespace scfa::remote::wire
       return static_cast<std::uint32_t>(shifted - (std::uint64_t{1} << order));
     }
 
-    /** A position's step from `before`, per axis, zigzagged. */
+    /**
+     * A position's step from `before`, per axis, zigzagged.
+     */
     [[nodiscard]] std::array<std::uint32_t, 3> PositionSteps(
       const SEntityRecord& record,
       const SEntityRecord& before
@@ -130,7 +136,9 @@ namespace scfa::remote::wire
       return steps;
     }
 
-    /** Whether a changed position may go as its step: both ends in the quantiser's range. */
+    /**
+     * Whether a changed position may go as its step: both ends in the quantiser's range.
+     */
     [[nodiscard]] bool PositionMayStep(
       const SEntityRecord& record,
       const SEntityRecord* const before
@@ -154,7 +162,9 @@ namespace scfa::remote::wire
       return codec.position.x.bits + codec.position.y.bits + codec.position.z.bits;
     }
 
-    /** Whether a changed yaw may go as its turn: yaw-only at both ends. */
+    /**
+     * Whether a changed yaw may go as its turn: yaw-only at both ends.
+     */
     [[nodiscard]] bool YawMayStep(
       const SEntityRecord& record,
       const SEntityRecord* const before
@@ -171,7 +181,9 @@ namespace scfa::remote::wire
       return ZigZag(static_cast<std::int16_t>(static_cast<std::uint16_t>(record.orientation - before.orientation)));
     }
 
-    /** Whether a changed full orientation is sent with its stepped bit: full at both ends. */
+    /**
+     * Whether a changed full orientation is sent with its stepped bit: full at both ends.
+     */
     [[nodiscard]] bool FullMayStep(
       const SEntityRecord& record,
       const SEntityRecord* const before
@@ -180,8 +192,10 @@ namespace scfa::remote::wire
       return before != nullptr && !before->yawOnly && !record.yawOnly;
     }
 
-    /** A full orientation's packed components' steps from `before`'s, zigzagged; false when the largest component
-     * differs (the components then aren't the same three). */
+    /**
+     * A full orientation's packed components' steps from `before`'s, zigzagged; false when the largest component
+     * differs (the components then aren't the same three).
+     */
     [[nodiscard]] bool FullSteps(
       const std::uint32_t orientation,
       const std::uint32_t before,
@@ -200,7 +214,9 @@ namespace scfa::remote::wire
       return true;
     }
 
-    /** The bits of `steps`, or 32 or more when they aren't shorter than the whole orientation. */
+    /**
+     * The bits of `steps`, or 32 or more when they aren't shorter than the whole orientation.
+     */
     [[nodiscard]] int FullStepBits(
       const std::array<std::uint32_t, 3>& steps
     ) noexcept
@@ -209,7 +225,9 @@ namespace scfa::remote::wire
         ExpGolombBits(steps[2], kStepOrderQuaternion);
     }
 
-    /** `beat` is the frame's: a dead-reckoned anchor cannot lie in its future. */
+    /**
+     * `beat` is the frame's: a dead-reckoned anchor cannot lie in its future.
+     */
     [[nodiscard]] bool FitsCodec(
       const SEntityRecord& record,
       const SFrameCodec& codec,
@@ -292,12 +310,15 @@ namespace scfa::remote::wire
         a.reconFlags == b.reconFlags;
     }
 
-    /** The economy's six floats and the detail block's 14 scalars each have a bit in their block's mask (Entities 16).
+    /**
+     * The economy's six floats and the detail block's 14 scalars each have a bit in their block's mask (Entities 16).
      */
     inline constexpr unsigned kEconomyMaskBits = 6;
     inline constexpr unsigned kDetailMaskBits = 14;
 
-    /** Which of `a`'s economy floats differ from `base`'s, bit `i` for `economy[i]`. */
+    /**
+     * Which of `a`'s economy floats differ from `base`'s, bit `i` for `economy[i]`.
+     */
     [[nodiscard]] std::uint32_t EconomyChanges(
       const SUnitDetail& a,
       const SUnitDetail& base
@@ -312,7 +333,9 @@ namespace scfa::remote::wire
       return mask;
     }
 
-    /** Which of `a`'s detail scalars differ from `base`'s, in the order the unit block writes them. */
+    /**
+     * Which of `a`'s detail scalars differ from `base`'s, in the order the unit block writes them.
+     */
     [[nodiscard]] std::uint32_t DetailChanges(
       const SUnitDetail& a,
       const SUnitDetail& base
@@ -343,7 +366,9 @@ namespace scfa::remote::wire
       return mask;
     }
 
-    /** The appearance fields in which two blocks differ. */
+    /**
+     * The appearance fields in which two blocks differ.
+     */
     [[nodiscard]] std::uint32_t AppearanceChanges(
       const SAppearance& b,
       const SAppearance& a
@@ -1061,7 +1086,9 @@ namespace scfa::remote::wire
       return reader.Ok();
     }
 
-    /** Reads ascending ids by gap; false on overflow. */
+    /**
+     * Reads ascending ids by gap; false on overflow.
+     */
     class CIdCursor
     {
     public:
@@ -1202,7 +1229,9 @@ namespace scfa::remote::wire
 
   namespace
   {
-    /** A section count the remaining bits could carry and the codec allows. */
+    /**
+     * A section count the remaining bits could carry and the codec allows.
+     */
     [[nodiscard]] bool ReadCount(
       BitReader& reader,
       const SFrameCodec& codec,
@@ -1303,7 +1332,9 @@ namespace scfa::remote::wire
       appearance == other.appearance;
   }
 
-  /** `HashBlipUpdate`, the record's sounds and names by the ids `sound` and `name` make of its own. */
+  /**
+   * `HashBlipUpdate`, the record's sounds and names by the ids `sound` and `name` make of its own.
+   */
   template <class Sound, class Name>
   [[nodiscard]] static std::uint64_t HashUpdate(
     const SEntityRecord& record,
@@ -1582,7 +1613,9 @@ namespace scfa::remote::wire
 
   namespace
   {
-    /** `numerator / denominator` rounded half up; the denominator is positive. */
+    /**
+     * `numerator / denominator` rounded half up; the denominator is positive.
+     */
     [[nodiscard]] std::int64_t DivideRounded(
       const std::int64_t numerator,
       const std::int64_t denominator
@@ -1593,7 +1626,9 @@ namespace scfa::remote::wire
       return shifted >= 0 ? shifted / twice : -((-shifted + twice - 1) / twice);
     }
 
-    /** Twice the motion's offset, in sub-steps, `t` beats from its anchor. */
+    /**
+     * Twice the motion's offset, in sub-steps, `t` beats from its anchor.
+     */
     [[nodiscard]] std::int64_t TwiceOffset(
       const std::int64_t velocity,
       const std::int64_t acceleration,
@@ -1660,7 +1695,9 @@ namespace scfa::remote::wire
 
   namespace
   {
-    /** The quantised terrain height under a quantised x and z (`codec.ground` set). */
+    /**
+     * The quantised terrain height under a quantised x and z (`codec.ground` set).
+     */
     [[nodiscard]] std::uint32_t GroundStep(
       const QuantizedPosition& at,
       const SFrameCodec& codec
@@ -1861,7 +1898,9 @@ namespace scfa::remote::wire
 
   namespace
   {
-    /** The frame's header and its removed, created and changed records. */
+    /**
+     * The frame's header and its removed, created and changed records.
+     */
     void WriteFrameChanges(
       const std::uint32_t frameId,
       const std::uint32_t baselineId,

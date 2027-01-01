@@ -65,7 +65,9 @@ namespace scfa::gal
     fa::string message_;
   };
 
-  /** Host or graphics memory was exhausted. Other device failures must still reach the caller. */
+  /**
+   * Host or graphics memory was exhausted. Other device failures must still reach the caller.
+   */
   class OutOfMemory final : public Error
   {
   public:

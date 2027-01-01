@@ -19,8 +19,10 @@
 
 namespace
 {
-  // Only supplies an object identity. Callback lookup, argument setup, the Lua
-  // parser/VM, error unwind and the RunScript wrappers are production code.
+  /**
+   * Only supplies an object identity. Callback lookup, argument setup, the Lua
+   * parser/VM, error unwind and the RunScript wrappers are production code.
+   */
   class CallbackObject : public moho::CScriptObject
   {
   public:
@@ -105,7 +107,9 @@ namespace
     Run("assert(callbacks.absorptionCalls == 64)");
   }
 
-  // The transport's attach and detach callbacks.
+  /**
+   * The transport's attach and detach callbacks.
+   */
   TEST_F(
     DamageCallbackStack,
     StringAndUnitErrorsRestoreExistingCallerStack
@@ -282,7 +286,9 @@ namespace
     EXPECT_EQ(standardExceptionCalls, 2);
   }
 
-  // scfa::Die ends the process; this handler turns it into an exception the test can catch.
+  /**
+   * scfa::Die ends the process; this handler turns it into an exception the test can catch.
+   */
   struct DieCalled : std::runtime_error
   {
     using std::runtime_error::runtime_error;
@@ -307,8 +313,10 @@ namespace
     return nullptr;
   }
 
-  // Keeps the warnings the first failed Lua allocation writes (#534); that report is made once per
-  // process, so the target lives as long as the process and every out-of-memory test checks it.
+  /**
+   * Keeps the warnings the first failed Lua allocation writes (#534); that report is made once per
+   * process, so the target lives as long as the process and every out-of-memory test checks it.
+   */
   class AllocationReportTarget final : public scfa::LogTarget
   {
   public:
@@ -350,8 +358,10 @@ namespace
     return false;
   }
 
-  // #533: an out-of-memory error while creating a script object stops the game at once, instead of
-  // leaving the object without its script table for the next engine call to fault on.
+  /**
+   * #533: an out-of-memory error while creating a script object stops the game at once, instead of
+   * leaving the object without its script table for the next engine call to fault on.
+   */
   class ScriptFactoryOutOfMemory : public DamageCallbackStack
   {
   protected:

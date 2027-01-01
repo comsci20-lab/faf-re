@@ -30,19 +30,25 @@ namespace moho::water
       return mDown;
     }
 
-    /** Samples of the ground from one kept height to the next. */
+    /**
+     * Samples of the ground from one kept height to the next.
+     */
     [[nodiscard]] std::int32_t Stride() const noexcept
     {
       return mStride;
     }
 
-    /** The kept heights row by row, in 1/128 units as the ground has them. */
+    /**
+     * The kept heights row by row, in 1/128 units as the ground has them.
+     */
     [[nodiscard]] const std::vector<std::uint16_t>& Kept() const noexcept
     {
       return mKept;
     }
 
-    /** Takes all of `ground`, `width` x `height` samples. */
+    /**
+     * Takes all of `ground`, `width` x `height` samples.
+     */
     void Take(
       const std::uint16_t* const ground,
       const std::int32_t width,
@@ -63,7 +69,9 @@ namespace moho::water
       mChanged = false;
     }
 
-    /** Whether so much of `ground` differs that it is another map, which is taken at once. */
+    /**
+     * Whether so much of `ground` differs that it is another map, which is taken at once.
+     */
     [[nodiscard]] bool IsAnotherMap(
       const std::uint16_t* const ground,
       const std::int32_t width,
@@ -86,7 +94,9 @@ namespace moho::water
       return moved > 32;
     }
 
-    /** The ground changed somewhere: Look goes over all of it, once more if it is on its way already. */
+    /**
+     * The ground changed somewhere: Look goes over all of it, once more if it is on its way already.
+     */
     void GroundChanged() noexcept
     {
       if (mNextRow < mDown) {
@@ -96,7 +106,9 @@ namespace moho::water
       }
     }
 
-    /** Goes on over the next `rows` rows. True when it is through and a kept height changed. */
+    /**
+     * Goes on over the next `rows` rows. True when it is through and a kept height changed.
+     */
     [[nodiscard]] bool Look(
       const std::uint16_t* const ground,
       const std::int32_t rows = kRowsAFrame
@@ -130,7 +142,9 @@ namespace moho::water
       return static_cast<std::size_t>(z) * static_cast<std::size_t>(across) + static_cast<std::size_t>(x);
     }
 
-    /** Keeps one row anew. True when a height of it changed. */
+    /**
+     * Keeps one row anew. True when a height of it changed.
+     */
     [[nodiscard]] bool TakeRow(
       const std::uint16_t* const ground,
       const std::int32_t row

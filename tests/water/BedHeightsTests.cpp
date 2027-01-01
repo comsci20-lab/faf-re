@@ -6,6 +6,8 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+
 namespace
 {
   using moho::water::BedHeights;
@@ -41,7 +43,9 @@ namespace
     }
   };
 
-  /** The kept height at a sample of the ground, as a texture read halfway between texels gives it. */
+  /**
+   * The kept height at a sample of the ground, as a texture read halfway between texels gives it.
+   */
   float KeptAt(
     const BedHeights& bed,
     const std::int32_t x,

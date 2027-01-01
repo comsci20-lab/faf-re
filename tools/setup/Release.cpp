@@ -22,7 +22,9 @@ namespace scfa::setup
 
     constexpr char kSumsName[] = "SHA256SUMS.txt";
     constexpr char kNotFound[] = "not found (404)";
-    /** Package names: scfa-engine-<tag><suffix>, and faf-engine-<tag><suffix> for releases before 2026-12-08. */
+    /**
+     * Package names: scfa-engine-<tag><suffix>, and faf-engine-<tag><suffix> for releases before 2026-12-08.
+     */
     constexpr char kPackagePrefix[] = "scfa-engine-";
     constexpr char kLegacyPackagePrefix[] = "faf-engine-";
 
@@ -33,7 +35,9 @@ namespace scfa::setup
       std::int64_t size = 0; ///< 0 when only the download links were asked
     };
 
-    /** A release on GitHub: its version and its files. */
+    /**
+     * A release on GitHub: its version and its files.
+     */
     struct Release
     {
       std::string tag;
@@ -53,7 +57,9 @@ namespace scfa::setup
       return nullptr;
     }
 
-    /** A small document (a release's page, its sums, its release.json) from GitHub. */
+    /**
+     * A small document (a release's page, its sums, its release.json) from GitHub.
+     */
     std::expected<std::string, std::string> GetSmall(
       const std::string& url
     )
@@ -67,7 +73,9 @@ namespace scfa::setup
       return body;
     }
 
-    /** release.json's digest for the package: its tag must be the package's, and SHA256SUMS.txt must agree. */
+    /**
+     * release.json's digest for the package: its tag must be the package's, and SHA256SUMS.txt must agree.
+     */
     std::expected<void, std::string> TakeDigest(
       Package& p,
       const JsonNode& manifest
@@ -87,7 +95,9 @@ namespace scfa::setup
       std::printf("The release's signed release.json checks against the release key.\n");
       return {};
     }
-    /** True for the releases made before they were signed (2026.11.015 and older, and the first v1.x ones). */
+    /**
+     * True for the releases made before they were signed (2026.11.015 and older, and the first v1.x ones).
+     */
     bool BeforeSignedReleases(
       const std::string& tag
     )
@@ -109,7 +119,9 @@ namespace scfa::setup
       return std::tie(parts[0], parts[1], parts[2]) < std::make_tuple(2026, 11, 16);
     }
 
-    /** The release `tag` (empty: the newest) as GitHub's API lists it. */
+    /**
+     * The release `tag` (empty: the newest) as GitHub's API lists it.
+     */
     std::expected<Release, std::string> ReleaseFromApi(
       const std::string& tag
     )
@@ -175,7 +187,9 @@ namespace scfa::setup
       return release;
     }
 
-    /** From the API, and from the download links when it fails (it refuses a network that asked too often). */
+    /**
+     * From the API, and from the download links when it fails (it refuses a network that asked too often).
+     */
     std::expected<Release, std::string> FindRelease(
       const System& system,
       const std::string& tag

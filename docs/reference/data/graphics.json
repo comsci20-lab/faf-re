@@ -105,7 +105,7 @@
     {
      "key": "fps_limit",
      "from": "registry",
-     "title": "Frame Rate Limit",
+     "title": "Frame rate limit",
      "tip": "The most frames per second the game draws. Display's rate follows the display the window is on; Half, Third and Quarter are parts of it, which keep the frames evenly spaced and save power, heat and fan noise. Unlimited draws as many as the graphics card can; with Vertical Sync on the display still sets the pace. Render only, never affects the game. Takes effect at once.",
      "console": "ren_FpsLimit",
      "states": [
@@ -163,17 +163,29 @@
     {
      "key": "render_scale",
      "from": "registry",
-     "title": "Render resolution",
-     "tip": "Draws the 3D world at a fraction of the window size and scales it up before the interface is drawn, so the interface and text stay sharp. With temporal anti-aliasing on, the picture is rebuilt from the last frames; otherwise it is upscaled by a sharp filter. A cheap way to gain frame rate on a weak graphics card or at 4K. Default takes 75% of each side, but at least 1920x1080, and the whole window where it is smaller. Automatic takes the size that leaves about 1.5 million pixels, and the whole window where it has fewer. Render only, never affects the game. Takes effect at once.",
+     "title": "3D resolution",
+     "tip": "The pixels of the 3D world, as a share of the window's width and height. The interface and text stay sharp at every size. Adaptive goes by the frame time: it draws less while the graphics card is too slow for the Target frame rate, down to 960x540 pixels, or 33% on a 4K display, and more again when it has time to spare, up to the Highest 3D resolution; on Direct3D 11 it is Default. Default takes 75% of each side, but at least 1920x1080, and the whole window where it is smaller. Below 100% the picture is rebuilt from the last frames with temporal anti-aliasing on, otherwise it is enlarged by a sharp filter. Above 100% the world is drawn larger and shrunk to the window: smoother edges and finer detail, but 200% is four times the work for the graphics card. Render only, never affects the game. Takes effect at once.",
      "console": "ren_RenderScale",
      "states": [
+      {
+       "text": "Adaptive",
+       "key": "0"
+      },
       {
        "text": "Default",
        "key": "-1"
       },
       {
-       "text": "Automatic",
-       "key": "0"
+       "text": "200%",
+       "key": "200"
+      },
+      {
+       "text": "150%",
+       "key": "150"
+      },
+      {
+       "text": "125%",
+       "key": "125"
       },
       {
        "text": "100%",
@@ -194,6 +206,10 @@
       {
        "text": "50%",
        "key": "50"
+      },
+      {
+       "text": "33%",
+       "key": "33"
       }
      ],
      "default": "-1",
@@ -203,19 +219,19 @@
       "Vulkan"
      ],
      "file": "src/moho/render/ImageQualityFeatures.cpp",
-     "help": "Draws the world at a lower resolution and scales it up; with temporal anti-aliasing on, it rebuilds the full picture from the last frames. Faster on a slow graphics card, a little softer. The interface stays sharp. Automatic draws about 1.5 million pixels at most. Default draws 75% of each side, but at least 1920x1080, or the whole window when it is smaller.",
+     "help": "The pixels of the 3D world, as a share of the window. The interface stays sharp at every size. Adaptive draws less while the graphics card is too slow for the Target frame rate, and more again when it has time to spare (on Direct3D 11 it is Default). Default draws 75% of each side, but at least 1920x1080, or the whole window when it is smaller. Above 100% the world is drawn larger and shrunk: smoother edges, much more work for the graphics card.",
      "more": "graphics/RENDERER_BACKENDS.md"
     },
     {
      "key": "render_scale_fps",
      "from": "registry",
-     "title": "Hold frame rate",
-     "tip": "Holds this frame rate by drawing the 3D world at a lower resolution while the graphics card is too slow for it, and at the Render resolution chosen above again when it has time to spare. It never goes below half the window's width and height, and the interface and text stay sharp. Works with Temporal anti-aliasing on, or with a Render resolution below 100%. Render only, never affects the game. Takes effect at once.",
+     "title": "Target frame rate",
+     "tip": "The frame rate that 3D resolution holds on Adaptive: while the graphics card is too slow for it, the 3D world is drawn at a lower resolution. Spare time gives more frames than that, up to the Frame rate limit, which is never passed. Without Adaptive this changes nothing.",
      "console": "ren_RenderScaleFps",
      "states": [
       {
-       "text": "Off",
-       "key": "0"
+       "text": "30 fps",
+       "key": "30"
       },
       {
        "text": "60 fps",
@@ -234,7 +250,42 @@
        "key": "144"
       }
      ],
-     "default": "0",
+     "default": "60",
+     "renderers": [
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/render/ImageQualityFeatures.cpp"
+    },
+    {
+     "key": "render_scale_highest",
+     "from": "registry",
+     "title": "Highest 3D resolution",
+     "tip": "How far up 3D resolution goes on Adaptive. Above 100% the world is drawn larger and shrunk to the window, for smoother edges and finer detail, but only while the graphics card holds the Frame rate limit at 100%, and never with an unlimited frame rate. Automatic takes the size that leaves about 1.5 million pixels, for phones and weak graphics chips. Without Adaptive this changes nothing.",
+     "console": "ren_RenderScaleHighest",
+     "states": [
+      {
+       "text": "Automatic",
+       "key": "0"
+      },
+      {
+       "text": "100%",
+       "key": "100"
+      },
+      {
+       "text": "125%",
+       "key": "125"
+      },
+      {
+       "text": "150%",
+       "key": "150"
+      },
+      {
+       "text": "200%",
+       "key": "200"
+      }
+     ],
+     "default": "100",
      "renderers": [
       "D3D12",
       "Vulkan"
@@ -918,6 +969,51 @@
       "enhanced": "low"
      },
      "more": "graphics/RENDERER_BACKENDS.md#soft-particles"
+    },
+    {
+     "key": "movement_dust",
+     "from": "registry",
+     "title": "Movement Dust",
+     "tip": "Ground dust, shoreline spray and hovercraft wakes. Higher settings make dust denser. Off keeps the ordinary movement effects.",
+     "console": "ren_MovementDust",
+     "states": [
+      {
+       "text": "Off",
+       "key": "off"
+      },
+      {
+       "text": "50%",
+       "key": "dust50"
+      },
+      {
+       "text": "75%",
+       "key": "dust75"
+      },
+      {
+       "text": "100%",
+       "key": "dust100"
+      },
+      {
+       "text": "125%",
+       "key": "dust125"
+      },
+      {
+       "text": "150%",
+       "key": "dust150"
+      },
+      {
+       "text": "200%",
+       "key": "dust200"
+      }
+     ],
+     "default": "off",
+     "renderers": [
+      "D3D11",
+      "D3D12",
+      "Vulkan"
+     ],
+     "file": "src/moho/particles/MovementDust.cpp",
+     "help": "Dust in the colour of the ground behind tracked, wheeled, walking and hovering units on dry land. A higher value makes the same trail denser. Shallow water gets spray and hovercraft leave wakes. Off keeps the game's own dust. No dust in rain, and snow where snow lies. Render only, never affects the game."
     },
     {
      "key": "splat_stack",
@@ -1777,9 +1873,9 @@
     },
     {
      "key": "render_scale_fast",
-     "title": "Fast scaling",
+     "title": "Fast enlarging",
      "from": "lua",
-     "tip": "With Render resolution on Automatic or below 100 %: one pass brings the world to the screen in place of the upscale, its sharpening, the colour grading's and FXAA, much faster on a large screen such as a tablet's. The picture is a little softer and FXAA is left out; the interface stays sharp. SMAA, temporal anti-aliasing or Sharpening above Low keep the usual passes.",
+     "tip": "With 3D resolution on Adaptive or below 100 %: one pass brings the world to the screen in place of the upscale, its sharpening, the colour grading's and FXAA, much faster on a large screen such as a tablet's. The picture is a little softer and FXAA is left out; the interface stays sharp. SMAA, temporal anti-aliasing or Sharpening above Low keep the usual passes.",
      "states": [
       {
        "text": "On",

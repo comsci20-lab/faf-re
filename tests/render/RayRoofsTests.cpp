@@ -31,7 +31,9 @@ namespace
   using Vector = std::array<float, 3>;
   using Triangle = std::array<Vector, 3>;
 
-  /** The traced ground: raw heights, one sample every `step` cells and at the far edge, as RayScene::AddTerrain. */
+  /**
+   * The traced ground: raw heights, one sample every `step` cells and at the far edge, as RayScene::AddTerrain.
+   */
   struct Ground
   {
     int cells = 0;
@@ -191,8 +193,10 @@ namespace
     return false;
   }
 
-  /** Boxes of up to a building's size, turned about every axis: over the first `within` units, each third over
-   * `spread`. */
+  /**
+   * Boxes of up to a building's size, turned about every axis: over the first `within` units, each third over
+   * `spread`.
+   */
   [[nodiscard]] std::vector<Piece> MakePieces(
     std::mt19937& random,
     const int count,
@@ -269,17 +273,20 @@ namespace
 
   void FillMeshes(
     moho::RayRoofs& roofs,
-    const std::vector<Piece>& pieces
+    const std::vector<Piece>& pieces,
+    const float narrowest = 1.0f
   )
   {
     roofs.ClearMeshes();
     for (const Piece& piece : pieces) {
       roofs.AddMesh(piece.transform, piece.bounds);
     }
-    roofs.FinishMeshes();
+    roofs.FinishMeshes(narrowest);
   }
 
-  /** The buffer as the engine fills it. */
+  /**
+   * The buffer as the engine fills it.
+   */
   [[nodiscard]] std::vector<std::uint32_t> Elements(
     moho::RayRoofs& roofs
   )
@@ -306,13 +313,18 @@ namespace
       ) {
         return;
       }
-      const std::string source = std::string(moho::kRayRoofsShaderHelpers) + R"hlsl(
+      const std::string source =
+        std::string("#define SCFA_RAY_ROOFS_CLOSER 1\n") + moho::kRayRoofsShaderHelpers + R"hlsl(
 cbuffer Grids : register(b0)
 {
     float4 GroundRoofs;
     float4 GroundRoofsSize;
     float4 MeshRoofs;
     float4 MeshRoofsSize;
+    float4 GroundRoofsCloser;
+    float4 GroundRoofsCloserSize;
+    float4 MeshRoofsCloser;
+    float4 MeshRoofsCloserSize;
     uint4 Count;
 };
 struct Ray { float3 origin; float reach; float3 direction; float from; };
@@ -327,7 +339,9 @@ void MissCS(uint3 id : SV_DispatchThreadID)
     const Ray ray = Rays[id.x];
     const bool ground = RayMissesRoofs(ray.origin, ray.direction, ray.from, ray.reach, GroundRoofs, GroundRoofsSize);
     const bool meshes = RayMissesRoofs(ray.origin, ray.direction, ray.from, ray.reach, MeshRoofs, MeshRoofsSize);
-    Out[id.x] = (ground ? 1u : 0u) | (meshes ? 2u : 0u);
+    const bool groundTwice = RAY_MISSES_ROOFS(ray.origin, ray.direction, ray.from, ray.reach, Ground);
+    const bool meshesTwice = RAY_MISSES_ROOFS(ray.origin, ray.direction, ray.from, ray.reach, Mesh);
+    Out[id.x] = (ground ? 1u : 0u) | (meshes ? 2u : 0u) | (groundTwice ? 4u : 0u) | (meshesTwice ? 8u : 0u);
 }
 )hlsl";
       ComPtr<ID3DBlob> code;
@@ -348,19 +362,24 @@ void MissCS(uint3 id : SV_DispatchThreadID)
       return mShader != nullptr;
     }
 
-    /** For each ray: bit 0 it misses the ground's roofs, bit 1 the meshes'. */
+    /**
+     * For each ray: bit 0 it misses the ground's roofs, bit 1 the meshes', bits 2 and 3 the same with `closer` too.
+     */
     [[nodiscard]] std::vector<std::uint32_t> Misses(
       const std::vector<Ray>& rays,
       const std::vector<std::uint32_t>& elements,
-      const moho::RayRoofGrids& grids
+      const moho::RayRoofGrids& grids,
+      const moho::RayRoofGrids& closer = {}
     ) const
     {
       struct Constants
       {
         moho::RayRoofGrids grids;
+        moho::RayRoofGrids closer;
         std::uint32_t count[4]{};
       } constants;
       constants.grids = grids;
+      constants.closer = closer;
       constants.count[0] = static_cast<std::uint32_t>(rays.size());
       D3D11_BUFFER_DESC desc{};
       desc.ByteWidth = sizeof(constants);
@@ -432,7 +451,9 @@ void MissCS(uint3 id : SV_DispatchThreadID)
     ComPtr<ID3D11ComputeShader> mShader;
   };
 
-  /** Rays as the kernels send them, from a little above the ground upwards, and every fifth one anywhere at all. */
+  /**
+   * Rays as the kernels send them, from a little above the ground upwards, and every fifth one anywhere at all.
+   */
   [[nodiscard]] std::vector<Ray> MakeRays(
     std::mt19937& random,
     const Ground& ground,
@@ -541,6 +562,90 @@ TEST(
   }
 }
 
+/**
+ * A second look in narrower cells rules out more rays, and none that meets anything (ren_RayRoofsCloser).
+ */
+TEST(
+  RayRoofs,
+  ACloserLookLeavesOutMoreAndOnlyRaysThatMeetNothing
+)
+{
+  const Runner runner;
+  ASSERT_TRUE(runner.Ready());
+  std::mt19937 random(4711U);
+  struct Case
+  {
+    int cells;
+    int step;
+    float hills;
+    float spread;
+    bool halves; // the meshes lie close enough together for cells of half a unit
+  };
+  for (const Case& scene :
+       {Case{110, 1, 0.8f, 105.0f, true},
+        Case{110, 1, 5.0f, 105.0f, true},
+        Case{111, 2, 1.5f, 105.0f, true},
+        Case{200, 3, 1.5f, 200.0f, false},
+        Case{130, 1, 1.0f, 900.0f, false}}) {
+    const Ground ground = MakeGround(scene.cells, scene.step, scene.hills);
+    const std::vector<Piece> pieces = MakePieces(random, 60, static_cast<float>(scene.cells) - 5.0f, scene.spread);
+    moho::RayRoofs roofs;
+    FillGround(roofs, ground);
+    FillMeshes(roofs, pieces, 0.5f);
+    const std::vector<std::uint32_t> elements = Elements(roofs);
+    for (const float reach : {2.0f, 10.0f}) {
+      const moho::RayRoofGrids closer = roofs.Closer(reach);
+      // Bounce light's rays find cells of a square for the ground, ambient light's have those already.
+      EXPECT_EQ(closer.ground.size[3] > 0.0f, reach > 4.0f * static_cast<float>(scene.step)) << reach;
+      if (scene.halves) {
+        EXPECT_FLOAT_EQ(closer.meshes.place[2], reach > 4.0f ? 1.0f : 2.0f);
+        EXPECT_GT(closer.meshes.size[3], 0.0f);
+      }
+      const std::vector<Ray> rays = MakeRays(random, ground, reach, 40000U);
+      const std::vector<std::uint32_t> misses = runner.Misses(rays, elements, roofs.For(reach), closer);
+      ASSERT_EQ(misses.size(), rays.size());
+      int out[4]{};
+      int wrong = 0;
+      int lost = 0; // ruled out by the first look alone, but not by the two
+      for (std::size_t index = 0; index < rays.size(); ++index) {
+        const std::uint32_t miss = misses[index];
+        for (std::uint32_t bit = 0U; bit < 4U; ++bit) {
+          out[bit] += static_cast<int>((miss >> bit) & 1U);
+        }
+        lost += (miss & 3U & ~(miss >> 2U)) != 0U ? 1 : 0;
+        wrong += ((miss & 4U) != 0U && MeetsGround(rays[index], ground)) ||
+            ((miss & 8U) != 0U && MeetsPieces(rays[index], pieces))
+          ? 1
+          : 0;
+      }
+      std::printf(
+        "hills %.1f, a sample every %d, reach %2.0f: ground left out for %5d, then %5d; meshes for %5d, then %5d of "
+        "%zu\n",
+        scene.hills,
+        scene.step,
+        reach,
+        out[0],
+        out[2],
+        out[1],
+        out[3],
+        rays.size()
+      );
+      EXPECT_EQ(wrong, 0);
+      EXPECT_EQ(lost, 0);
+      if (closer.ground.size[3] > 0.0f) {
+        EXPECT_GT(out[2], out[0]);
+      } else {
+        EXPECT_EQ(out[2], out[0]);
+      }
+      if (closer.meshes.size[3] > 0.0f) {
+        EXPECT_GT(out[3], out[1]);
+      } else {
+        EXPECT_EQ(out[3], out[1]);
+      }
+    }
+  }
+}
+
 TEST(
   RayRoofs,
   TraceEverythingTheyDoNotKnow
@@ -556,7 +661,7 @@ TEST(
     ray.origin[2] = std::clamp(ray.origin[2], 5.0f, 95.0f);
   }
   const auto count = [&](moho::RayRoofs& roofs, const std::uint32_t bit) {
-    const std::vector<std::uint32_t> misses = runner.Misses(rays, Elements(roofs), roofs.For(2.0f));
+    const std::vector<std::uint32_t> misses = runner.Misses(rays, Elements(roofs), roofs.For(2.0f), roofs.Closer(2.0f));
     return std::count_if(misses.begin(), misses.end(), [bit](const std::uint32_t miss) {
       return (miss & bit) != 0U;
     });
@@ -567,7 +672,7 @@ TEST(
   roofs.TraceGround(true);
   roofs.ClearMeshes();
   roofs.FinishMeshes();
-  EXPECT_EQ(count(roofs, 1U), 0);
+  EXPECT_EQ(count(roofs, 1U | 4U), 0);
   EXPECT_EQ(count(roofs, 2U), static_cast<std::ptrdiff_t>(rays.size())); // no mesh: nothing to meet
   roofs.TraceGround(false);
   EXPECT_EQ(count(roofs, 1U), static_cast<std::ptrdiff_t>(rays.size())); // no ground in the scene
@@ -578,8 +683,8 @@ TEST(
 
   Piece piece = MakePieces(random, 1, 50.0f, 50.0f)[0];
   piece.transform[0][3] = NAN;
-  FillMeshes(roofs, {piece});
-  EXPECT_EQ(count(roofs, 2U), 0);
+  FillMeshes(roofs, {piece}, 0.5f);
+  EXPECT_EQ(count(roofs, 2U | 8U), 0);
 }
 
 TEST(

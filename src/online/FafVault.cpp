@@ -24,7 +24,9 @@ namespace scfa::online
 {
   namespace
   {
-    /** The `included` resources of a JSON:API answer, by "type/id". */
+    /**
+     * The `included` resources of a JSON:API answer, by "type/id".
+     */
     using Included = std::map<std::string, const JsonNode*>;
 
     Included IndexIncluded(
@@ -43,7 +45,9 @@ namespace scfa::online
       return out;
     }
 
-    /** A resource's to-one relationship, resolved through `included`; null when absent. */
+    /**
+     * A resource's to-one relationship, resolved through `included`; null when absent.
+     */
     const JsonNode* One(
       const JsonNode& resource,
       const char* const name,
@@ -60,7 +64,9 @@ namespace scfa::online
       return found != included.end() ? found->second : nullptr;
     }
 
-    /** A resource's to-many relationship, resolved through `included` (those it lists that are there). */
+    /**
+     * A resource's to-many relationship, resolved through `included` (those it lists that are there).
+     */
     std::vector<const JsonNode*> Many(
       const JsonNode& resource,
       const char* const name,
@@ -92,7 +98,9 @@ namespace scfa::online
       return attributes != nullptr ? *attributes : kNone;
     }
 
-    /** A member that may be a number or a text holding one. */
+    /**
+     * A member that may be a number or a text holding one.
+     */
     double NumberOf(
       const JsonNode& node,
       const char* const key,
@@ -156,7 +164,9 @@ namespace scfa::online
       return root;
     }
 
-    /** What means something in an RSQL filter, even in quotes. */
+    /**
+     * What means something in an RSQL filter, even in quotes.
+     */
     constexpr std::string_view kRsqlSigns = "\"\\*;(),'";
 
     std::string Query(
@@ -282,7 +292,8 @@ namespace scfa::online
 
   namespace
   {
-    /** A date bound as the API takes it: a bare YYYY-MM-DD widened to the day's start (or end); "" when it's neither.
+    /**
+     * A date bound as the API takes it: a bare YYYY-MM-DD widened to the day's start (or end); "" when it's neither.
      */
     std::string DateBound(
       const std::string& text,
@@ -296,7 +307,9 @@ namespace scfa::online
       return IsoSeconds(value) > 0 ? value : std::string();
     }
 
-    /** One of `allowed`, upper-cased; "" for anything else. */
+    /**
+     * One of `allowed`, upper-cased; "" for anything else.
+     */
     std::string OneOf(
       const std::string& text,
       const std::initializer_list<const char*> allowed

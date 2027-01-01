@@ -112,7 +112,9 @@ namespace moho
     void MemberSerialize(scfa::WriteArchive* archive) const;
 
   private:
-    /** Waiting-phase worker. */
+    /**
+     * Waiting-phase worker.
+     */
     void MoveToNextRoutePoint();
 
     /**
@@ -137,14 +139,18 @@ namespace moho
     WeakPtr<Unit> mBeacon;
     IAiCommandDispatchImpl* mDispatch;
     std::int32_t mCommandIndex;
-    // Set only by the (parentTask, targetUnit) constructor when the
-    // target already belongs to a ferry route (an attached rider or a
-    // FERRYBEACON). When set, route commands come from `mRouteUnit` (or the
-    // transport ferrying to the same beacon) instead of the owner queue.
+    /**
+     * Set only by the (parentTask, targetUnit) constructor when the
+     * target already belongs to a ferry route (an attached rider or a
+     * FERRYBEACON). When set, route commands come from `mRouteUnit` (or the
+     * transport ferrying to the same beacon) instead of the owner queue.
+     */
     bool mFollowsExistingRoute;
     moho::math::Vector3f mPos;
-    // The unit the ferry command targeted; when `mFollowsExistingRoute`
-    // is set its command queue defines the route.
+    /**
+     * The unit the ferry command targeted; when `mFollowsExistingRoute`
+     * is set its command queue defines the route.
+     */
     WeakPtr<Unit> mRouteUnit;
     WeakPtr<Unit> mFerryUnit;
   };

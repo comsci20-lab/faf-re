@@ -369,8 +369,8 @@ func (p *poller) metaOf(ctx context.Context, key string) *lobbyMeta {
 	return out
 }
 
-// signature is a lobby's state without what changes at every poll (its live CPU and memory use), so that only real
-// changes are pushed.
+// signature is a lobby's state without what changes at every poll (its live CPU and memory use, a lost seat's time), so
+// that only real changes are pushed.
 func signature(s *LobbyState) string {
 	var l map[string]any
 	_ = json.Unmarshal(s.Lobby, &l)
@@ -381,7 +381,7 @@ func signature(s *LobbyState) string {
 	if seats, ok := st["seats"].([]any); ok {
 		for _, x := range seats {
 			if seat, ok := x.(map[string]any); ok {
-				for _, k := range []string{"camera_updates", "backlog_kb", "behind_beats"} {
+				for _, k := range []string{"camera_updates", "backlog_kb", "behind_beats", "return_seconds"} {
 					delete(seat, k)
 				}
 				// Pings move every poll; changes under 20 ms aren't news.

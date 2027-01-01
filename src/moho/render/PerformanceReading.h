@@ -19,7 +19,9 @@
 
 namespace moho::perfpanel
 {
-  /** One frame that the game presented. Times in milliseconds of the frame thread; below 0 is "not measured". */
+  /**
+   * One frame that the game presented. Times in milliseconds of the frame thread; below 0 is "not measured".
+   */
   struct Frame
   {
     double at = 0.0;            ///< when it was presented, in seconds of a clock that only goes forward
@@ -29,7 +31,9 @@ namespace moho::perfpanel
     float displayWaitMs = 0.0f; ///< of it, waiting for the display to give back an image (vertical sync)
   };
 
-  /** What the game had used of the computer at one moment. */
+  /**
+   * What the game had used of the computer at one moment.
+   */
   struct Usage
   {
     double at = 0.0;                            ///< seconds, the clock of Frame::at
@@ -49,7 +53,9 @@ namespace moho::perfpanel
     std::vector<platform::processors::Time> processors{}; ///< of all programs; empty: the system does not tell
   };
 
-  /** The pages of the panel, in the order of their tabs. */
+  /**
+   * The pages of the panel, in the order of their tabs.
+   */
   enum class Page : std::uint8_t
   {
     Overview,
@@ -61,7 +67,9 @@ namespace moho::perfpanel
   inline constexpr std::size_t kPages = 5;
   [[nodiscard]] const char* NameOf(Page page) noexcept; // in English
 
-  /** One player of the game and the speed that this player's computer can hold. */
+  /**
+   * One player of the game and the speed that this player's computer can hold.
+   */
   struct Player
   {
     std::string name{};
@@ -70,18 +78,23 @@ namespace moho::perfpanel
     double pingMs = -1.0;      ///< there and back; below 0: not known
     double lossPercent = -1.0; ///< of the packets from there; below 0: not known
     bool relayed = false;      ///< the packets go by way of a relay server
+    bool steam = false;        ///< the link runs over Steam, relayed there or not
     int behind = 0;            ///< steps that this player's computer trails ours
     std::uint64_t resends = 0; ///< packets sent to it again, since the game's start
   };
 
-  /** The link to the server that a game runs on. */
+  /**
+   * The link to the server that a game runs on.
+   */
   struct ServerLink
   {
     double pingMs = -1.0;
     double lossPercent = -1.0;
     unsigned reconnects = 0;
 
-    // What it sends is shown a few steps late, so that a late packet is no gap (net_ClientInterp).
+    /**
+     * What it sends is shown a few steps late, so that a late packet is no gap (net_ClientInterp).
+     */
     std::uint64_t lateViews = 0;
     double late95Ms = 0.0;    ///< 95 of 100 come at most this late
     std::uint64_t madeUp = 0; ///< steps shown by guess
@@ -89,7 +102,9 @@ namespace moho::perfpanel
     double waitedSeconds = 0.0;
     std::uint64_t catchUps = 0;
 
-    // Our own units move before the server's answer comes (net_ClientPredict).
+    /**
+     * Our own units move before the server's answer comes (net_ClientPredict).
+     */
     bool predicts = false;
     std::uint64_t corrections = 0;
     double correctionMean = 0.0; ///< in units of the map
@@ -102,14 +117,18 @@ namespace moho::perfpanel
     std::vector<Lane> lanes{};
   };
 
-  /** One step of the simulation on this computer. */
+  /**
+   * One step of the simulation on this computer.
+   */
   struct Tick
   {
     float age = 0.0f; ///< seconds since it ended
     float ms = 0.0f;
   };
 
-  /** What does not come from counting: read once for each change of the panel. */
+  /**
+   * What does not come from counting: read once for each change of the panel.
+   */
   struct Scene
   {
     int width = 0; ///< of the picture, in pixels
@@ -128,7 +147,9 @@ namespace moho::perfpanel
 
   struct Reading;
 
-  /** Who fills the processors, when somebody does: what the player can change is another thing each time. */
+  /**
+   * Who fills the processors, when somebody does: what the player can change is another thing each time.
+   */
   enum class Filled : std::uint8_t
   {
     Nothing,
@@ -138,7 +159,9 @@ namespace moho::perfpanel
   };
   [[nodiscard]] Filled WhoFills(const Reading& reading) noexcept;
 
-  /** Cause and effect in three short answers. An answer that no number supports stays empty and is not shown. */
+  /**
+   * Cause and effect in three short answers. An answer that no number supports stays empty and is not shown.
+   */
   struct Cause
   {
     std::string by{};     ///< what holds it back
@@ -147,13 +170,19 @@ namespace moho::perfpanel
     bool good = true;     ///< it runs as the player has set it
   };
 
-  /** What keeps the frame rate from being higher. */
+  /**
+   * What keeps the frame rate from being higher.
+   */
   [[nodiscard]] Cause PictureCause(const Reading& reading, const Words& say = {});
 
-  /** What keeps the game from being faster: the slowest computer of all players sets the speed for everybody. */
+  /**
+   * What keeps the game from being faster: the slowest computer of all players sets the speed for everybody.
+   */
   [[nodiscard]] Cause SpeedCause(const Reading& reading, const Words& say = {});
 
-  /** How a number stands to what it should be. */
+  /**
+   * How a number stands to what it should be.
+   */
   enum class State : std::uint8_t
   {
     Plain,   ///< nothing to compare it with
@@ -163,7 +192,9 @@ namespace moho::perfpanel
   };
   [[nodiscard]] State StateOf(double reached, double target) noexcept;
 
-  /** The last History::kLowSeconds as columns side by side, the oldest first. Each has the colour of its own state. */
+  /**
+   * The last History::kLowSeconds as columns side by side, the oldest first. Each has the colour of its own state.
+   */
   struct Graph
   {
     struct Column
@@ -187,7 +218,9 @@ namespace moho::perfpanel
   using framerate::LimitOf;
   using framerate::OnePercentLow;
 
-  /** The numbers of the panel. An empty one is not known and is left out. */
+  /**
+   * The numbers of the panel. An empty one is not known and is left out.
+   */
   struct Reading
   {
     std::optional<double> fps{};
@@ -219,7 +252,8 @@ namespace moho::perfpanel
     double limitWaitMs = 0.0;
     double displayWaitMs = 0.0;
     double cardWaitMs = 0.0;
-    /** Whether the renderer told its waits. Direct3D 9 and 11 do not: then the work is not known, and it is no limit.
+    /**
+     * Whether the renderer told its waits. Direct3D 9 and 11 do not: then the work is not known, and it is no limit.
      */
     bool waitsTold = true;
     double longestMs = 0.0;           ///< of the last kLowSeconds
@@ -240,11 +274,17 @@ namespace moho::perfpanel
   class History
   {
   public:
-    /** The time that a number on the panel stands for, in seconds. */
+    /**
+     * The time that a number on the panel stands for, in seconds.
+     */
     static constexpr double kSeconds = 1.0;
-    /** How often the panel changes, in seconds: slow enough to be read. */
+    /**
+     * How often the panel changes, in seconds: slow enough to be read.
+     */
     static constexpr double kBeat = 0.5;
-    /** The time that the 1 % low looks at, in seconds: at 30 frames per second three frames are the slowest 1 %. */
+    /**
+     * The time that the 1 % low looks at, in seconds: at 30 frames per second three frames are the slowest 1 %.
+     */
     static constexpr double kLowSeconds = 10.0;
 
     void Add(const Frame& frame);
@@ -256,7 +296,9 @@ namespace moho::perfpanel
     void Add(const std::vector<Tick>& recent, double now);
     void Clear();
 
-    /** @param frameLimit the limit in force, in frames per second; 0: none. @param cores the computer's threads. */
+    /**
+     * @param frameLimit the limit in force, in frames per second; 0: none. @param cores the computer's threads.
+     */
     [[nodiscard]] Reading Read(double now, double frameLimit, unsigned cores, Scene scene = {}) const;
 
   private:
@@ -286,7 +328,9 @@ namespace moho::perfpanel
     double mLastStep = -1.0;        ///< Usage::at's clock: up to where steps are counted
   };
 
-  /** One row: a label, a bar, a number with its unit, and the whole that it is a part of. */
+  /**
+   * One row: a label, a bar, a number with its unit, and the whole that it is a part of.
+   */
   struct Row
   {
     std::string label{};
@@ -303,7 +347,9 @@ namespace moho::perfpanel
     bool frozen = false;          ///< the last value before a pause, drawn paler
   };
 
-  /** The rows of a page, in the language of `say`: English for a script (PerformanceJson.h). */
+  /**
+   * The rows of a page, in the language of `say`: English for a script (PerformanceJson.h).
+   */
   [[nodiscard]] std::vector<Row> BuildRows(const Reading& reading, Page page = Page::Overview, const Words& say = {});
 
   /**
@@ -317,15 +363,21 @@ namespace moho::perfpanel
   };
   [[nodiscard]] std::vector<Pair> BuildCompact(const Reading& reading, const Words& say = {});
 
-  /** `value` in groups of three digits, with a space between them: 24 576. */
+  /**
+   * `value` in groups of three digits, with a space between them: 24 576.
+   */
   [[nodiscard]] std::string Grouped(std::uint64_t value);
 
-  /** What of the panel has room on a small screen. The labels and numbers always stay. */
+  /**
+   * What of the panel has room on a small screen. The labels and numbers always stay.
+   */
   struct Shape
   {
     bool bars = true;
     bool wholes = true;
   };
-  /** The panel may take a quarter of the screen's width: first the bars go, then the wholes. */
+  /**
+   * The panel may take a quarter of the screen's width: first the bars go, then the wholes.
+   */
   [[nodiscard]] Shape ChooseShape(float screen, float base, float bars, float wholes) noexcept;
 } // namespace moho::perfpanel

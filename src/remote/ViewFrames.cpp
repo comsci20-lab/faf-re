@@ -47,7 +47,9 @@ namespace scfa::remote
     constexpr std::uint32_t kNone = 0xF0000000u;  // the sim's invalid entity id (`EntityId.h`)
     constexpr std::uint32_t kNoOwn = 0xFFFFFFFFu; // `SHeldView::ownSlot`: the view's record is the world's
 
-    /** References `unheld` says the view holds no record of become the sim's "none" (plan WP5.12). */
+    /**
+     * References `unheld` says the view holds no record of become the sim's "none" (plan WP5.12).
+     */
     template <class Unheld>
     void ClearRecordReferences(
       wire::SEntityRecord& record,
@@ -79,7 +81,9 @@ namespace scfa::remote
       (void)record.unit.detail.Assign(detail);
     }
 
-    /** Whether the view's record differs from the world's: ids to renumber, or names it cannot hold. */
+    /**
+     * Whether the view's record differs from the world's: ids to renumber, or names it cannot hold.
+     */
     template <class Unheld>
     [[nodiscard]] bool NeedsOwnRecord(
       const wire::SEntityRecord& record,
@@ -99,7 +103,9 @@ namespace scfa::remote
       return std::any_of(record.appearance.attachments.begin(), record.appearance.attachments.end(), differs);
     }
 
-    /** One bit of a 64-bit filter for a sim id. */
+    /**
+     * One bit of a 64-bit filter for a sim id.
+     */
     [[nodiscard]] constexpr std::uint64_t ReferenceBit(
       const std::uint32_t id
     ) noexcept
@@ -107,7 +113,9 @@ namespace scfa::remote
       return std::uint64_t{1} << ((id * 0x9E3779B1u) >> 26u);
     }
 
-    /** A filter of the sim ids `record` names: a false hit only costs a look at the record. */
+    /**
+     * A filter of the sim ids `record` names: a false hit only costs a look at the record.
+     */
     [[nodiscard]] std::uint64_t ReferenceFilter(
       const wire::SEntityRecord& record
     ) noexcept
@@ -976,6 +984,36 @@ namespace scfa::remote
     };
   }
 
+  namespace
+  {
+    /**
+     * The session table ids a record holds, for the dump: sounds, underlay, custom name, range visuals. With `tables`
+     * as its client numbers them.
+     */
+    [[nodiscard]] std::string TableIdsText(
+      const wire::SEntityRecord& record,
+      const wire::CClientTables* const tables
+    )
+    {
+      const auto sound = [tables](const std::uint32_t id) {
+        return tables != nullptr ? tables->KnownSound(id) : id;
+      };
+      const auto name = [tables](const std::uint32_t id) {
+        return tables != nullptr ? tables->KnownName(id) : id;
+      };
+      const wire::SAppearance& look = record.appearance;
+      std::string text =
+        std::format("s{:x},{:x} u{:x}", sound(look.ambientSound), sound(look.rumbleSound), name(look.underlay));
+      if (record.isUnit) {
+        text += std::format(" n{:x}", name(record.unit.detail->customName));
+        for (const wire::SUnitWeapon& weapon : record.unit.detail->weapons) {
+          text += std::format(" w{:x},{:x}", name(weapon.minRangeVisual), name(weapon.maxRangeVisual));
+        }
+      }
+      return text;
+    }
+  } // namespace
+
   void CViewFrames::DumpViews()
   {
     // Each army's client: its own view, with its team's less the blips of its own units. Props only as a sum, as there
@@ -1029,13 +1067,14 @@ namespace scfa::remote
             const wire::SEntityRecord& mine = own != kNoOwn ? held.own[own] : record;
             std::println(
               mViewDump,
-              "{} {} {:08x} {:016x} as {:08x} {:016x}",
+              "{} {} {:08x} {:016x} as {:08x} {:016x} tables {}",
               mViewBeat,
               army,
               id,
               static_cast<unsigned long long>(hash),
               mine.id,
-              static_cast<unsigned long long>(wire::HashRecord(mine, ClientTables(army)))
+              static_cast<unsigned long long>(wire::HashRecord(mine, ClientTables(army))),
+              TableIdsText(mine, ClientTables(army))
             );
           } else {
             std::println(mViewDump, "{} {} {:08x} {:016x}", mViewBeat, army, id, static_cast<unsigned long long>(hash));

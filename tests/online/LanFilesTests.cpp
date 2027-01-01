@@ -38,7 +38,9 @@ namespace
     return root ? "taken" : root.error();
   }
 
-  /** A whole map with one more file of this name. */
+  /**
+   * A whole map with one more file of this name.
+   */
   std::string WithFile(
     const std::string& name
   )
@@ -63,7 +65,9 @@ namespace
       fs::remove_all(mFolder, ignored);
     }
 
-    /** A share of `bytes` as "map", as the host's lobby starts it (moho/app/LanShare.cpp), but on 127.0.0.1 alone. */
+    /**
+     * A share of `bytes` as "map", as the host's lobby starts it (moho/app/LanShare.cpp), but on 127.0.0.1 alone.
+     */
     void Give(
       const std::string& bytes,
       const bool admitted = true
@@ -135,7 +139,9 @@ TEST(
   }
 }
 
-// A home network can have a range of the internet's: the player's own card says so.
+/**
+ * A home network can have a range of the internet's: the player's own card says so.
+ */
 TEST(
   LanFiles,
   TheNetworkOfAnOwnAddressIsLocal
@@ -162,7 +168,9 @@ TEST(
   EXPECT_FALSE(OnLocalNetwork("203.0.113.1", open));
 }
 
-// What the system says of its cards: each has a prefix, and the addresses that Share to phone shows are local.
+/**
+ * What the system says of its cards: each has a prefix, and the addresses that Share to phone shows are local.
+ */
 TEST(
   LanFiles,
   EachOwnAddressIsLocal

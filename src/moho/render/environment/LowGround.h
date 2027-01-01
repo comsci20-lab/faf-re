@@ -15,7 +15,9 @@ namespace moho
   class LowGround
   {
   public:
-    /** Reads `width` by `height` samples of the heightfield, one per unit, in 1/128 units. */
+    /**
+     * Reads `width` by `height` samples of the heightfield, one per unit, in 1/128 units.
+     */
     void Build(const std::uint16_t* samples, std::int32_t width, std::int32_t height);
 
     /**

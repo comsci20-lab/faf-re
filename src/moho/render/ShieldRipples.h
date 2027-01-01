@@ -36,13 +36,19 @@ namespace moho
 
     [[nodiscard]] bool IsActive();
 
-    /** An entity got its mesh (UserEntity::CreateMeshInstance): kept when it is a shield dome or a hit on one. */
+    /**
+     * An entity got its mesh (UserEntity::CreateMeshInstance): kept when it is a shield dome or a hit on one.
+     */
     void Add(const UserEntity& entity);
 
-    /** An entity's mesh is going away. */
+    /**
+     * An entity's mesh is going away.
+     */
     void Remove(const UserEntity& entity);
 
-    /** Draws the waves over the domes, into the bound colour and depth targets, after the shields themselves. */
+    /**
+     * Draws the waves over the domes, into the bound colour and depth targets, after the shields themselves.
+     */
     void Render(const GeomCamera3& camera, float waterLevel);
 
   private:
@@ -67,10 +73,14 @@ namespace moho
       bool told; // its first wave on another dome is in the log (ren_ShieldRipplesDebug)
     };
 
-    /** Turns the impact entities that came since the last frame into hits. */
+    /**
+     * Turns the impact entities that came since the last frame into hits.
+     */
     void Settle(float tick);
 
-    /** The game shares another shield's hits with this dome: its unit is of the kinds the game asks for. */
+    /**
+     * The game shares another shield's hits with this dome: its unit is of the kinds the game asks for.
+     */
     [[nodiscard]] static bool TakesSharedHits(Dome& dome);
 
     scfa::gal::Device* mDevice = nullptr;

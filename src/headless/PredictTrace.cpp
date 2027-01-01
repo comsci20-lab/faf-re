@@ -516,7 +516,9 @@ namespace scfa::headless
       PushOther();
     }
 
-    // Stream / host / cheat messages that are not player command frames answered through `OnCommandAnswered`.
+    /**
+     * Stream / host / cheat messages that are not player command frames answered through `OnCommandAnswered`.
+     */
     void OnCommandSourceTerminated() override {}
     void VerifyChecksum(
       const scfa::MD5Digest&,
@@ -581,8 +583,10 @@ namespace scfa::headless
     int mArmy = -1;
     std::vector<std::uint32_t> mSources;
     bool mOurs = false;
-    // SimDriver publishes beat 0 before any Advance (`mDispatchBeat(1)`), so commands before the first Advance
-    // belong to beat 1 (matching CBotCommandRecorder).
+    /**
+     * SimDriver publishes beat 0 before any Advance (`mDispatchBeat(1)`), so commands before the first Advance
+     * belong to beat 1 (matching CBotCommandRecorder).
+     */
     int mBeat = 1;
     std::mutex mMutex;
     std::vector<SRecordedCommand> mCommands;

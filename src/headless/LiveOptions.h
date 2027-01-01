@@ -22,14 +22,22 @@ namespace scfa::headless
    */
   using ArgReader = std::function<bool(const char* name, std::size_t count, std::vector<std::string>* values)>;
 
-  /** Reads switches from `args`, a list as `scfa::online::SimulatingProgramArgs` makes it. */
+  /**
+   * Reads switches from `args`, a list as `scfa::online::SimulatingProgramArgs` makes it.
+   */
   [[nodiscard]] ArgReader ReadArgsFrom(std::vector<std::string> args);
 
-  /** The text after the switch `name`; false, with `value` unchanged, when it isn't given. */
+  /**
+   * The text after the switch `name`; false, with `value` unchanged, when it isn't given.
+   */
   [[nodiscard]] bool ReadTextOption(const ArgReader& args, const char* name, std::string& value);
-  /** The whole number after the switch `name`; `bad` is set when what follows it is no number. */
+  /**
+   * The whole number after the switch `name`; `bad` is set when what follows it is no number.
+   */
   [[nodiscard]] bool ReadNumberOption(const ArgReader& args, const char* name, int& value, bool& bad);
 
-  /** Every switch of a live player into `live`; an error for switches that don't go together. */
+  /**
+   * Every switch of a live player into `live`; an error for switches that don't go together.
+   */
   [[nodiscard]] std::expected<void, std::string> ReadLiveOptions(const ArgReader& args, SLiveOptions& live, bool& bad);
 } // namespace scfa::headless

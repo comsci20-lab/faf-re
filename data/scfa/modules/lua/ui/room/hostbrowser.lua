@@ -19,7 +19,7 @@ local function CheckSwitch(target)
         return T('Disconnected from FAF. Your room may no longer be listed.')
     end
     local game = Launcher.FindListedGame(target.uid, target.server)
-    if not game or (not target.server and game.uid == status.matchGame) or (target.server and game.seated) then
+    if not game or (not target.server and not status.serverGame and game.uid == status.matchGame) or (target.server and game.seated) then
         return T('That game is no longer available.')
     end
     return Cards.WhyNotJoinable(game, status)
@@ -72,7 +72,7 @@ function Open(view)
     Escape.PushEscapeHandler(OnEscape)
     -- A UI scale change can rebuild the room without a click on Return.
     cover.OnDestroy = Detach
-    local function Confirm(game)
+    local function Confirm(game, password)
         if confirmation then return end
         local width = Widgets.FrameUnits()
         local question = game
@@ -89,6 +89,7 @@ function Open(view)
                     return
                 end
                 target.at = GetSystemTimeSeconds()
+                target.password = password -- an invite's
                 SetFrontEndData('scfaHostedRoomJoin', target)
             end
             Back()
@@ -195,5 +196,38 @@ function Open(view)
         return
     end
     cover.menu = menu -- its notices tell who joined and left meanwhile (roomalerts.lua)
+    cover.Busy = function() return confirmation and true or false end
+    cover.Switch = Confirm
     Refresh()
+end
+
+--- An invite the player accepted in Steam while in this lobby: asks before leaving it, as a switch in the menu does.
+function TakeSteamInvite(view)
+    if view.api.IsSinglePlayer() or view.browser and not (view.browser.Busy and not view.browser.Busy()) then
+        return
+    end
+    local asked, game = Launcher.NextSteamJoin()
+    if not asked then
+        return
+    end
+    local status = FafOnline_Status()
+    if game and (asked.server and game.seated or
+        not asked.server and not status.serverGame and game.uid == status.matchGame) then
+        return -- this lobby's own
+    end
+    -- A lobby another program runs (FAF's client) isn't ours to leave for a game.
+    local why = asked.late and T('The invite is too old. Ask your friend for a new one.') or
+        status.match ~= 'running' and T('Leave the lobby before starting another session or changing accounts.') or
+        CheckSwitch({ uid = asked.uid, server = asked.server })
+    if why then
+        LOG('LOBBY: an invite from Steam to game ' .. asked.uid .. ' refused: ' .. why)
+        Widgets.Message(view.root, T('Could not join from %s', 'Steam'), why)
+        return
+    end
+    if not view.browser then
+        Open(view)
+    end
+    if view.browser and view.browser.Switch then
+        view.browser.Switch(game, asked.password ~= '' and asked.password or nil)
+    end
 end

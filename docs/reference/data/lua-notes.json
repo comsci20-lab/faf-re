@@ -504,6 +504,24 @@
    ],
    "example": "panel:SetShowTransition({ alpha = { 0, 1 }, seconds = 0.15 })\npanel:SetHideTransition({ alpha = { 1, 0 }, seconds = 0.1 })\npanel:Hide()  -- fades out; panel:IsHidden() is true at once"
   },
+  "user|CMauiControl|SetPlacement": {
+   "text": "The layout stays as it is: `Left`, `Top` and what hangs on them don't change, so the control's own script goes on as before. The control and everything under it are drawn elsewhere and at another size, and the mouse finds them there. Placements of controls inside each other add up. It lasts until it is set again; `SetPlacement(1, 0, 0)` ends it.",
+   "arguments": [
+    {"name": "scale", "type": "number", "text": "the size, 0.1 to 10; 1 is the layout's"},
+    {"name": "x", "type": "number", "text": "pixels to the right, added after the scaling from the window's left edge"},
+    {"name": "y", "type": "number", "text": "pixels down, added after the scaling from the window's top edge"}
+   ],
+   "example_text": "The panel at half again its size, with its top left corner where it was.",
+   "example": "panel:SetPlacement(1.5, -0.5 * panel.Left(), -0.5 * panel.Top())"
+  },
+  "user|CMauiControl|GetScreenRect": {
+   "returns": [
+    {"name": "left", "type": "number", "text": "pixels from the window's left edge"},
+    {"name": "top", "type": "number", "text": "pixels from the window's top edge"},
+    {"name": "right", "type": "number"},
+    {"name": "bottom", "type": "number"}
+   ]
+  },
   "user|CMauiText|SetTextScale": {
    "arguments": [
     {"name": "scale", "type": "number", "text": "1 draws the text at its own size"},
@@ -842,7 +860,7 @@
     {"name": "game", "type": "table", "text": "`count`, `curves`, `players`, `ai`, `mapSize`, `requested` and `lag`"}
    ],
    "returns": [
-    {"type": "table", "text": "the prediction; nil without reference games"}
+    {"type": "table", "text": "the prediction, or `pending` while it is being made; `estimates` is true while its `throughput` and `p99` are only near the exact ones (`ui_SimSpeedCompact`), and `finishing` while those are still to come; `refused` is true when the system gave no thread for what is still to come, so ask again a little later; nil without reference games"}
    ]
   },
   "user||ScfaUpdate_Start": {
@@ -1622,7 +1640,8 @@
   },
   "user||ScfaSimSpeed_Busy": {
    "returns": [
-    {"type": "boolean", "text": "true while a prediction is being made"}
+    {"type": "boolean", "text": "true while a prediction is still to come, but not while only its estimates are being replaced"},
+    {"type": "boolean", "text": "true while anything is being worked out, the exact figures included"}
    ]
   },
   "user||ScfaUi_GraphBars": {
@@ -1698,6 +1717,22 @@
    ],
    "text": "Asks for a time of day, weather, fog and exposure for this player only, laid over the map's environment file, the sim's calls and what the interface's scripts asked before.",
    "example": "-- A photo mode: hold the light at sunset and clear the sky.\nSetEnvironment({ time = { cycle = false, hour = 19 }, weather = { kind = 'clear' } })"
+  },
+  "user||CopyCurrentReplay": {
+   "returns": [
+    {"name": "saved", "type": "boolean"},
+    {"name": "why", "type": "string", "text": "a sentence for the player when `saved` is false", "optional": true}
+   ],
+   "changed": [
+    {"since": "2026.12.008", "text": "copies the match that played last from the file it was recorded to, also when `/savereplay` chose that file. Before, it copied the profile's LastGame file, which could be an older match. It returns false when that match has no file on this computer or is still being recorded."}
+   ],
+   "example": "local saved, why = CopyCurrentReplay(profile, 'my best game')\nif saved == false then\n    WARN(why)\nend"
+  },
+  "user||GetSpecialFiles": {
+   "changed": [
+    {"since": "2026.12.007", "text": "the table also has `info`: by profile, at each name's place in `files`, the record that `GetSpecialFileInfo` returns for that file. A window that shows dates needs no call for each file."}
+   ],
+   "example": "local data = GetSpecialFiles('Replay')\nfor profile, names in data.files do\n    for i, name in names do\n        LOG(profile, name, data.info[profile][i].SizeBytes)\n    end\nend"
   }
  }
 }

@@ -33,8 +33,10 @@ namespace scfa::diag
   namespace
   {
 
-    // The Watch section is always registered (it writes nothing when no
-    // probe or watch was ever armed).
+    /**
+     * The Watch section is always registered (it writes nothing when no
+     * probe or watch was ever armed).
+     */
     void WriteProbeWatchSectionAdapter(
       std::FILE* const sink,
       const CrashSectionInfo& info
@@ -55,11 +57,15 @@ namespace scfa::diag
     constexpr int kMaxLogLines = 512;
     constexpr int kMaxReportsPerWatch = 8;
 
-    /** What one watch covers: the debug register, the rounding of its address and the report go by this width. */
+    /**
+     * What one watch covers: the debug register, the rounding of its address and the report go by this width.
+     */
     using Watched = std::uint32_t;
     static_assert(sizeof(Watched) <= 4, "DR7 takes the size less one for 1, 2 and 4 bytes, and another value for 8");
 
-    /** The start of what a watch on <address> covers: the debug registers take whole, aligned widths only. */
+    /**
+     * The start of what a watch on <address> covers: the debug registers take whole, aligned widths only.
+     */
     constexpr std::uintptr_t WatchedStart(
       const std::uintptr_t address
     )
@@ -67,7 +73,9 @@ namespace scfa::diag
       return address & ~static_cast<std::uintptr_t>(sizeof(Watched) - 1);
     }
 
-    /** Copies the value at <address>; false when it can't be read, also when another thread frees it meanwhile. */
+    /**
+     * Copies the value at <address>; false when it can't be read, also when another thread frees it meanwhile.
+     */
     template <class T>
     bool CopyFrom(
       const std::uintptr_t address,
@@ -81,7 +89,9 @@ namespace scfa::diag
       return read != FALSE && copied == sizeof(value);
     }
 
-    /** All of <text> as a hex number, "0x" or not; false for no digit, anything behind it or a number too large. */
+    /**
+     * All of <text> as a hex number, "0x" or not; false for no digit, anything behind it or a number too large.
+     */
     bool ReadHex(
       std::string_view text,
       std::uintptr_t& value
@@ -112,15 +122,19 @@ namespace scfa::diag
       int hitCount = 0;
     };
 
-    // All state lives here. The dormant fast path is one relaxed load of
-    // sAnythingArmed inside the debug-exception branch of the vectored
-    // handler - zero cost on any non-debug exception.
+    /**
+     * All state lives here. The dormant fast path is one relaxed load of
+     * sAnythingArmed inside the debug-exception branch of the vectored
+     * handler - zero cost on any non-debug exception.
+     */
     struct ProbeWatchState
     {
       Watches watches = {};
       Probe probes[kMaxProbes] = {};
 
-      // Ring log, mirrored into the crash report and scfa_diag.log.
+      /**
+       * Ring log, mirrored into the crash report and scfa_diag.log.
+       */
       char log[kMaxLogLines][160] = {};
       std::uint32_t logLines = 0; // ever written; each takes its place in the ring from this
 
@@ -172,7 +186,9 @@ namespace scfa::diag
       return dr7;
     }
 
-    /** False when the thread lives on without the registers; one that has ended needs none. */
+    /**
+     * False when the thread lives on without the registers; one that has ended needs none.
+     */
     bool ApplyDebugRegsToThread(
       const DWORD threadId,
       const Watches& watches
@@ -204,7 +220,9 @@ namespace scfa::diag
       return applied;
     }
 
-    /** What the asking thread and its helper share; whoever is done with it last deletes it. */
+    /**
+     * What the asking thread and its helper share; whoever is done with it last deletes it.
+     */
     struct HelperArgs
     {
       enum class State
@@ -342,7 +360,9 @@ namespace scfa::diag
       FlushInstructionCache(::GetCurrentProcess(), reinterpret_cast<void*>(address), 1);
     }
 
-    /** The probe this thread is stepping over; DR6 does not say that a step is ours when no watch is armed. */
+    /**
+     * The probe this thread is stepping over; DR6 does not say that a step is ours when no watch is armed.
+     */
     thread_local const Probe* tSteppingOver = nullptr;
 
     void StepOverProbe(

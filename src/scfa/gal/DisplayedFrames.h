@@ -48,7 +48,9 @@ namespace scfa::gal
     return {now, std::min(now.presents - before.presents, now.refreshes - before.refreshes)};
   }
 
-  /** Orders nearby Vulkan present IDs even when the 32-bit counter wraps. */
+  /**
+   * Orders nearby Vulkan present IDs even when the 32-bit counter wraps.
+   */
   [[nodiscard]] constexpr bool PresentIdAfter(
     const std::uint32_t id,
     const std::uint32_t before
@@ -58,11 +60,15 @@ namespace scfa::gal
     return distance != 0U && distance < 0x80000000U;
   }
 
-  /** Counts each present ID once, although a driver may tell of it again, late or in another order. */
+  /**
+   * Counts each present ID once, although a driver may tell of it again, late or in another order.
+   */
   class DisplayedPresentIds
   {
   public:
-    /** Presents up to `before` were made before anybody counted. */
+    /**
+     * Presents up to `before` were made before anybody counted.
+     */
     explicit DisplayedPresentIds(
       const std::uint32_t before
     ) noexcept

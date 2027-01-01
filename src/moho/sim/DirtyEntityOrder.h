@@ -11,8 +11,10 @@ namespace moho
 {
   class Entity;
 
-  /// Added in our engine implementation: the coordinate pass and the sync walk take the changed entities from
-  /// `CDirtyEntityOrder` instead of following `Sim::mCoordEntities` link by link (64-bit).
+  /**
+   * Added in our engine implementation: the coordinate pass and the sync walk take the changed entities from
+   * `CDirtyEntityOrder` instead of following `Sim::mCoordEntities` link by link (64-bit).
+   */
   extern bool sim_DirtyEntityOrder;
 
   /**
@@ -22,7 +24,9 @@ namespace moho
   class CDirtyEntityOrder
   {
   public:
-    /// Puts `entity` at the end. `place` is its own place here plus one, 0 while it has none.
+    /**
+     * Puts `entity` at the end. `place` is its own place here plus one, 0 while it has none.
+     */
     void Append(
       Entity* const entity,
       std::uint32_t& place
@@ -47,7 +51,9 @@ namespace moho
       }
     }
 
-    /// Closes the gaps without reading an entity. The caller then sets every entity's place to its index plus one.
+    /**
+     * Closes the gaps without reading an entity. The caller then sets every entity's place to its index plus one.
+     */
     [[nodiscard]] std::span<Entity* const> Compact() noexcept
     {
       if (mHoles != 0u) {
@@ -62,19 +68,25 @@ namespace moho
       return mEntries;
     }
 
-    /// The array as it is, with nulls.
+    /**
+     * The array as it is, with nulls.
+     */
     [[nodiscard]] std::span<Entity* const> Entries() const noexcept
     {
       return mEntries;
     }
 
-    /// Whether gaps take most of it (only when nobody closes them, sim_DirtyEntityOrder off).
+    /**
+     * Whether gaps take most of it (only when nobody closes them, sim_DirtyEntityOrder off).
+     */
     [[nodiscard]] bool MostlyGaps() const noexcept
     {
       return mHoles > Count() + kFirstRoom;
     }
 
-    /// How many entities it holds.
+    /**
+     * How many entities it holds.
+     */
     [[nodiscard]] std::size_t Count() const noexcept
     {
       return mEntries.size() - mHoles;

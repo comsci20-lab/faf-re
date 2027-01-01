@@ -13,7 +13,9 @@
 
 namespace scfa::replays
 {
-  /** A replay of a plan, and the seconds that it is thought to take. */
+  /**
+   * A replay of a plan, and the seconds that it is thought to take.
+   */
   struct Planned
   {
     Game game;
@@ -22,7 +24,9 @@ namespace scfa::replays
     long long seconds = 0;
   };
 
-  /** Replays that one job plays. */
+  /**
+   * Replays that one job plays.
+   */
   struct Bin
   {
     long long bucket = 0;
@@ -48,7 +52,9 @@ namespace scfa::replays
     std::span<const long long> desynced
   );
 
-  /** Bins that hold no more than <capacity> seconds each: the longest replay first, each into the first with room. */
+  /**
+   * Bins that hold no more than <capacity> seconds each: the longest replay first, each into the first with room.
+   */
   [[nodiscard]] std::vector<Bin> Pack(std::vector<Planned> replays, double capacity, long long bucket);
 
   /**
@@ -57,6 +63,8 @@ namespace scfa::replays
    */
   void Spread(std::vector<Bin>& bins, std::size_t want, std::size_t slots);
 
-  /** 2:12.5 for beat 1325. */
+  /**
+   * 2:12.5 for beat 1325.
+   */
   [[nodiscard]] std::string GameTime(long long beats);
 } // namespace scfa::replays

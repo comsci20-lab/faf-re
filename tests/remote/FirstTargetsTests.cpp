@@ -56,7 +56,9 @@ namespace
     }
   }
 
-  /** A client's data for one army's units beside trees (energy), rocks (mass) and other armies' units. */
+  /**
+   * A client's data for one army's units beside trees (energy), rocks (mass) and other armies' units.
+   */
   struct SField
   {
     moho::RUnitBlueprint engineer{nullptr, moho::RResId{}};
@@ -116,7 +118,9 @@ namespace
       std::ranges::sort(entities, {}, &scfa::remote::wire::SEntityRecord::id);
     }
 
-    /** One more view of what was put, as the client takes it. */
+    /**
+     * One more view of what was put, as the client takes it.
+     */
     void View()
     {
       scfa::remote::wire::SViewFrame frame;
@@ -126,7 +130,9 @@ namespace
       ASSERT_TRUE(rebuilder.ApplyFrame(std::move(frame), 0u, sync));
     }
 
-    /** What each of `ids` goes for first, sent from the origin's side to (100, 0). */
+    /**
+     * What each of `ids` goes for first, sent from the origin's side to (100, 0).
+     */
     [[nodiscard]] std::vector<std::optional<COwnUnitPredictor::SSentCommand::SFirstTarget>> First(
       const std::vector<std::uint32_t>& ids,
       const EUnitCommandType type = EUnitCommandType::UNITCOMMAND_AggressiveMove
@@ -184,7 +190,9 @@ TEST(
   EXPECT_EQ(field.First({kCommander}, EUnitCommandType::UNITCOMMAND_FormAggressiveMove).size(), 1u);
 }
 
-// A tree gives energy and a rock mass: neither counts while its store is over three quarters full.
+/**
+ * A tree gives energy and a rock mass: neither counts while its store is over three quarters full.
+ */
 TEST(
   FirstTargets,
   AFullStoreLeavesOutWhatOnlyFillsIt
@@ -208,7 +216,9 @@ TEST(
   EXPECT_FLOAT_EQ(firstX(4000.0f, 600.0f), 0.0f); // a game's start: nothing to reclaim, the engineer drives on
 }
 
-// An enemy's unit that stands still counts at half its squared distance; a moving one and an ally's don't count.
+/**
+ * An enemy's unit that stands still counts at half its squared distance; a moving one and an ally's don't count.
+ */
 TEST(
   FirstTargets,
   AnEnemysStandingUnitCountsAtHalfItsDistance
@@ -231,7 +241,9 @@ TEST(
   EXPECT_FLOAT_EQ(first[0]->x, 5.0f);
 }
 
-// The sim leaves out what isn't a whole unit inside the playable area.
+/**
+ * The sim leaves out what isn't a whole unit inside the playable area.
+ */
 TEST(
   FirstTargets,
   NothingOutsideThePlayableAreaCounts

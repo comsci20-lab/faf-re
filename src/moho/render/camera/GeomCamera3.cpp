@@ -18,14 +18,18 @@
 
 namespace moho
 {
-  // Declared in moho/math/QuaternionMath.h; that header is not included here because its header-scope yaw constants
-  // would add dynamic initializers to this translation unit.
+  /**
+   * Declared in moho/math/QuaternionMath.h; that header is not included here because its header-scope yaw constants
+   * would add dynamic initializers to this translation unit.
+   */
   moho::math::Quaternionf*
   MatrixColumnsToQuatCanonical(const moho::math::Vector3f* matrixColumns, moho::math::Quaternionf* out) noexcept;
 
-  // defined here, beside the camera that reads it, rather than in
-  // moho/render/RCamManager.cpp, which registers its console variable; the
-  // simulation links this file without the client's render code.
+  /**
+   * defined here, beside the camera that reads it, rather than in
+   * moho/render/RCamManager.cpp, which registers its console variable; the
+   * simulation links this file without the client's render code.
+   */
   float cam_DefaultLOD = 1.0f;
 } // namespace moho
 
@@ -146,7 +150,9 @@ namespace
     return true;
   }
 
-  /** `out[i] = dot(matrix.r[i], columnVector)` - applies `matrix` on the left to `columnVector` treated as a column. */
+  /**
+   * `out[i] = dot(matrix.r[i], columnVector)` - applies `matrix` on the left to `columnVector` treated as a column.
+   */
   [[nodiscard]] moho::Vector4f DotMatrixRows(
     const moho::VMatrix4& matrix,
     const moho::Vector4f& columnVector
@@ -336,7 +342,9 @@ namespace
 
 namespace moho
 {
-  // A box has eight corners; the projection carries every one of them.
+  /**
+   * A box has eight corners; the projection carries every one of them.
+   */
   constexpr int kProjectedCornerCount = 8;
 
   /**
@@ -447,7 +455,9 @@ namespace moho
     viewport.r[1] *= lodScale;
   }
 
-  /** float Updates LOD scale and rebuilds viewport rows used for distance/LOD conversions. */
+  /**
+   * float Updates LOD scale and rebuilds viewport rows used for distance/LOD conversions.
+   */
   void GeomCamera3::SetLODScale(
     const float value
   )

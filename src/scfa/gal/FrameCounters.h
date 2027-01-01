@@ -10,7 +10,9 @@
 
 namespace scfa::gal
 {
-  /** Written by the backend and read by the panel, both on the frame thread. */
+  /**
+   * Written by the backend and read by the panel, both on the frame thread.
+   */
   struct FrameCounters
   {
     bool on = false;            ///< the panel is open
@@ -22,7 +24,9 @@ namespace scfa::gal
   };
   inline FrameCounters gFrameCounters;
 
-  /** Counts the time it lives as a wait for the display. */
+  /**
+   * Counts the time it lives as a wait for the display.
+   */
   class DisplayWaitScope
   {
   public:

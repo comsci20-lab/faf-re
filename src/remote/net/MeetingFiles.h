@@ -24,7 +24,9 @@ namespace scfa::remote::net
   inline constexpr const char* kMeetingAskFile = "meeting-ask.txt";
   inline constexpr const char* kMeetingOutsideFile = "meeting-outside.txt";
 
-  /** What the hosting game asks of its server. */
+  /**
+   * What the hosting game asks of its server.
+   */
   struct SMeetingAsk
   {
     std::vector<SEndpoint> stunServers;
@@ -33,21 +35,29 @@ namespace scfa::remote::net
     [[nodiscard]] bool operator==(const SMeetingAsk&) const = default;
   };
   [[nodiscard]] std::string WriteMeetingAsk(const SMeetingAsk& ask);
-  /** None when the text isn't a whole one. */
+  /**
+   * None when the text isn't a whole one.
+   */
   [[nodiscard]] std::optional<SMeetingAsk> ReadMeetingAsk(std::string_view text);
 
-  /** The server's socket as each STUN server that answered saw it. */
+  /**
+   * The server's socket as each STUN server that answered saw it.
+   */
   [[nodiscard]] std::string WriteMeetingOutside(const std::vector<CStunProbe::SAnswer>& answers);
   [[nodiscard]] std::optional<std::vector<CStunProbe::SAnswer>> ReadMeetingOutside(std::string_view text);
 
-  /** The server's side of the folder, on the thread that pumps its links. */
+  /**
+   * The server's side of the folder, on the thread that pumps its links.
+   */
   class CMeetingFolder
   {
   public:
     static constexpr std::uint64_t kEveryUs = 250'000u;
 
     explicit CMeetingFolder(std::filesystem::path folder);
-    /** At most every `kEveryUs`: what the hosting game asks goes to `links`, what they found goes to its file. */
+    /**
+     * At most every `kEveryUs`: what the hosting game asks goes to `links`, what they found goes to its file.
+     */
     void Tick(std::uint64_t nowUs, CServerLinks& links);
 
   private:

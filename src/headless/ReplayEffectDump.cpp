@@ -53,7 +53,9 @@ namespace scfa::headless
       return record.particles + record.trails + record.beams;
     }
 
-    /** "v*n v*n ...": the per-beat counts, run-length. */
+    /**
+     * "v*n v*n ...": the per-beat counts, run-length.
+     */
     [[nodiscard]] std::string RunLength(
       const std::vector<std::uint16_t>& counts
     )
@@ -77,7 +79,9 @@ namespace scfa::headless
       return out;
     }
 
-    /** At most this many beats per effect are kept beat by beat (totals go on). */
+    /**
+     * At most this many beats per effect are kept beat by beat (totals go on).
+     */
     constexpr std::size_t kPerBeatCap = 600;
   } // namespace
 

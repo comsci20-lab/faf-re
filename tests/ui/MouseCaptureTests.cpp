@@ -13,7 +13,9 @@
 
 namespace
 {
-  /** A window of this thread to take the capture with; the POSIX stand-in keeps any handle. */
+  /**
+   * A window of this thread to take the capture with; the POSIX stand-in keeps any handle.
+   */
   class CaptureWindow
   {
   public:
@@ -69,8 +71,10 @@ TEST(
   EXPECT_EQ(::GetCapture(), nullptr);
 }
 
-// Each window has a frame and a mapper of its own: the end of the second leaves a drag in the first alone
-// (https://github.com/Draiget/scfa-re/issues/1269).
+/**
+ * Each window has a frame and a mapper of its own: the end of the second leaves a drag in the first alone
+ * (https://github.com/Draiget/scfa-re/issues/1269).
+ */
 TEST(
   MauiMouseCapture,
   AMapperLeavesTheCaptureOfAnotherOne

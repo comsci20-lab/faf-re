@@ -4,8 +4,7 @@
 # For:       A new machine, and a build that stopped in its first step.
 # Runs:      Nothing that builds or changes anything. It looks for the programs,
 #            counts the hardware threads and the memory, measures the caches,
-#            asks the toolchain file of the profile play about the compiler and
-#            tools/ui-textures about what draws the interface's textures, and
+#            asks the toolchain file of the profile play about the compiler, and
 #            looks for the game's files.
 # Arguments: None.
 # Example:   scfa health
@@ -243,44 +242,6 @@ function(scfa_report_compiled)
   scfa_report(ok "${ccache} has the compiled code of all projects that use it: ${size} in ${dir}")
 endfunction()
 
-# Reports whether a build can make the textures of the engine's own interface. It asks what configure asks
-# (cmake/ScfaUiTextures.cmake), which goes on without them and says so in one line of many.
-function(scfa_report_interface_textures)
-  find_package(Python3 COMPONENTS Interpreter QUIET)
-  if(NOT Python3_Interpreter_FOUND)
-    return() # reported among the programs
-  endif()
-  scfa_install_command(python install)
-  scfa_python_lacks(old "${Python3_EXECUTABLE}" "${install}")
-  if(old) # CMake can find another one than the shell
-    string(REPLACE "\n  " ";" old "${old}")
-    scfa_report(warning "Options > Interface > Updated UI visuals will have no textures, as ${Python3_EXECUTABLE} is \
-what makes them. They need ${old}")
-    return()
-  endif()
-  execute_process(COMMAND "${Python3_EXECUTABLE}" -B "${SCFA_ROOT}/tools/ui-textures/build.py" --check
-    RESULT_VARIABLE status OUTPUT_QUIET ERROR_VARIABLE missing ERROR_STRIP_TRAILING_WHITESPACE)
-  if(status EQUAL 0)
-    scfa_report(ok "the build can make the interface's own textures")
-  else()
-    # The tool names the first thing that is missing: say how to install all of them at once.
-    set(installs "")
-    set(modules numpy PIL)
-    set(packages numpy pillow)
-    set(names NumPy Pillow)
-    foreach(module package name IN ZIP_LISTS modules packages names)
-      execute_process(COMMAND "${Python3_EXECUTABLE}" -B -c "import ${module}" RESULT_VARIABLE status
-        OUTPUT_QUIET ERROR_QUIET)
-      if(NOT status EQUAL 0 OR missing MATCHES "^${name} ") # missing, or too old
-        scfa_install_command("${package}" install)
-        list(APPEND installs "${install}")
-      endif()
-    endforeach()
-    scfa_report(warning "Options > Interface > Updated UI visuals will have no textures: ${missing}"
-      "The build makes them with NumPy, Pillow and Chrome or Chromium" ${installs})
-  endif()
-endfunction()
-
 # Reports where the launcher finds the game's files.
 function(scfa_report_game)
   execute_process(COMMAND ${SCFA_LAUNCHER} --show WORKING_DIRECTORY "${SCFA_ROOT}"
@@ -318,7 +279,6 @@ function(scfa_health)
   if(why)
     scfa_report(ERROR "${why}" "Move the checkout to a folder without one")
   endif()
-  scfa_report_interface_textures()
   scfa_report_game()
   scfa_path_hint(hint)
   if(hint)

@@ -67,7 +67,9 @@ themeButton.addEventListener("click", () => {
 
 // ---------------------------------------------------------------- the host
 
-/** The server's address: `?host=`, else the dev server's default, else this page's own origin. */
+/**
+ * The server's address: `?host=`, else the dev server's default, else this page's own origin.
+ */
 function hostBase(): string {
   const fromQuery = new URLSearchParams(location.search).get("host")?.trim() ?? "";
   if (fromQuery !== "") return fromQuery;
@@ -89,7 +91,9 @@ interface Followed {
   host: string;
   id: string;
   key: string;
-  /** What was asked for, to show beside its state: the map and a line about the seats. */
+  /**
+   * What was asked for, to show beside its state: the map and a line about the seats.
+   */
   map?: string;
   summary?: string;
 }
@@ -286,7 +290,9 @@ function renderPicked(): void {
   submitNote.classList.toggle("bad-text", problem !== "");
 }
 
-/** The players a game here needs (the host refuses fewer): players against players, not one player and the AI. */
+/**
+ * The players a game here needs (the host refuses fewer): players against players, not one player and the AI.
+ */
 const MIN_PLAYERS = 2;
 
 function problemText(): string {

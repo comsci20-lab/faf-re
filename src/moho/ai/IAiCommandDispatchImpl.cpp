@@ -19,6 +19,7 @@
 #include "moho/ai/CAiTarget.h"
 #include "moho/ai/IAiTransport.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
+#include "moho/console/CConCommand.h"
 #include "moho/path/SNavGoal.h"
 #include "moho/command/SSTICommandIssueData.h"
 #include "moho/sim/Sim.h"
@@ -877,6 +878,58 @@ void IAiCommandDispatchImpl::IssueCarrierLandTask(
   (void)new CUnitCarrierLand(parentTask, unit);
 }
 
+#if SCFA_ARCH_64BIT // sim_DispatchSleep
+namespace
+{
+  bool sim_DispatchSleep = true;
+  TConVar<bool> gTConVar_sim_DispatchSleep(
+    "sim_DispatchSleep",
+    "With sim_TaskSleep: the task that hands a unit its orders leaves its stage's walk while the unit's queue is "
+    "empty, until an order is queued (same order, same results).",
+    &sim_DispatchSleep
+  );
+
+  /**
+   * With an empty queue every run returns at once and changes nothing until `AI_WakeCommandDispatch`.
+   * Never inlined, so that `Execute` keeps the shape its stored build profile was recorded with.
+   */
+  [[gnu::noinline]] void SleepWithoutOrders(
+    const IAiCommandDispatchImpl& dispatch
+  ) noexcept
+  {
+    if (sim_DispatchSleep) {
+      TaskSleepRequest(dispatch.mOwnerThread);
+    }
+  }
+
+  /**
+   * sim_TaskSleepCheck: a task that asked to sleep has found an order nobody woke it for.
+   */
+  [[gnu::noinline]] void ReportOrderWithoutWake(
+    const IAiCommandDispatchImpl& dispatch
+  ) noexcept
+  {
+    static int sReported = 0;
+    if (++sReported <= 20) {
+      scfa::Warnf(
+        "TASKSLEEP-CHECK: the order dispatcher of unit 0x%08x has an order without a wake",
+        static_cast<unsigned>(dispatch.mUnit->GetEntityId())
+      );
+    }
+    dispatch.mOwnerThread->mCheckAsleep = false;
+  }
+} // namespace
+
+void moho::AI_WakeCommandDispatch(
+  const Unit& unit
+) noexcept
+{
+  if (unit.AiCommandDispatch != nullptr) {
+    TaskSleepWake(unit.AiCommandDispatch->mOwnerThread);
+  }
+}
+#endif
+
 /**
  * Advances the command-dispatch state machine. When idle, it waits for the unit to be able to consume queue work and
  * then hands the current head command to the dispatch shim.
@@ -897,11 +950,18 @@ int IAiCommandDispatchImpl::Execute()
 
 #if SCFA_ARCH_64BIT
     if (!mUnit->QueueMayHaveCommands() || mCommandQueue->Finished()) { // sim_QueueHint: the unit's hint first
+      SleepWithoutOrders(*this);
 #else
     if (mCommandQueue->Finished()) {
 #endif
       return static_cast<ETaskStatus>(1);
     }
+
+#if SCFA_ARCH_64BIT // sim_DispatchSleep
+    if (mOwnerThread != nullptr && mOwnerThread->mCheckAsleep) {
+      ReportOrderWithoutWake(*this);
+    }
+#endif
 
     CUnitCommand* const currentCommand = mCommandQueue->GetCurrentCommand();
     if (!currentCommand) {

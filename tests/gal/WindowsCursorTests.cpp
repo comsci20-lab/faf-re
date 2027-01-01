@@ -22,7 +22,9 @@
 
 namespace
 {
-  /** A 32x32 cursor texture in memory that counts its locks. */
+  /**
+   * A 32x32 cursor texture in memory that counts its locks.
+   */
   class FakeCursorTexture final : public scfa::gal::Texture
   {
   public:
@@ -85,7 +87,9 @@ namespace
     return false;
   }
 
-  /** Sets gCursorSize for one test and puts the old value back. */
+  /**
+   * Sets gCursorSize for one test and puts the old value back.
+   */
   class CursorSizeSwitch
   {
   public:
@@ -105,7 +109,9 @@ namespace
     int mOld;
   };
 
-  /** This process reads and writes HKEY_CURRENT_USER in an empty key of the test's own, so no setting is touched. */
+  /**
+   * This process reads and writes HKEY_CURRENT_USER in an empty key of the test's own, so no setting is touched.
+   */
   class OwnCurrentUser
   {
   public:
@@ -154,7 +160,9 @@ namespace
     HKEY mKey = nullptr;
   };
 
-  /** Width, height and hotspot of the cursor the window system shows for this thread. */
+  /**
+   * Width, height and hotspot of the cursor the window system shows for this thread.
+   */
   struct ShownCursor
   {
     LONG width = 0;
@@ -179,7 +187,9 @@ namespace
     return shown;
   }
 
-  /** Sets gCursorIconCache for one test and puts the old value back. */
+  /**
+   * Sets gCursorIconCache for one test and puts the old value back.
+   */
   class CursorCacheSwitch
   {
   public:
@@ -215,7 +225,9 @@ namespace
     (void)cursor.SetCursor(context);
   }
 
-  /** A stand-in for ::ShowCursor: Windows' uncapped display count, or a hook that always answers `fixedAnswer`. */
+  /**
+   * A stand-in for ::ShowCursor: Windows' uncapped display count, or a hook that always answers `fixedAnswer`.
+   */
   struct FakeShowCursor
   {
     int count = 0;

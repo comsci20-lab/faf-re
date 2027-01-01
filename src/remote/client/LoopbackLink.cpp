@@ -172,6 +172,11 @@ namespace scfa::remote::client
       for (std::size_t cell = 0; cell < slot.bits.cells.size(); ++cell) {
         owned->mGrid[cell] = static_cast<std::int8_t>(slot.bits.cells[cell]);
       }
+#if SCFA_ARCH_64BIT
+      for (std::uint32_t z = 0; z < owned->mHeight; ++z) {
+        owned->RefreshBits(z, 0u, owned->mWidth); // sim_IntelGridBits: the tests read the bits, not the cells
+      }
+#endif
       held = owned;
     }
   }

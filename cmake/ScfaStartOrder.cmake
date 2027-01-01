@@ -17,6 +17,15 @@
 #     also compares with the link turned round, and fails when it finds no difference.
 #   To change it: another linker needs its own way to be asked in scfa_start_order.
 
+# GUARDED(sim-parity): static objects are made in the order of the link.
+# - **Place:**
+#   https://github.com/Draiget/scfa-re/blob/master/docs/platforms/order/containers-and-sorting.md#start-of-static-objects
+# - **Differs:** each linker has its own when a file is optimized by itself.
+# - **Right:** the order in which the files stand in the link.
+# - **Use:** scfa_check_start_order for each program.
+# - **Never:** a program with the simulation that nobody looks at.
+# - **Test:** EffectRules.EachGameIsLookedAt
+
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 # Sets <out> to the files (Name.cpp) whose static initializers <program> runs, in that order. The linker's <map> names

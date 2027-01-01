@@ -11,11 +11,17 @@
 
 namespace scfa::netmodel
 {
-  /** Milliseconds per bin. */
+  /**
+   * Milliseconds per bin.
+   */
   inline constexpr double kStep = 0.5;
-  /** Bins: 15 s. Mass past the grid stands for "not delivered within 15 s". */
+  /**
+   * Bins: 15 s. Mass past the grid stands for "not delivered within 15 s".
+   */
   inline constexpr std::size_t kBins = 30'000;
-  /** Where mass past the grid counts in an expectation: the bench report's MISSING_MS. */
+  /**
+   * Where mass past the grid counts in an expectation: the bench report's MISSING_MS.
+   */
   inline constexpr double kMissingMs = 10'000.0;
 
   struct Dist
@@ -25,7 +31,9 @@ namespace scfa::netmodel
     [[nodiscard]] static Dist Uniform(double low, double high);
     [[nodiscard]] static Dist FromCdf(const std::vector<double>& cdf);
 
-    /** The centre of bin `i`. */
+    /**
+     * The centre of bin `i`.
+     */
     [[nodiscard]] static double X(
       const std::size_t i
     )
@@ -34,25 +42,41 @@ namespace scfa::netmodel
     }
 
     void AddPoint(double x, double weight);
-    /** `weight` spread evenly over [low, high]. */
+    /**
+     * `weight` spread evenly over [low, high].
+     */
     void AddUniform(double low, double high, double weight);
-    /** Adds `weight` times `other` moved later by `shift` ms. */
+    /**
+     * Adds `weight` times `other` moved later by `shift` ms.
+     */
     void AddShifted(const Dist& other, double shift, double weight);
 
     [[nodiscard]] double Mass() const;
-    /** F at the upper edge of each bin. */
+    /**
+     * F at the upper edge of each bin.
+     */
     [[nodiscard]] std::vector<double> Cdf() const;
-    /** The smallest x with F(x) >= q (the bin's centre); infinity when the grid holds less than q. */
+    /**
+     * The smallest x with F(x) >= q (the bin's centre); infinity when the grid holds less than q.
+     */
     [[nodiscard]] double Quantile(double q) const;
-    /** P(X > c). */
+    /**
+     * P(X > c).
+     */
     [[nodiscard]] double Tail(double c) const;
-    /** E[(X - c)+], mass past the grid counted at kMissingMs. */
+    /**
+     * E[(X - c)+], mass past the grid counted at kMissingMs.
+     */
     [[nodiscard]] double Excess(double c) const;
 
-    /** The largest of `m` independent copies: F^m. */
+    /**
+     * The largest of `m` independent copies: F^m.
+     */
     [[nodiscard]] Dist MaxOf(std::uint32_t m) const;
     [[nodiscard]] Dist Shifted(double c) const;
-    /** X + Y for independent X and Y (sparse over this one's support). */
+    /**
+     * X + Y for independent X and Y (sparse over this one's support).
+     */
     [[nodiscard]] Dist Convolved(const Dist& other) const;
     /**
      * Head-of-line waiting behind earlier items sent `period` ms apart, each with this delay independently:
@@ -61,7 +85,9 @@ namespace scfa::netmodel
     [[nodiscard]] Dist HeadOfLine(double period) const;
   };
 
-  /** A small deterministic generator for the model's own sampling (xorshift64*). */
+  /**
+   * A small deterministic generator for the model's own sampling (xorshift64*).
+   */
   class Rng
   {
   public:
@@ -71,7 +97,9 @@ namespace scfa::netmodel
       : mState((seed * 0x9E37'79B9'7F4A'7C15u) | 1u)
     {}
 
-    /** The next draw, in [0, 1). */
+    /**
+     * The next draw, in [0, 1).
+     */
     [[nodiscard]] double Unit()
     {
       mState ^= mState >> 12;
@@ -84,6 +112,8 @@ namespace scfa::netmodel
     std::uint64_t mState;
   };
 
-  /** Samples by inverse CDF; past the grid: kMissingMs. */
+  /**
+   * Samples by inverse CDF; past the grid: kMissingMs.
+   */
   [[nodiscard]] double Sample(const std::vector<double>& cdf, Rng& rng);
 } // namespace scfa::netmodel

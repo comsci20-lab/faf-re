@@ -12,6 +12,7 @@
 #include <memory>
 #include <mutex>
 #include <numeric>
+#include <optional>
 #include <semaphore>
 #include <string>
 #include <string_view>
@@ -21,9 +22,23 @@
 
 #include <gtest/gtest.h>
 
+#include "platform/PlatformDefines.h"
+
+#if SCFA_PLATFORM_LINUX
+#include <filesystem>
+#include <fstream>
+
+#include <sched.h>
+#endif
+
 #include "LuaTestSupport.h"
+#include "lua/LuaArena.h"
+#include "lua/LuaGcSweepAfter.h"
 #include "lua/LuaGcSwitches.h"
 #include "lua/LuaRuntimeTypes.h"
+#include "moho/entity/EntityCategoryReflection.h"
+#include "moho/entity/EntityCategoryTypeInfo.h"
+#include "moho/sim/SimBlockLane.h"
 #include "moho/sim/SimThreadRole.h"
 #include "moho/sim/SimWorkerPool.h"
 #include "scfa/core/reflection/Reflection.h"
@@ -34,46 +49,107 @@ namespace moho
   extern bool lua_LeanInterpreter; // LuaObjectBaseLib.inl
 }
 
+namespace moho
+{
+  extern bool lua_Profile; // LuaObjectBaseLib.inl
+} // namespace moho
+
 namespace
 {
   using LuaPlus::LuaObject;
   using LuaPlus::LuaState;
 
-  /** Counts the differences lua_GcCheck reports, and what a sweep finds wrong with its places to split the lists at. */
-  class CheckLog final : public scfa::LogTarget
+  /**
+   * Counts the differences lua_GcCheck reports, and what a sweep finds wrong with its places to split the lists at.
+   */
+  class CheckLog
   {
   public:
     CheckLog()
-      : scfa::LogTarget(true)
-    {}
-
-    void OnMessage(
-      const scfa::LogSeverity,
-      const fa::string& message,
-      const fa::vector<fa::string>&,
-      const int
-    ) override
     {
-      const std::string_view text(message.c_str());
-      std::lock_guard lock(mLock);
-      if (text.contains("[GCCHECK] ") || text.contains("out of date")) {
-        ++differences;
-        if (first.empty()) {
-          first = text;
-        }
-      }
-      outliving += text.contains("[GCCHECK-THREAD] ") ? 1 : 0;
+      Target& target = Shared();
+      std::lock_guard lock(target.lock);
+      mBefore = std::exchange(target.counts, this);
     }
+
+    ~CheckLog()
+    {
+      Target& target = Shared();
+      std::lock_guard lock(target.lock);
+      target.counts = mBefore;
+    }
+
+    CheckLog(const CheckLog&) = delete;
+    CheckLog& operator=(const CheckLog&) = delete;
+
+    /**
+     * Makes the listener before the first test, while no other thread can log.
+     */
+    struct Attach final : testing::Environment
+    {
+      void SetUp() override
+      {
+        (void)Shared();
+      }
+    };
 
     int differences = 0;
     int outliving = 0; // functions that keep locals of dropped coroutines
     std::string first;
 
   private:
-    std::mutex mLock;
-  };
+    /**
+     * Stays until the end, as a pool's threads may still log their start when a test's own is gone.
+     */
+    struct Target final : scfa::LogTarget
+    {
+      Target()
+        : scfa::LogTarget(true)
+      {}
 
-  /** A userdata payload whose destructor, the finalizer, notes its id. */
+      void OnMessage(
+        const scfa::LogSeverity,
+        const fa::string& message,
+        const fa::vector<fa::string>&,
+        const int
+      ) override
+      {
+        const std::string_view text(message.c_str());
+        const bool differs = text.contains("[GCCHECK] ") || text.contains("out of date");
+        const bool outlives = text.contains("[GCCHECK-THREAD] ");
+        if (!differs && !outlives) {
+          return;
+        }
+        std::lock_guard guard(lock);
+        if (counts == nullptr) {
+          return;
+        }
+        if (differs && counts->differences++ == 0) {
+          counts->first = text;
+        }
+        if (outlives) {
+          ++counts->outliving;
+        }
+      }
+
+      std::mutex lock;
+      CheckLog* counts = nullptr;
+    };
+
+    static Target& Shared()
+    {
+      [[clang::no_destroy]] static Target target;
+      return target;
+    }
+
+    CheckLog* mBefore = nullptr;
+  };
+  [[maybe_unused]] const testing::Environment* const sAttach =
+    testing::AddGlobalTestEnvironment(new CheckLog::Attach); // the framework deletes it
+
+  /**
+   * A userdata payload whose destructor, the finalizer, notes its id.
+   */
   std::vector<int> sFinalized;
   std::function<void(int)> sOnFinalize; // the rest of the finalizer
 
@@ -111,9 +187,24 @@ namespace
     }
   };
 
-  // A program that changes its heap in every way a script can, then collects; the numbers come from its own generator.
-  // It uses objects as keys, and when a table with such keys grows depends on their addresses, which no two states have
-  // in common. `named` puts a name in place of each: from then on its heap has the same size, byte for byte.
+#if SCFA_ARCH_64BIT
+  /**
+   * The type of the sim's unit category sets. It outlives every state, as in the game.
+   */
+  moho::EntityCategoryTypeInfo& SetType()
+  {
+    static moho::EntityCategoryTypeInfo type;
+    static const bool ready = (type.Init(), true);
+    (void)ready;
+    return type;
+  }
+#endif
+
+  /**
+   * A program that changes its heap in every way a script can, then collects; the numbers come from its own generator.
+   * It uses objects as keys, and when a table with such keys grows depends on their addresses, which no two states have
+   * in common. `named` puts a name in place of each: from then on its heap has the same size, byte for byte.
+   */
   constexpr const char* kProgram = R"(
     local seed = 12345
     local function rnd(n) seed = math.mod(seed * 1103 + 12289, 1048573) return math.mod(seed, n) + 1 end
@@ -164,10 +255,14 @@ namespace
     function round(n) for i = 1, n do ops[rnd(table.getn(ops))]() end collectgarbage() end
   )";
 
-  /// kProgram for the tests that compare the heap's size between two states.
+  /**
+   * kProgram for the tests that compare the heap's size between two states.
+   */
   const std::string kSizedProgram = std::string("named = true ") + kProgram;
 
-  /** Whether two runs gave the same numbers; else says where they part. */
+  /**
+   * Whether two runs gave the same numbers; else says where they part.
+   */
   testing::AssertionResult Same(
     const std::vector<int>& one,
     const std::vector<int>& other
@@ -182,7 +277,9 @@ namespace
                                        << (at.in2 != other.end() ? *at.in2 : -1);
   }
 
-  /** Waits for the thread between two collections to give all memory back. */
+  /**
+   * Waits for the thread between two collections to give all memory back.
+   */
   [[nodiscard]] bool MemoryIsGone()
   {
     const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20);
@@ -194,7 +291,9 @@ namespace
 
   struct LuaGcUpdate : testing::Test
   {
-    /** Runs `body(state)` as the sim, with workers, every collection compared; returns the differences. */
+    /**
+     * Runs `body(state)` as the sim, with workers, every collection compared; returns the differences.
+     */
     template <class Body>
     int Compared(
       Body&& body
@@ -222,8 +321,10 @@ namespace
       ASSERT_EQ(LuaCallProtected(lua, 0, 0), 0) << lua_tostring(lua, -1);
     }
 
-    /// Small collections until memory went back `times` times. A fixed number of them isn't enough: while the thread
-    /// between them gets no core, each can mark a whole table again, and then it counts as a large one.
+    /**
+     * Small collections until memory went back `times` times. A fixed number of them isn't enough: while the thread
+     * between them gets no core, each can mark a whole table again, and then it counts as a large one.
+     */
     void CollectUntilGivenBack(
       LuaState& state,
       const long times
@@ -233,6 +334,15 @@ namespace
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
         Run(state, "collectgarbage()");
       }
+    }
+
+    /**
+     * The collectors' pool ends its threads, and starts new ones when it is asked for some.
+     */
+    static void EndCollectors()
+    {
+      moho::lua_GcWorkers = 0;
+      moho::CSimWorkerPool::GetCollector().ParallelFor(1u, 1u, [](std::size_t, std::size_t) {});
     }
 
     void SetUp() override
@@ -253,9 +363,16 @@ namespace
     void TearDown() override
     {
       moho::sim_Workers = mWorkers;
+      if (std::exchange(moho::sim_WorkerStartLimit, -1) >= 0) {
+        EndCollectors(); // the next test's start in full
+      }
       moho::lua_GcWorkers = mCollectors;
       moho::lua_GcCheck = mCheck;
       moho::lua_GcUpdate = mUpdate;
+      moho::lua_GcUpdateAlone = mAlone;
+      moho::lua_GcSetFinalizers = mSets;
+      moho::lua_GcSweepAfter = mAfter;
+      moho::gLuaGcSweepAfterFails = 0;
       moho::lua_GcSideMarks = mSideMarks;
       moho::gLuaGcUpdateListSegments = mSegments;
       moho::gLuaGcUpdateBytes = 0;
@@ -278,7 +395,10 @@ namespace
         now.memory,
         now.scratch,
         now.room,
-        now.giveBacks - mStart.giveBacks
+        now.giveBacks - mStart.giveBacks,
+        now.byKeys - mStart.byKeys,
+        now.alone - mStart.alone,
+        now.lost - mStart.lost
       };
     }
 
@@ -290,6 +410,9 @@ namespace
     const int mCollectors = moho::lua_GcWorkers;
     const bool mCheck = moho::lua_GcCheck;
     const bool mUpdate = moho::lua_GcUpdate;
+    const bool mAlone = moho::lua_GcUpdateAlone;
+    const bool mSets = moho::lua_GcSetFinalizers;
+    const int mAfter = moho::lua_GcSweepAfter;
     const bool mSideMarks = moho::lua_GcSideMarks;
     const unsigned mSegments = moho::gLuaGcUpdateListSegments;
     moho::SLuaGcUpdateStats mStart{};
@@ -311,7 +434,87 @@ namespace
     EXPECT_EQ(Stats().failures, 0);
   }
 
-  // The same program with and without it: the same bytes counted after every collection, so the same next one.
+  /**
+   * The same on the sim's thread alone, and with workers that come and go: the kept marks serve both.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    EveryKindOfChangeWithoutWorkers
+  )
+  {
+    moho::lua_GcUpdateAlone = true;
+    std::vector<int> heap[2];
+    for (const bool update : {false, true}) {
+      moho::lua_GcUpdate = update;
+      moho::sim_Workers = 0;
+      EXPECT_EQ(
+        Compared([&](LuaState& state) {
+        Run(state, kSizedProgram);
+        for (int i = 0; i < 150; ++i) {
+          moho::sim_Workers = i % 10 == 7 ? 3 : 0;
+          Run(state, "round(300) round(20)");
+          heap[update ? 1 : 0].push_back(static_cast<int>(state.GetCState()->l_G->nblocks));
+        }
+        moho::sim_Workers = 0;
+        Run(state, "round(20000) for i = 1, 50 do round(5) end");
+      }),
+        0
+      ) << first;
+    }
+    EXPECT_TRUE(Same(heap[0], heap[1]));
+    EXPECT_GE(Stats().alone, 300);
+    EXPECT_GT(Stats().collections, Stats().alone);
+    EXPECT_LE(Stats().fullMarks, 3) << "the marks were not kept between collections";
+    EXPECT_EQ(Stats().failures, 0);
+  }
+
+  /**
+   * At every collection a new coroutine, which C++ holds, has the large table on its stack, and the last one is gone. A
+   * table names it all the time: once that one is its parent, what hangs below keeps its marks.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    WhatACoroutineLetsGoKeepsItsMarks
+  )
+  {
+    moho::lua_GcUpdateAlone = true;
+    for (const int workers : {0, 3}) {
+      moho::sim_Workers = workers;
+      std::int64_t settled = 0;
+      EXPECT_EQ(
+        Compared([&](LuaState& state) {
+        Run(state, R"(
+          grid = {} for i = 1, 30000 do grid[i] = { i } end
+          holder = { grid = grid } grid = nil
+          function begin()
+            local co = coroutine.create(function(mine) coroutine.yield() return mine end)
+            coroutine.resume(co, holder.grid)
+            waiting = co
+          end
+        )");
+        LuaObject held;
+        for (int i = 1; i <= 60; ++i) {
+          Run(state, "begin()");
+          held = state.GetGlobal("waiting");
+          // Once the table's own parent goes, and it is marked by count.
+          Run(
+            state,
+            i == 6 ? "waiting = nil holder = { grid = holder.grid } collectgarbage()" : "waiting = nil collectgarbage()"
+          );
+          std::this_thread::sleep_for(std::chrono::milliseconds(2)); // for the search between two collections
+          settled = i == 8 ? Stats().lost : settled;
+        }
+      }),
+        0
+      ) << first;
+      EXPECT_LT(Stats().lost - settled, 400000) << workers << " workers";
+    }
+    EXPECT_GT(Stats().alone, 0);
+  }
+
+  /**
+   * The same program with and without it: the same bytes counted after every collection, so the same next one.
+   */
   TEST_F(
     LuaGcUpdate,
     TheHeapCountsAreTheShippedOnes
@@ -359,7 +562,9 @@ namespace
     EXPECT_EQ(Stats().fullMarks, 1);
   }
 
-  // A table that becomes weak, or strong again, by a write to its metatable alone.
+  /**
+   * A table that becomes weak, or strong again, by a write to its metatable alone.
+   */
   TEST_F(
     LuaGcUpdate,
     AChangedModeIsSeen
@@ -387,8 +592,315 @@ namespace
     EXPECT_GE(Stats().fullMarks, 3); // the first, and one for each change
   }
 
-  // Two objects that name each other lose the container they were found through; another one names the second. Were
-  // each made the other's parent, both would stay when that one lets go.
+  /**
+   * A weak table without an entry isn't asked again until something is stored in it, by a script or by the engine.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    AnEmptyWeakTableIsClearedAgainOnceItIsWritten
+  )
+  {
+    EXPECT_EQ(
+      Compared([](LuaState& state) {
+      Run(state, R"(
+        weak, held, strong = {}, {}, {}
+        local meta = { __mode = 'v' }
+        for i = 1, 300 do
+          weak[i] = setmetatable({}, meta)
+          if math.mod(i, 2) == 0 then weak[i][1] = { i } weak[i].name = { i } end -- empty after the first clear
+        end
+        for i = 1, 4 do collectgarbage() end
+        function empty(i) assert(next(weak[i]) == nil and rawget(weak[i], 1) == nil, i) end
+        for i = 1, 300 do empty(i) end
+        for i = 1, 100 do
+          held[i] = { i }
+          weak[i][1] = held[i]
+          weak[i].gone = {}
+          rawset(weak[i], held[i], {})
+          table.insert(weak[100 + i], {})
+        end
+        collectgarbage()
+        for i = 1, 100 do
+          assert(weak[i][1] == held[i] and weak[i].gone == nil and weak[i][held[i]] == nil, i)
+          empty(100 + i)
+        end
+        held = {}
+        collectgarbage()
+        for i = 1, 300 do empty(i) end
+      )");
+      {
+        const LuaObject weak = state.GetGlobal("weak");
+        for (int index = 1; index <= 300; ++index) {
+          LuaObject value;
+          value.AssignNewTable(&state, 0, 0);
+          LuaObject(weak[index]).SetObject("byEngine", value);
+        }
+      }
+      Run(state, R"(
+        for i = 1, 300 do assert(weak[i].byEngine) end
+        collectgarbage()
+        for i = 1, 300 do empty(i) end
+        collectgarbage()
+        -- the metatable alone is written: strong from here on
+        for i = 1, 300 do setmetatable(weak[i], i <= 150 and strong or { __mode = 'k' }) end
+        collectgarbage()
+        for i = 1, 300 do weak[i][1] = { i } end
+        collectgarbage() collectgarbage()
+        for i = 1, 300 do assert(weak[i][1][1] == i) end
+        -- some die, and others get their places in the heap
+        for i = 1, 300, 3 do weak[i] = nil end
+        collectgarbage()
+        for i = 1, 300, 3 do weak[i] = { { i } } end
+        collectgarbage() collectgarbage()
+        for i = 1, 300, 3 do assert(weak[i][1][1] == i) end
+      )");
+    }),
+      0
+    ) << first;
+    EXPECT_EQ(Stats().fullMarks, 1);
+  }
+
+  /**
+   * Only a userdata with a finalizer holds an empty weak table: one that no collection has seen yet, or one that is
+   * known to be empty, loses its mark and gets it back through the userdata. Some finalizers store in it or keep it.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    AnEmptyWeakTableThatOnlyAFinalizedUserdataHolds
+  )
+  {
+    std::vector<int> results[2];
+    for (const int update : {0, 1}) {
+      moho::lua_GcUpdate = update != 0;
+      sFinalized.clear();
+      EXPECT_EQ(
+        Compared([&](LuaState& state) {
+        Run(state, R"(
+          meta = { __mode = 'v' }
+          known, kept, count = {}, {}, 0
+          ids = setmetatable({}, { __mode = 'k' }) -- a key stays until its finalizer has run
+          function tableOf(id) for weak, value in ids do if value == id then return weak end end end
+          function finalized(id)
+            local weak = tableOf(id)
+            assert(weak and next(weak) == nil, id)
+            if math.mod(id, 4) >= 2 then weak[1] = { id } weak.name = { id } end
+            if math.mod(id, 8) >= 4 then kept[id] = weak end
+          end
+        )");
+        sOnFinalize = [&](const int id) {
+          Run(state, "finalized(" + std::to_string(id) + ")");
+        };
+        for (int turn = 0; turn < 6; ++turn) {
+          const std::string low = std::to_string(turn * 80 + 1);
+          Run(state, "for id = " + low + ", " + low + " + 79, 2 do known[id] = setmetatable({}, meta) end");
+          Run(state, "for i = 1, 3 do collectgarbage() end");
+          for (int id = turn * 80 + 1; id <= turn * 80 + 80; ++id) {
+            Run(state, "one = known[" + std::to_string(id) + "] or setmetatable({}, meta)");
+            Run(state, "ids[one] = " + std::to_string(id));
+            LuaObject userdata;
+            static_cast<Counted*>(userdata.AssignNewUserData(&state, &CountedType::Instance()).mObj)->id = id;
+            LuaObject metatable;
+            metatable.AssignNewTable(&state, 0, 0);
+            metatable.SetObject("weak", state.GetGlobal("one"));
+            userdata.SetMetaTable(metatable);
+          }
+          Run(state, "one, known = nil, {} collectgarbage()");
+          EXPECT_EQ(sFinalized.size(), static_cast<std::size_t>(turn + 1) * 80u);
+          Run(state, R"(
+            for i = 1, 2 do
+              collectgarbage()
+              for id, weak in kept do assert(next(weak) == nil and rawget(weak, 1) == nil, id) end
+            end
+            count = 0
+            for id, weak in kept do count = count + id weak.held = kept end
+            collectgarbage()
+            for id, weak in kept do assert(weak.held == kept, id) weak.held = nil end
+          )");
+          results[update].push_back(state.GetGlobal("count").GetInteger());
+        }
+        sOnFinalize = nullptr;
+      }),
+        0
+      ) << first;
+      results[update].insert(results[update].end(), sFinalized.begin(), sFinalized.end());
+    }
+    EXPECT_EQ(results[0], results[1]);
+    EXPECT_EQ(Stats().fullMarks, 1);
+  }
+
+  /**
+   * The table in which `table.insert` notes how long a table is, and how many entries it has.
+   */
+  Table* LengthsOf(
+    LuaState& state
+  )
+  {
+    lua_State* const lua = state.GetCState();
+    lua_rawgeti(lua, LUA_REGISTRYINDEX, 2);
+    auto* const lengths = static_cast<Table*>(static_cast<void*>((lua->top - 1)->value.p));
+    lua_settop(lua, -2);
+    return lengths;
+  }
+
+  int EntriesOf(
+    const Table* const table
+  )
+  {
+    int entries = 0;
+    for (int index = 0; index < 1 << table->lsizenode; ++index) {
+      entries += table->node[index].i_val.tt != LUA_TNIL ? 1 : 0;
+    }
+    return entries;
+  }
+
+  /**
+   * Of the lengths of 20,000 tables a collection looks only for those of new tables and of those that may have died.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    TheLengthsOfDeadTablesGo
+  )
+  {
+    EXPECT_EQ(
+      Compared([this](LuaState& state) {
+      Run(state, R"(
+        all, moved = {}, {}
+        function make(i) local t = {} table.insert(t, i) table.insert(t, i) return t end
+        for i = 1, 20000 do all[i] = make(i) end
+        collectgarbage() collectgarbage()
+      )");
+      Table* const lengths = LengthsOf(state);
+      EXPECT_EQ(gLuaLengthsFollowed.load(), lengths);
+      const auto expectAll = [&](const int turn) {
+        SCOPED_TRACE(turn);
+        Run(state, R"(
+          alive = 0
+          for i = 1, 20000 do
+            local t = all[i] or moved[i]
+            if t then alive = alive + 1 assert(table.getn(t) == (t.n2 or 2) and t[1] == i) end
+          end
+        )");
+        // One more is the table's own `__mode`.
+        EXPECT_EQ(EntriesOf(lengths), static_cast<int>(state.GetGlobal("alive").GetNumber()) + 1);
+      };
+      expectAll(0);
+      for (int turn = 1; turn <= 12; ++turn) {
+        const std::int64_t byKeys = Stats().byKeys;
+        state.GetGlobals().SetNumber("turn", static_cast<float>(turn));
+        Run(state, R"(
+          for i = turn, 20000, 29 do all[i] = nil moved[i] = nil end             -- die
+          for i = turn, 20000, 31 do all[i], moved[i] = moved[i], all[i] end     -- lose their mark and get it back
+          for i = turn, 20000, 37 do all[i] = make(i) moved[i] = nil end         -- new ones, some in place of others
+          for i = 1, 3000 do make(i) end                                         -- made and dead at once
+          for i = turn, 20000, 41 do                                             -- known ones that grow
+            local t = all[i]
+            if t and not t.n2 then table.insert(t, i) t.n2 = 3 end
+          end
+          collectgarbage()
+        )");
+        EXPECT_GT(Stats().byKeys, byKeys) << turn; // also after the table grew
+        if (turn == 6) { // somebody else stores in it: that collection reads it whole, and it is followed again
+          lua_State* const lua = state.GetCState();
+          Run(state, "all[1] = make(1)");
+          lua_rawgeti(lua, LUA_REGISTRYINDEX, 2);
+          const LuaObject one = state.GetGlobal("all")[1];
+          one.PushStack(&state);
+          lua_pushnumber(lua, 2.0f);
+          lua_rawset(lua, -3);
+          lua_settop(lua, -2);
+          Run(state, "collectgarbage()");
+        }
+        EXPECT_EQ(gLuaLengthsFollowed.load(), lengths);
+        expectAll(turn);
+      }
+      // A value that isn't a number keeps what it names: such a table is read whole from then on.
+      lua_State* const lua = state.GetCState();
+      lua_rawgeti(lua, LUA_REGISTRYINDEX, 2);
+      lua_pushstring(lua, "other");
+      lua_newtable(lua);
+      lua_rawset(lua, -3);
+      lua_settop(lua, -2);
+      Run(state, "collectgarbage()");
+      EXPECT_EQ(gLuaLengthsFollowed.load(), nullptr);
+      Run(state, "for i = 1, 20000, 3 do all[i] = nil moved[i] = nil end collectgarbage() alive = 0");
+      Run(state, "for i = 1, 20000 do if all[i] or moved[i] then alive = alive + 1 end end");
+      EXPECT_EQ(EntriesOf(lengths), static_cast<int>(state.GetGlobal("alive").GetNumber()) + 2);
+    }),
+      0
+    ) << first;
+    EXPECT_EQ(Stats().fullMarks, 1);
+    EXPECT_EQ(gLuaLengthsFollowed.load(), nullptr) << "the state is closed";
+  }
+
+  /**
+   * While the sim's table of lengths is followed, that of a state on another thread is reported as any other table, and
+   * its keys never get into the sim's list.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    TheLengthsOfAnotherStateAreItsOwn
+  )
+  {
+    constexpr const char* kInsert = R"(
+      kept = kept or {}
+      for i = 1, 4000 do local t = {} table.insert(t, i) if math.mod(i, 4) == 0 then kept[i] = t end end
+      for i = 4, 4000, 4 do table.insert(kept[i], i) assert(table.getn(kept[i]) == 2) end
+    )";
+    EXPECT_EQ(
+      Compared([this](LuaState& state) {
+      Run(state, "all = {} for i = 1, 20000 do all[i] = {} table.insert(all[i], i) end");
+      Run(state, "collectgarbage() collectgarbage()");
+      Table* const lengths = LengthsOf(state);
+      ASSERT_EQ(gLuaLengthsFollowed.load(), lengths);
+
+      std::atomic<bool> ready{false};
+      std::atomic<bool> end{false};
+      std::thread ui([&] {
+        LuaState other(LuaState::LIB_BASE);
+        Run(other, kInsert);
+        Table* const others = LengthsOf(other);
+        EXPECT_NE(others, lengths);
+        for (const char* const store : {"table.insert(kept[4], 1)", "kept.new = {} table.insert(kept.new, 1)"}) {
+          others->gcFlags &= static_cast<lu_byte>(~1u);
+          Run(other, store);
+          EXPECT_EQ(others->gcFlags & 1u, 1u) << store;
+        }
+        ready = true;
+        do {
+          Run(other, kInsert);
+          Run(other, "collectgarbage()");
+          EXPECT_EQ(EntriesOf(others), 1000 + 1 + 1); // `kept.new` and the table's own `__mode`
+        } while (!end);
+      });
+      while (!ready) {
+        std::this_thread::yield();
+      }
+      for (int turn = 1; turn <= 30; ++turn) {
+        const std::int64_t byKeys = Stats().byKeys;
+        Run(state, "for i = 1, 20000, 23 do all[i] = {} table.insert(all[i], i) end");
+        EXPECT_EQ(lengths->gcFlags & 1u, 0u) << "nothing to report";
+        Run(state, "collectgarbage()");
+        EXPECT_GT(Stats().byKeys, byKeys);
+        EXPECT_EQ(EntriesOf(lengths), 20000 + 1);
+      }
+      moho::lua_GcUpdate = false;
+      Run(state, "collectgarbage()");
+      EXPECT_EQ(gLuaLengthsFollowed.load(), nullptr) << "its keys are nobody's to follow";
+      moho::lua_GcUpdate = true;
+      Run(state, "for i = 1, 4 do collectgarbage() end"); // its tables are made again first
+      end = true;
+      ui.join();
+      EXPECT_EQ(gLuaLengthsFollowed.load(), lengths) << "the other state is closed";
+    }),
+      0
+    ) << first;
+    EXPECT_EQ(Stats().fullMarks, 2); // the first, and the one after the switch
+  }
+
+  /**
+   * Two objects that name each other lose the container they were found through; another one names the second. Were
+   * each made the other's parent, both would stay when that one lets go.
+   */
   TEST_F(
     LuaGcUpdate,
     ARingFoundThroughAnotherContainerIsStillFreed
@@ -429,7 +941,9 @@ namespace
     EXPECT_EQ(Stats().fullMarks, 1);
   }
 
-  // 29,524 tables below a chain of 3,000: by its end the threads without work have left, and come back for the rest.
+  /**
+   * 29,524 tables below a chain of 3,000: by its end the threads without work have left, and come back for the rest.
+   */
   TEST_F(
     LuaGcUpdate,
     ABranchBelowAChainBringsTheThreadsBack
@@ -464,7 +978,9 @@ namespace
     EXPECT_GT(Stats().spreads, 0);
   }
 
-  // The heap triples between two collections, so its side tables are put in place meanwhile.
+  /**
+   * The heap triples between two collections, so its side tables are put in place meanwhile.
+   */
   TEST_F(
     LuaGcUpdate,
     AHeapThatGrowsBetweenCollections
@@ -490,7 +1006,9 @@ namespace
     EXPECT_EQ(Stats().failures, 0);
   }
 
-  // Userdata, their finalizers and the order of those, and values only C++ holds.
+  /**
+   * Userdata, their finalizers and the order of those, and values only C++ holds.
+   */
   TEST_F(
     LuaGcUpdate,
     FinalizersRunInTheShippedOrder
@@ -535,7 +1053,776 @@ namespace
     EXPECT_EQ(order[0], order[1]);
   }
 
-  // A finalizer that changes the heap and collects while others still wait for theirs.
+#if SCFA_ARCH_64BIT
+  /**
+   * The sim's unit category sets are finalized together: the same list of userdata, and the numbers their storages held
+   * come back in the same order. With one other userdata among them they go one by one, that one in its turn.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    SetsOfUnitTypesAreFinalizedTogether
+  )
+  {
+    struct Way
+    {
+      bool update;
+      bool together;
+      int collectors;
+      int workers = 3;
+      int after = 2;
+    };
+    constexpr Way kWays[] = {
+      {false, true, 0}, {true, false, 0}, {true, true, 0}, {true, true, 8}, {true, true, 0, 0}, {true, true, 0, 3, 0}
+    };
+    moho::lua_GcUpdateAlone = true;
+    for (const bool mixed : {false, true}) {
+      std::vector<int> results[std::size(kWays)];
+      for (std::size_t way = 0; way < std::size(kWays); ++way) {
+        moho::lua_GcUpdate = kWays[way].update;
+        moho::lua_GcSetFinalizers = kWays[way].together;
+        moho::lua_GcWorkers = kWays[way].collectors;
+        moho::sim_Workers = kWays[way].workers;
+        moho::lua_GcSweepAfter = kWays[way].after;
+        sFinalized.clear();
+        const std::size_t before = moho::gLuaGcSetsFinalized.load();
+        std::vector<int>& result = results[way];
+        EXPECT_EQ(
+          Compared([&](LuaState& state) {
+          (void)moho::SimBlockLane::TakeFreeNumbers();
+          const moho::SimBlockLane::Number first = moho::SimBlockLane::Take(); // a new one: later ones are above it
+          std::vector<LuaObject> held(701);
+          for (int id = 1; id <= 12000; ++id) {
+            LuaObject userdata;
+            if (mixed && id % 1000 == 77) {
+              static_cast<Counted*>(userdata.AssignNewUserData(&state, &CountedType::Instance()).mObj)->id = id;
+            } else {
+              auto* const set =
+                static_cast<moho::EntityCategorySet*>(userdata.AssignNewUserData(&state, &SetType()).mObj);
+              constexpr std::size_t kWords[] = {1u, 40u, 200u, 210u, 2u, 230u, 195u};
+              set->mBits.mFirstWordIndex = static_cast<unsigned int>(id);
+              set->mBits.mWords.Resize(kWords[static_cast<std::size_t>(id) % std::size(kWords)], 0u);
+            }
+            if (id % 5 == 0) {
+              held[static_cast<std::size_t>(id * 31) % held.size()] = userdata;
+            }
+            if (id % 3000 == 0) {
+              Run(state, "collectgarbage()");
+              for (const moho::SimBlockLane::Number number : moho::SimBlockLane::FreeNumbers()) {
+                result.push_back(static_cast<int>(number - first));
+              }
+              for (const moho::SimBlockLane::HeldNumber& number : moho::SimBlockLane::HeldNumbers()) {
+                if (number.number > first) {
+                  result.push_back(static_cast<int>(number.number - first));
+                }
+              }
+              for (const GCObject* object = state.GetCState()->l_G->rootudata; object != nullptr;
+                   object = object->gch.next) {
+                if (object->u.type == &SetType()) {
+                  const auto* const set = reinterpret_cast<const moho::EntityCategorySet*>(&object->u + 1);
+                  result.push_back(static_cast<int>(set->mBits.mFirstWordIndex));
+                  result.push_back(static_cast<int>(set->mBits.WordCount())); // 0 once finalized
+                } else {
+                  result.push_back(reinterpret_cast<const Counted*>(&object->u + 1)->id);
+                }
+              }
+            }
+          }
+          held.clear();
+          Run(state, "collectgarbage() collectgarbage()");
+        }),
+          0
+        ) << first;
+        result.insert(result.end(), sFinalized.begin(), sFinalized.end());
+        const std::size_t together = moho::gLuaGcSetsFinalized.load() - before;
+        if (kWays[way].update && kWays[way].together && !mixed) {
+          EXPECT_GT(together, 6000u);
+        } else if (!kWays[way].together || !kWays[way].update) {
+          EXPECT_EQ(together, 0u);
+        }
+        EXPECT_EQ(sFinalized.size(), mixed ? 12u : 0u);
+        EXPECT_GT(result.size(), 6000u);
+        EXPECT_TRUE(Same(results[0], result)) << "way " << way << (mixed ? ", mixed" : "");
+      }
+    }
+  }
+#endif
+
+#if SCFA_ARCH_64BIT
+  /**
+   * A dead set stays a key of a weak table until the collection after its finalizer, and a script that walks the table
+   * may read it: it is an empty set, not one that points at the memory it gave back.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    AFinalizedSetThatIsStillAKeyIsEmpty
+  )
+  {
+    std::vector<int> results[2];
+    for (const bool together : {false, true}) {
+      moho::lua_GcSetFinalizers = together;
+      const std::size_t before = moho::gLuaGcSetsFinalized.load();
+      EXPECT_EQ(
+        Compared([&](LuaState& state) {
+        // Beside a heap of only these sets the first collection would call for a second one at once.
+        Run(state, "ballast = {} for i = 1, 20000 do ballast[i] = { i } end");
+        Run(state, "keyed = setmetatable({}, { __mode = 'k' }) collectgarbage()");
+        LuaObject keyed = state.GetGlobal("keyed");
+        for (int id = 1; id <= 600; ++id) {
+          LuaObject userdata;
+          auto* const set = static_cast<moho::EntityCategorySet*>(userdata.AssignNewUserData(&state, &SetType()).mObj);
+          set->mBits.mFirstWordIndex = static_cast<unsigned int>(id);
+          set->mBits.mWords.Resize(id % 3 == 0 ? 2u : id % 3 == 1 ? 40u : 200u, 0xFFFFFFFFu);
+          LuaObject value;
+          value.AssignInteger(&state, id);
+          keyed.SetObject(userdata, value);
+        }
+        Run(state, R"(
+          local function count() local n = 0 for key in keyed do n = n + 1 end return n end
+          assert(count() == 600)
+          collectgarbage()
+          assert(count() == 600)
+          walked = {} for key in keyed do table.insert(walked, key) end
+        )");
+        LuaObject walked = state.GetGlobal("walked");
+        std::vector<int> found;
+        for (int index = 1; index <= 600; ++index) {
+          const LuaObject key = walked.GetByIndex(index);
+          const auto* const set =
+            static_cast<const moho::EntityCategorySet*>(static_cast<Udata*>(key.m_object.value.p)->Payload());
+          int bits = 0;
+          for (unsigned int bit = 0; bit < 64u; ++bit) {
+            bits += set->mBits.Contains(set->mBits.mFirstWordIndex * 32u + bit) ? 1 : 0;
+          }
+          found.push_back(static_cast<int>(set->mBits.mFirstWordIndex) * 1000 + bits);
+          EXPECT_EQ(set->mBits.WordCount(), 0u);
+        }
+        std::ranges::sort(found); // a slot depends on the key's address
+        results[together ? 1 : 0] = found;
+      }),
+        0
+      ) << first;
+      EXPECT_EQ(moho::gLuaGcSetsFinalized.load() - before, together ? 600u : 0u);
+    }
+    EXPECT_EQ(results[0].size(), 600u);
+    EXPECT_TRUE(Same(results[0], results[1]));
+  }
+
+  /**
+   * The interface's state collects on its own thread, and its finalizers come through the same place.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    AnotherStateFinalizesWhileTheSimsSetsGo
+  )
+  {
+    moho::lua_GcWorkers = 8;
+    std::atomic<bool> done{false};
+    std::atomic<int> rounds{0};
+    std::thread other([&] {
+      LuaState state(LuaState::LIB_BASE);
+      while (!done.load()) {
+        for (int id = 0; id < 20; ++id) {
+          LuaObject userdata;
+          (void)userdata.AssignNewUserData(&state, &CountedType::Instance());
+        }
+        Run(state, "collectgarbage()");
+        ++rounds;
+      }
+    });
+    const std::size_t before = moho::gLuaGcSetsFinalized.load();
+    EXPECT_EQ(
+      Compared([&](LuaState& state) {
+      Run(state, "collectgarbage()");
+      for (int round = 0; round < 3; ++round) {
+        for (int id = 1; id <= 12000; ++id) {
+          LuaObject userdata;
+          auto* const set = static_cast<moho::EntityCategorySet*>(userdata.AssignNewUserData(&state, &SetType()).mObj);
+          set->mBits.mWords.Resize(static_cast<std::size_t>(id % 230 + 1), 0u);
+        }
+        const int seen = rounds.load();
+        while (rounds.load() < seen + 2) {
+          std::this_thread::yield();
+        }
+        Run(state, "collectgarbage()");
+      }
+    }),
+      0
+    ) << first;
+    done.store(true);
+    other.join();
+    EXPECT_GT(moho::gLuaGcSetsFinalized.load() - before, 30000u);
+  }
+#endif
+
+  /**
+   * A step of the sim that runs `state` ends.
+   */
+  void StepEnds(
+    LuaState& state
+  )
+  {
+    lua::SimStepEnded(&state);
+  }
+
+  /**
+   * Whether the last collection left its object list to be swept later.
+   */
+  [[nodiscard]] bool SweepWaits(
+    LuaState& state
+  )
+  {
+    return lua::gSweepAfterOf.load() == state.GetCState()->l_G;
+  }
+
+  void AddCounts(
+    LuaState& state,
+    std::vector<int>& to
+  )
+  {
+    lua::FinishSweepAfter(state.GetCState()->l_G);
+    to.push_back(static_cast<int>(state.GetCState()->l_G->nblocks));
+    to.push_back(static_cast<int>(state.GetCState()->l_G->GCthreshold));
+  }
+
+  /**
+   * How a test of `lua_GcSweepAfter` runs: the first way is what the others are compared with. With lua_GcCheck every
+   * other sweep ends in its collection, so that the other checks see what it left.
+   */
+  struct SweepWay
+  {
+    int after = 0;
+    int collectors = 0;
+    bool check = true;
+  };
+  constexpr SweepWay kSweepWays[] = {{0}, {1}, {2}, {2, 8}, {2, 0, false}, {5, 8, false}, {20}};
+
+  /**
+   * The same objects die and the same bytes are counted, whether the list is swept in the step, some steps later, by
+   * the next collection, or because a script asks for the count or the limit.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    ASweepAfterTheStepLeavesTheSameHeap
+  )
+  {
+    std::vector<int> heap[std::size(kSweepWays)];
+    for (std::size_t way = 0; way < std::size(kSweepWays); ++way) {
+      moho::lua_GcSweepAfter = kSweepWays[way].after;
+      moho::lua_GcWorkers = kSweepWays[way].collectors;
+      moho::lua_GcCheck = kSweepWays[way].check;
+      const std::size_t before = moho::gLuaGcSweepsAfter.load();
+      int waiting = 0;
+      EXPECT_EQ(
+        Compared([&](LuaState& state) {
+        Run(state, kSizedProgram);
+        StepEnds(state);
+        for (int turn = 0; turn < 240; ++turn) {
+          Run(state, "round(200)");
+          waiting += SweepWaits(state) ? 1 : 0;
+          switch (turn % 6) {
+          case 0: // the next collection ends it
+            break;
+          case 1:
+            heap[way].push_back(lua_getgcthreshold(state.GetCState()));
+            break;
+          case 2:
+            Run(state, "counted, limit = gcinfo()");
+            heap[way].push_back(static_cast<int>(lua_getgccount(state.GetCState())));
+            heap[way].push_back(state.GetGlobal("counted").GetInteger());
+            heap[way].push_back(state.GetGlobal("limit").GetInteger());
+            break;
+          case 3:
+            Run(state, "collectgarbage(20000)"); // KB; and that limit stays
+            StepEnds(state);
+            StepEnds(state);
+            heap[way].push_back(lua_getgcthreshold(state.GetCState()));
+            break;
+          default:
+            for (int step = 0; step < turn % 7; ++step) {
+              Run(state, "slots[1] = { { 1 }, { 2 } } slots[2] = function() return slots end");
+              StepEnds(state);
+            }
+            AddCounts(state, heap[way]);
+          }
+        }
+      }),
+        0
+      ) << first;
+      EXPECT_EQ(lua::gSweepAfterOf.load(), nullptr);
+      if (kSweepWays[way].after == 0) {
+        EXPECT_EQ(waiting, 0);
+      } else {
+        EXPECT_GE(waiting, kSweepWays[way].check ? 90 : 230) << way;
+        EXPECT_GE(moho::gLuaGcSweepsAfter.load() - before, static_cast<std::size_t>(waiting)) << way;
+      }
+      EXPECT_TRUE(Same(heap[0], heap[way])) << way;
+    }
+  }
+
+  /**
+   * What a function remembers of its reads of globals (lua_GlobalCache) goes with it, once, also when lua_GcCheck has
+   * tried the sweep before. A function in its place reads its own.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    ASweepAfterTheStepFreesWhatFunctionsRemember
+  )
+  {
+    std::vector<int> read[std::size(kSweepWays)];
+    for (std::size_t way = 0; way < std::size(kSweepWays); ++way) {
+      moho::lua_GcSweepAfter = kSweepWays[way].after;
+      moho::lua_GcWorkers = kSweepWays[way].collectors;
+      moho::lua_GcCheck = kSweepWays[way].check;
+      EXPECT_EQ(
+        Compared([&](LuaState& state) {
+        StepEnds(state);
+        for (int turn = 0; turn < 200; ++turn) {
+          Run(state, "first = " + std::to_string(turn) + " second = first + 1");
+          for (int made = 0; made < 1 + turn % 5; ++made) {
+            Run(state, "local function sum() return first + second end for i = 1, 90 do total = sum() + i end");
+          }
+          read[way].push_back(state.GetGlobal("total").GetInteger());
+          Run(state, "first, second = nil, nil collectgarbage()");
+          for (int step = 0; step < turn % 4; ++step) {
+            StepEnds(state);
+          }
+        }
+      }),
+        0
+      ) << first;
+      EXPECT_EQ(read[way].back(), 199 + 200 + 90);
+      EXPECT_TRUE(Same(read[0], read[way])) << way;
+    }
+  }
+
+  /**
+   * Until the sweep is over the heap's limit is lower than the true one. A collection comes neither at it nor later
+   * than at the true one.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    TheNextCollectionComesWhenItWouldWithoutASweepLeft
+  )
+  {
+    std::vector<int> made[std::size(kSweepWays)];
+    for (std::size_t way = 0; way < std::size(kSweepWays); ++way) {
+      moho::lua_GcSweepAfter = kSweepWays[way].after;
+      moho::lua_GcWorkers = kSweepWays[way].collectors;
+      moho::lua_GcCheck = kSweepWays[way].check;
+      EXPECT_EQ(
+        Compared([&](LuaState& state) {
+        Run(state, R"(
+          ballast = {} for i = 1, 20000 do ballast[i] = { i } end
+          watch = setmetatable({}, { __mode = 'k' })
+          function litter(count) for i = 1, count do local gone = { { i } } end end
+          function fill() -- how many tables until the next collection
+            watch[{}] = true
+            local n = 0
+            while next(watch) do n = n + 1 local gone = { n } end
+            return n
+          end
+        )");
+        StepEnds(state);
+        for (int turn = 0; turn < 24; ++turn) {
+          Run(state, "collectgarbage(1000000) litter(" + std::to_string(turn * 700) + ") collectgarbage()");
+          for (int step = 0; step < turn % 4; ++step) {
+            StepEnds(state);
+          }
+          Run(state, "made = fill()");
+          made[way].push_back(state.GetGlobal("made").GetInteger());
+          AddCounts(state, made[way]);
+        }
+      }),
+        0
+      ) << first;
+      EXPECT_GT(made[way].front(), 1000);
+      EXPECT_TRUE(Same(made[0], made[way])) << way;
+    }
+  }
+
+  /**
+   * debug.allobjects gives a script every object, dead ones that wait for their sweep must not be among them; and the
+   * collection that ends a restored keyframe looks through every table for removed keys.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    WhoWalksTheObjectListsEndsTheSweep
+  )
+  {
+    std::vector<int> seen[2];
+    for (const int after : {0, 2}) {
+      moho::lua_GcSweepAfter = after;
+      moho::lua_GcCheck = false;
+      EXPECT_EQ(
+        Compared([&](LuaState& state) {
+        std::vector<int>& to = seen[after != 0 ? 1 : 0];
+        Run(state, kSizedProgram);
+        moho::lua_Profile = true;
+        Run(state, "debug.profiledata()");   // begins the profile, which lists the functions called from here on
+        Run(state, "round(100) round(100)"); // a heap's first collection is the shipped one
+        for (int turn = 0; turn < 10; ++turn) {
+          const auto count = [&](const std::string& objects) {
+            Run(state, "count = 0 for _ in " + objects + " do count = count + 1 end");
+            to.push_back(state.GetGlobal("count").GetInteger());
+          };
+          StepEnds(state);
+          Run(state, "for i = 1, 3 do round(100) end");
+          EXPECT_EQ(SweepWaits(state), after != 0) << turn;
+          count("debug.profiledata()");
+          EXPECT_GE(to.back(), 7);
+          Run(state, R"(
+            removed = {} for i = 1, 300 do removed['gone' .. i] = { i } end
+            collectgarbage()
+            for i = 1, 300 do removed['gone' .. i] = nil end
+          )");
+          EXPECT_EQ(SweepWaits(state), after != 0) << turn;
+          lua_collectkeepingweaktables(state.GetCState());
+          AddCounts(state, to);                  // the names of the removed keys are still there
+          for (int step = 0; step < 3; ++step) { // the shipped collector ran, and may run once more
+            StepEnds(state);
+            Run(state, "round(100)");
+          }
+          EXPECT_EQ(SweepWaits(state), after != 0) << turn;
+          count("debug.allobjects()");
+          EXPECT_GT(to.back(), 500);
+          Run(state, "for i = 1, 3 do round(100) end"); // its table has names of functions' parts, which are no values
+          AddCounts(state, to);
+        }
+      }),
+        0
+      ) << first;
+      moho::lua_Profile = false;
+    }
+    EXPECT_TRUE(Same(seen[0], seen[1]));
+  }
+
+#if SCFA_ARCH_64BIT
+  /**
+   * A state closed with a sweep left gives every block back, those the other thread holds too.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    AStateClosesWithASweepLeft
+  )
+  {
+    moho::lua_GcCheck = false;
+    std::size_t largest[2] = {};
+    for (const int after : {0, 2}) {
+      moho::lua_GcSweepAfter = after;
+      for (int game = 0; game < 14; ++game) {
+        EXPECT_EQ(
+          Compared([&](LuaState& state) {
+          Run(state, "all = {} for i = 1, 40000 do all[i] = { { i } } end collectgarbage()");
+          StepEnds(state);
+          Run(state, "for i = 1, 40000 do if math.mod(i, 8) ~= 0 then all[i] = nil end end collectgarbage()");
+          EXPECT_EQ(SweepWaits(state), after != 0);
+        }),
+          0
+        ) << first;
+        EXPECT_EQ(lua::gSweepAfterOf.load(), nullptr);
+        if (game == 4) { // by then each thread's own free blocks are there
+          largest[after != 0 ? 1 : 0] = lua::ArenaReadUsage().spanBytes;
+        }
+      }
+      EXPECT_LE(lua::ArenaReadUsage().spanBytes, largest[after != 0 ? 1 : 0] + (std::size_t{1} << 20)) << after;
+    }
+  }
+#endif
+
+  /**
+   * Another heap collects while one has a sweep left: on a thread of its own, as a second sim and as the interface's
+   * state, and on the same thread.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    AnotherHeapCollectsWhileASweepIsLeft
+  )
+  {
+    moho::lua_GcSweepAfter = 1000;
+    std::vector<int> heap[2];
+    for (const bool others : {false, true}) {
+      moho::lua_GcCheck = !others; // else every other sweep ends in its collection
+      EXPECT_EQ(
+        Compared([&](LuaState& state) {
+        LuaState second(LuaState::LIB_BASE);
+        Run(state, kSizedProgram);
+        Run(second, kSizedProgram);
+        Run(state, "round(100) round(100)"); // a heap's first collection is the shipped one
+        std::counting_semaphore<> go(0);
+        std::counting_semaphore<> done(0);
+        const auto other = [&](const bool asSim) {
+          moho::tIsSimThread = asSim;
+          std::optional<LuaState> mine;
+          for (int turn = 0; turn < 30; ++turn) {
+            go.acquire(); // two sims never collect at the same time
+            if (turn % 10 == 0) {
+              mine.emplace(LuaState::LIB_BASE);
+              Run(*mine, kSizedProgram);
+              StepEnds(*mine);
+            }
+            Run(*mine, "for i = 1, 5 do round(100) end");
+            StepEnds(*mine);
+            if (turn % 10 == 9) {
+              mine.reset();
+            }
+            done.release();
+          }
+        };
+        std::thread sim;
+        std::thread windows;
+        if (others) {
+          sim = std::thread(other, true);
+          windows = std::thread(other, false);
+        }
+        for (int turn = 0; turn < 30; ++turn) {
+          for (int step = 0; step < 10; ++step) { // after another heap's the first ones are the shipped collector's
+            StepEnds(state);
+            Run(state, "round(30)");
+          }
+          if (others) {
+            EXPECT_TRUE(SweepWaits(state));
+            go.release(2);
+            done.acquire();
+            done.acquire();
+            EXPECT_TRUE(SweepWaits(state));
+            if (turn % 3 == 0) {
+              Run(second, "round(100)"); // it ends the sweep first
+              EXPECT_FALSE(SweepWaits(state));
+            }
+          }
+          AddCounts(state, heap[others ? 1 : 0]);
+        }
+        if (others) {
+          sim.join();
+          windows.join();
+        }
+      }),
+        0
+      ) << first;
+    }
+    EXPECT_TRUE(Same(heap[0], heap[1]));
+  }
+
+#if SCFA_PLATFORM_LINUX // SCHED_BATCH
+  /**
+   * The policy the system has for the thread between two collections; -1: there is none.
+   */
+  [[nodiscard]] int PolicyBetween()
+  {
+    for (const auto& task : std::filesystem::directory_iterator("/proc/self/task")) {
+      std::string name;
+      if (std::getline(std::ifstream(task.path() / "comm"), name) && name == "SimGcBetween") {
+        return ::sched_getscheduler(std::stoi(task.path().filename().string()));
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * lua_GcBetweenYields: the thread that works between two collections doesn't push the one aside that wakes it. The
+   * switch works while the game runs, and the heap is the same either way.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    TheThreadBetweenYieldsWhenItWakes
+  )
+  {
+    if (::sched_getscheduler(0) != SCHED_OTHER) {
+      GTEST_SKIP() << "the whole program runs with another policy";
+    }
+    const bool before = moho::lua_GcBetweenYields;
+    std::vector<int> heap[3];
+    int way = 0;
+    for (const bool yields : {true, false, true}) {
+      moho::lua_GcBetweenYields = yields;
+      EXPECT_EQ(
+        Compared([&](LuaState& state) {
+        Run(state, kSizedProgram);
+        StepEnds(state);
+        const auto turn = [&] {
+          Run(state, "round(200)");
+          StepEnds(state);
+          StepEnds(state);
+        };
+        for (int i = 0; i < 40; ++i) {
+          turn();
+          AddCounts(state, heap[way]);
+        }
+        const int wanted = yields ? SCHED_BATCH : SCHED_OTHER;
+        for (int i = 0; i < 2000 && PolicyBetween() != wanted; ++i) { // it looks when it next gets a core
+          turn();
+          std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        EXPECT_EQ(PolicyBetween(), wanted) << yields;
+      }),
+        0
+      ) << first;
+      ++way;
+    }
+    moho::lua_GcBetweenYields = before;
+    EXPECT_TRUE(Same(heap[0], heap[1]));
+    EXPECT_TRUE(Same(heap[0], heap[2]));
+  }
+#endif
+
+  /**
+   * The other thread gets no core before the step that takes the sweep over: the heap's own thread sweeps.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    ASweepThatNoOtherThreadRan
+  )
+  {
+    std::vector<int> heap[2];
+    for (const int after : {0, 1}) {
+      moho::lua_GcSweepAfter = after;
+      EXPECT_EQ(
+        Compared([&](LuaState& state) {
+        Run(state, kSizedProgram);
+        StepEnds(state);
+        moho::gLuaGcUpdateHoldUs = after != 0 ? 20000 : 0;
+        for (int turn = 0; turn < 30; ++turn) {
+          Run(state, "round(300)");
+          StepEnds(state);
+          AddCounts(state, heap[after]);
+        }
+        moho::gLuaGcUpdateHoldUs = 0;
+      }),
+        0
+      ) << first;
+    }
+    EXPECT_TRUE(Same(heap[0], heap[1]));
+  }
+
+  /**
+   * Out of memory on the other thread: the error comes on the heap's own thread, the heap is whole, and what was dead
+   * goes with the next collection.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    ASweepAfterTheStepThatFails
+  )
+  {
+    std::vector<int> heap[2];
+    for (const int after : {0, 2}) {
+      moho::lua_GcSweepAfter = after;
+      moho::lua_GcCheck = false;
+      EXPECT_EQ(
+        Compared([&](LuaState& state) {
+        Run(state, kSizedProgram);
+        StepEnds(state);
+        for (int turn = 0; turn < 12; ++turn) {
+          Run(state, "collectgarbage(1000000)"); // else a collection on the way
+          Run(state, "slots[4] = { { 1 }, { 2 } } for i = 1, 5000 do local gone = { i } end");
+          moho::gLuaGcSweepAfterFails = after != 0 && turn % 3 == 1 ? 1 : 0;
+          Run(state, "collectgarbage()");
+          if (after != 0 && turn % 3 == 1) {
+            Run(state, "slots[3] = { { 1 }, { 2 } }");
+            StepEnds(state);
+            StepEnds(state);
+            EXPECT_EQ(moho::gLuaGcSweepAfterFails.load(), 0);
+            EXPECT_FALSE(SweepWaits(state));
+          } else {
+            Run(state, "slots[3] = { { 1 }, { 2 } }");
+          }
+          Run(state, "collectgarbage()");
+          AddCounts(state, heap[after != 0 ? 1 : 0]);
+        }
+      }),
+        0
+      ) << first;
+    }
+    EXPECT_TRUE(Same(heap[0], heap[1]));
+  }
+
+  /**
+   * No memory for a sweep that a closing state, a count or the end of a step finishes: nothing is thrown, and a state
+   * whose list was lost with half of it freed still runs and closes.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    ASweepThatFailsNeverThrows
+  )
+  {
+    moho::lua_GcCheck = false;
+    for (int game = 0; game < 16; ++game) {
+      SCOPED_TRACE(game);
+      EXPECT_EQ(
+        Compared([game](LuaState& state) {
+        Run(state, kSizedProgram);
+        Run(state, "all = {} for i = 1, 40000 do all[i] = { { i } } end collectgarbage()");
+        StepEnds(state);
+        Run(state, "for i = 1, 40000 do if math.mod(i, 8) ~= 0 then all[i] = nil end end");
+        moho::gLuaGcSweepAfterFails = game % 2 + 1;
+        Run(state, "collectgarbage()");
+        EXPECT_TRUE(SweepWaits(state));
+        Run(state, "for i = 1, 100 do local gone = { i } end");
+        switch (game / 2 % 4) {
+        case 0:
+          return; // the state closes
+        case 1:
+          Run(state, "gcinfo()");
+          break;
+        case 2:
+          StepEnds(state);
+          StepEnds(state);
+          break;
+        default:
+          Run(state, "collectgarbage()");
+          break;
+        }
+        EXPECT_EQ(moho::gLuaGcSweepAfterFails.load(), 0);
+        for (int turn = 0; turn < 4; ++turn) {
+          Run(state, "for i = 8, 40000, 8 do assert(all[i][1][1] == i) all[i] = { { i } } end collectgarbage()");
+          StepEnds(state);
+          StepEnds(state);
+        }
+      }),
+        0
+      ) << first;
+      EXPECT_EQ(lua::gSweepAfterOf.load(), nullptr);
+      EXPECT_EQ(moho::gLuaGcSweepAfterFails.load(), 0);
+    }
+  }
+
+  /**
+   * The switches change between a collection and the steps that end its sweep.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    SwitchesTurnedWhileASweepIsLeft
+  )
+  {
+    std::vector<int> heap[2];
+    for (const bool turned : {false, true}) {
+      EXPECT_EQ(
+        Compared([&](LuaState& state) {
+        Run(state, kSizedProgram);
+        StepEnds(state);
+        for (int turn = 0; turn < 60; ++turn) {
+          moho::lua_GcSweepAfter = turned ? 1 + turn % 5 : 0;
+          moho::lua_GcUpdate = true;
+          Run(state, "round(200)");
+          if (turned) {
+            moho::lua_GcUpdate = turn % 3 != 0;
+            moho::lua_GcSweepAfter = turn % 4 < 2 ? 0 : 3;
+            if (turn % 5 != 0) {
+              StepEnds(state);
+            }
+          }
+          Run(state, "round(50)");
+          AddCounts(state, heap[turned ? 1 : 0]);
+        }
+      }),
+        0
+      ) << first;
+    }
+    EXPECT_TRUE(Same(heap[0], heap[1]));
+  }
+
+  /**
+   * A finalizer that changes the heap and collects while others still wait for theirs.
+   */
   TEST_F(
     LuaGcUpdate,
     ACollectionInsideAFinalizer
@@ -588,7 +1875,9 @@ namespace
     EXPECT_GE(Stats().collections, 10);
   }
 
-  // The kept edge lists outgrow what they may take: the shipped mark runs, and the updates go on once there is room.
+  /**
+   * The kept edge lists outgrow what they may take: the shipped mark runs, and the updates go on once there is room.
+   */
   TEST_F(
     LuaGcUpdate,
     WithoutRoomForItsListsTheShippedMarkRuns
@@ -615,9 +1904,11 @@ namespace
     EXPECT_LT(Stats().fullMarks, Stats().collections);
   }
 
-  // The room ends while the thread between two collections moves a list, whose first part then stands there twice: the
-  // kept data are given up, nothing compares them, the next collection marks everything and the heap is the shipped
-  // one.
+  /**
+   * The room ends while the thread between two collections moves a list, whose first part then stands there twice: the
+   * kept data are given up, nothing compares them, the next collection marks everything and the heap is the shipped
+   * one.
+   */
   TEST_F(
     LuaGcUpdate,
     ATidyingWithoutRoomGivesTheMarksUp
@@ -684,7 +1975,9 @@ namespace
     EXPECT_GT(Stats().checked, 40);
   }
 
-  /** The memory beside the heap once the thread that makes it ready has stopped. */
+  /**
+   * The memory beside the heap once the thread that makes it ready has stopped.
+   */
   [[nodiscard]] std::size_t SettledMemory()
   {
     std::size_t memory = moho::LuaGcUpdateGetStats().memory;
@@ -697,7 +1990,9 @@ namespace
     return memory;
   }
 
-  // The room for the lists ends at another place of the mark each time, while the heap goes on changing.
+  /**
+   * The room for the lists ends at another place of the mark each time, while the heap goes on changing.
+   */
   TEST_F(
     LuaGcUpdate,
     AMarkThatRunsOutOfRoomAnywhere
@@ -728,8 +2023,10 @@ namespace
     EXPECT_GE(Stats().collections, kLimits + 5);
   }
 
-  // A heap that needs more room than there is costs one failed mark, not one at every collection. Once it is clearly
-  // smaller, its marks are kept again.
+  /**
+   * A heap that needs more room than there is costs one failed mark, not one at every collection. Once it is clearly
+   * smaller, its marks are kept again.
+   */
   TEST_F(
     LuaGcUpdate,
     AHeapTooLargeIsTriedOnce
@@ -756,7 +2053,9 @@ namespace
     ) << first;
   }
 
-  // A phone's memory gives its tables and lists less room than a PC's. In a heap beyond it the shipped mark runs.
+  /**
+   * A phone's memory gives its tables and lists less room than a PC's. In a heap beyond it the shipped mark runs.
+   */
   TEST_F(
     LuaGcUpdate,
     ASmallComputerGivesItLessRoom
@@ -783,8 +2082,10 @@ namespace
     ) << first;
   }
 
-  // What only a large collection needed goes back once it was idle for some collections, and the next large one gets it
-  // again.
+  /**
+   * What only a large collection needed goes back once it was idle for some collections, and the next large one gets it
+   * again.
+   */
   TEST_F(
     LuaGcUpdate,
     ALargeCollectionsScratchMemoryGoesBack
@@ -818,8 +2119,10 @@ namespace
     EXPECT_GT(Stats().checked, 40);
   }
 
-  // A large collection that comes before everything went back keeps what is left for the next large ones; it goes back
-  // when again none of the next collections needs it.
+  /**
+   * A large collection that comes before everything went back keeps what is left for the next large ones; it goes back
+   * when again none of the next collections needs it.
+   */
   TEST_F(
     LuaGcUpdate,
     ALargeCollectionStopsTheMemoryFromGoingBack
@@ -875,9 +2178,11 @@ namespace
     EXPECT_GE(met, 3);
   }
 
-  // The next collection, the end of the heap, another heap's collections and the switch, each while the thread gives a
-  // large collection's scratch memory back.
-  // ThreadSanitizer alone sees a hand-over without the wait: a plain build passes with it.
+  /**
+   * The next collection, the end of the heap, another heap's collections and the switch, each while the thread gives a
+   * large collection's scratch memory back.
+   * ThreadSanitizer alone sees a hand-over without the wait: a plain build passes with it.
+   */
   TEST_F(
     LuaGcUpdate,
     TheScratchMemoryGoesBackWhileOthersWantIt
@@ -951,8 +2256,10 @@ namespace
     EXPECT_GT(Stats().checked, 100);
   }
 
-  // The memory of a collection with many finalizers goes back while those of a later one still run.
-  // ThreadSanitizer alone sees it when that takes a list the finalizers' loop reads: a plain build passes with it.
+  /**
+   * The memory of a collection with many finalizers goes back while those of a later one still run.
+   * ThreadSanitizer alone sees it when that takes a list the finalizers' loop reads: a plain build passes with it.
+   */
   TEST_F(
     LuaGcUpdate,
     TheScratchMemoryGoesBackWhileFinalizersRun
@@ -999,8 +2306,10 @@ namespace
     EXPECT_GE(met, 2);
   }
 
-  // The memory beside the heap goes with the heap and with the switch, whatever the thread that frees it is doing, and
-  // the next heap or the switch brings it back.
+  /**
+   * The memory beside the heap goes with the heap and with the switch, whatever the thread that frees it is doing, and
+   * the next heap or the switch brings it back.
+   */
   TEST_F(
     LuaGcUpdate,
     ItsMemoryGoesWithTheHeapAndTheSwitch
@@ -1043,7 +2352,9 @@ namespace
     EXPECT_TRUE(MemoryIsGone());
   }
 
-  // A state that closes while the side tables are being made ready for it.
+  /**
+   * A state that closes while the side tables are being made ready for it.
+   */
   TEST_F(
     LuaGcUpdate,
     AShortLivedStateLeavesNoMemory
@@ -1059,7 +2370,9 @@ namespace
     EXPECT_TRUE(MemoryIsGone());
   }
 
-  // Script errors that leave a function, a coroutine and a collection's caller half way.
+  /**
+   * Script errors that leave a function, a coroutine and a collection's caller half way.
+   */
   TEST_F(
     LuaGcUpdate,
     ScriptErrorsAroundACollection
@@ -1093,7 +2406,9 @@ namespace
     EXPECT_EQ(Stats().failures, 0);
   }
 
-  // A host's own allocator may hand out blocks outside the Lua range, where the side tables have no place for them.
+  /**
+   * A host's own allocator may hand out blocks outside the Lua range, where the side tables have no place for them.
+   */
   ReallocFunction sShippedRealloc = nullptr;
 
   void* HostRealloc(
@@ -1134,7 +2449,9 @@ namespace
     EXPECT_EQ(Stats().fullMarks, 2); // the first of each stretch
   }
 
-  // Objects made on another thread while the sim waits are missing from the sim's log of new ones.
+  /**
+   * Objects made on another thread while the sim waits are missing from the sim's log of new ones.
+   */
   TEST_F(
     LuaGcUpdate,
     ObjectsLinkedOnAnotherThreadAreFound
@@ -1158,9 +2475,11 @@ namespace
     ) << first;
   }
 
-  // Another thread collects the sim's heap while the sim waits: the shipped way, so what it frees is unknown to what is
-  // kept, and new objects come to those addresses. The thread between two collections waits, or is in the middle of its
-  // work.
+  /**
+   * Another thread collects the sim's heap while the sim waits: the shipped way, so what it frees is unknown to what is
+   * kept, and new objects come to those addresses. The thread between two collections waits, or is in the middle of its
+   * work.
+   */
   TEST_F(
     LuaGcUpdate,
     ACollectionOnAnotherThread
@@ -1214,7 +2533,9 @@ namespace
     EXPECT_EQ(Stats().failures, 0);
   }
 
-  // The sim moves to another thread and back: neither one's log of new objects has what the other made.
+  /**
+   * The sim moves to another thread and back: neither one's log of new objects has what the other made.
+   */
   TEST_F(
     LuaGcUpdate,
     TheSimsThreadChanges
@@ -1245,8 +2566,10 @@ namespace
     EXPECT_EQ(Stats().failures, 0);
   }
 
-  // The sim moves to another thread and stays there, and the first one still makes objects between two collections:
-  // the log of the sim's new thread lacks them, and the first thread's is no longer the one in use.
+  /**
+   * The sim moves to another thread and stays there, and the first one still makes objects between two collections:
+   * the log of the sim's new thread lacks them, and the first thread's is no longer the one in use.
+   */
   TEST_F(
     LuaGcUpdate,
     TheSimsFormerThreadStillMakesObjects
@@ -1284,7 +2607,9 @@ namespace
     EXPECT_LE(Stats().fullMarks, 3); // else the logs are not what the collections go by
   }
 
-  /** Workers for collections off the sim's thread, as the interface has them; `sOn` turns them on. */
+  /**
+   * Workers for collections off the sim's thread, as the interface has them; `sOn` turns them on.
+   */
   struct OtherWorkers
   {
     static inline bool sOn = false;
@@ -1318,8 +2643,10 @@ namespace
     }
   };
 
-  // The other thread has workers as well, as the interface's has: its sweep leaves places to split the lists at, and
-  // the sim's older ones name what it freed.
+  /**
+   * The other thread has workers as well, as the interface's has: its sweep leaves places to split the lists at, and
+   * the sim's older ones name what it freed.
+   */
   TEST_F(
     LuaGcUpdate,
     AnotherThreadCollectsWithItsOwnWorkers
@@ -1357,8 +2684,10 @@ namespace
     EXPECT_TRUE(Same(heap[0], heap[2]));
   }
 
-  // Two heaps, as the rules' and the sim's: the sim has collected both, then another thread writes and collects the
-  // first one while the sim collects its own, over and over. Then the sim gets the first one back.
+  /**
+   * Two heaps, as the rules' and the sim's: the sim has collected both, then another thread writes and collects the
+   * first one while the sim collects its own, over and over. Then the sim gets the first one back.
+   */
   TEST_F(
     LuaGcUpdate,
     AHeapTheSimCollectedIsCollectedBesideIt
@@ -1414,8 +2743,10 @@ namespace
     EXPECT_TRUE(Same(heap[0], heap[2]));
   }
 
-  // Without workers a table names the buffer its list is in by a number that comes round again after 127 of them. Two
-  // heaps have those numbers in common: a table of the one that was not collected meanwhile must not find the other's.
+  /**
+   * Without workers a table names the buffer its list is in by a number that comes round again (kTableListBuffers). Two
+   * heaps have those numbers in common: a table of the one that was not collected meanwhile must not find the other's.
+   */
   TEST_F(
     LuaGcUpdate,
     AnotherHeapsListsAreNotTaken
@@ -1431,7 +2762,7 @@ namespace
       // Lists of one entry each, so that every other place in the other heap's buffer is the start of one.
       Run(kept, "for i = 1, 3000 do held = { held or {}, math.mod(i, 3) == 0 and {} or nil } end collectgarbage()");
       Run(state, "for i = 1, 30000 do chain = { chain or {} } end collectgarbage()");
-      for (int buffer = 0; buffer < 127; ++buffer) {
+      for (int buffer = 0; buffer < kTableListBuffers; ++buffer) {
         std::thread([&] {
           Run(small, "collectgarbage()"); // makes the sim's next collection start another buffer
         }).join();
@@ -1444,8 +2775,10 @@ namespace
     ) << first;
   }
 
-  // Functions that use locals of coroutines dropped while they wait: the local and its value stay for them, whatever
-  // the value is, and go with the last of them. What no function uses goes with its coroutine.
+  /**
+   * Functions that use locals of coroutines dropped while they wait: the local and its value stay for them, whatever
+   * the value is, and go with the last of them. What no function uses goes with its coroutine.
+   */
   constexpr const char* kDropped = R"(
     kept, seen = {}, {}
     local function weakKeys() return setmetatable({}, { __mode = 'k' }) end
@@ -1532,7 +2865,9 @@ namespace
     end
   )";
 
-  /// Plays kDropped, `heap` gets its size after every collection.
+  /**
+   * Plays kDropped, `heap` gets its size after every collection.
+   */
   void PlayDropped(
     LuaState& state,
     std::vector<int>& heap
@@ -1587,8 +2922,10 @@ namespace
     }
   }
 
-  // Functions that use locals of coroutines, and through them other functions: some coroutines are dropped at once,
-  // some later, some run to their end. `sum` goes over what the functions still find.
+  /**
+   * Functions that use locals of coroutines, and through them other functions: some coroutines are dropped at once,
+   * some later, some run to their end. `sum` goes over what the functions still find.
+   */
   constexpr const char* kDroppedAtRandom = R"(
     local seed = 4321
     local function rnd(n) seed = math.mod(seed * 1103 + 12289, 1048573) return math.mod(seed, n) + 1 end
@@ -1624,7 +2961,9 @@ namespace
     end
   )";
 
-  /// The collectors a sim has.
+  /**
+   * The collectors a sim has.
+   */
   struct SCollector
   {
     const char* name;
@@ -1719,8 +3058,44 @@ namespace
     }
   }
 
-  // Several coroutines dropped at once, some older than the last collections and some new: their locals, numbers here,
-  // come to the heap's object list in the order the shipped mark gives. Later frees go in that order.
+  /**
+   * Their locals go on the object list in the step, in front of what a sweep after it leaves.
+   */
+  TEST_F(
+    LuaGcDroppedCoroutines,
+    TheirLocalsStayWithTheSweepAfterTheStep
+  )
+  {
+    std::vector<int> plain;
+    for (const SweepWay& way : kSweepWays) {
+      moho::sim_Workers = 3;
+      moho::lua_GcSweepAfter = way.after;
+      moho::lua_GcWorkers = way.collectors;
+      moho::lua_GcCheck = way.check;
+      std::vector<int> found;
+      EXPECT_EQ(
+        Compared([&found](LuaState& state) {
+        Run(state, kDroppedAtRandom);
+        for (int turn = 0; turn < 400; ++turn) {
+          StepEnds(state);
+          Run(state, "step(" + std::to_string(turn % 7 * 5 + 1) + ")");
+          if (turn % 3 == 0) {
+            AddCounts(state, found);
+            found.push_back(static_cast<int>(state.GetGlobal("sum").GetNumber()));
+          }
+        }
+      }),
+        0
+      ) << first;
+      plain = plain.empty() ? found : plain;
+      EXPECT_TRUE(Same(plain, found));
+    }
+  }
+
+  /**
+   * Several coroutines dropped at once, some older than the last collections and some new: their locals, numbers here,
+   * come to the heap's object list in the order the shipped mark gives. Later frees go in that order.
+   */
   TEST_F(
     LuaGcDroppedCoroutines,
     TheirLocalsAreListedInOneOrder
@@ -1777,9 +3152,11 @@ namespace
     }
   }
 
-  // Thousands of coroutines dropped at once, which the collector's threads free: never resumed, waiting (these have a
-  // wrapper), ended, with a stack that grew, with locals that functions still use, and with ones nobody uses. The same
-  // bytes counted, thresholds, coroutines and objects in the same order as the shipped sweep leaves them.
+  /**
+   * Thousands of coroutines dropped at once, which the collector's threads free: never resumed, waiting (these have a
+   * wrapper), ended, with a stack that grew, with locals that functions still use, and with ones nobody uses. The same
+   * bytes counted, thresholds, coroutines and objects in the same order as the shipped sweep leaves them.
+   */
   TEST_F(
     LuaGcDroppedCoroutines,
     ThousandsAreFreedTogetherAsOneByOne
@@ -1856,8 +3233,10 @@ namespace
     }
   }
 
-  // The threads of ForkThread: their wrapper belongs to the task, also when the thread goes first; a task that ended
-  // has taken it along.
+  /**
+   * The threads of ForkThread: their wrapper belongs to the task, also when the thread goes first; a task that ended
+   * has taken it along.
+   */
   TEST_F(
     LuaGcDroppedCoroutines,
     ATasksWrapperIsLeftToTheTask
@@ -1913,7 +3292,9 @@ namespace
     }
   }
 
-  // The incremental collector has Lua 5.1's rule, which asks once: here for chains and functions found late as well.
+  /**
+   * The incremental collector has Lua 5.1's rule, which asks once: here for chains and functions found late as well.
+   */
   TEST_F(
     LuaGcDroppedCoroutines,
     TheIncrementalCollectorKeepsThemToo
@@ -1924,8 +3305,10 @@ namespace
     PlayDropped(state, heap);
   }
 
-  // Sims one after the other in one process: each state is made on a helper thread, played on a sim thread of its own
-  // and closed on a third one. Nothing of the one before may be taken for the next one's.
+  /**
+   * Sims one after the other in one process: each state is made on a helper thread, played on a sim thread of its own
+   * and closed on a third one. Nothing of the one before may be taken for the next one's.
+   */
   TEST_F(
     LuaGcUpdate,
     SimsFollowEachOther
@@ -1961,8 +3344,10 @@ namespace
     EXPECT_TRUE(Same(heap[0], heap[2]));
   }
 
-  // Without workers the sim's collections keep other things: which tables have nothing to mark, the last survivors, the
-  // tables' lists. A collection on another thread, or on one that was the sim's before, makes them unknown as well.
+  /**
+   * Without workers the sim's collections keep other things: which tables have nothing to mark, the last survivors, the
+   * tables' lists. A collection on another thread, or on one that was the sim's before, makes them unknown as well.
+   */
   TEST_F(
     LuaGcUpdate,
     WithoutWorkersOtherThreadsCollect
@@ -1998,8 +3383,10 @@ namespace
     }
   }
 
-  // The same, and the only trace of the collection between is in a table that was weak for its time: nobody wrote that
-  // table, but its list names what is gone. Without workers in between, then with them and not updated.
+  /**
+   * The same, and the only trace of the collection between is in a table that was weak for its time: nobody wrote that
+   * table, but its list names what is gone. Without workers in between, then with them and not updated.
+   */
   TEST_F(
     LuaGcUpdate,
     WithoutWorkersATableIsWeakForACollection
@@ -2031,8 +3418,10 @@ namespace
     }
   }
 
-  // The same: the newest survivor goes on the other thread, and a new object takes its address with garbage behind it.
-  // The survivors' copy would start there, and never come to the garbage.
+  /**
+   * The same: the newest survivor goes on the other thread, and a new object takes its address with garbage behind it.
+   * The survivors' copy would start there, and never come to the garbage.
+   */
   TEST_F(
     LuaGcUpdate,
     WithoutWorkersTheNewestSurvivorIsReplaced
@@ -2078,8 +3467,10 @@ namespace
     }
   }
 
-  // A finalizer collects while other userdata wait for theirs. Those still have the mark of the collection before, so a
-  // weak table keeps them, and loses what only they lead to: scripts must see the same in every mode.
+  /**
+   * A finalizer collects while other userdata wait for theirs. Those still have the mark of the collection before, so a
+   * weak table keeps them, and loses what only they lead to: scripts must see the same in every mode.
+   */
   TEST_F(
     LuaGcUpdate,
     AFinalizerCollectsWhileOthersWait
@@ -2091,6 +3482,7 @@ namespace
       int collectors;
       bool update;
       bool sideMarks;
+      int startLimit = -1; // the collectors' pool starts in part with 3
     };
     constexpr int kCount = 40;
     std::vector<std::string> seen;
@@ -2101,7 +3493,12 @@ namespace
           Mode{2, 0, true, true},
           Mode{4, 0, true, true},
           Mode{4, 8, false, true},
-          Mode{4, 8, true, true}}) {
+          Mode{4, 8, true, true},
+          Mode{2, 7, false, true, 3},
+          Mode{2, 7, true, true, 3}}) {
+      // A pool that is asked for the same number again keeps its threads, and 7 and 8 are the same on 4 CPUs.
+      EndCollectors();
+      moho::sim_WorkerStartLimit = mode.startLimit;
       moho::sim_Workers = mode.workers;
       moho::lua_GcWorkers = mode.collectors;
       moho::lua_GcUpdate = mode.update;
@@ -2169,6 +3566,12 @@ namespace
         sOnFinalize = nullptr;
       });
       EXPECT_EQ(differences, 0) << first;
+      if (
+        const auto& pool = moho::CSimWorkerPool::GetCollector();
+        mode.startLimit >= 0 && pool.AskedWorkerCount() > static_cast<unsigned int>(mode.startLimit)
+      ) {
+        EXPECT_EQ(pool.WorkerCount(), static_cast<unsigned int>(mode.startLimit)) << "no pool started in part";
+      }
       seen.push_back(record);
     }
     EXPECT_TRUE(seen[0].contains("vb-")) << "no finalizer found a weak table that kept a waiting userdata";
@@ -2177,7 +3580,9 @@ namespace
     }
   }
 
-  // A closing state takes the userdata that wait for their finalizer off their list, and the last finalizer collects.
+  /**
+   * A closing state takes the userdata that wait for their finalizer off their list, and the last finalizer collects.
+   */
   TEST_F(
     LuaGcUpdate,
     ACollectionWhileTheStateCloses
@@ -2227,8 +3632,10 @@ namespace
     EXPECT_EQ(Stats().failures, 0);
   }
 
-  // More new tables than the log takes: they are read from their links, and everything is as before. So is it when
-  // another thread makes a few in the middle, with the sim's before and behind them.
+  /**
+   * More new tables than the log takes: they are read from their links, and everything is as before. So is it when
+   * another thread makes a few in the middle, with the sim's before and behind them.
+   */
   TEST_F(
     LuaGcUpdate,
     NewObjectsMissingFromTheLogAreReadFromTheLinks
@@ -2264,7 +3671,9 @@ namespace
     EXPECT_EQ(Stats().failures, 0);
   }
 
-  // Two states collected in turn by one thread, and a closed one's address used again.
+  /**
+   * Two states collected in turn by one thread, and a closed one's address used again.
+   */
   TEST_F(
     LuaGcUpdate,
     AnotherHeapStartsWithAFullMark
@@ -2285,8 +3694,10 @@ namespace
     ) << first;
   }
 
-  // Two heaps in turn: both get the shipped mark every time, and the memory beside them neither grows nor goes. Once
-  // one is collected twice in a row, its marks are kept.
+  /**
+   * Two heaps in turn: both get the shipped mark every time, and the memory beside them neither grows nor goes. Once
+   * one is collected twice in a row, its marks are kept.
+   */
   TEST_F(
     LuaGcUpdate,
     TwoHeapsInTurnAreMarkedTheShippedWay
@@ -2318,8 +3729,10 @@ namespace
     ) << first;
   }
 
-  // A small state that is collected once and closes takes nothing from the large heap: the memory made ready for that
-  // one's first mark is still there.
+  /**
+   * A small state that is collected once and closes takes nothing from the large heap: the memory made ready for that
+   * one's first mark is still there.
+   */
   TEST_F(
     LuaGcUpdate,
     ASmallStateLeavesTheLargeHeapsMemory
@@ -2353,8 +3766,10 @@ namespace
     ) << first;
   }
 
-  // The thread between two collections gets no core for three seconds before each piece of its work: no collection
-  // waits for it, and what it left undone changes nothing.
+  /**
+   * The thread between two collections gets no core for three seconds before each piece of its work: no collection
+   * waits for it, and what it left undone changes nothing.
+   */
   TEST_F(
     LuaGcUpdate,
     ACollectionDoesNotWaitForALateThread
@@ -2382,7 +3797,9 @@ namespace
     EXPECT_EQ(Stats().failures, 0);
   }
 
-  // Collections right after a heap's first, before the thread has put any memory in place for them.
+  /**
+   * Collections right after a heap's first, before the thread has put any memory in place for them.
+   */
   TEST_F(
     LuaGcUpdate,
     ASecondCollectionBeforeAnythingIsReady
@@ -2414,8 +3831,10 @@ namespace
     EXPECT_EQ(Stats().failures, 0);
   }
 
-  // Two heaps, one of them written on a thread of its own during every step of the other's collections. Then its tables
-  // go, and the other heap's take their addresses. A report left behind would hide the next write to those.
+  /**
+   * Two heaps, one of them written on a thread of its own during every step of the other's collections. Then its tables
+   * go, and the other heap's take their addresses. A report left behind would hide the next write to those.
+   */
   TEST_F(
     LuaGcUpdate,
     AHeapOfAnotherThreadLeavesNothingBehind
@@ -2456,8 +3875,10 @@ namespace
     ) << first;
   }
 
-  // The same with the sim's state closing first: its marks are still there when another thread's tables take their
-  // place.
+  /**
+   * The same with the sim's state closing first: its marks are still there when another thread's tables take their
+   * place.
+   */
   TEST_F(
     LuaGcUpdate,
     AClosedHeapsMarksAreNotAnotherHeaps
@@ -2492,7 +3913,9 @@ namespace
     other.join();
   }
 
-  // The switch off and on again, and workers gone and back: the serial collector's own lists come in between.
+  /**
+   * The switch off and on again, and workers gone and back: the serial collector's own lists come in between.
+   */
   TEST_F(
     LuaGcUpdate,
     ItCanBeSwitchedWhileTheHeapLives
@@ -2512,7 +3935,9 @@ namespace
     ) << first;
   }
 
-  /** Compiles `source`, a function's text, and calls it with the value on top of the stack, which it pops. */
+  /**
+   * Compiles `source`, a function's text, and calls it with the value on top of the stack, which it pops.
+   */
   void Give(
     lua_State* const lua,
     const std::string& source
@@ -2525,7 +3950,9 @@ namespace
     ASSERT_EQ(LuaCallProtected(lua, 1, 0), 0) << lua_tostring(lua, -1);
   }
 
-  /** Pushes the global `name` below the value on top. */
+  /**
+   * Pushes the global `name` below the value on top.
+   */
   void Under(
     lua_State* const lua,
     const char* const name
@@ -2535,7 +3962,9 @@ namespace
     lua_insert(lua, -2);
   }
 
-  /** The value on top as an object, popped. */
+  /**
+   * The value on top as an object, popped.
+   */
   [[nodiscard]] LuaObject Popped(
     LuaState& state
   )
@@ -2545,7 +3974,9 @@ namespace
     return value;
   }
 
-  /** One way to store the value on top of the stack where only that place holds it; it pops the value. */
+  /**
+   * One way to store the value on top of the stack where only that place holds it; it pops the value.
+   */
   struct Way
   {
     const char* name;
@@ -2699,8 +4130,10 @@ namespace
 #undef SCRIPT_WAY
   };
 
-  // Every way to store a value, into containers that earlier collections know: the object stays while it is there and
-  // goes once the same way has put another one in its place.
+  /**
+   * Every way to store a value, into containers that earlier collections know: the object stays while it is there and
+   * goes once the same way has put another one in its place.
+   */
   TEST_F(
     LuaGcUpdate,
     EveryWayOfStoringIsSeen
@@ -2778,7 +4211,498 @@ namespace
     EXPECT_EQ(Stats().failures, 0);
   }
 
-  // What the comparison is for: a store the hook does not see leaves an object out of the marks.
+  /**
+   * A LuaObject read by one collection and changed before the next: what it named goes, what it names now stays.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    EveryWayToChangeALuaObjectIsSeen
+  )
+  {
+    struct Way
+    {
+      const char* name;
+      bool keeps; // it names the table `fresh` afterwards
+      std::function<void(LuaState&, LuaObject&)> change;
+    };
+    const Way ways[] = {
+      {"AssignNil",
+       false,
+       [](LuaState& state, LuaObject& object) {
+      object.AssignNil(&state);
+    }},
+      {"AssignInteger",
+       false,
+       [](LuaState& state, LuaObject& object) {
+      object.AssignInteger(&state, 3);
+    }},
+      {"AssignNumber",
+       false,
+       [](LuaState& state, LuaObject& object) {
+      object.AssignNumber(&state, 3.5);
+    }},
+      {"AssignBoolean",
+       false,
+       [](LuaState& state, LuaObject& object) {
+      object.AssignBoolean(&state, true);
+    }},
+      {"AssignString",
+       false,
+       [](LuaState& state, LuaObject& object) {
+      object.AssignString(&state, "a text that nobody else has");
+    }},
+      {"AssignString of null",
+       false,
+       [](LuaState& state, LuaObject& object) {
+      object.AssignString(&state, nullptr);
+    }},
+      {"AssignLightUserData",
+       false,
+       [](LuaState& state, LuaObject& object) {
+      object.AssignLightUserData(&state, &state);
+    }},
+      {"AssignNewTable",
+       false,
+       [](LuaState& state, LuaObject& object) {
+      object.AssignNewTable(&state, 0, 0);
+    }},
+      {"AssignNewUserData",
+       false,
+       [](LuaState& state, LuaObject& object) {
+      (void)object.AssignNewUserData(&state, &CountedType::Instance());
+    }},
+      {"AssignThread",
+       false,
+       [](LuaState& state, LuaObject& object) {
+      LuaState thread(&state);
+      object.AssignThread(&thread);
+    }},
+      {"AssignTObject",
+       true,
+       [](LuaState& state, LuaObject& object) {
+      LuaObject fresh = state.GetGlobal("fresh");
+      object.AssignTObject(&state, &fresh.m_object);
+    }},
+      {"operator=",
+       true,
+       [](LuaState& state, LuaObject& object) {
+      object = state.GetGlobal("fresh");
+    }},
+      {"a stack object",
+       true,
+       [](LuaState& state, LuaObject& object) {
+      lua_State* const lua = state.GetCState();
+      lua_getglobal(lua, "fresh");
+      object = LuaPlus::LuaStackObject(&state, -1);
+      lua_settop(lua, -2);
+    }},
+      {"Reset",
+       false,
+       [](LuaState&, LuaObject& object) {
+      object.Reset();
+    }},
+      {"gone and made again", true, [](LuaState& state, LuaObject& object) {
+      object.~LuaObject();
+      new (&object) LuaObject(state.GetGlobal("fresh"));
+    }}
+    };
+    EXPECT_EQ(
+      Compared([&](LuaState& state) {
+      Run(state, "watch = setmetatable({}, { __mode = 'v' })");
+      for (const Way& way : ways) {
+        SCOPED_TRACE(way.name);
+        for (const bool second : {false, true}) { // whether another LuaObject names the old value too
+          Run(state, "old = { inner = {} } watch.old = old.inner fresh = { inner = {} } watch.fresh = fresh.inner");
+          LuaObject object = state.GetGlobal("old");
+          LuaObject other = second ? object : LuaObject();
+          Run(state, "old = nil collectgarbage() collectgarbage()");
+          Run(state, "assert(watch.old)");
+          way.change(state, object);
+          Run(state, "fresh = nil collectgarbage()");
+          Run(state, second ? "assert(watch.old)" : "assert(watch.old == nil)");
+          Run(state, way.keeps ? "assert(watch.fresh)" : "assert(watch.fresh == nil)");
+          if (object.m_state != nullptr && object.m_object.tt == LUA_TSTRING) {
+            EXPECT_STREQ(object.GetString(), "a text that nobody else has");
+          }
+          other = LuaObject();
+          Run(state, "collectgarbage() assert(watch.old == nil)");
+          Run(state, way.keeps ? "assert(watch.fresh)" : "");
+        }
+      }
+    }),
+      0
+    ) << first;
+    EXPECT_EQ(Stats().checked, Stats().collections);
+    EXPECT_EQ(Stats().fullMarks, 1);
+  }
+
+  /**
+   * A number becomes a text in the LuaObject itself: `ToString` and `ToStrLen` store the new text there.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    ANumberThatBecomesATextInALuaObjectIsKept
+  )
+  {
+    EXPECT_EQ(
+      Compared([](LuaState& state) {
+      LuaObject first;
+      LuaObject second;
+      first.AssignNumber(&state, 123456.0);
+      second.AssignNumber(&state, 654321.0);
+      Run(state, "collectgarbage() collectgarbage()");
+      EXPECT_STREQ(first.ToString(), "123456");
+      EXPECT_EQ(second.ToStrLen(), 6);
+      Run(state, "collectgarbage() for i = 1, 2000 do local s = 'x' .. i end collectgarbage()");
+      EXPECT_STREQ(first.GetString(), "123456");
+      EXPECT_STREQ(second.GetString(), "654321");
+    }),
+      0
+    ) << first;
+    EXPECT_EQ(Stats().checked, Stats().collections);
+  }
+
+  /**
+   * Many LuaObjects come, go, move and share values between two collections.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    LuaObjectsInAnyOrderKeepWhatTheyName
+  )
+  {
+    EXPECT_EQ(
+      Compared([](LuaState& state) {
+      Run(state, "all = {} for i = 1, 300 do all[i] = { i, { i } } end");
+      std::vector<std::unique_ptr<LuaObject>> held(500);
+      unsigned seed = 7;
+      const auto random = [&seed](const unsigned below) {
+        seed = seed * 1103515245u + 12345u;
+        return (seed >> 8) % below;
+      };
+      for (int round = 0; round < 60; ++round) {
+        for (int change = 0; change < 150; ++change) {
+          std::unique_ptr<LuaObject>& slot = held[random(500u)];
+          const std::unique_ptr<LuaObject>& other = held[random(500u)];
+          switch (random(5u)) {
+          case 0:
+            slot.reset();
+            break;
+          case 1:
+            slot = other != nullptr ? std::make_unique<LuaObject>(*other) : nullptr;
+            break;
+          case 2:
+            if (slot != nullptr && other != nullptr) {
+              *slot = *other;
+            }
+            break;
+          case 3:
+            if (slot != nullptr) {
+              slot->AssignInteger(&state, change);
+            }
+            break;
+          default:
+            slot = std::make_unique<LuaObject>(state.GetGlobal("all")[static_cast<int>(random(300u)) + 1]);
+          }
+        }
+        Run(
+          state, "for i = 1, 300, " + std::to_string(round % 7 + 2) + " do all[i] = { i, { i } } end collectgarbage()"
+        );
+        for (const std::unique_ptr<LuaObject>& object : held) {
+          if (object != nullptr && object->IsTable()) {
+            EXPECT_EQ((*object)[2][1].GetInteger(), (*object)[1].GetInteger());
+          }
+        }
+      }
+    }),
+      0
+    ) << first;
+    EXPECT_EQ(Stats().checked, Stats().collections);
+    EXPECT_LE(Stats().fullMarks, 1);
+  }
+
+  /**
+   * The list of `state`'s LuaObjects.
+   */
+  std::vector<const LuaObject*> ObjectsOf(
+    const LuaState& state
+  )
+  {
+    std::vector<const LuaObject*> list;
+    for (const LuaObject* node = state.m_headObject.m_next; node->m_next != nullptr; node = node->m_next) {
+      list.push_back(node);
+    }
+    return list;
+  }
+
+  /**
+   * The kept marks stay the larger heap's, so nothing new comes into either list, however often the two take turns.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    TwoHeapsInTurnKeepTheirListsOfLuaObjects
+  )
+  {
+    EXPECT_EQ(
+      Compared([this](LuaState& state) {
+      LuaState second(LuaState::LIB_BASE);
+      std::vector<LuaObject> held(20000);
+      for (std::size_t index = 0; index < held.size(); ++index) {
+        held[index].AssignNewTable(index % 2u == 0u ? &state : &second, 0, 0);
+      }
+      Run(second, "for i = 1, 3 do collectgarbage() end");
+      Run(state, "large = {} for i = 1, 20000 do large[i] = { i } end for i = 1, 3 do collectgarbage() end");
+      const std::vector<const LuaObject*> before = ObjectsOf(state);
+      const std::vector<const LuaObject*> beforeSecond = ObjectsOf(second);
+      const long marks = Stats().fullMarks;
+      for (int turn = 0; turn < 50; ++turn) {
+        Run(second, "collectgarbage()");
+        Run(state, "collectgarbage()");
+      }
+      EXPECT_TRUE(ObjectsOf(state) == before);
+      EXPECT_TRUE(ObjectsOf(second) == beforeSecond);
+      EXPECT_EQ(Stats().fullMarks, marks);
+    }),
+      0
+    ) << first;
+  }
+
+  /**
+   * The other state may be in use on a thread of its own by then: nothing is taken out of its list of LuaObjects,
+   * neither the marker nor what splits a long list.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    AnotherStatesLuaObjectsStayAsTheyAre
+  )
+  {
+    EXPECT_EQ(
+      Compared([](LuaState& state) {
+      LuaState second(LuaState::LIB_BASE);
+      std::vector<LuaObject> held(20000);
+      for (std::size_t index = 0; index < held.size(); ++index) {
+        held[index].AssignNewTable(index % 2u == 0u ? &state : &second, 0, 0);
+      }
+      Run(second, "for i = 1, 10 do collectgarbage() end");
+      const std::vector<const LuaObject*> before = ObjectsOf(second);
+      EXPECT_GT(before.size(), held.size() / 2u + 1u); // the marker and the others are in it
+      Run(state, "for i = 1, 10 do collectgarbage() end");
+      EXPECT_GT(ObjectsOf(state).size(), held.size() / 2u + 1u);
+      EXPECT_TRUE(ObjectsOf(second) == before);
+      Run(second, "for i = 1, 10 do collectgarbage() end");
+      held.clear();
+      Run(second, "for i = 1, 10 do collectgarbage() end");
+      Run(state, "for i = 1, 10 do collectgarbage() end");
+    }),
+      0
+    ) << first;
+    EXPECT_EQ(Stats().fullMarks, 4); // each time the kept marks change hands
+    EXPECT_EQ(Stats().failures, 0);
+  }
+
+  /**
+   * Runs `use(second, held)` and then closes `second` on another thread, while this one, which collected `second`
+   * before, collects `state`. The two share only relaxed atomics up to then: the race build must see each write to the
+   * same word.
+   */
+  template <class Run, class Use>
+  void UseCollectedStateElsewhere(
+    LuaState& state,
+    Run&& run,
+    Use&& use
+  )
+  {
+    run(state, "all = {} for i = 1, 20000 do all[i] = { i } end");
+    for (int round = 0; round < 3; ++round) {
+      auto second = std::make_unique<LuaState>(LuaState::LIB_BASE);
+      std::vector<LuaObject> held(4000);
+      for (LuaObject& object : held) {
+        object.AssignNewTable(second.get(), 0, 0);
+      }
+      run(*second, "for i = 1, 10 do collectgarbage() end"); // the kept marks are this one's
+      std::atomic<bool> used{false};
+      std::atomic<bool> collected{false};
+      std::thread other([&] {
+        use(held);
+        used.store(true, std::memory_order_relaxed);
+        while (!collected.load(std::memory_order_relaxed)) {
+          std::this_thread::yield();
+        }
+        second.reset();
+      });
+      while (!used.load(std::memory_order_relaxed)) {
+        std::this_thread::yield();
+      }
+      run(state, "for i = 1, 4 do all[i] = { i } collectgarbage() end");
+      collected.store(true, std::memory_order_relaxed);
+      run(state, "for i = 1, 20 do all[i] = { i } collectgarbage() end");
+      other.join();
+    }
+  }
+
+  /**
+   * The collection leaves the list of the other state's LuaObjects alone, where that thread puts one in front.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    ACollectedStatesListIsAnotherThreads
+  )
+  {
+    EXPECT_EQ(
+      Compared([](LuaState& state) {
+      UseCollectedStateElsewhere(state, Run, [](std::vector<LuaObject>& held) {
+        const LuaObject added(held[2000]);
+      });
+    }),
+      0
+    ) << first;
+    EXPECT_GE(Stats().fullMarks, 6);
+    EXPECT_EQ(Stats().failures, 0);
+  }
+
+  /**
+   * That thread tells no collection what its LuaObjects named.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    ACollectedStatesObjectsGoOnAnotherThread
+  )
+  {
+    EXPECT_EQ(
+      Compared([](LuaState& state) {
+      UseCollectedStateElsewhere(state, Run, [](std::vector<LuaObject>& held) {
+        for (std::size_t index = 1000; index < 3000; ++index) {
+          held[index].Reset();
+        }
+      });
+    }),
+      0
+    ) << first;
+    EXPECT_GE(Stats().fullMarks, 6);
+    EXPECT_EQ(Stats().failures, 0);
+  }
+
+  /**
+   * Another thread than the one that collected lets LuaObjects go: what they named is not listed, so the next
+   * collection marks everything.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    WhatAnotherThreadLetsGoIsMarkedInFull
+  )
+  {
+    EXPECT_EQ(
+      Compared([this](LuaState& state) {
+      std::vector<LuaObject> held(300);
+      for (LuaObject& object : held) {
+        object.AssignNewTable(&state, 0, 0);
+      }
+      Run(state, "collectgarbage() collectgarbage() collectgarbage()");
+      const long marks = Stats().fullMarks;
+      std::thread([&held] {
+        for (std::size_t index = 0; index < held.size(); index += 2u) {
+          held[index].Reset();
+        }
+      }).join();
+      Run(state, "collectgarbage() collectgarbage()");
+      EXPECT_EQ(Stats().fullMarks, marks + 1);
+      for (std::size_t index = 1; index < held.size(); index += 4u) {
+        held[index].Reset();
+      }
+      Run(state, "collectgarbage()");
+      EXPECT_EQ(Stats().fullMarks, marks + 1);
+    }),
+      0
+    ) << first;
+  }
+
+  /**
+   * A C function whose upvalue is a number until `lua_tostring` or `lua_strlen` makes a text of it, in place.
+   */
+  template <class Convert>
+  void PushNumberKeeper(
+    lua_State* const lua,
+    const double number,
+    const char* const name,
+    Convert
+  )
+  {
+    lua_pushnumber(lua, number);
+    lua_pushcclosure(lua, [](lua_State* const L) {
+      Convert{}(L);
+      lua_pushvalue(L, lua_upvalueindex(1));
+      return 1;
+    }, 1);
+    lua_setglobal(lua, name);
+  }
+
+  /**
+   * `lua_tostring` and `lua_strlen` store the text into a C function's upvalue, which no barrier sees.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    ANumberThatBecomesATextInAnUpvalueIsKept
+  )
+  {
+    EXPECT_EQ(
+      Compared([](LuaState& state) {
+      lua_State* const lua = state.GetCState();
+      PushNumberKeeper(lua, 123456.0, "byText", [](lua_State* const L) {
+        (void)lua_tostring(L, lua_upvalueindex(1));
+      });
+      PushNumberKeeper(lua, 654321.0, "byLength", [](lua_State* const L) {
+        (void)lua_strlen(L, lua_upvalueindex(1));
+      });
+      Run(state, "collectgarbage() collectgarbage()");
+      Run(state, "byText() byLength()");
+      Run(state, "collectgarbage() for i = 1, 2000 do local s = 'x' .. i end collectgarbage()");
+      Run(state, "local text = byText() assert(type(text) == 'string' and text == '123' .. '456')");
+      Run(state, "local text = byLength() assert(type(text) == 'string' and text == '654' .. '321')");
+    }),
+      0
+    ) << first;
+    EXPECT_EQ(Stats().checked, Stats().collections);
+  }
+
+  /**
+   * The function is not written when its upvalue closes, and the value moves from the coroutine's stack into it.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    AnUpvalueThatClosesLaterIsFollowed
+  )
+  {
+    EXPECT_EQ(
+      Compared([](LuaState& state) {
+      Run(state, R"(
+        gets = {} threads = {}
+        for i = 1, 40 do
+          local n = i -- the loop's own variable is one for all
+          threads[i] = coroutine.create(function()
+            local value = { { n } }
+            gets[i] = function() return value end
+            for r = 1, math.mod(n, 5) + 1 do coroutine.yield() end
+            value = { { -n } }
+          end)
+          coroutine.resume(threads[i])
+        end
+        for r = 1, 8 do
+          collectgarbage()
+          for i = 1, 40 do coroutine.resume(threads[i]) end
+          if r == 4 then for i = 1, 40, 3 do threads[i] = coroutine.create(function() end) end end
+          collectgarbage() collectgarbage()
+          for i = 1, 40 do local v = gets[i]()[1][1] assert(v == i or v == -i) end
+        end
+        gets = {} collectgarbage()
+      )");
+    }),
+      0
+    ) << first;
+    EXPECT_EQ(Stats().checked, Stats().collections);
+  }
+
+  /**
+   * What the comparison is for: a store the hook does not see leaves an object out of the marks.
+   */
   TEST_F(
     LuaGcUpdate,
     AStorePastTheHookIsReported

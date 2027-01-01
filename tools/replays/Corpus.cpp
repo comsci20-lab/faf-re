@@ -10,8 +10,10 @@ namespace scfa::replays
 {
   namespace
   {
-    // Those of game version 3835 first, then of 3840 and of 3841, which were picked from whole runs: all pass, played
-    // to the end of the game.
+    /**
+     * Those of game version 3835 first, then of 3840 and of 3841, which were picked from whole runs: all pass, played
+     * to the end of the game.
+     */
     constexpr std::array<long long, 24> kCore = {
       26902315, 26930624, 26943656, 26883423, 26881085, 26928211, 26989770, 26897073, //
       28016454, 28063699, 28059028, 28070914, 28058778, 28038031, 28013263, 28041625, //

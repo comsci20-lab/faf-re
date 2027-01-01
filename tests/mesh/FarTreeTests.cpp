@@ -14,7 +14,9 @@ namespace
   using moho::fartrees::Turn;
   using moho::fartrees::WideEnough;
 
-  /// How many of 10,000 trees, a few steps apart as in a forest, are drawn when each is `pixels` wide.
+  /**
+   * How many of 10,000 trees, a few steps apart as in a forest, are drawn when each is `pixels` wide.
+   */
   [[nodiscard]] int Drawn(
     const float pixels
   )

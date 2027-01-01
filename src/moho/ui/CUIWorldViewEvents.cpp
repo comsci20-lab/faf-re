@@ -26,11 +26,14 @@
 #include <exception>
 
 #include "moho/ui/TouchWorldView.h"
+#include "moho/ui/UiPlacement.h"
 #include "platform/sdl/TouchSdl.h"
 #include "platform/touch/TapTarget.h"
 
-// Added in our engine implementation (issue #480): placing a building by finger (CUIWorldView::HandleEvent), and what
-// the touch controls ask about the world view (TouchWorldView.h).
+/**
+ * Added in our engine implementation (issue #480): placing a building by finger (CUIWorldView::HandleEvent), and what
+ * the touch controls ask about the world view (TouchWorldView.h).
+ */
 namespace
 {
   namespace tap_target = platform::touch::tap_target;
@@ -39,7 +42,9 @@ namespace
   std::atomic<bool> sGamePlaying{false};
   std::atomic<moho::CUIWorldView*> sMainWorldView{nullptr};
 
-  /** What UI_SetCursorPull said. */
+  /**
+   * What UI_SetCursorPull said.
+   */
   struct CursorPull
   {
     float reach = 0;
@@ -49,23 +54,90 @@ namespace
 
   CursorPull sCursorPull;
 
-  /** Whether this pulls the cursor: an enemy's unit, or a wreck, which FAF's script class for one tells from the map's
-   * trees and rocks. */
+  /**
+   * Whether this is an enemy's unit or building.
+   */
+  [[nodiscard]] bool IsEnemys(
+    const moho::UserEntity& entity,
+    const moho::UserArmy* const focusArmy
+  )
+  {
+    return entity.IsUserUnit() != nullptr && focusArmy != nullptr && entity.mArmy != nullptr &&
+      focusArmy->IsEnemy(static_cast<std::uint32_t>(entity.mArmy->mArmyIndex));
+  }
+
+  /**
+   * Whether the player sees that this is a wall: a radar contact that nobody has seen yet doesn't say so.
+   */
+  [[nodiscard]] bool IsKnownWall(
+    const moho::UserEntity& entity
+  )
+  {
+    const moho::UserUnit* const unit = entity.IsUserUnit();
+    return unit != nullptr && unit->IsIdentified() && entity.IsInCategory("WALL");
+  }
+
+  /**
+   * Whether this pulls the cursor: an enemy's unit, but for a wall, which stands around what the finger means; or a
+   * wreck, which FAF's script class for one tells from the map's trees and rocks.
+   */
   [[nodiscard]] bool PullsCursor(
     const moho::UserEntity& entity,
     const moho::UserArmy* const focusArmy
   )
   {
     if (entity.IsUserUnit() != nullptr) {
-      return sCursorPull.enemies && focusArmy != nullptr && entity.mArmy != nullptr &&
-        focusArmy->IsEnemy(static_cast<std::uint32_t>(entity.mArmy->mArmyIndex));
+      return sCursorPull.enemies && IsEnemys(entity, focusArmy) && !IsKnownWall(entity);
     }
     const moho::REntityBlueprint* const blueprint = entity.mParams.mBlueprint;
     return sCursorPull.wrecks && blueprint != nullptr && blueprint->mScriptClass == "Wreckage";
   }
 
-  /** What the world's next press would be for, if anything: an order, a ping, a building. Ask only with a world view
-   * up. */
+  /**
+   * Whether the cursor can be on this at all, by what it is and what the player sees of it, wherever the cursor is.
+   */
+  [[nodiscard]] bool CursorPicks(
+    moho::CWldSession& session,
+    moho::UserEntity& candidate
+  )
+  {
+    if (candidate.mVariableData.mIsDead) {
+      return false;
+    }
+
+    // SELECTABLE, or FERRYBEACON, or (not) UNTARGETABLE.
+    if (
+      !candidate.IsInCategory("SELECTABLE") && !candidate.IsInCategory("FERRYBEACON") &&
+      candidate.IsInCategory("UNTARGETABLE")
+    ) {
+      return false;
+    }
+
+    if (
+      moho::UserEntity* const attachmentParent = candidate.GetAttachmentParent();
+      attachmentParent != nullptr && attachmentParent->IsInCategory("CARRIER")
+    ) {
+      return false;
+    }
+
+    // Strategic-icon suppression bit; see CWldSession.cpp's identical
+    // `kStrategicIconEntitySuppressedMask` local constant for the byte-offset
+    // evidence this bit shares.
+    constexpr std::uint32_t kStrategicIconEntitySuppressedMask = 0x20u;
+    const moho::UserUnit* const unit = candidate.IsUserUnit();
+    if (unit != nullptr && (unit->mIntelStateFlags & kStrategicIconEntitySuppressedMask) != 0u) {
+      return false;
+    }
+
+    return candidate.mArmy == session.GetFocusUserArmy() ||
+      (session.GetSTIMap()->IsPlayable(candidate.mVariableData.mCurTransform.pos_) &&
+       (unit == nullptr || !unit->mUnitVarDat.mIsBusy));
+  }
+
+  /**
+   * What the world's next press would be for, if anything: an order, a ping, a building. Ask only with a world view
+   * up.
+   */
   [[nodiscard]] fa::string CommandMode()
   {
     moho::UICommandModeData commandMode{};
@@ -95,15 +167,19 @@ namespace
     return nullptr;
   }
 
+  /**
+   * Where the control is on the screen, which is not where its layout has it once it was given a placement.
+   */
   [[nodiscard]] tap_target::Box BoxOf(
     moho::CMauiControl* const control
   )
   {
+    const moho::UiPlacement placement = moho::UI_PlacementOf(control);
     return tap_target::Box{
-      control->Layout(moho::CMauiControl::kLayoutLeft),
-      control->Layout(moho::CMauiControl::kLayoutTop),
-      control->Layout(moho::CMauiControl::kLayoutRight),
-      control->Layout(moho::CMauiControl::kLayoutBottom)
+      control->Layout(moho::CMauiControl::kLayoutLeft) * placement.mScale + placement.mX,
+      control->Layout(moho::CMauiControl::kLayoutTop) * placement.mScale + placement.mY,
+      control->Layout(moho::CMauiControl::kLayoutRight) * placement.mScale + placement.mX,
+      control->Layout(moho::CMauiControl::kLayoutBottom) * placement.mScale + placement.mY
     };
   }
 
@@ -120,7 +196,9 @@ namespace
       (parent != nullptr && parent->mDebugName == "window resize group");
   }
 
-  /** A finger's press can act on it: one of the engine's, or by its handlers in Lua (tap_target::ActsOnAPress). */
+  /**
+   * A finger's press can act on it: one of the engine's, or by its handlers in Lua (tap_target::ActsOnAPress).
+   */
   [[nodiscard]] bool IsLive(
     moho::CMauiControl* const control,
     const LuaPlus::LuaObject& plainHandler
@@ -139,7 +217,9 @@ namespace
     return !IsWindowHandle(control) && tap_target::ActsOnAPress(handler, wrapped, plainHandler);
   }
 
-  /** Whether `part` is `whole` or lies within it. */
+  /**
+   * Whether `part` is `whole` or lies within it.
+   */
   [[nodiscard]] bool IsPartOf(
     moho::CMauiControl* part,
     const moho::CMauiControl* const whole
@@ -249,16 +329,17 @@ namespace moho
           continue;
         }
         // Its Top and Bottom only where it may be the one, as the engine's own hit test reads them (Nearest::MayWant).
-        const float left = control->Layout(moho::CMauiControl::kLayoutLeft);
-        const float right = control->Layout(moho::CMauiControl::kLayoutRight);
+        const UiPlacement placement = UI_PlacementOf(control);
+        const float left = control->Layout(moho::CMauiControl::kLayoutLeft) * placement.mScale + placement.mX;
+        const float right = control->Layout(moho::CMauiControl::kLayoutRight) * placement.mScale + placement.mX;
         if (!nearest.MayWant(left, right)) {
           continue;
         }
         const tap_target::Box box{
           left,
-          control->Layout(moho::CMauiControl::kLayoutTop),
+          control->Layout(moho::CMauiControl::kLayoutTop) * placement.mScale + placement.mY,
           right,
-          control->Layout(moho::CMauiControl::kLayoutBottom)
+          control->Layout(moho::CMauiControl::kLayoutBottom) * placement.mScale + placement.mY
         };
         if (nearest.Wants(box) && IsLive(control, plainHandler)) {
           // What a press there finds has to be it or a part of it, not what lies over it.
@@ -284,7 +365,9 @@ namespace moho
 
 namespace
 {
-  // FAF community binary-patch addition (see CMauiControl::SetCustomRender).
+  /**
+   * FAF community binary-patch addition (see CMauiControl::SetCustomRender).
+   */
   constexpr const char* kCUIWorldViewSetCustomRenderHelpText = "WorldView:SetCustomRender(bool)";
   constexpr const char* kCUIWorldViewGetScreenPosHelpText = "(vector2f|nil) = GetScreenPos(unit)";
   constexpr const char* kAddBlinkyBoxHelpText = "AddBlinkyBox(entityId, onTime, offTime, totalTime)";
@@ -693,8 +776,10 @@ void moho::CBuildDragPreview::ReplaceBuildPreviewMesh(
 }
 namespace
 {
-  /// The translucent tint every queued-build ghost is created with and stamped
-  /// with (0xAARRGGBB).
+  /**
+   * The translucent tint every queued-build ghost is created with and stamped
+   * with (0xAARRGGBB).
+   */
   constexpr std::int32_t kQueuedBuildGhostColor = static_cast<std::int32_t>(0xD800D800u);
 
   /**
@@ -738,7 +823,9 @@ namespace
 
   std::unordered_map<const void*, PendingGhostTextures> sPendingGhostTextures;
 
-  /** True when the ghost of this blueprint can be made without reading files, or has waited long enough. */
+  /**
+   * True when the ghost of this blueprint can be made without reading files, or has waited long enough.
+   */
   [[nodiscard]] bool GhostTexturesReady(
     const void* const key,
     const fa::string& albedo,
@@ -886,8 +973,10 @@ void moho::CBuildDragPreview::RefreshQueuedBuildGhosts()
 
 namespace
 {
-  /// The function-local `invalid_vec` sentinel `UIBuildDragger::DragRelease` publishes into both world-view preview
-  /// lanes (which C++ provides for free).
+  /**
+   * The function-local `invalid_vec` sentinel `UIBuildDragger::DragRelease` publishes into both world-view preview
+   * lanes (which C++ provides for free).
+   */
   [[nodiscard]] const moho::math::Vector3f& InvalidBuildDragVector() noexcept
   {
     static const moho::math::Vector3f sInvalid(platform::kPositiveNaN, platform::kPositiveNaN, platform::kPositiveNaN);
@@ -1054,7 +1143,9 @@ static void IssueBuildDragOrders(
   // at scope exit.
 }
 
-/** Ends the build drag: one last `ReleaseDrag` snap of `mEnd`, the whole run of build orders. */
+/**
+ * Ends the build drag: one last `ReleaseDrag` snap of `mEnd`, the whole run of build orders.
+ */
 void moho::UIBuildDragger::DragRelease(
   const moho::SMauiEventData* const eventData
 )
@@ -1083,7 +1174,20 @@ void moho::UI_CancelCommandDrag()
   }
 }
 
-/** see the declaration. */
+/**
+ * see the declaration.
+ */
+bool moho::UI_CursorPicks(
+  UserEntity& entity
+)
+{
+  CWldSession* const session = WLD_GetActiveSession();
+  return session != nullptr && CursorPicks(*session, entity);
+}
+
+/**
+ * see the declaration.
+ */
 void moho::UI_SetCursorPull(
   const float reach,
   const bool enemies,
@@ -1445,8 +1549,7 @@ void CMiniMapDragger::OnCurrentDraggerReplaced()
 }
 
 /**
- * Allocates one UIBuildDragger, runs its constructor with session/world-view/ camera lanes, then posts the dragger; on
- * allocation failure it posts a null dragger lane.
+ * Makes one UIBuildDragger over the session, the world view and the camera, and posts it.
  */
 static void func_NewUIBuildDragger(
   moho::CMauiFrame* const originFrame,
@@ -1456,14 +1559,7 @@ static void func_NewUIBuildDragger(
   moho::CBuildDragPreview* const worldView
 )
 {
-  auto* const storage = static_cast<moho::UIBuildDragger*>(::operator new(sizeof(moho::UIBuildDragger), std::nothrow));
-  if (storage != nullptr) {
-    auto* const dragger = new (storage) moho::UIBuildDragger(session, worldView, camera);
-    func_PostDragger(originFrame, dragger, eventData);
-    return;
-  }
-
-  func_PostDragger(originFrame, nullptr, eventData);
+  func_PostDragger(originFrame, new moho::UIBuildDragger(session, worldView, camera), eventData);
 }
 
 /**
@@ -1478,15 +1574,7 @@ static void func_NewCommandDragger(
   const moho::CmdId commandId
 )
 {
-  auto* const storage =
-    static_cast<moho::UICommandDragger*>(::operator new(sizeof(moho::UICommandDragger), std::nothrow));
-  if (storage != nullptr) {
-    auto* const dragger = new (storage) moho::UICommandDragger(session, camera, commandId);
-    func_PostDragger(originFrame, dragger, eventData);
-    return;
-  }
-
-  func_PostDragger(originFrame, nullptr, eventData);
+  func_PostDragger(originFrame, new moho::UICommandDragger(session, camera, commandId), eventData);
 }
 
 /**
@@ -1503,17 +1591,9 @@ static moho::ISelectionDragger* NewSelectionDragger(
   moho::ISelectionDragger* dragger = nullptr;
 
   if (moho::ui_DragSelect2D) {
-    auto* const storage =
-      static_cast<moho::SelectionDragger2D*>(::operator new(sizeof(moho::SelectionDragger2D), std::nothrow));
-    if (storage != nullptr) {
-      dragger = new (storage) moho::SelectionDragger2D(camera, session);
-    }
+    dragger = new moho::SelectionDragger2D(camera, session);
   } else {
-    auto* const storage =
-      static_cast<moho::SelectionDragger3D*>(::operator new(sizeof(moho::SelectionDragger3D), std::nothrow));
-    if (storage != nullptr) {
-      dragger = new (storage) moho::SelectionDragger3D(camera, session);
-    }
+    dragger = new moho::SelectionDragger3D(camera, session);
   }
 
   func_PostDragger(originFrame, dragger, eventData);
@@ -2582,7 +2662,9 @@ void moho::CUIWorldView::DoRender(
   }
 }
 
-/** see the declaration. */
+/**
+ * see the declaration.
+ */
 void moho::CUIWorldView::UpdateSelection(
   const moho::math::Vector2f& mouseScreenPos
 )
@@ -2629,51 +2711,14 @@ void moho::CUIWorldView::UpdateSelection(
       float bestDistSq = std::numeric_limits<float>::max();
 
       for (UserEntity* const candidate : collected) {
-        if (candidate->mVariableData.mIsDead) {
+        if (!CursorPicks(*mWldSession, *candidate)) {
           continue;
         }
         if (pulled && !PullsCursor(*candidate, mWldSession->GetFocusUserArmy())) {
           continue;
         }
 
-        // SELECTABLE, or FERRYBEACON, or (not) UNTARGETABLE.
-        bool included = candidate->IsInCategory("SELECTABLE");
-        if (!included) {
-          included = candidate->IsInCategory("FERRYBEACON") || !candidate->IsInCategory("UNTARGETABLE");
-        }
-        if (!included) {
-          continue;
-        }
-
-        bool isOnCarrier = false;
-        if (UserEntity* const attachmentParent = candidate->GetAttachmentParent()) {
-          isOnCarrier = attachmentParent->IsInCategory("CARRIER");
-        }
-        if (isOnCarrier) {
-          continue;
-        }
-
-        // Strategic-icon suppression bit; see CWldSession.cpp's identical
-        // `kStrategicIconEntitySuppressedMask` local constant for the byte-offset
-        // evidence this bit shares.
-        constexpr std::uint32_t kStrategicIconEntitySuppressedMask = 0x20u;
         UserUnit* const candidateAsUnit = candidate->IsUserUnit();
-        if (
-          candidateAsUnit != nullptr && (candidateAsUnit->mIntelStateFlags & kStrategicIconEntitySuppressedMask) != 0u
-        ) {
-          continue;
-        }
-
-        const std::int32_t focusArmy = mWldSession->FocusArmy;
-        UserArmy* const focusArmyPtr = (focusArmy < 0) ? nullptr : mWldSession->userArmies[focusArmy];
-        const bool ownedByFocusArmy = candidate->mArmy == focusArmyPtr;
-        const bool visibleOnPlayableMap =
-          mWldSession->GetSTIMap()->IsPlayable(candidate->mVariableData.mCurTransform.pos_) &&
-          (candidateAsUnit == nullptr || !candidateAsUnit->mUnitVarDat.mIsBusy);
-        if (!ownedByFocusArmy && !visibleOnPlayableMap) {
-          continue;
-        }
-
         if (MeshInstance* const mesh = candidate->mMeshInstance) {
           const REntityBlueprint* const blueprint = candidate->mParams.mBlueprint;
           if (!pulled && blueprint->IsMobile() && blueprint->mUseOOBTestZoom > cameraZoom) {
@@ -2744,8 +2789,20 @@ void moho::CUIWorldView::UpdateSelection(
       return nearest;
     };
     bestCandidate = nearestWithin(ui_SelectTolerance, false);
-    if (bestCandidate == nullptr && !mIsMiniMap && sCursorPull.reach > ui_SelectTolerance) {
-      bestCandidate = nearestWithin(sCursorPull.reach, true);
+    if (!mIsMiniMap && sCursorPull.reach > ui_SelectTolerance) {
+      if (bestCandidate == nullptr) {
+        bestCandidate = nearestWithin(sCursorPull.reach, true);
+      } else if (
+        sCursorPull.enemies && IsKnownWall(*bestCandidate) && IsEnemys(*bestCandidate, mWldSession->GetFocusUserArmy())
+      ) {
+        // An enemy's wall under the finger leaves it to what the wall stands around.
+        if (
+          UserEntity* const beside = nearestWithin(sCursorPull.reach, true);
+          beside != nullptr && beside->IsUserUnit() != nullptr
+        ) {
+          bestCandidate = beside;
+        }
+      }
     }
 
     if (bestCandidate != nullptr) {
@@ -2938,12 +2995,16 @@ void moho::CUIWorldView::UpdateSelection(
 }
 namespace
 {
-  /// Deliberately not shared with `kCursorBannerSeconds` (3.0f) in
-  /// CWldSession.cpp: those are `SCommandModeData::HandleEvent`'s banners,
-  /// which carry a real duration, a named colour and `anchorToCursor = true`.
+  /**
+   * Deliberately not shared with `kCursorBannerSeconds` (3.0f) in
+   * CWldSession.cpp: those are `SCommandModeData::HandleEvent`'s banners,
+   * which carry a real duration, a named colour and `anchorToCursor = true`.
+   */
   constexpr float kHintBannerNoTimeout = -1.0f;
 
-  /// Both banners are posted in the default colour.
+  /**
+   * Both banners are posted in the default colour.
+   */
   constexpr std::uint32_t kHintBannerDefaultColor = 0xFFFFFFFFu;
 
   /**
@@ -3022,9 +3083,53 @@ static void ApplyDragFormationAndDispatchLeftCommand(
   ClearPendingDragFormation(session);
 }
 
+namespace
+{
+  /**
+   * Added in our engine implementation (issue #480): a click's order without its mouse, as its press and release give
+   * it with no drag between them; the cursor is on `target`, or over the ground at the place where there is none. With
+   * `only`, the order is given if the click means that one alone. Whether it was given.
+   */
+  bool OrderWithoutMouse(
+    const moho::math::Vector3f& place,
+    moho::UserEntity* const target,
+    const bool append,
+    const moho::ERuleBPUnitCommandCaps only
+  )
+  {
+    using namespace moho;
+    CWldSession* const session = WLD_GetActiveSession();
+    if (session == nullptr || session->GetSelection().Size() == 0) {
+      return false;
+    }
+    MouseInfo cursor;
+    cursor.mHitValid = 1;
+    cursor.mMouseWorldPos = place;
+    cursor.mIsDragger = -1;
+    cursor.SetHoveredEntity(target);
+    const int modifiers = append ? MEM_Shift : 0;
+    UICommandModeData mode{};
+    UI_GetCommandMode(mode);
+    CommandModeData command{};
+    if (mode.mMode == "order") {
+      (void)session->GetLeftMouseButtonAction(&command, &cursor, modifiers);
+    } else {
+      (void)func_GetRightMouseButtonAction(&command, &cursor, modifiers, session);
+    }
+    if (command.mMode != COMMOD_Order || (only != RULEUCC_None && command.mCommandCaps != only)) {
+      return false;
+    }
+    WeakSet<UserUnit> formationUnits;
+    session->GetSelectionUnits(formationUnits);
+    session->mCurFormation->ProcessMouse(&formationUnits, true, cursor.mMouseWorldPos, append);
+    command.HandleEvent(*session, false, mode.mMode != "order");
+    ClearPendingDragFormation(*session);
+    return true;
+  }
+} // namespace
+
 /**
- * Added in our engine implementation (issue #480): the click's order without its mouse, as its press and release give
- * it with no drag between them. The cursor is one over the ground at the place.
+ * see the declaration.
  */
 void moho::UI_OrderAt(
   const float x,
@@ -3033,31 +3138,18 @@ void moho::UI_OrderAt(
   const bool append
 )
 {
-  CWldSession* const session = WLD_GetActiveSession();
-  if (session == nullptr || session->GetSelection().Size() == 0) {
-    return;
-  }
-  MouseInfo cursor;
-  cursor.mHitValid = 1;
-  cursor.mMouseWorldPos = math::Vector3f(x, y, z);
-  cursor.mIsDragger = -1;
-  const int modifiers = append ? MEM_Shift : 0;
-  UICommandModeData mode{};
-  UI_GetCommandMode(mode);
-  CommandModeData command{};
-  if (mode.mMode == "order") {
-    (void)session->GetLeftMouseButtonAction(&command, &cursor, modifiers);
-  } else {
-    (void)func_GetRightMouseButtonAction(&command, &cursor, modifiers, session);
-  }
-  if (command.mMode != COMMOD_Order) {
-    return;
-  }
-  WeakSet<UserUnit> formationUnits;
-  session->GetSelectionUnits(formationUnits);
-  session->mCurFormation->ProcessMouse(&formationUnits, true, cursor.mMouseWorldPos, append);
-  command.HandleEvent(*session, false, mode.mMode != "order");
-  ClearPendingDragFormation(*session);
+  (void)OrderWithoutMouse(math::Vector3f(x, y, z), nullptr, append, RULEUCC_None);
+}
+
+/**
+ * see the declaration.
+ */
+bool moho::UI_AttackOn(
+  UserUnit& target,
+  const bool append
+)
+{
+  return OrderWithoutMouse(target.mVariableData.mCurTransform.pos_, &target, append, RULEUCC_Attack);
 }
 
 /**
@@ -3249,12 +3341,8 @@ bool moho::CUIWorldView::HandleEvent(
     if (middleCommand.mMode != COMMOD_None) {
       middleCommand.HandleEvent(*mWldSession, false);
     } else {
-      auto* const storage = static_cast<CameraDragger*>(::operator new(sizeof(CameraDragger), std::nothrow));
-      IMauiDragger* dragger = nullptr;
-      if (storage != nullptr) {
-        dragger =
-          new (storage) CameraDragger(mCamera.get(), cursorInfo.mMouseScreenPos, this, &moho::CameraImpl::CameraPan);
-      }
+      IMauiDragger* const dragger =
+        new CameraDragger(mCamera.get(), cursorInfo.mMouseScreenPos, this, &moho::CameraImpl::CameraPan);
       func_PostDragger(GetRootFrame(), dragger, &eventData);
     }
     return false;
@@ -3337,12 +3425,7 @@ bool moho::CUIWorldView::HandleEvent(
           trackedCamera->TargetLocation(cursorInfo.mMouseWorldPos, 0.0f);
         }
 
-        auto* const storage = static_cast<CMiniMapDragger*>(::operator new(sizeof(CMiniMapDragger), std::nothrow));
-        IMauiDragger* miniMapDragger = nullptr;
-        if (storage != nullptr) {
-          miniMapDragger = new (storage) CMiniMapDragger(mCameraTrack);
-        }
-        func_PostDragger(GetRootFrame(), miniMapDragger, &eventData);
+        func_PostDragger(GetRootFrame(), new CMiniMapDragger(mCameraTrack), &eventData);
         return true;
       }
 

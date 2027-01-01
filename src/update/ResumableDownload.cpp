@@ -34,7 +34,9 @@ namespace moho
       return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     }
 
-    /** A number of a header's text, or -1 when there is none. */
+    /**
+     * A number of a header's text, or -1 when there is none.
+     */
     long long Number(
       const std::string& text
     )
@@ -45,7 +47,9 @@ namespace moho
       return std::strtoll(text.c_str(), nullptr, 10);
     }
 
-    /** `bytes <first>-<last>/<size or *>` (RFC 9110 14.4): its first byte and the whole size (-1 when unsaid). */
+    /**
+     * `bytes <first>-<last>/<size or *>` (RFC 9110 14.4): its first byte and the whole size (-1 when unsaid).
+     */
     bool ParseContentRange(
       const std::string& text,
       long long& first,
@@ -76,7 +80,9 @@ namespace moho
       return error ? 0 : size;
     }
 
-    /** Statuses worth another try: a timeout, too many requests, and the server's own failures. */
+    /**
+     * Statuses worth another try: a timeout, too many requests, and the server's own failures.
+     */
     bool Passing(
       const long status
     )

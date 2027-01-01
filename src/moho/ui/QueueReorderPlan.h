@@ -61,7 +61,9 @@ namespace moho::queue_reorder
     }
   };
 
-  /// Whether an order can be sent again as a copy (the client keeps all of its payload).
+  /**
+   * Whether an order can be sent again as a copy (the client keeps all of its payload).
+   */
   using CanCopyFn = std::function<bool(CmdId)>;
 
   enum class EEarlierOrders : std::uint8_t

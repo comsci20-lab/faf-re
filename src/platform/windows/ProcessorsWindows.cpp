@@ -46,7 +46,9 @@ namespace platform::processors
 
   namespace
   {
-    /** Calls `use` with each entry of one relation. */
+    /**
+     * Calls `use` with each entry of one relation.
+     */
     template <typename Use>
     void EachRelation(
       const LOGICAL_PROCESSOR_RELATIONSHIP relation,

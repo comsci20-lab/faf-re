@@ -12,7 +12,9 @@
 
 namespace scfa::replays
 {
-  /** The folders of a job. The caches need not have everything: what they lack is fetched into <work>. */
+  /**
+   * The folders of a job. The caches need not have everything: what they lack is fetched into <work>.
+   */
   struct Places
   {
     fs::path pack;    ///< the game's files, with bin/init_ci.lua
@@ -23,7 +25,9 @@ namespace scfa::replays
     long long gameVersion = 0;
   };
 
-  /** A replay that headless can play now. */
+  /**
+   * A replay that headless can play now.
+   */
   struct Prepared
   {
     long long id = 0;
@@ -41,9 +45,13 @@ namespace scfa::replays
     Preparer(Places places, Faf& faf);
     virtual ~Preparer() = default;
 
-    /** Makes the replay ready, or says in `recorded.refused` alone why it can never be played. */
+    /**
+     * Makes the replay ready, or says in `recorded.refused` alone why it can never be played.
+     */
     [[nodiscard]] Prepared Prepare(long long id);
-    /** Removes what Prepare made. */
+    /**
+     * Removes what Prepare made.
+     */
     void Forget(const Prepared& prepared) const;
 
     /**
@@ -56,7 +64,9 @@ namespace scfa::replays
       return init_;
     }
 
-    /** The map's folder in a cache, or fetched; nothing when the pack has it. */
+    /**
+     * The map's folder in a cache, or fetched; nothing when the pack has it.
+     */
     [[nodiscard]] virtual std::optional<fs::path> MapFolder(const std::string& folder);
     [[nodiscard]] std::optional<fs::path> PackedMap(const std::string& folder) const;
 
@@ -69,6 +79,8 @@ namespace scfa::replays
     std::string init_;
   };
 
-  /** What the lobby of a game leaves in Game.prefs. */
+  /**
+   * What the lobby of a game leaves in Game.prefs.
+   */
   [[nodiscard]] std::string PrefsFor(const std::string& map, bool matchmaker);
 } // namespace scfa::replays

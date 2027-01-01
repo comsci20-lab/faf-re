@@ -11,7 +11,9 @@
 
 namespace moho::perfpanel
 {
-  /** A width and a height in pixels. */
+  /**
+   * A width and a height in pixels.
+   */
   struct Size
   {
     float width = 0.0f;
@@ -28,14 +30,18 @@ namespace moho::perfpanel
     float top = 0.0f;
   };
 
-  /** The same corner as shares of the screen's width and height, so that it holds in every resolution. */
+  /**
+   * The same corner as shares of the screen's width and height, so that it holds in every resolution.
+   */
   struct Place
   {
     float right = 0.0f;
     float top = 0.0f;
   };
 
-  /** What the preferences say. Nothing where they hold none, or no share of a screen. */
+  /**
+   * What the preferences say. Nothing where they hold none, or no share of a screen.
+   */
   [[nodiscard]] inline std::optional<Place> PlaceFrom(
     const float right,
     const float top
@@ -47,7 +53,8 @@ namespace moho::perfpanel
     return isShare(right) && isShare(top) ? std::optional(Place{right, top}) : std::nullopt;
   }
 
-  /** The nearest corner that keeps the whole panel on the screen; of one that is too large, the corner with the keys.
+  /**
+   * The nearest corner that keeps the whole panel on the screen; of one that is too large, the corner with the keys.
    */
   [[nodiscard]] inline Corner KeptOnScreen(
     const Corner corner,
@@ -61,7 +68,9 @@ namespace moho::perfpanel
     };
   }
 
-  /** Where a panel of this size stands. The place itself stays: a smaller panel goes back to it. */
+  /**
+   * Where a panel of this size stands. The place itself stays: a smaller panel goes back to it.
+   */
   [[nodiscard]] inline Corner CornerAt(
     const Place place,
     const Size panel,
@@ -72,7 +81,9 @@ namespace moho::perfpanel
     return KeptOnScreen(corner, panel, screen);
   }
 
-  /** The mouse holds the panel by its handle. */
+  /**
+   * The mouse holds the panel by its handle.
+   */
   class Drag
   {
   public:
@@ -87,7 +98,9 @@ namespace moho::perfpanel
       , mStartY(y)
     {}
 
-    /** The mouse is at (`x`, `y`): where the panel is to stand. Nothing until the mouse has left its first pixel. */
+    /**
+     * The mouse is at (`x`, `y`): where the panel is to stand. Nothing until the mouse has left its first pixel.
+     */
     [[nodiscard]] std::optional<Place> To(
       const float x,
       const float y,

@@ -81,24 +81,23 @@ local function Rows(section)
             table.insert(rows, { k = 'st', item = item })
         elseif item.type == 'slider' and custom.min and custom.max then
             table.insert(rows, { k = 'sl', item = item })
+        elseif item.type == 'button' and custom.text and item.update then
+            table.insert(rows, { k = 'bt', item = item })
         end
     end
     return rows
 end
 
--- The rows of every tab whose option title or help holds `query` (lower case), under a heading for each tab.
+-- The rows of every tab whose option title or help holds `query`, under a heading for each tab.
 local function SearchRows(data, tabs, query)
     local rows = {}
     for _, key in tabs do
         local section = data[key]
         local found = {}
         for _, r in Rows(section) do
-            if r.k ~= 'h' then
-                local title = string.lower(LOC(r.item.title or ''))
-                local help = string.lower(OptionsPage.Help(r.item) or '')
-                if string.find(title, query, 1, true) or string.find(help, query, 1, true) then
-                    table.insert(found, r)
-                end
+            if r.k ~= 'h' and (OptionsPage.TitleHolds(r.item, query)
+                or OptionsPage.Holds(OptionsPage.Help(r.item) or '', query)) then
+                table.insert(found, r)
             end
         end
         if table.getn(found) > 0 then
@@ -480,6 +479,15 @@ function Build(panel, dialog, onPlace)
                     end)
                 end
             end
+        elseif r.k == 'bt' then
+            local w = 180
+            rcanvas.Button(list, x1 - w, mid - 15, w, 30, OptionsPage.Text(item.custom.text), 15, function()
+                if lockedWhy then
+                    Refuse()
+                elseif not view:Press(item) then
+                    Warn(Lang.T('Apply or revert your changes first.'), x0, yy, g)
+                end
+            end, lockedWhy and { color = Argb(T.soft) } or nil)
         else
             local custom = item.custom
             local lo, hi = custom.min, custom.max
@@ -647,7 +655,7 @@ function Build(panel, dialog, onPlace)
     dialog.search = search -- for tests
     local searchHint
     search.OnTextChanged = function(self, new, old)
-        local query = string.lower(new or '')
+        local query = new or ''
         if searchHint then
             if query == '' then searchHint:Show() else searchHint:Hide() end
         end

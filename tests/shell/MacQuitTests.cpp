@@ -30,7 +30,9 @@ namespace
     return reinterpret_cast<id>(objc_getClass(name));
   }
 
-  // Sends the application the event of a Quit from outside, with the reason if there is one.
+  /**
+   * Sends the application the event of a Quit from outside, with the reason if there is one.
+   */
   void QuitFromOutside(
     const std::optional<OSType> reason,
     const char* const setter = "setAttributeDescriptor:forKeyword:"
@@ -136,7 +138,9 @@ TEST_F(
   ExpectTheSystem();
 }
 
-// Apple's header calls the reason a parameter.
+/**
+ * Apple's header calls the reason a parameter.
+ */
 TEST_F(
   MacQuit,
   AReasonInAParameterCountsToo
@@ -146,7 +150,9 @@ TEST_F(
   ExpectTheSystem();
 }
 
-// SDL's drivers without a screen make no application. Asking for one here would put the program into the Dock.
+/**
+ * SDL's drivers without a screen make no application. Asking for one here would put the program into the Dock.
+ */
 TEST(
   MacQuitWithoutAScreen,
   NoApplicationIsMade

@@ -5,6 +5,7 @@
 // and that it looks at every file and every added line that it is asked about.
 #include "cmake/gates/FafGameVersion.h"
 #include "cmake/gates/LicenseLine.h"
+#include "cmake/gates/NothrowNew.h"
 #include "cmake/gates/PlatformMacros.h"
 #include "cmake/gates/SharedFields.h"
 #include "cmake/gates/SourceLines.h"
@@ -28,12 +29,15 @@ namespace
   using scfa::gates::source::Find;
   using scfa::gates::source::Finds;
   namespace source = scfa::gates::source;
+  namespace nothrow_new = scfa::gates::nothrow_new;
   namespace platform_macros = scfa::gates::platform_macros;
   namespace shared_fields = scfa::gates::shared_fields;
   namespace license = scfa::gates::license;
   namespace faf_version = scfa::gates::faf_version;
 
-  /** A checkout in memory, with a git that knows its files and one change. */
+  /**
+   * A checkout in memory, with a git that knows its files and one change.
+   */
   class MemoryCheckout final : public scfa::gates::System
   {
   public:
@@ -217,6 +221,61 @@ namespace
     }
   }
 
+  // ---- Requests for memory that answer with null ----
+
+  TEST(
+    NothrowNew,
+    EachFormIsRefused
+  )
+  {
+    for (const char* const line :
+         {"auto* const loader = new (std::nothrow) Loader();",
+          "void* const memory = ::operator new(size, std::nothrow);",
+          "using std::nothrow;",
+          "RAW_NEW(Type, std::nothrow)",
+          "  const std::nothrow_t&",
+          "new(nothrow) Unit(); // plain new would throw",
+          "throw std::bad_alloc();",
+          "      throw ::std::bad_alloc{};",
+          "using std::bad_alloc; throw bad_alloc();",
+          "error = std::make_exception_ptr(std::bad_alloc());"}) {
+      EXPECT_TRUE(Refused(nothrow_new::Rule(), line)) << line;
+    }
+  }
+
+  TEST(
+    NothrowNew,
+    OtherRequestsNamesAndCommentsPass
+  )
+  {
+    for (const char* const line :
+         {"auto* const loader = new Loader();",
+          "static_assert(std::is_nothrow_move_constructible_v<T>);",
+          "void Clear() noexcept;",
+          "// was new (std::nothrow) Loader()",
+          "auto* const loader = new Loader(); // not std::nothrow",
+          "} catch (const std::bad_alloc&) {",
+          "throw; // the std::bad_alloc",
+          "scfa::MemoryRefused::Throw(bytes);",
+          ""}) {
+      EXPECT_FALSE(Refused(nothrow_new::Rule(), line)) << line;
+    }
+  }
+
+  TEST(
+    NothrowNew,
+    CoversTheEngineButTheOperators
+  )
+  {
+    for (const char* const path : {"src/moho/sim/Sim.cpp", "src/lua/LuaObjectVm.inl", "src/scfa/core/utils/Global.h"}) {
+      EXPECT_TRUE(nothrow_new::Rule().covers(path)) << path;
+    }
+    for (const char* const path :
+         {"src/scfa/core/utils/Global.cpp", "tests/core/HeapTests.cpp", "dependencies/zlib/zutil.c"}) {
+      EXPECT_FALSE(nothrow_new::Rule().covers(path)) << path;
+    }
+  }
+
   // ---- The shared fields ----
 
   TEST(
@@ -324,12 +383,15 @@ namespace
       return std::optional<std::string>();
     };
     EXPECT_THROW(static_cast<void>(source::Check(checkout, blind, {.root = "root"})), Failure);
-    for (const source::LineRule* const rule : {&platform_macros::Rule(), &shared_fields::Rule()}) {
+    for (const source::LineRule* const rule :
+         {&platform_macros::Rule(), &nothrow_new::Rule(), &shared_fields::Rule()}) {
       EXPECT_TRUE(Refused(*rule, rule->planted)) << rule->planted;
     }
   }
 
-  // Two files, one of them gone, and an added line that looks like the head of a file.
+  /**
+   * Two files, one of them gone, and an added line that looks like the head of a file.
+   */
   constexpr const char* kDiff = "diff --git a/src/a.cpp b/src/a.cpp\n"
                                 "--- a/src/a.cpp\n"
                                 "+++ b/src/a.cpp\n"

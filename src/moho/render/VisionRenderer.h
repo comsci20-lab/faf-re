@@ -58,7 +58,9 @@ namespace moho
     CRenFrame mFrame;
   };
 
-  /** Resolves the `"vision"` D3D effect from the device resources and returns its base GAL effect handle. */
+  /**
+   * Resolves the `"vision"` D3D effect from the device resources and returns its base GAL effect handle.
+   */
   [[nodiscard]] std::shared_ptr<scfa::gal::Effect> AcquireVisionBaseEffect();
 
   /**

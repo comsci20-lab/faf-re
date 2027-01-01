@@ -64,7 +64,9 @@ namespace scfa::online
     Through, ///< not forwarded, but both games sending at once get most players through
   };
 
-  /** Why, for the line the player reads (the launcher words it in the player's language). */
+  /**
+   * Why, for the line the player reads (the launcher words it in the player's language).
+   */
   enum class EReachCause
   {
     None,
@@ -92,11 +94,22 @@ namespace scfa::online
    * and saw the same. Only then can a player send to what a STUN server saw.
    */
   [[nodiscard]] bool OneOutsideAddress(const std::vector<SStunAnswer>& stun);
-  /** `reach`, said as `Meeting` when nothing lets players in but `OneOutsideAddress` holds. */
+  /**
+   * `stun` with `spare`'s answer left out when two others answered: a player whose VPN lets some countries' addresses
+   * around it is seen there at another address, which would count as a network that players can't get through.
+   */
+  [[nodiscard]] std::vector<SStunAnswer> WithoutUnneededSpare(std::vector<SStunAnswer> stun, const std::string& spare);
+  /**
+   * `reach`, said as `Meeting` when nothing lets players in but `OneOutsideAddress` holds.
+   */
   [[nodiscard]] SHostReach WithMeeting(SHostReach reach, const std::vector<SStunAnswer>& stun);
-  /** "host:port", an IPv6 `host` in brackets, as join lines and the master server read it. */
+  /**
+   * "host:port", an IPv6 `host` in brackets, as join lines and the master server read it.
+   */
   [[nodiscard]] std::string JoinHostPort(const std::string& host, std::uint16_t port);
-  /** The English line for `cause` (the log's; the launcher has its own, translated). */
+  /**
+   * The English line for `cause` (the log's; the launcher has its own, translated).
+   */
   [[nodiscard]] std::string ReachText(EReachCause cause, std::uint16_t port, const std::string& protocol);
   /**
    * What the listing says and the player is told, for a server on `port`: `publicHost` (set by hand) wins; else the

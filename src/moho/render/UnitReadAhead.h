@@ -16,13 +16,19 @@ namespace moho
 
   namespace unit_read_ahead
   {
-    /** An order that builds `blueprint` became known (frame thread). Anything but a unit is ignored. */
+    /**
+     * An order that builds `blueprint` became known (frame thread). Anything but a unit is ignored.
+     */
     void NoteOrder(const CWldSession& session, REntityBlueprint* blueprint);
 
-    /** Once a frame: sends at most one texture that has been read to the card, and forgets old orders. */
+    /**
+     * Once a frame: sends at most one texture that has been read to the card, and forgets old orders.
+     */
     void OnFrame();
 
-    /** The session ends: lets go of everything. */
+    /**
+     * The session ends: lets go of everything.
+     */
     void Clear();
   } // namespace unit_read_ahead
 } // namespace moho

@@ -14,7 +14,9 @@
 
 namespace scfa::online
 {
-  /** A file in a zip archive: its path inside the archive and its bytes. */
+  /**
+   * A file in a zip archive: its path inside the archive and its bytes.
+   */
   struct ZipEntry
   {
     std::string name;

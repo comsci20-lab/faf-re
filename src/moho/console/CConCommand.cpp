@@ -62,6 +62,7 @@
 #include "moho/unit/core/IUnit.h"
 #include "moho/unit/core/UnitAttributes.h"
 #include "moho/unit/core/UserUnit.h"
+#include "platform/NumberText.h"
 
 using namespace moho;
 
@@ -87,19 +88,25 @@ bool moho::sPathDebuggerEnabled = false;
 int moho::rule_Paranoid = 0;
 float moho::rule_BlueprintReloadDelay = 0.5f;
 
-// Issue-thread pacing convars, read by `CSimDriver::ThreadRun`. `net_Lag` is
-// subtracted from how far ahead of the last executed beat the thread is
-// willing to run, so raising it issues beats earlier; the debug level gates
-// the thread's running/waiting/exiting trace.
+/**
+ * Issue-thread pacing convars, read by `CSimDriver::ThreadRun`. `net_Lag` is
+ * subtracted from how far ahead of the last executed beat the thread is
+ * willing to run, so raising it issues beats earlier; the debug level gates
+ * the thread's running/waiting/exiting trace.
+ */
 int moho::sim_IssueThreadDebugLevel = 0;
-// FAF's userInit.lua reports any change to it to moderators, so games run at
-// 500.
+/**
+ * FAF's userInit.lua reports any change to it to moderators, so games run at
+ * 500.
+ */
 float moho::net_Lag = 500.0f;
 
-// AI economy tuning convars referenced by `moho::CEconomy::Reset`. The
-// console-startup registration wires these up as `TConVar<float>` instances at
-// static-init time; the storage definitions live here alongside the other
-// engine convars.
+/**
+ * AI economy tuning convars referenced by `moho::CEconomy::Reset`. The
+ * console-startup registration wires these up as `TConVar<float>` instances at
+ * static-init time; the storage definitions live here alongside the other
+ * engine convars.
+ */
 float moho::ai_InitialEnergyCurrency = 0.0f;
 float moho::ai_InitialMassCurrency = 0.0f;
 float moho::ai_InitialEnergyCurrencyMax = 0.0f;
@@ -156,7 +163,7 @@ namespace
     const fa::string* token
   ) noexcept
   {
-    return std::atoi(TokenDataOrEmpty(token));
+    return platform::ReadInt(TokenDataOrEmpty(token));
   }
 
   [[nodiscard]]
@@ -172,7 +179,7 @@ namespace
     const fa::string* token
   ) noexcept
   {
-    return static_cast<float>(std::atof(TokenDataOrEmpty(token)));
+    return platform::ReadFloat(TokenDataOrEmpty(token));
   }
 
   [[nodiscard]]
@@ -928,10 +935,14 @@ moho::CConCommand* moho::CON_FindCommand(
 
 namespace
 {
-  // Added in our engine implementation: constant-initialised, so static initialisation order can't reset it.
+  /**
+   * Added in our engine implementation: constant-initialised, so static initialisation order can't reset it.
+   */
   moho::UnknownCommandHandler gUnknownCommandHandler = nullptr;
 
-  // Aliases and Lua can re-enter the void dispatcher. A receipt observes only failures on this thread.
+  /**
+   * Aliases and Lua can re-enter the void dispatcher. A receipt observes only failures on this thread.
+   */
   constinit thread_local std::uint64_t tDispatchFailures = 0;
 } // namespace
 
@@ -1002,6 +1013,9 @@ void moho::ExecuteConsoleCommandText(
         // A failing command is logged and the chain carries on (runtime_error).
         try {
           command->Handle(parsedTokens);
+          if (command->mSetNote != nullptr && parsedTokens.size() > 1) {
+            CON_Printf("%s", command->mSetNote);
+          }
         } catch (const fa::runtime_error& error) {
           ++tDispatchFailures;
           scfa::Warnf("Failed to run console command %s: %s", commandText, error.what());
@@ -1261,20 +1275,14 @@ void moho::CON_Debug_Crash(
 }
 
 /**
- * Throws `std::exception` with fixed debug text.
+ * Throws an exception with fixed debug text.
  */
 void moho::CON_Debug_Throw(
   const fa::vector<fa::string>& args
 )
 {
   (void)args;
-#if SCFA_PLATFORM_WINDOWS
-  throw std::exception("Hope you really wanted to do that...");
-#else
-  // Added in our engine implementation (dedicated-server plan WPL.5):
-  // std::exception has no message constructor outside MSVC's library.
   throw std::runtime_error("Hope you really wanted to do that...");
-#endif
 }
 
 /**
@@ -2201,7 +2209,9 @@ bool moho::ren_ShowSkeletons = false;
 bool moho::ren_TTerrainGlow = false;
 int moho::ren_TeamColorLookupCount = 32;
 bool moho::ren_Trees = false;
-// Added in our engine implementation: 0.004 (was 0.003) flickers less; FAF's interface sets the same in a game.
+/**
+ * Added in our engine implementation: 0.004 (was 0.003) flickers less; FAF's interface sets the same in a game.
+ */
 float moho::ren_ViewError = 0.004f;
 
 namespace moho

@@ -29,11 +29,12 @@ import changelog
 import graphics
 import index
 import lua_api
+import platforms
 import switches
 import website
 
 # The Lua pages first: the changelog's draft reads which functions are new, and the index lists every page.
-TOOLS = (lua_api, switches, graphics, changelog, index)
+TOOLS = (lua_api, switches, graphics, platforms, changelog, index)
 
 
 def render(check):

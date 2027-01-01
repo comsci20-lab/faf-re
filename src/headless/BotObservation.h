@@ -80,15 +80,23 @@ namespace scfa::headless
     CBotObservation(const CBotObservation&) = delete;
     CBotObservation& operator=(const CBotObservation&) = delete;
 
-    /** Opens `path` and writes the header line. False when it can't be written. */
+    /**
+     * Opens `path` and writes the header line. False when it can't be written.
+     */
     [[nodiscard]] bool Open(const std::string& path, const std::string& replayPath);
-    /** Watches every message the sim's decoder receives and the team's sight from now on (both have one observer). */
+    /**
+     * Watches every message the sim's decoder receives and the team's sight from now on (both have one observer).
+     */
     void Install();
     void Uninstall();
 
-    /** One published beat, on the thread that takes packets off the driver. */
+    /**
+     * One published beat, on the thread that takes packets off the driver.
+     */
     void OnPacket(const moho::SSyncData& packet);
-    /** Writes the commands not yet written and closes the file. The observer stays installed until destruction. */
+    /**
+     * Writes the commands not yet written and closes the file. The observer stays installed until destruction.
+     */
     void Finish();
 
     [[nodiscard]] std::string Summary() const;
@@ -130,7 +138,9 @@ namespace scfa::headless
       bool hasFocus = false;
     };
 
-    /** An order the sim published: what the first entry of a unit's queue is and where it leads. */
+    /**
+     * An order the sim published: what the first entry of a unit's queue is and where it leads.
+     */
     struct SOrder
     {
       std::int32_t type = 0;

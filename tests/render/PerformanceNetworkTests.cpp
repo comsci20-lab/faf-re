@@ -2,11 +2,15 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: the history behind the performance panel's Network tab.
 
+#include <array>
 #include <cstddef>
+#include <string>
 
 #include <gtest/gtest.h>
 
+#include "moho/net/NetlinkPeers.h"
 #include "moho/render/PerformanceNetwork.h"
+#include "moho/render/PerformanceReading.h"
 
 namespace
 {
@@ -562,5 +566,70 @@ namespace
     ExpectRates(fresh, 0, 0, 0, 0, 0);
     ExpectNoWaits(fresh);
     EXPECT_DOUBLE_EQ(fresh.jitterMs, 0.0);
+  }
+
+  /**
+   * Three links in the order of their ids. The lobby cut the first one's name to 24 bytes, and the second one's login
+   * is just that name.
+   */
+  std::array<moho::SNetlinkPeerInfo, 3> LinksWithACutName()
+  {
+    std::array<moho::SNetlinkPeerInfo, 3> links;
+    links[0] = {.id = 42, .login = "abcdefghijklmnopqrstuvwxy", .connected = true, .localType = "relay"};
+    links[0].resends = 5;
+    links[0].received = 100;
+    links[0].lossPercent = 1.5;
+    links[1] = {.id = 77, .login = "abcdefghijklmnopqrstuvwx", .connected = true};
+    links[1].resends = 900;
+    links[1].received = 100;
+    links[1].lossPercent = 30.0;
+    links[1].onSteam = true;
+    links[2] = {.id = 90, .login = "Far", .connected = true};
+    links[2].resends = 7;
+    return links;
+  }
+
+  void ExpectLinkOf(
+    const std::string& name,
+    const std::int64_t uid,
+    const Player& expected
+  )
+  {
+    SCOPED_TRACE(uid);
+    Player player{.name = name};
+    ReadPlayerLink(player, LinksWithACutName(), uid);
+    EXPECT_DOUBLE_EQ(player.lossPercent, expected.lossPercent);
+    EXPECT_EQ(player.resends, expected.resends);
+    EXPECT_EQ(player.relayed, expected.relayed);
+    EXPECT_EQ(player.steam, expected.steam);
+  }
+
+  TEST(
+    PlayerLink,
+    ARenamedPlayersRowShowsTheirOwnLink
+  )
+  {
+    ExpectLinkOf("abcdefghijklmnopqrstuvwx", 42, {.lossPercent = 1.5, .relayed = true, .resends = 5});
+    ExpectLinkOf("abcdefghijklmnopqrstuv.1", 77, {.lossPercent = 30.0, .steam = true, .resends = 900});
+    ExpectLinkOf("Far", 90, {.resends = 7}); // nothing received: the loss isn't known
+  }
+
+  TEST(
+    PlayerLink,
+    NoLinkOrOneThatIsDownCountsNothing
+  )
+  {
+    for (const std::int64_t uid : {0, 41, 43, 91}) {
+      ExpectLinkOf("abcdefghijklmnopqrstuvwx", uid, {});
+    }
+    std::array<moho::SNetlinkPeerInfo, 3> links = LinksWithACutName();
+    links[0].connected = false;
+    Player player;
+    ReadPlayerLink(player, links, 42);
+    EXPECT_DOUBLE_EQ(player.lossPercent, -1.0);
+    EXPECT_EQ(player.resends, 0u);
+    EXPECT_FALSE(player.relayed);
+    ReadPlayerLink(player, {}, 42);
+    EXPECT_EQ(player.resends, 0u);
   }
 } // namespace

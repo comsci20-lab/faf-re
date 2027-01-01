@@ -54,6 +54,7 @@ namespace scfa::headless
     std::string syncKeysPath;      // when set: every top-level Lua `Sync` key seen, with beat counts
     std::string wireStatsPath;     // when set: the entities lane of the wire format, per beat (CSV)
     std::string syncWritersPath;   // when set: every Sync write's Lua call site (ReplaySyncWriters.h)
+    std::string luaBadCallsPath;   // when set: the engine's Lua functions with bad arguments (ReplayLuaBadCalls.h)
     bool loopback = false;         // every packet through the wire and the client's rebuild (CLoopbackLink)
     int loopbackDeadReckoning = 0; // with `loopback`: dead-reckoning tolerance in 1/64-unit steps
     int loopbackTurnTolerance = 0; // with dead reckoning: orientation tolerance in 1/65536 turns (0: off)
@@ -104,6 +105,7 @@ namespace scfa::headless
     float poseCameraZ = 0.0f;       // budget (a top-down square, as scfa_server_probe --camera-at), and the dump's
     float poseCameraHalf = 0.0f;    // on-screen units; 0: none
     bool viewTeams = false;         // with `viewPipelineThreads`: one view per team and each player's own units
+    std::uint32_t viewArmies = 0;   // `--view-armies <list>` with `viewBenchPath`: views for these only (0: every army)
     int viewDumpEvery = 0;          // with `viewDumpPath`: every this many beats instead of 2000
     int viewDumpUntil = 0;          // with `viewDumpPath`: no dump after this beat (0: to the end)
     std::string viewBytesPath;      // with `viewBenchPath`: each lane's size and hash per beat and view (issue #718)
@@ -217,7 +219,9 @@ namespace scfa::headless
    */
   [[nodiscard]] SReplayResult RunSeekPlan(const SReplayOptions& options, const std::vector<int>& plan);
 
-  /** Counts the checksum warnings the sim logs; installed for the whole process. */
+  /**
+   * Counts the checksum warnings the sim logs; installed for the whole process.
+   */
   void InstallChecksumWatch(const std::string& label);
   [[nodiscard]] int ChecksumMismatchCount() noexcept;
 } // namespace scfa::headless

@@ -14,8 +14,10 @@
 
 #include "moho/render/HitMarkOverlaps.h"
 
-// The grid search for overlapping marks lists what trying every pair lists: a shelled field's dense heap of small
-// craters, the wider patches of burnt ground, distant marks that stretch the grid and marks that take no part.
+/**
+ * The grid search for overlapping marks lists what trying every pair lists: a shelled field's dense heap of small
+ * craters, the wider patches of burnt ground, distant marks that stretch the grid and marks that take no part.
+ */
 TEST(
   HitMarkOverlaps,
   TheGridListsWhatEveryPairLists
@@ -75,8 +77,10 @@ TEST(
   EXPECT_EQ(starts.size(), 3U);
 }
 
-// Each blast puts the crater and the scorch at the same point. Even with only one slot, each must find the other
-// blast's mark of its own kind.
+/**
+ * Each blast puts the crater and the scorch at the same point. Even with only one slot, each must find the other
+ * blast's mark of its own kind.
+ */
 TEST(
   HitMarkOverlaps,
   WideScorchesAndCratersKeepSeparateNeighbours
@@ -89,8 +93,10 @@ TEST(
   EXPECT_EQ(listed, (std::vector<std::uint32_t>{2, 3, 0, 1}));
 }
 
-// A mark laid at no place at all, or far off any map (a script's decal with a broken position), takes no part and
-// breaks nothing: the grid is sized from positions.
+/**
+ * A mark laid at no place at all, or far off any map (a script's decal with a broken position), takes no part and
+ * breaks nothing: the grid is sized from positions.
+ */
 TEST(
   HitMarkOverlaps,
   AMarkAtNoPlaceTakesNoPart
@@ -123,7 +129,9 @@ TEST(
   EXPECT_EQ(listed[starts[5]], 4U);
 }
 
-// Of a mark's listed neighbours the nearest ones in view are taken: those out of view, however near, cost no place.
+/**
+ * Of a mark's listed neighbours the nearest ones in view are taken: those out of view, however near, cost no place.
+ */
 TEST(
   HitMarkOverlaps,
   NeighboursOutOfViewLeaveTheirPlacesToThoseInView

@@ -16,18 +16,21 @@
 #include <wrl/client.h>
 
 #include "DxgiSwapChainPolicy.h"
+#include "scfa/gal/DisplayPace.h"
 
 namespace scfa::gal
 {
   class Head;
   class RenderTarget;
-}
+} // namespace scfa::gal
 
 namespace scfa::gal::dxgi
 {
   class Factory;
 
-  /** How the swap chain presents, best first. */
+  /**
+   * How the swap chain presents, best first.
+   */
   enum class SwapModel : std::uint8_t
   {
     FlipDiscard,    // DXGI 1.4, Windows 10
@@ -47,7 +50,8 @@ namespace scfa::gal::dxgi
     std::uint32_t refreshHz = 0; // full-screen only; 0 lets DXGI pick
     DXGI_USAGE usage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
     std::uint32_t bufferCount = 2;
-    bool allowFlipModel = true; // false forces BltDiscard
+    bool allowFlipModel = true;  // false forces BltDiscard
+    bool followsDisplay = false; // SwapChain::WaitForDisplay is going to be called
   };
 
   /**
@@ -70,10 +74,14 @@ namespace scfa::gal::dxgi
    */
   [[nodiscard]] bool HasTheImageItAsksFor(const Head& head, const SwapChainDesc& chain, RenderTarget* drawn, bool own);
 
-  /** True while the window is minimised (no client area to resize to). */
+  /**
+   * True while the window is minimised (no client area to resize to).
+   */
   [[nodiscard]] bool IsWindowMinimized(HWND window) noexcept;
 
-  /** The result of one Present: the HRESULT and how the frame loop should read it. */
+  /**
+   * The result of one Present: the HRESULT and how the frame loop should read it.
+   */
   struct PresentResult
   {
     HRESULT result = S_OK;
@@ -101,6 +109,37 @@ namespace scfa::gal::dxgi
     PresentResult Present(bool vsync);
 
     /**
+     * @brief Added in our engine implementation (issue #1413): returns once at most `allowed` presented images wait
+     * for the display. For a chain made to follow the display.
+     *
+     * A tenth of a second at most, and not at all while the window is hidden or while the display stays silent.
+     *
+     * @return Whether the display was followed.
+     */
+    bool WaitForDisplay(int allowed);
+
+    /**
+     * @brief Whether WaitForDisplay would have to wait, as far as is known without waiting.
+     */
+    [[nodiscard]] bool WaitsForDisplay(int allowed);
+
+    /**
+     * Whether the chain was asked to follow the display.
+     */
+    [[nodiscard]] bool AskedToFollowDisplay() const noexcept
+    {
+      return mDesc.followsDisplay;
+    }
+
+    /**
+     * Whether the display says when it takes an image; a driver can refuse a chain that asks for this.
+     */
+    [[nodiscard]] bool HasDisplaySignal() const noexcept
+    {
+      return mDisplaySignal != nullptr;
+    }
+
+    /**
      * Brings the chain to `wanted` the way `PlanReset` says: nothing when only the vsync changed, ResizeBuffers for a
      * windowed size change, a new chain for a window-mode change.
      */
@@ -114,12 +153,16 @@ namespace scfa::gal::dxgi
       ResetAction* outAction = nullptr
     );
 
-    /** Where the chain stands (the requested window mode, not what DXGI granted). */
+    /**
+     * Where the chain stands (the requested window mode, not what DXGI granted).
+     */
     [[nodiscard]] ChainState State() const noexcept
     {
       return ChainState{mDesc.width, mDesc.height, mDesc.fullscreen, mDesc.fullscreen ? mDesc.refreshHz : 0U};
     }
-    /** "full screen", "windowed", or "windowed (full screen refused)" for a log line. */
+    /**
+     * "full screen", "windowed", or "windowed (full screen refused)" for a log line.
+     */
     [[nodiscard]] const char* ModeName() const noexcept
     {
       return mExclusive ? "full screen" : (mDesc.fullscreen ? "windowed (full screen refused)" : "windowed");
@@ -162,7 +205,9 @@ namespace scfa::gal::dxgi
       return mSwapChain->GetBuffer(0U, IID_PPV_ARGS(outBuffer));
     }
 
-    /** Buffer `index` (Direct3D 12 addresses each flip-model buffer itself). */
+    /**
+     * Buffer `index` (Direct3D 12 addresses each flip-model buffer itself).
+     */
     template <class Buffer>
     HRESULT GetBuffer(
       const std::uint32_t index,
@@ -172,20 +217,33 @@ namespace scfa::gal::dxgi
       return mSwapChain->GetBuffer(index, IID_PPV_ARGS(outBuffer));
     }
 
-    /** The buffer the next frame draws into (IDXGISwapChain3); 0 before DXGI 1.4. */
+    /**
+     * The buffer the next frame draws into (IDXGISwapChain3); 0 before DXGI 1.4.
+     */
     [[nodiscard]] std::uint32_t CurrentBufferIndex() const;
 
-    /** The images the chain was asked for; the old model, where flip is refused, has two whatever was asked. */
+    /**
+     * The images the chain was asked for; the old model, where flip is refused, has two whatever was asked.
+     */
     [[nodiscard]] std::uint32_t AskedImages() const noexcept
     {
       return mAskedImages;
     }
 
-    /** How many buffers the chain has. */
+    /**
+     * How many buffers the chain has.
+     */
     [[nodiscard]] std::uint32_t BufferCount() const;
 
   private:
+    /**
+     * Waits for the display's next signal, not at all for a chain without one.
+     */
+    [[nodiscard]] bool Signalled(std::chrono::milliseconds longest) const noexcept;
+
     Microsoft::WRL::ComPtr<IDXGISwapChain> mSwapChain;
+    HANDLE mDisplaySignal = nullptr; ///< signalled for each image the display has taken; null without
+    DisplaySignals mSignals;
     SwapChainDesc mDesc{};
     SwapModel mModel = SwapModel::BltDiscard;
     bool mAllowTearing = false;

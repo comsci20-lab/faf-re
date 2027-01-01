@@ -209,11 +209,16 @@ function Run(name)
     Guarded(WhatToTap(name) and WaitForTap or Act, name)
 end
 
+--- Whether the player's touch scheme is Griff Enhanced.
+function Enhanced()
+    local options = Prefs.GetFromCurrentProfile('options')
+    return options and options.touch_scheme == 'griff_enhanced'
+end
+
 --- The panel's columns for the player's touch scheme.
 local function Columns()
     local columns = {unpack(COLUMNS)}
-    local options = Prefs.GetFromCurrentProfile('options')
-    if options and options.touch_scheme == 'griff_enhanced' then
+    if Enhanced() then
         table.insert(columns, AT_TAP)
     end
     return columns

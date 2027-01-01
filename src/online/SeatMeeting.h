@@ -33,20 +33,30 @@ namespace scfa::online
       std::function<std::expected<std::vector<std::string>, std::string>(const std::vector<std::string>& outside)>;
     static constexpr std::chrono::milliseconds kClaimEvery{2000};
 
-    /** `host`: the host's addresses the first claim answered. `stunNames`: "name:port". */
+    /**
+     * `host`: the host's addresses the first claim answered. `stunNames`: "name:port".
+     */
     [[nodiscard]] static std::unique_ptr<SeatMeeting>
     Start(const std::vector<std::string>& stunNames, const std::vector<std::string>& host, Claim claim);
     ~SeatMeeting();
     SeatMeeting(const SeatMeeting&) = delete;
     SeatMeeting& operator=(const SeatMeeting&) = delete;
 
-    /** The STUN servers' addresses, once looked up; the link asks them from its own socket. */
+    /**
+     * The STUN servers' addresses, once looked up; the link asks them from its own socket.
+     */
     [[nodiscard]] std::vector<remote::net::SEndpoint> StunServers() const;
-    /** Where the host's server is, as the newest claim answered. */
+    /**
+     * Where the host's server is, as the newest claim answered.
+     */
     [[nodiscard]] std::vector<remote::net::SEndpoint> Host() const;
-    /** Where the link's socket is seen from outside. */
+    /**
+     * Where the link's socket is seen from outside.
+     */
     void SetOutside(const std::vector<remote::net::SEndpoint>& outside);
-    /** No more claims; doesn't wait for one under way (the destructor does). */
+    /**
+     * No more claims; doesn't wait for one under way (the destructor does).
+     */
     void Finish();
 
   private:

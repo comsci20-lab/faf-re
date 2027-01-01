@@ -27,7 +27,9 @@ namespace
     ASSERT_EQ(faces, 1u);
   }
 
-  /** The family of the font that GDI gives for `name`. */
+  /**
+   * The family of the font that GDI gives for `name`.
+   */
   std::wstring FamilyFor(
     const char* const name
   )

@@ -14,7 +14,9 @@ namespace
   using scfa::gal::SlowFrameCause;
   using scfa::gal::SlowFrameParts;
 
-  // Frame 5 starts at 0, works 5 ms, presents and waits for frame 3, which the card runs after frame 2.
+  /**
+   * Frame 5 starts at 0, works 5 ms, presents and waits for frame 3, which the card runs after frame 2.
+   */
   struct Frames
   {
     FrameMoments before{.number = 2, .submitted = -40.0, .cardBegin = -16.0, .cardEnd = 0.0};
@@ -48,6 +50,24 @@ namespace
     EXPECT_NEAR(parts.ownWork, 5.1, 1e-9);
     EXPECT_NEAR(parts.cardHeld, 0.2, 1e-9);
     EXPECT_NEAR(parts.cardStarved, 0.0, 1e-9);
+  }
+
+  TEST(
+    SlowFrame,
+    AWaitForThePictureDueIsTheCardsToo
+  )
+  {
+    Frames frames;
+    frames.slow.submitted = 13.0;
+    frames.slow.earlyCardWait = 8.0;
+    frames.slow.presentBegin = 13.0;
+    frames.slow.presentEnd = 13.3;
+    frames.slow.waitBegin = 16.3;
+    const SlowFrameParts parts = frames.Explain();
+    EXPECT_NEAR(parts.wait, 8.0, 1e-9);
+    EXPECT_NEAR(parts.present, 0.3, 1e-9);
+    EXPECT_NEAR(parts.ownWork, 8.0, 1e-9);
+    EXPECT_EQ(parts.cause, SlowFrameCause::CardBusy);
   }
 
   TEST(

@@ -62,7 +62,9 @@ namespace
     }
   };
 
-  // The game's main window, on a window of the test's own.
+  /**
+   * The game's main window, on a window of the test's own.
+   */
   class SizedFrame final : public ShellFrame
   {
   public:
@@ -74,8 +76,10 @@ namespace
     }
   };
 
-  // The player can't drag the game's window smaller than its interface has a layout for (issue #880). A size that the
-  // game sets, as with /windowed 1280 720, stays as it is.
+  /**
+   * The player can't drag the game's window smaller than its interface has a layout for (issue #880). A size that the
+   * game sets, as with /windowed 1280 720, stays as it is.
+   */
   TEST_F(
     WindowScript,
     AFrameTellsTheWindowSystemItsSmallestSize
@@ -123,7 +127,9 @@ namespace
     ShellFrame().SetSizeHints(1024, 768); // without a window it only remembers them
   }
 
-  // A borrowed modifier contributes to the effective mask. Its physical edges must still be delivered once.
+  /**
+   * A borrowed modifier contributes to the effective mask. Its physical edges must still be delivered once.
+   */
   TEST_F(
     WindowScript,
     BorrowedShiftPhysicalUpStillPollsAndPhysicalCtrlOutlivesRelease
@@ -408,9 +414,16 @@ namespace
     unsigned int frames = 0;
     bool leftHeld = false;
     bool dragging = false;
+    bool rightHeld = false;
+    bool rightDragging = false;
+    bool controlHeld = false; // with a Mac's behaviour
+    bool likeAMac = false;
 
     void Draw() override
     {
+      controlHeld = ImGui::GetIO().KeySuper; // so ImGui names the Control key of a Mac
+      rightHeld = ImGui::IsMouseDown(ImGuiMouseButton_Right);
+      rightDragging = ImGui::IsMouseDragging(ImGuiMouseButton_Right, 1.0f);
       leftHeld = ImGui::IsMouseDown(ImGuiMouseButton_Left);
       dragging = ImGui::IsMouseDragging(ImGuiMouseButton_Left, 1.0f);
       if (++frames == 1) {
@@ -421,6 +434,7 @@ namespace
         }
         // Give the dummy backend the capture policy of a desktop window.
         io.BackendFlags |= ImGuiBackendFlags_PlatformHasViewports;
+        io.ConfigMacOSXBehaviors |= likeAMac;
         ImGui_ImplSDL3_SetMouseCaptureMode(ImGui_ImplSDL3_MouseCaptureMode_Enabled);
       }
     }
@@ -456,15 +470,22 @@ namespace
       while (window::PollEvent(event) && event.type != window::EventType::Quit) {}
       ASSERT_EQ(event.type, window::EventType::Quit);
       tool.Show(true);
+      ASSERT_TRUE(tool.leftHeld) << "the scripted press did not reach the tool";
       EXPECT_EQ(capture.takes, before);
       if (!stopFirst) {
         script::Stop();
       }
       ASSERT_TRUE(SDL_HasEvent(SDL_EVENT_MOUSE_BUTTON_UP));
       tool.Show(true);
+      ASSERT_TRUE(tool.leftHeld) << "the tool let go before the release was dispatched";
       EXPECT_EQ(capture.takes, before);
-      while (window::PollEvent(event)) {}
-      tool.Show(true);
+      // One turn of the pump can end at SDL's own mark in the queue, with the release still behind it.
+      for (int turn = 0; tool.leftHeld && turn < 4; ++turn) {
+        while (window::PollEvent(event)) {}
+        tool.Show(true);
+      }
+      ASSERT_FALSE(tool.leftHeld) << "the scripted release did not reach the tool";
+      ASSERT_FALSE(SDL_HasEvent(SDL_EVENT_MOUSE_BUTTON_UP));
       EXPECT_EQ(capture.takes, before);
 
       SDL_Event physical{};
@@ -535,6 +556,93 @@ namespace
     tool.Show(true);
     EXPECT_FALSE(tool.leftHeld);
     EXPECT_EQ(capture.drops, 1U);
+  }
+
+  /**
+   * With a Mac's behaviour ImGui takes a left click with Control for a right one, and lets the right button go.
+   */
+  TEST_F(
+    WindowScript,
+    ANewPressWaitsForTheReleaseOfADragThatControlMadeARightOne
+  )
+  {
+    scripted_input::DummyMouseCapture capture;
+    ASSERT_TRUE(capture.installed);
+    struct Case
+    {
+      const char* name;
+      const char* steps;
+      bool drags;
+      bool controlFirst = false; // Control is let go before the button
+      bool refused = false;      // SDL takes no release, so the script hands its own to the tool
+    };
+    for (const auto& [name, steps, drags, controlFirst, refused] : {
+           Case{"a drag", "hold ctrl\ndown main 16 24\nmove main 48 48\nwait 2000\n", true},
+           Case{"a click", "hold ctrl\ndown main 16 24\nwait 2000\n", false},
+           Case{"Control goes first", "hold ctrl\ndown main 16 24\nmove main 48 48\nrelease\nwait 2000\n", true, true},
+           Case{"a refused release", "hold ctrl\ndown main 16 24\nmove main 48 48\nwait 2000\n", true, false, true},
+         }) {
+      SCOPED_TRACE(name);
+      CaptureTool tool{"Control click", 128, 128};
+      ASSERT_TRUE(tool.IsValid());
+      tool.likeAMac = true;
+      tool.Show(true);
+      auto* const target = tool.SdlWindow();
+      const auto before = capture.takes;
+      window::Event event{};
+      const auto frame = [&] {
+        // One turn of the pump can end at SDL's own mark in the queue, with a button still behind it.
+        for (int turn = 0; turn < 4; ++turn) {
+          while (window::PollEvent(event)) {}
+          if (!SDL_HasEvents(SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP)) {
+            break;
+          }
+        }
+        tool.Show(true);
+      };
+      const auto ready = [&] {
+        return tool.rightHeld && tool.rightDragging == drags && tool.controlHeld != controlFirst;
+      };
+      std::istringstream input{steps};
+      ASSERT_TRUE(script::Start(input, "control click", nullptr, {target, target}));
+      for (int turn = 0; turn < 12 && !ready(); ++turn) {
+        script::Tick();
+        frame();
+      }
+      ASSERT_TRUE(ready());
+      ASSERT_FALSE(tool.leftHeld);
+      tool.Show(true); // nothing waits any more
+      ASSERT_EQ(capture.takes, before);
+
+      if (refused) {
+        SDL_SetEventFilter([](void*, SDL_Event* pushed) {
+          return pushed->type != SDL_EVENT_MOUSE_BUTTON_UP;
+        }, nullptr);
+      }
+      script::Stop();
+      SDL_SetEventFilter(nullptr, nullptr);
+      SDL_Event physical{};
+      physical.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+      physical.button.windowID = SDL_GetWindowID(target);
+      physical.button.button = SDL_BUTTON_LEFT;
+      physical.button.down = true;
+      ASSERT_TRUE(SDL_PushEvent(&physical));
+      frame();
+      EXPECT_FALSE(tool.rightHeld);
+      EXPECT_EQ(capture.takes, before + (drags ? 0U : 1U)) << "the backend saw the old drag";
+      tool.Show(true); // the frame after the release may take the mouse
+      for (int turn = 0; turn < 4 && !tool.leftHeld; ++turn) {
+        tool.Show(true);
+      }
+      EXPECT_TRUE(tool.leftHeld);
+      EXPECT_EQ(capture.takes, before + 1);
+
+      physical.type = SDL_EVENT_MOUSE_BUTTON_UP;
+      physical.button.down = false;
+      ASSERT_TRUE(SDL_PushEvent(&physical));
+      frame();
+      EXPECT_FALSE(tool.leftHeld);
+    }
   }
 
   TEST_F(
@@ -782,7 +890,9 @@ namespace
     }
   }
 
-  // A side release can be accepted or refused. Both paths must preserve the opposite side.
+  /**
+   * A side release can be accepted or refused. Both paths must preserve the opposite side.
+   */
   TEST_F(
     WindowScript,
     ReleasingOneModifierSideKeepsTheGenericKeyWhileTheOtherSideStaysDown
@@ -1016,7 +1126,9 @@ namespace
   }
 
 #if !SCFA_PLATFORM_WINDOWS
-  // The dummy driver counts desktop reads. Empty text means the diagnostics were unavailable.
+  /**
+   * The dummy driver counts desktop reads. Empty text means the diagnostics were unavailable.
+   */
   TEST_F(
     WindowScript,
     NetworkPanelLogCopyWritesPrivateNonemptyTextWithoutTouchingTheDesktop

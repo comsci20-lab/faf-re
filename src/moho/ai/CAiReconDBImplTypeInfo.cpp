@@ -168,7 +168,9 @@ namespace
     return static_cast<ReconBlip*>(upcast.mObj);
   }
 
-  /** Destroys one `CAiReconDBImpl` and frees its memory. */
+  /**
+   * Destroys one `CAiReconDBImpl` and frees its memory.
+   */
   void DeleteAiReconDbObject(
     void* const object
   )
@@ -176,7 +178,9 @@ namespace
     delete static_cast<CAiReconDBImpl*>(object);
   }
 
-  /** Destroys one `CAiReconDBImpl` and leaves its memory to the owner. */
+  /**
+   * Destroys one `CAiReconDBImpl` and leaves its memory to the owner.
+   */
   void DestroyAiReconDbObject(
     void* const object
   )
@@ -536,8 +540,10 @@ void moho::register_RMultiMapType_SReconKey_ReconBlipPtr()
   (void)preregister_RMultiMapType_SReconKey_ReconBlipPtr();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_CAiReconDBImplTypeInfo_049ac2,
   moho::register_CAiReconDBImplTypeInfo

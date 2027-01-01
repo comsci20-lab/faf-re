@@ -17,7 +17,9 @@
 #include "moho/sim/PlannedFactoryProxy.h"
 #include "moho/command/ClientOnlyIds.h"
 
-/// The manager is process-wide; every test starts and ends with it empty and the switch on.
+/**
+ * The manager is process-wide; every test starts and ends with it empty and the switch on.
+ */
 class PlannedFactoryTest : public ::testing::Test
 {
 protected:

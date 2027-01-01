@@ -10,7 +10,7 @@
 -- layouthelpers.lua and text.lua make fixed sizes and font sizes computed values, so they follow too, and that of
 -- grid.lua keeps the size a grid's items were given.
 --
--- "Match in-game UI to display scale" (ui_scale_auto): ui_scale follows the nearest step for the display the game
+-- "Interface size follows the display" (ui_scale_auto): ui_scale follows the nearest step for the display the game
 -- window is on (Windows' Scale setting: 150 % gives 1.5), at startup and whenever it changes (the engine calls
 -- uimain.lua's OnDisplayScaleChanged). It starts on for players whose `ui_scale` is unset or 100 %, and goes off when
 -- the player picks another scale by hand. On a touch screen it follows at two thirds (MatchScale).
@@ -187,6 +187,11 @@ local function GameScale()
     return display and MatchScale(display) or 1
 end
 
+--- The layout scale a match gets in the current window: what the menus show of its interface is measured by it.
+function OfMatch()
+    return Effective(GameScale())
+end
+
 --- The menus' scale: the profile's `menu_scale`; before it has one the display's where the match follows it, else the
 --- match's. The profile is a file the player can edit: anything but a number counts as unset.
 local function MenuScale()
@@ -198,9 +203,19 @@ local function MenuScale()
     return display and Nearest(display) or GameScale()
 end
 
+-- Keep the wheel and the build bar legible on a high-resolution tablet. The profile's scale stays unchanged.
+local function WheelScale(gameScale)
+    if not onTouch or Options().touch_scheme ~= 'griff_radial' or not FollowsDisplay() then
+        return gameScale
+    end
+    local width, height = WindowSize()
+    if not width then return gameScale end
+    return math.max(gameScale, Nearest(math.min(width / 1460, height / 850, 2.5)))
+end
+
 local function ScreenScale(gameScale)
     if not inMenu then
-        local scale = Effective(gameScale)
+        local scale = Effective(inScore and gameScale or WheelScale(gameScale))
         return inScore and ScoreScale(scale) or scale, 1
     end
     local scale = Effective(MenuScale())
@@ -440,9 +455,13 @@ local function RebuildMainMenu()
     if opened and Dialog.ScfaWhenClosed and Dialog.ScfaWhenClosed(RebuildMainMenu) then
         return true
     end
-    -- Over the launcher's battle (a session runs under it) the launcher alone is built again there (battle.lua).
+    -- Over the launcher's battle (loading or running under it) the launcher updates in place without killing the battle.
+    local Battle = import('/scfa/modules/lua/ui/launcher/battle.lua')
+    if Battle.Loading() then
+        return true
+    end
     if SessionIsActive() then
-        return import('/scfa/modules/lua/ui/launcher/battle.lua').RebuildLauncher()
+        return Battle.RebuildLauncher()
     end
     if not (mainMenuVisible or optionsFromMainMenu) then
         return false
@@ -490,6 +509,10 @@ end
 local function SetFactors(gameScale)
     local scale, factor = ScreenScale(gameScale)
     local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
+    -- The launcher can already be at this scale while the gesture layer still uses the previous match's.
+    if onTouch and not inMenu and not inScore and rawget(_G, 'Touch_SetHud') then
+        Touch_SetHud(scale)
+    end
     if math.abs(LayoutHelpers.GetPixelScaleFactor() - scale) < 0.0001 and textFactor == factor then
         return false
     end
@@ -532,6 +555,16 @@ function BeginScore()
     SetFactors(GameScale())
 end
 
+--- The options window that is open stays on the screen (gamemenu.lua).
+local function RefitOptions()
+    -- only once it was loaded, as for the collapsible panels: none is open before
+    local modules = rawget(_G, '__modules')
+    local menu = modules and modules['/scfa/modules/lua/ui/game/gamemenu.lua']
+    if menu then
+        menu.RefitOptions()
+    end
+end
+
 function Apply(scale)
     if not SetFactors(scale) then
         return false
@@ -546,8 +579,9 @@ function Apply(scale)
         KeepSelection(function()
             gameMain.SetLayout(UIUtil.currentLayout)
         end)
-    else
-        RebuildMainMenu()
+        RefitOptions()
+    elseif not RebuildMainMenu() then
+        RefitOptions() -- over a lobby, say, which stays as it is
     end
     return true
 end
@@ -563,7 +597,8 @@ function OnMenuChosen(key, value, startup)
     ForkThread(function()
         WaitSeconds(0)
         menuPending = false
-        if inMenu and not import('/scfa/modules/lua/ui/launcher/battle.lua').Leave('Options') then
+        if inMenu then
+            -- Apply in place over a loading or running background battle so changing menu scale does not tear it down.
             Apply(GameScale())
         end
     end)
@@ -669,7 +704,11 @@ end
 --- The window was resized: the layout scale follows the room the HUD has. Returns whether the scale changed (the
 --- interface was then laid out again for it).
 function OnWindowResized()
-    return Apply(GameScale())
+    local changed = Apply(GameScale())
+    if not changed then
+        RefitOptions()
+    end
+    return changed
 end
 
 --- The display scale changed (the window went to another display, or the system's scale changed).

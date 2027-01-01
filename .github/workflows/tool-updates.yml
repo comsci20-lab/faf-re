@@ -92,14 +92,21 @@ jobs:
     permissions:
       contents: write # the two branches bot/tools-*
       pull-requests: write # their pull requests
+    # Each leg of the matrix sets only its own name, and the outputs of the legs combine, so neither empties the other:
+    # https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/pass-job-outputs
+    outputs:
+      free: ${{ steps.raise.outputs.free }}
+      proof: ${{ steps.raise.outputs.proof }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - kind: FREE
+            outcome: free
             branch: bot/tools-free
             title: "build(deps): raise tools and libraries to their newest releases"
           - kind: PROOF
+            outcome: proof
             branch: bot/tools-proof
             title: "build(deps): raise tools and libraries that need a proof before the merge"
     steps:
@@ -107,13 +114,15 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/tools
-      - env:
+      - id: raise
+        env:
           GH_TOKEN: ${{ github.token }}
           RAISES: ${{ needs.look.outputs.raises }}
           ANSWERS: ${{ needs.look.outputs.answers }}
           KIND: ${{ matrix.kind }}
           BRANCH: ${{ matrix.branch }}
           TITLE: ${{ matrix.title }}
+          OUTCOME: ${{ matrix.outcome }}
         run: bash .github/scripts/raise-tools.sh
 
   tell:
@@ -125,54 +134,16 @@ jobs:
       issues: write # the one issue
       pull-requests: read # whether the branches have theirs
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REPORT: ${{ needs.look.outputs.report }}
           LOOKED: ${{ needs.look.result }}
           WHOLE: ${{ needs.look.outputs.whole }}
-        run: |-
-          report="$RUNNER_TEMP/report.md"
-          : > "$report"
-          # Lines alone are no report: the issue is closed then.
-          [[ $REPORT != *[![:space:]]* ]] || printf '%s' "$REPORT" > "$report"
-          for branch in bot/tools-free bot/tools-proof; do
-            if gh api "repos/$GH_REPO/branches/$branch" --silent 2> /dev/null &&
-              [ -z "$(gh pr list --head "$branch" --state open --limit 100 --json number,isCrossRepository \
-                --jq 'map(select(.isCrossRepository | not))[].number')" ]; then
-              {
-                echo
-                echo "**The branch \`$branch\` is ready, and this repository does not let a workflow open a pull request**"
-                echo "(Settings, Actions, General: \"Allow GitHub Actions to create and approve pull requests\"). By hand:"
-                echo "\`gh pr create --head $branch --fill\`"
-              } >> "$report"
-            fi
-            # The newest one of the branch here, merged or not: a raise is done when its new abilities are taken in. A
-            # fork's branch of this name is somebody else's.
-            waits=$(gh pr list --head "$branch" --state all --limit 100 --json number,body,state,isCrossRepository \
-              --jq 'map(select(.isCrossRepository | not))[0] // empty
-              | select(.state != "CLOSED" and (.body | contains("- [ ] **New abilities taken:**"))) | .number')
-            if [ -n "$waits" ]; then
-              printf '\n**#%s waits for its new abilities:** nobody has written yet which are taken, and which not and why.\n' \
-                "$waits" >> "$report"
-            fi
-          done
-          if [ -s "$report" ] && [ "$LOOKED" != success ]; then
-            printf '\n**Not every source has answered,** so more can be behind: %s\n' \
-              "$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID" >> "$report"
-          fi
-          issue=$(gh issue list --state open --author "github-actions[bot]" --limit 100 --json number,title \
-            --jq "[.[] | select(.title == \"$TOOL_ISSUE_TITLE\")][0].number // empty")
-          if [ -n "$issue" ] && [ "$WHOLE" != yes ]; then
-            echo "::warning::A part of the look is missing, and with it what stood in the issue. The issue stays as it is"
-          elif [ -s "$report" ]; then
-            if [ -n "$issue" ]; then
-              gh issue edit "$issue" --body-file "$report"
-            else
-              gh issue create --title "$TOOL_ISSUE_TITLE" --body-file "$report"
-            fi
-          elif [ "$LOOKED" != success ]; then
-            echo "::warning::The look has failed, so nobody knows whether something is behind. The issue stays as it is"
-          elif [ -n "$issue" ]; then
-            gh issue close "$issue" --comment "Every tool is the newest one, and no known vulnerability is open. What is judged and what is not asked for stands in the log: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
-          fi
+          FREE: ${{ needs.raise.outputs.free }}
+          PROOF: ${{ needs.raise.outputs.proof }}
+          RAISE_RESULT: ${{ needs.raise.result }}
+        run: bash .github/scripts/tool-updates-report.sh

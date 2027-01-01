@@ -14,7 +14,9 @@ namespace scfa::replays
 {
   // What a timed run measures of a game beside headless's own times. The numbers of a process are Linux's alone.
 
-  /** Processor time and page faults of the programs that this one started and that have ended. */
+  /**
+   * Processor time and page faults of the programs that this one started and that have ended.
+   */
   struct Spent
   {
     double user = 0;
@@ -26,15 +28,23 @@ namespace scfa::replays
   [[nodiscard]] bool CanMeasure();
   [[nodiscard]] Spent UsageOfEnded();
 
-  /** The largest memory that a running program had so far, in MB; nothing when it can't be read. */
+  /**
+   * The largest memory that a running program had so far, in MB; nothing when it can't be read.
+   */
   [[nodiscard]] std::optional<double> PeakMemory(long long process);
-  /** The processor's name: the runners at GitHub differ, so times are compared for each. */
+  /**
+   * The processor's name: the runners at GitHub differ, so times are compared for each.
+   */
   [[nodiscard]] JsonNode Processor();
 
-  /** Times of beats (us, one a line) and of Lua's collections (headless's log), summed up in ms. */
+  /**
+   * Times of beats (us, one a line) and of Lua's collections (headless's log), summed up in ms.
+   */
   [[nodiscard]] JsonNode TimesOf(const std::string& beats, const std::string& log);
 
-  /** The mass points of the map in <folder>, by the markers in its _save.lua; null when there is no such file. */
+  /**
+   * The mass points of the map in <folder>, by the markers in its _save.lua; null when there is no such file.
+   */
   [[nodiscard]] JsonNode MassPoints(const fs::path& folder);
 
   /**

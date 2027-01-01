@@ -11,7 +11,9 @@ namespace scfa::netmodel
 {
   namespace
   {
-    /** "NaN", "inf" or "-inf", empty for a number that has digits. */
+    /**
+     * "NaN", "inf" or "-inf", empty for a number that has digits.
+     */
     std::string WithoutDigits(
       const double x
     )
@@ -22,7 +24,9 @@ namespace scfa::netmodel
       return std::isinf(x) ? (x < 0.0 ? "-inf" : "inf") : "";
     }
 
-    /** The shortest digits of a finite number that is not 0, as 0.<digits> times 10^point. */
+    /**
+     * The shortest digits of a finite number that is not 0, as 0.<digits> times 10^point.
+     */
     struct Decimal
     {
       std::string digits;
@@ -47,7 +51,9 @@ namespace scfa::netmodel
       return out;
     }
 
-    /** The digits with their point, and `whole` after a number that has no fraction. */
+    /**
+     * The digits with their point, and `whole` after a number that has no fraction.
+     */
     std::string WithPoint(
       const Decimal& decimal,
       const char* const whole

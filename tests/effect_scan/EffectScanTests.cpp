@@ -110,7 +110,9 @@ namespace
     return rows;
   }
 
-  // `expected` holds the regex's rows, `actual` the scanner's.
+  /**
+   * `expected` holds the regex's rows, `actual` the scanner's.
+   */
   void Report(
     const char* const what,
     const std::string& text,

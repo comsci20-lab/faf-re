@@ -15,7 +15,7 @@ namespace
     const CmdId cmdId
   )
   {
-    if (!commandDb || !commandDb->commands.header_ptr()) {
+    if (!commandDb) {
       return nullptr;
     }
 

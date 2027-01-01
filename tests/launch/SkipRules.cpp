@@ -5,13 +5,30 @@
 
 #include "Rules.h"
 
+#include <string_view>
 #include <utility>
 
 using namespace rules;
 
 namespace
 {
-  /** Each GTEST_SKIP that stands directly behind an `#if` with a system or a sanitizer, without an issue or a reason.
+  /**
+   * Whether a line is empty or a comment, also one within a block.
+   */
+  bool SaysNothing(
+    std::string_view line
+  )
+  {
+    line.remove_prefix(std::min(line.find_first_not_of(" \t"), line.size()));
+    if (line.starts_with("/*")) {
+      const std::size_t end = line.find("*/", 2);
+      return end == line.npos || line.find_first_not_of(" \t\r", end + 2) == line.npos;
+    }
+    return line.empty() || line.starts_with("//") || line.starts_with("* ") || line.starts_with("*/") || line == "*";
+  }
+
+  /**
+   * Each GTEST_SKIP that stands directly behind an `#if` with a system or a sanitizer, without an issue or a reason.
    */
   Breaches SkipsWithoutAReason(
     const Texts& texts
@@ -25,8 +42,7 @@ namespace
       const auto lines = Lines(text);
       for (std::size_t at = 0; at < lines.size(); ++at) {
         const auto& [number, line] = lines[at];
-        const std::size_t begin = line.find_first_not_of(' ');
-        if (begin == std::string::npos || line.compare(begin, 2, "//") == 0) {
+        if (SaysNothing(line)) {
           continue;
         }
         const bool here = std::exchange(decided, std::regex_search(line, condition));
@@ -94,6 +110,9 @@ namespace
     ExpectFound(
       SkipsWithoutAReason, with("#if __has_feature(thread_sanitizer)\n  GTEST_SKIP()\n    << 1;\n#endif\n"), file, what
     );
+    for (const std::string between : {"  // why\n", "  /* why */\n", "  /**\n   * Why.\n   *\n   */\n", "\n"}) {
+      ExpectFound(SkipsWithoutAReason, with(mac + between + "  GTEST_SKIP();\n#endif\n"), file, what);
+    }
     ExpectFound(SkipsWithoutAReason, with("#if 0\n#elif SCFA_ARCH_X86\n  GTEST_SKIP();\n#endif\n"), file, what);
 
     EXPECT_TRUE(SkipsWithoutAReason(with("  GTEST_SKIP() << \"no screen\";\n")).empty());
@@ -107,7 +126,9 @@ namespace
 
   constexpr auto kRaces = "cmake/launch/commands/test/races.cmake";
 
-  /** The tests that `scfa test races` leaves out by name, without a word on them in the comment above the list. */
+  /**
+   * The tests that `scfa test races` leaves out by name, without a word on them in the comment above the list.
+   */
   Breaches LeftOutOfTheRacesUnsaid(
     const Texts& texts
   )
@@ -162,8 +183,10 @@ namespace
     ExpectFound(LeftOutOfTheRacesUnsaid, texts, kRaces, "the race tests leave out core without its reason");
   }
 
-  // The game's effect files are not ours, so a machine may lack them, and some machine has to have them
-  // (https://github.com/Draiget/scfa-re/issues/1271).
+  /**
+   * The game's effect files are not ours, so a machine may lack them, and some machine has to have them
+   * (https://github.com/Draiget/scfa-re/issues/1271).
+   */
   constexpr const char* kReader = "tests/StockEffects.h";
   constexpr const char* kWorkflow = ".github/workflows/linux-client.yml";
 

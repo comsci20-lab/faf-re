@@ -14,10 +14,14 @@
 
 namespace moho::groundslope
 {
-  /** The added pass; the same as TCreateBasis but for the row. */
+  /**
+   * The added pass; the same as TCreateBasis but for the row.
+   */
   inline constexpr const char* kTechnique = "TScfaCreateBasis";
 
-  /** Appends the pass to frame.fx's text. False, with the text as it was, when the file isn't the known one. */
+  /**
+   * Appends the pass to frame.fx's text. False, with the text as it was, when the file isn't the known one.
+   */
   [[nodiscard]] inline bool PatchFrame(
     std::string& source
   )

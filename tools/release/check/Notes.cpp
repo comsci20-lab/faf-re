@@ -17,7 +17,9 @@ namespace scfa::release::notes
       return (static_cast<unsigned char>(byte) & 0xC0u) == 0x80u;
     }
 
-    /** The letter whose first byte is at <at>, which goes behind its last one. */
+    /**
+     * The letter whose first byte is at <at>, which goes behind its last one.
+     */
     char32_t LetterAt(
       std::string_view text,
       std::size_t& at
@@ -34,7 +36,9 @@ namespace scfa::release::notes
       return letter;
     }
 
-    /** Where the letter before <at> begins. */
+    /**
+     * Where the letter before <at> begins.
+     */
     std::size_t Before(
       std::string_view text,
       std::size_t at
@@ -63,7 +67,9 @@ namespace scfa::release::notes
         letter == 0x3000;
     }
 
-    /** Whether <letter> goes on with a word: letters of each alphabet do, punctuation and signs do not. */
+    /**
+     * Whether <letter> goes on with a word: letters of each alphabet do, punctuation and signs do not.
+     */
     bool IsOfAWord(
       char32_t letter
     )

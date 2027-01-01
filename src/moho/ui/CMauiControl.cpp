@@ -126,10 +126,12 @@ namespace
     return ControlFromParentListNode(siblingNode);
   }
 
-  // Added in our engine implementation (ui_DepthDirty): the controls whose layout Lua changed since their root's last
-  // depth refresh; and per root, whether a full refresh read its current shown list, and the shown controls whose
-  // layout can't be cached (read every frame, as the full refresh reads them). A full refresh stands only while the
-  // epoch it saw is current: a full queue moves the epoch, so the queue's change hook never frees state in use.
+  /**
+   * Added in our engine implementation (ui_DepthDirty): the controls whose layout Lua changed since their root's last
+   * depth refresh; and per root, whether a full refresh read its current shown list, and the shown controls whose
+   * layout can't be cached (read every frame, as the full refresh reads them). A full refresh stands only while the
+   * epoch it saw is current: a full queue moves the epoch, so the queue's change hook never frees state in use.
+   */
   struct DepthQueued
   {
     moho::WeakPtr<moho::CMauiControl> control;
@@ -183,8 +185,10 @@ namespace
     return true;
   }
 
-  // The queued controls now under `root`, taken off the queue. Destroyed ones are dropped, and so are those waiting
-  // for a root that hasn't refreshed for a while: that root reads every control at its next refresh.
+  /**
+   * The queued controls now under `root`, taken off the queue. Destroyed ones are dropped, and so are those waiting
+   * for a root that hasn't refreshed for a while: that root reads every control at its next refresh.
+   */
   void TakeQueued(
     const moho::CMauiControl* const root,
     std::vector<moho::CMauiControl*>* const out
@@ -275,7 +279,9 @@ namespace
     }
   }
 
-  /** Stable-sorts the rendered-child lane by each control's resolved depth. */
+  /**
+   * Stable-sorts the rendered-child lane by each control's resolved depth.
+   */
   void SortRenderedChildrenByDepth(
     fa::vector<moho::CMauiControl*>& renderedChildren
   )
@@ -1139,7 +1145,9 @@ int moho::cfunc_CMauiControlSetRenderPassL(
   return 1;
 }
 
-// Added in our engine implementation.
+/**
+ * Added in our engine implementation.
+ */
 int moho::cfunc_CMauiControlSetDrawApart(
   lua_State* const luaContext
 )
@@ -2078,8 +2086,10 @@ std::int32_t moho::CMauiControl::GetRenderPass()
 }
 namespace
 {
-  // Controls are never destroyed from more than one thread at a time in this engine, matching every other MAUI
-  // runtime-view lookup in this file.
+  /**
+   * Controls are never destroyed from more than one thread at a time in this engine, matching every other MAUI
+   * runtime-view lookup in this file.
+   */
   std::map<const moho::CMauiControl*, bool>& CustomRenderEnabledMap()
   {
     static std::map<const moho::CMauiControl*, bool> map;
@@ -2608,7 +2618,9 @@ scfa::Rect2f moho::CMauiControl::GetBoundsRect()
 
 namespace
 {
-  // OnDirty of a control's layout observer (upvalue 1: the control's Lua object): its copy of the values is stale.
+  /**
+   * OnDirty of a control's layout observer (upvalue 1: the control's Lua object): its copy of the values is stale.
+   */
   int LayoutObserverDirty(
     lua_State* const L
   )
@@ -2645,7 +2657,9 @@ namespace
     return 0;
   }
 
-  // The observer's function: calls the seven layout lazy vars (upvalues 1-7), so it depends on each of them.
+  /**
+   * The observer's function: calls the seven layout lazy vars (upvalues 1-7), so it depends on each of them.
+   */
   int LayoutObserverRead(
     lua_State* const L
   )
@@ -2910,8 +2924,10 @@ bool moho::CMauiControl::HitTest(
 
 namespace moho
 {
-  // Added in our engine implementation: the control under the mouse from the top of the root's depth-sorted render
-  // list, which stops at the first hit instead of visiting every control (the launcher has some 10,000).
+  /**
+   * Added in our engine implementation: the control under the mouse from the top of the root's depth-sorted render
+   * list, which stops at the first hit instead of visiting every control (the launcher has some 10,000).
+   */
   int ui_FastHitTest = 1;
 
   TConVar<int> gTConVar_ui_FastHitTest(
@@ -3050,8 +3066,10 @@ namespace moho
 
 namespace
 {
-  /** The fast hit test, or false when the root's list can't stand for its tree (not a frame, or changed since it
-   *  was last sorted: it may then hold a destroyed control). Ties keep the first in depth-first order, as the walk. */
+  /**
+   * The fast hit test, or false when the root's list can't stand for its tree (not a frame, or changed since it
+   * was last sorted: it may then hold a destroyed control). Ties keep the first in depth-first order, as the walk.
+   */
   [[nodiscard]] bool TopmostFromRenderedList(
     moho::CMauiControl* const root,
     const float x,
@@ -3078,7 +3096,7 @@ namespace
       // the walk's strict '>' from minus infinity never picks a depth that is NaN or minus infinity
       if (
         !(control->mDepth > scfa::nInf) || control->IsHidden() || control->IsHitTestDisabled() ||
-        !control->HitTest(x, y)
+        !moho::UI_HitsOnScreen(control, x, y)
       ) {
         continue;
       }
@@ -3113,7 +3131,7 @@ moho::CMauiControl* moho::CMauiControl::GetTopmostControl(
   for (CMauiControl* controlCursor = root; controlCursor != nullptr;
        controlCursor = controlCursor->DepthFirstSuccessor(root)) {
     ++visited;
-    if (controlCursor->IsHidden() || controlCursor->IsHitTestDisabled() || !controlCursor->HitTest(x, y)) {
+    if (controlCursor->IsHidden() || controlCursor->IsHitTestDisabled() || !UI_HitsOnScreen(controlCursor, x, y)) {
       continue;
     }
 
@@ -3156,14 +3174,22 @@ void moho::CMauiControl::PostEvent(
   // deletes are deferred by CMauiFrame::PurgeDeleted, frame deletes by
   // CUIManager's retired-frame list. Both key off MAUI_EventDispatchInProgress.
   CMauiControl* parentControl = mParent;
-  if (HandleEvent(eventData)) {
+  // Added in our engine implementation (UiPlacement.h): each control gets the point in its own layout
+  const auto handle = [&eventData](CMauiControl* const control) {
+    if (!UI_HasPlacements()) {
+      return control->HandleEvent(eventData);
+    }
+    const UiEventPlacement placement(control);
+    return control->HandleEvent(UI_EventInLayout(control, eventData));
+  };
+  if (handle(this)) {
     return;
   }
 
   while (parentControl != nullptr) {
     CMauiControl* const controlCursor = parentControl;
     parentControl = parentControl->mParent;
-    if (controlCursor->HandleEvent(eventData)) {
+    if (handle(controlCursor)) {
       break;
     }
   }

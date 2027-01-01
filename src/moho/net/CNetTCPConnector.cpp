@@ -18,7 +18,9 @@ using namespace moho;
 
 namespace
 {
-  // Added in our engine implementation: NET_TCPConnectorOpen's count.
+  /**
+   * Added in our engine implementation: NET_TCPConnectorOpen's count.
+   */
   std::atomic<int> gOpenConnectors{0};
 } // namespace
 

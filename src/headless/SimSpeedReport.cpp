@@ -11,20 +11,26 @@
 
 namespace
 {
-  /** Unit counts a report's beats are grouped by: from each to the next, the last one open. */
+  /**
+   * Unit counts a report's beats are grouped by: from each to the next, the last one open.
+   */
   constexpr std::array<double, 12>
     kUnitSteps{0.0, 250.0, 500.0, 1000.0, 1500.0, 2000.0, 3000.0, 4000.0, 5000.0, 6500.0, 8000.0, 10000.0};
 
   constexpr std::uint32_t kBeatsPerMinute = 600; // a beat is 100 ms of game time
 
-  /** The beats of one unit range. */
+  /**
+   * The beats of one unit range.
+   */
   struct SUnitRange
   {
     std::vector<double> regular;
     std::vector<double> collected;
   };
 
-  /** The beats of one game minute. */
+  /**
+   * The beats of one game minute.
+   */
   struct SMinute
   {
     std::uint32_t minute = 0;

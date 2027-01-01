@@ -22,12 +22,18 @@ namespace scfa::netmodel
 {
   inline constexpr double kBeatMs = 100.0;
   inline constexpr double kPauseMs = 150.0;
-  /** How far the issue thread runs past the last beat run while it waits (SimDriver.cpp: 2000 ms, at most 99). */
+  /**
+   * How far the issue thread runs past the last beat run while it waits (SimDriver.cpp: 2000 ms, at most 99).
+   */
   inline constexpr std::size_t kAheadBeats = 20;
 
-  /** The quantiles a cell's distributions are reported at: 1 % to 99 % in steps of 1, then 99.5 and 99.9. */
+  /**
+   * The quantiles a cell's distributions are reported at: 1 % to 99 % in steps of 1, then 99.5 and 99.9.
+   */
   [[nodiscard]] std::vector<double> Quantiles();
-  /** The bench report's lags: 50 to 1500 ms in steps of 25. */
+  /**
+   * The bench report's lags: 50 to 1500 ms in steps of 25.
+   */
   [[nodiscard]] std::vector<double> Lags();
 
   /**
@@ -39,7 +45,9 @@ namespace scfa::netmodel
     double epsPlain = 1.4;
     double epsChannel = 1.4;
     double epsServer = 1.0;
-    /** The server's time from a tick's start to its view on the network (0 in the bench, measured in the lab). */
+    /**
+     * The server's time from a tick's start to its view on the network (0 in the bench, measured in the lab).
+     */
     double serverTickMs = 0.0;
     /**
      * Datagrams a second on the server's link besides the views (acks, keepalives): down to the client, and all the
@@ -79,18 +87,26 @@ namespace scfa::netmodel
      * carries the traffic to every other player): the chain moves that much faster between two copies.
      */
     double share = 0.0;
-    /** Datagrams may pass each other (netem delays each on its own); the bench's wire keeps their order. */
+    /**
+     * Datagrams may pass each other (netem delays each on its own); the bench's wire keeps their order.
+     */
     bool reorder = false;
-    /** The link is a libjuice ICE connection that checks consent (RFC 7675): the lab's native ICE, not the bench. */
+    /**
+     * The link is a libjuice ICE connection that checks consent (RFC 7675): the lab's native ICE, not the bench.
+     */
     bool consent = false;
-    /** With libjuice's consent_from_requests (net_NativeNetConsent 1): the peer's own checks renew consent too. */
+    /**
+     * With libjuice's consent_from_requests (net_NativeNetConsent 1): the peer's own checks renew consent too.
+     */
     bool consentRequests = false;
     /**
      * Our netlink's echo watchdog (Link.cpp, as FAF's Java adapter): the offerer of each link drops it after 10 s
      * without an echo answer; the lab's native ICE. With `aliveData` any datagram from the peer counts.
      */
     bool echo = false;
-    /** net_NativeNetAlive 1: any datagram from the peer keeps the link alive for the echo watchdog. */
+    /**
+     * net_NativeNetAlive 1: any datagram from the peer keeps the link alive for the echo watchdog.
+     */
     bool aliveData = false;
     /**
      * Native ICE with the beat round: the acknowledgements ride in the beats' ordered stream (Server::streamAcks).
@@ -117,15 +133,25 @@ namespace scfa::netmodel
      * crossed of max(0, L/h + sigma_h t), t from netem's table.
      */
     [[nodiscard]] Dist OneWayDist() const;
-    /** The quickest one-way delay that still happens (the 0.5 % quantile): what a buffer measures lateness from. */
+    /**
+     * The quickest one-way delay that still happens (the 0.5 % quantile): what a buffer measures lateness from.
+     */
     [[nodiscard]] double Quickest() const;
-    /** Gilbert-Elliott (the bench's Wire::Lost): to good a = 1/b, to bad c = p a / (1 - p), lambda = 1 - a - c. */
+    /**
+     * Gilbert-Elliott (the bench's Wire::Lost): to good a = 1/b, to bad c = p a / (1 - p), lambda = 1 - a - c.
+     */
     [[nodiscard]] double Lambda() const;
-    /** pi(dn) = p + (1 - p) lambda^dn: a datagram dn datagrams after a lost one is lost too. */
+    /**
+     * pi(dn) = p + (1 - p) lambda^dn: a datagram dn datagrams after a lost one is lost too.
+     */
     [[nodiscard]] double LossAfterLoss(double dn) const;
-    /** P(n datagrams in a row all get through): (1 - p) (1 - c)^(n - 1), (1 - p)^n when losses are independent. */
+    /**
+     * P(n datagrams in a row all get through): (1 - p) (1 - c)^(n - 1), (1 - p)^n when losses are independent.
+     */
     [[nodiscard]] double NoneLost(double n) const;
-    /** The one-way delay's range: L +- J, uniform. */
+    /**
+     * The one-way delay's range: L +- J, uniform.
+     */
     [[nodiscard]] std::pair<double, double> OneWay() const;
     [[nodiscard]] double RoundTrip() const
     {
@@ -202,7 +228,9 @@ namespace scfa::netmodel
     std::uint32_t repeats = 0;
     double gap = 0.0;
 
-    /** Repeats that leave before `t` ms (at g, 3g, 7g, ...). */
+    /**
+     * Repeats that leave before `t` ms (at g, 3g, 7g, ...).
+     */
     [[nodiscard]] std::size_t AtBefore(double t) const;
   };
 
@@ -226,7 +254,9 @@ namespace scfa::netmodel
     double view = 0.0;
     double spread = 0.0;
     double ackDelay = 0.0;
-    /** The channels' least resend timeout (ChannelConfig::minRtoUs): the floor of the simulated timeout. */
+    /**
+     * The channels' least resend timeout (ChannelConfig::minRtoUs): the floor of the simulated timeout.
+     */
     double minRto = 0.0;
     bool interp = false;
     bool adaptive = false;
@@ -234,7 +264,9 @@ namespace scfa::netmodel
     std::int32_t max = 0;
     std::int32_t synth = 0;
     double apm = 0.0;
-    /** Datagrams a second from the server to this client when known (the lab's server log); else 10 n + extra. */
+    /**
+     * Datagrams a second from the server to this client when known (the lab's server log); else 10 n + extra.
+     */
     std::optional<double> downRate;
     /**
      * The channel's reliable repeats (ChannelConfig::reliableRepeats; native ICE: net_GameChannelRepeats) and the first
@@ -325,7 +357,9 @@ namespace scfa::netmodel
     std::optional<std::array<LineLoss, 4>> lines;
   };
 
-  /** Native ICE: the game's messages on the net channel, written by the connection below it. */
+  /**
+   * Native ICE: the game's messages on the net channel, written by the connection below it.
+   */
   struct GameChannel
   {
     Channel channel;
@@ -355,7 +389,9 @@ namespace scfa::netmodel
   // --- Lockstep: pacing, stalls, the order delay
   // ----------------------------------------------------------------------
 
-  /** Frozen ms and pauses of 150 ms or more: of a run, or (as LagStall) a minute and ten minutes. */
+  /**
+   * Frozen ms and pauses of 150 ms or more: of a run, or (as LagStall) a minute and ten minutes.
+   */
   struct Stall
   {
     double ms = 0.0;
@@ -369,7 +405,9 @@ namespace scfa::netmodel
     double pauses = 0.0;
   };
 
-  /** The order on screen at one lag. */
+  /**
+   * The order on screen at one lag.
+   */
   struct LagOrder
   {
     double lag = 0.0;
@@ -388,7 +426,9 @@ namespace scfa::netmodel
   struct AheadStall
   {
     Stall stall;
-    /** Order delays sampled every 25 ms of the run. */
+    /**
+     * Order delays sampled every 25 ms of the run.
+     */
     std::vector<double> orders;
   };
 
@@ -412,10 +452,14 @@ namespace scfa::netmodel
    */
   [[nodiscard]] Stall PaceFixed(const std::vector<double>& delays, double lag);
 
-  /** The shortest lag with at most 60 ms frozen a minute and one pause in ten. */
+  /**
+   * The shortest lag with at most 60 ms frozen a minute and one pause in ten.
+   */
   [[nodiscard]] std::optional<double> LagNeeded(const std::vector<LagStall>& byLag);
 
-  /** A one-off event in a run: no connection for `outageMs`, or a large order of `burstBytes`. */
+  /**
+   * A one-off event in a run: no connection for `outageMs`, or a large order of `burstBytes`.
+   */
   struct Event
   {
     double outageMs = 0.0;
@@ -429,11 +473,17 @@ namespace scfa::netmodel
     double hold = 0.0;
     double p50 = 0.0;
     double p99 = 0.0;
-    /** (stall ms/min, pauses per 10 min): the first-order formula 600 E[(Dmax - lag)+], 6000 P(Dmax > lag + 150). */
+    /**
+     * (stall ms/min, pauses per 10 min): the first-order formula 600 E[(Dmax - lag)+], 6000 P(Dmax > lag + 150).
+     */
     std::vector<LagStall> byLag;
-    /** The same through the pacing recursion on delays drawn from the model. */
+    /**
+     * The same through the pacing recursion on delays drawn from the model.
+     */
     std::vector<LagStall> byLagPaced;
-    /** `PaceAhead`: (stall ms/min, pauses per 10 min), and the order on screen p50, p99 in ms. */
+    /**
+     * `PaceAhead`: (stall ms/min, pauses per 10 min), and the order on screen p50, p99 in ms.
+     */
     std::vector<LagStall> byLagAhead;
     std::vector<LagOrder> orderByLag;
     std::optional<double> lagNeeded;
@@ -442,7 +492,9 @@ namespace scfa::netmodel
     double datagramsPerS = 0.0;
     std::optional<double> stallEventMs;
     std::vector<double> deliveryQ;
-    /** Frozen a minute by connections libjuice drops (a part of every byLag figure). */
+    /**
+     * Frozen a minute by connections libjuice drops (a part of every byLag figure).
+     */
     double consentMs = 0.0;
     /**
      * Share of beats on one wire in the delay bands [80, 200), [200, 420), [420, 900), 900+: simulated, and from F_A.
@@ -463,7 +515,9 @@ namespace scfa::netmodel
     const std::optional<Event>& event
   );
 
-  /** What one drop of an ICE connection freezes, by libjuice's consent check and by our echo watchdog. */
+  /**
+   * What one drop of an ICE connection freezes, by libjuice's consent check and by our echo watchdog.
+   */
   inline constexpr double kConsentReconnectMs = 6200.0;
   inline constexpr double kEchoReconnectMs = 1400.0;
 
@@ -496,7 +550,9 @@ namespace scfa::netmodel
 
   // --- Client-server ------------------------------------------------------------------------------------------------
 
-  /** What the client's own display code made of the model's views. */
+  /**
+   * What the client's own display code made of the model's views.
+   */
   struct DisplayFigures
   {
     double stallPerMin = 0.0;
@@ -509,7 +565,9 @@ namespace scfa::netmodel
   {
     double viewP50 = 0.0;
     double viewP99 = 0.0;
-    /** The display's mean depth in beats, and P(depth = k) for k = 0..=10. */
+    /**
+     * The display's mean depth in beats, and P(depth = k) for k = 0..=10.
+     */
     double depth = 0.0;
     std::vector<double> depthP;
     double latenessQ50 = 0.0;
@@ -572,7 +630,9 @@ namespace scfa::netmodel
     std::uint64_t seed
   );
 
-  /** What the command line sets for the whole run. */
+  /**
+   * What the command line sets for the whole run.
+   */
   struct Switches
   {
     /**
@@ -585,7 +645,9 @@ namespace scfa::netmodel
      * passed since it left, with no count rule, no timeout and nothing raised (the formulas' assumption).
      */
     bool simpleLossRules = false;
-    /** The display bench, when given (`--display <scfa_netbench>`). */
+    /**
+     * The display bench, when given (`--display <scfa_netbench>`).
+     */
     std::optional<std::string> displayBench;
   };
   extern Switches gSwitches;

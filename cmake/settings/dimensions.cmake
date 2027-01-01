@@ -10,4 +10,4 @@ scfa_dimension(COMPILER
   CLANG    # LLVM's clang
   NDK)     # the one that Android's NDK brings
 # What a build is for: cmake/settings/modes.cmake
-scfa_dimension(MODE RELEASE PLAY PERF TEST PLAIN DEV DEBUG RECORD COVERAGE MEMORY RACES)
+scfa_dimension(MODE RELEASE SHIPPED PLAY PERF TEST PLAIN DEV DEBUG RECORD COVERAGE MEMORY RACES)

@@ -20,12 +20,18 @@ namespace scfa::gates::license
   inline constexpr std::string_view kLine =
     "// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later";
 
-  /** Whether the file is a C or C++ file of the project's own, by its path from the root. */
+  /**
+   * Whether the file is a C or C++ file of the project's own, by its path from the root.
+   */
   [[nodiscard]] bool Covers(std::string_view path);
 
-  /** Whether the line is among the text's first ones, whatever its line ends are. */
+  /**
+   * Whether the line is among the text's first ones, whatever its line ends are.
+   */
   [[nodiscard]] bool HasLine(std::string_view text);
 
-  /** The files without the line: all that git tracks below <root>, or <file> alone when it is not "". */
+  /**
+   * The files without the line: all that git tracks below <root>, or <file> alone when it is not "".
+   */
   [[nodiscard]] source::Finds Check(System& system, const std::string& root, const std::string& file);
 } // namespace scfa::gates::license

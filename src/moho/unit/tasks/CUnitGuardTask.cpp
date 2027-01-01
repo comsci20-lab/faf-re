@@ -55,8 +55,10 @@ namespace moho
 
 namespace
 {
-  // Added in our engine implementation (instant assist): the builder is in build range of a target that stays where
-  // it is, one that can't move and rides nothing (an external factory follows its carrier).
+  /**
+   * Added in our engine implementation (instant assist): the builder is in build range of a target that stays where
+   * it is, one that can't move and rides nothing (an external factory follows its carrier).
+   */
   [[nodiscard]] bool InstantAssistInRange(
     const moho::Unit& builder,
     const moho::Unit& target,

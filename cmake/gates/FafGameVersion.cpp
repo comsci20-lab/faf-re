@@ -13,7 +13,9 @@ namespace scfa::gates::faf_version
 {
   namespace
   {
-    /** The number that <pattern> takes from the first line it fits, nothing when it fits none. */
+    /**
+     * The number that <pattern> takes from the first line it fits, nothing when it fits none.
+     */
     std::optional<int> NumberIn(
       std::string_view text,
       const std::string& pattern

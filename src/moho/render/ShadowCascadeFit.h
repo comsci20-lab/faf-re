@@ -20,9 +20,13 @@ namespace moho
    */
   struct ShadowCascadeLookup
   {
-    /** The whole-view coordinates the tile answers for: min u, min v, max u, max v. */
+    /**
+     * The whole-view coordinates the tile answers for: min u, min v, max u, max v.
+     */
     float box[4];
-    /** Into the atlas: atlas u = u * map[0] + map[2], atlas v = v * map[1] + map[3]. */
+    /**
+     * Into the atlas: atlas u = u * map[0] + map[2], atlas v = v * map[1] + map[3].
+     */
     float map[4];
   };
 
@@ -73,7 +77,9 @@ namespace moho
     static constexpr float kReach = 3.25f;
     static constexpr int kMost = 3;
 
-    /** World to light space: x = dot(axisX, position) + axisX[3], y the same way. */
+    /**
+     * World to light space: x = dot(axisX, position) + axisX[3], y the same way.
+     */
     float axisX[4]{};
     float axisY[4]{};
     ShadowStableBox boxes[kMost]{};
@@ -98,7 +104,9 @@ namespace moho
       }
     }
 
-    /** Whether one finer tile holds all of the shadow of a sphere; never for a sphere that isn't a number. */
+    /**
+     * Whether one finer tile holds all of the shadow of a sphere; never for a sphere that isn't a number.
+     */
     [[nodiscard]] bool Holds(
       const float x,
       const float y,

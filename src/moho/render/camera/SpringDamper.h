@@ -7,11 +7,13 @@
 
 namespace moho
 {
-  // Advances a 1D critically damped oscillator toward `target` over `dt` seconds
-  // using the closed-form solution of x'' + 2*omega*x' + omega^2*(x - target) = 0,
-  // with omega = 2*ln(2) / halfLife (remaining error at t = halfLife is ~0.597 from rest).
-  // Non-positive or non-finite `dt` and non-finite `halfLife` are no-ops;
-  // non-positive `halfLife` snaps directly to `target`.
+  /**
+   * Advances a 1D critically damped oscillator toward `target` over `dt` seconds
+   * using the closed-form solution of x'' + 2*omega*x' + omega^2*(x - target) = 0,
+   * with omega = 2*ln(2) / halfLife (remaining error at t = halfLife is ~0.597 from rest).
+   * Non-positive or non-finite `dt` and non-finite `halfLife` are no-ops;
+   * non-positive `halfLife` snaps directly to `target`.
+   */
   inline void StepCriticallyDampedSpring(
     float& position,
     float& velocity,

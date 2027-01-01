@@ -110,9 +110,11 @@ namespace scripted_input
     EXPECT_EQ(edges[1].button.y, 20.0f);
   }
 
-  // SDL retargets a release from a device that no longer holds the button to another source
-  // holding it, so neither the rejected explicit release nor cleanup may consume a second
-  // device's held LEFT while reporting the script release as failed.
+  /**
+   * SDL retargets a release from a device that no longer holds the button to another source
+   * holding it, so neither the rejected explicit release nor cleanup may consume a second
+   * device's held LEFT while reporting the script release as failed.
+   */
   TEST_F(
     TestInputScriptTests,
     RejectedScriptReleaseLeavesSecondDeviceLeftButtonHeld

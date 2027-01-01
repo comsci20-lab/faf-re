@@ -35,22 +35,32 @@ namespace scfa::replays
       std::string body;
     };
 
-    /** @param tokens The file with the keys of the account, which SignIn writes and an answer may renew. */
+    /**
+     * @param tokens The file with the keys of the account, which SignIn writes and an answer may renew.
+     */
     explicit Api(fs::path tokens, double pauseSeconds = 1);
     virtual ~Api() = default;
 
-    /** Prints a link and a code, and waits until somebody confirmed that code in a browser. */
+    /**
+     * Prints a link and a code, and waits until somebody confirmed that code in a browser.
+     */
     void SignIn();
-    /** What the API has at <what>, such as game. Failure when it refuses. */
+    /**
+     * What the API has at <what>, such as game. Failure when it refuses.
+     */
     [[nodiscard]] JsonNode Get(const std::string& what, const Fields& query);
     [[nodiscard]] long long Requests() const;
 
   protected:
-    /** Sends <request>. Failure when the connection broke. */
+    /**
+     * Sends <request>. Failure when the connection broke.
+     */
     virtual Answer Send(const Request& request);
 
   private:
-    /** Asks the server of the sign-in. An answer that is no JSON stands in `error`. */
+    /**
+     * Asks the server of the sign-in. An answer that is no JSON stands in `error`.
+     */
     std::pair<int, JsonNode> Post(const std::string& path, const Fields& form);
     void Refresh();
     void Keep(JsonNode tokens) const;

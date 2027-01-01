@@ -17,7 +17,9 @@ namespace platform::posix
   class KeptSignalHandlers
   {
   public:
-    /** Notes what is set now. Call it before the library runs. */
+    /**
+     * Notes what is set now. Call it before the library runs.
+     */
     void Read()
     {
       for (std::size_t index = 0; index < kSignals.size(); ++index) {
@@ -25,7 +27,9 @@ namespace platform::posix
       }
     }
 
-    /** Puts back each signal whose handler is code of the library that holds `address`. Returns how many. */
+    /**
+     * Puts back each signal whose handler is code of the library that holds `address`. Returns how many.
+     */
     int TakeBackFrom(
       const void* const address
     ) const
@@ -51,7 +55,9 @@ namespace platform::posix
     }
 
   private:
-    // Those LLVM takes and every system here has.
+    /**
+     * Those LLVM takes and every system here has.
+     */
     static constexpr std::array kSignals{
       SIGHUP,
       SIGINT,

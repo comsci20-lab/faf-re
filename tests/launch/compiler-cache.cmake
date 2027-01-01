@@ -27,12 +27,15 @@ foreach(checkout first second)
     "set(SCFA_PGO_PROFILE_USED \"\")\nset(SCFA_PGO_NAMES_USED names.txt)\n"
     "file(TOUCH \"\${CMAKE_BINARY_DIR}/names.txt\")\n"
     "include(\"${SOURCE}/cmake/ScfaCompilerCache.cmake\")\nadd_library(one OBJECT src/one.cpp)\n"
-    "target_include_directories(one PRIVATE src)\ntarget_compile_options(one PRIVATE \${OPTIONS})\n")
+    "target_include_directories(one PRIVATE src)\ntarget_compile_options(one PRIVATE \${OPTIONS})\n"
+    # As cmake/ScfaPrecompiledHeaders.cmake gives the engine its own.
+    "if(HEADER)\n  target_precompile_headers(one PRIVATE <one.h>)\n"
+    "  set_property(TARGET one PROPERTY DISABLE_PRECOMPILE_HEADERS OFF)\nendif()\n")
   file(WRITE "${WORK}/${checkout}/src/one.cpp" "#include \"one.h\"\nnamespace\n{\n  int Hidden(int number)\n  {\n"
-    "    return number * kFactor;\n  }\n} // namespace\nint One(int number)\n{\n  return Hidden(number) + SCFA_ADDED;\n}\n")
+    "    return Times(number);\n  }\n} // namespace\nint One(int number)\n{\n  return Hidden(number) + SCFA_ADDED;\n}\n")
   # On Windows file(WRITE) ends each line with two letters, and a case below changes only that.
   file(CONFIGURE OUTPUT "${WORK}/${checkout}/src/one.h" NEWLINE_STYLE UNIX
-    CONTENT "#ifndef SCFA_ADDED\n#define SCFA_ADDED 0\n#endif\nconstexpr int kFactor = 3;\n")
+    CONTENT "#pragma once\n#ifndef SCFA_ADDED\n#define SCFA_ADDED 0\n#endif\nconstexpr int kFactor = 3;\ninline int Times(int number)\n{\n  return number * kFactor;\n}\n")
 endforeach()
 
 # Runs a program, which has to succeed, and sets <out> to what it prints.
@@ -43,6 +46,8 @@ function(run out)
   endif()
   set(${out} "${text}" PARENT_SCOPE)
 endfunction()
+
+set(HEADER OFF)
 
 # Compiles the source of <checkout> anew with the options behind it. Its object has to come from the cache when <wanted>
 # is hit, and from the compiler when that is miss. Sets OBJECT to the digest of the object.
@@ -55,7 +60,7 @@ function(compile what checkout wanted)
     set(toolchain "-DCMAKE_CXX_COMPILER=${THE_CMAKE_CXX_COMPILER}")
   endif()
   run(text "${CMAKE_COMMAND}" -G Ninja "-DCMAKE_MAKE_PROGRAM=${THE_CMAKE_MAKE_PROGRAM}" ${toolchain}
-    -DCMAKE_BUILD_TYPE=Release -DSCFA_COMPILER_CACHE=ON "-DOPTIONS=${ARGN}" -S "${WORK}/${checkout}" -B "${build}")
+    -DCMAKE_BUILD_TYPE=Release -DSCFA_COMPILER_CACHE=ON "-DHEADER=${HEADER}" "-DOPTIONS=${ARGN}" -S "${WORK}/${checkout}" -B "${build}")
   if(NOT text MATCHES "Compiler cache: ([^\n]+ccache[^\n]*)")
     string(REGEX MATCH "No compiler cache[^\n]*" why "${text}")
     if(DEFINED ENV{SCFA_CCACHE_NEEDED})
@@ -157,7 +162,13 @@ elseif(NOT driver MATCHES "^clang[+][+]$")
 endif()
 file(WRITE "${WORK}/clang/${driver}.cfg" "${inline}\n")
 compile("a configuration file that comes" first miss ${folder})
-expect("its option is in the object" NOT OBJECT STREQUAL compiled)
+# The toolchain file of macOS tells clang to read none (--no-default-config).
+file(STRINGS "${WORK}/first/build/one/CMakeFiles/rules.ninja" none REGEX " --no-default-config ")
+if(none)
+  expect("clang reads none here, so its object is the one without the file" OBJECT STREQUAL compiled)
+else()
+  expect("its option is in the object" NOT OBJECT STREQUAL compiled)
+endif()
 compile("the same file once more" first hit ${folder})
 file(WRITE "${WORK}/clang/${driver}.cfg" "${inline} -fwrapv\n")
 compile("one that changes" first miss ${folder})
@@ -209,6 +220,38 @@ file(READ "${WORK}/first/src/one.cpp" source)
 file(WRITE "${WORK}/first/src/one.cpp" "#if !__has_include(\"${long}/${long}/asked.h\")\n#error \"not found\"\n#endif\n${source}")
 compile("a file with a long path that a source asks for" first miss)
 compile("the long path once more" first hit)
+
+# A precompiled header: only ScfaCompile.h proves what is in one.
+if(CMAKE_HOST_WIN32)
+  file(WRITE "${WORK}/first/src/one.cpp" "${source}")
+  set(HEADER ON)
+  set(precompiled "${WORK}/first/build/one/CMakeFiles/one.dir/cmake_pch.cxx.pch")
+  compile("with a precompiled header" first miss)
+  set(compiled "${OBJECT}")
+  expect("the header was made, and its text noted" EXISTS "${precompiled}" AND EXISTS "${precompiled}.text")
+  compile("with it once more" first hit)
+  expect("its object is the compiled one" OBJECT STREQUAL compiled)
+  file(REMOVE "${precompiled}")
+  compile("the header made again" first hit)
+  expect("its object is the first one" OBJECT STREQUAL compiled)
+  compile("the header of another checkout" second hit)
+  expect("its object is the one of the first" OBJECT STREQUAL compiled)
+  # clang names the files of the header from the drive on, and a debugger would open those of the first checkout.
+  foreach(checkout first second)
+    file(REMOVE_RECURSE "${WORK}/cache") # each compiles it itself
+    compile("for a debugger, in the ${checkout} checkout" ${checkout} miss /Z7)
+    set(${checkout} "${OBJECT}")
+    file(STRINGS "${WORK}/${checkout}/build/one/${one}" names REGEX "one[.]h")
+    expect("the object names the header" names MATCHES "one[.]h")
+    expect("and no folder" NOT names MATCHES "${checkout}.src")
+  endforeach()
+  expect("both have the same object" first STREQUAL second)
+  file(WRITE "${WORK}/first/src/one.h" "${changed}")
+  compile("a header of another text" first miss)
+  expect("its object is another one" NOT OBJECT STREQUAL compiled)
+  file(WRITE "${precompiled}.text" "")
+  compile("a header that nobody noted" first nothing)
+endif()
 
 file(REMOVE_RECURSE "${WORK}")
 if(WRONG)

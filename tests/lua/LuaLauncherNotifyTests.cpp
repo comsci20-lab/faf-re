@@ -80,8 +80,10 @@ namespace
     )");
   }
 
-  // An account's notices: a lobby that retries keeps them and goes on reading chat, another account starts without
-  // them; those of no account (updates) and those from before the first sign-in stay.
+  /**
+   * An account's notices: a lobby that retries keeps them and goes on reading chat, another account starts without
+   * them; those of no account (updates) and those from before the first sign-in stay.
+   */
   TEST_F(
     LuaLauncherNotify,
     AnotherAccountStartsWithoutThePreviousNoticesAndALobbyRetryKeepsThem
@@ -115,7 +117,9 @@ namespace
     )");
   }
 
-  // The bell counts only the unseen notices an account switch keeps: an update seen before stays seen.
+  /**
+   * The bell counts only the unseen notices an account switch keeps: an update seen before stays seen.
+   */
   TEST_F(
     LuaLauncherNotify,
     AnAccountSwitchCountsOnlyTheUnseenNoticesItKeeps
@@ -228,7 +232,9 @@ namespace
     EXPECT_EQ(Num("return table.getn(notifier.notices)"), 0.0);
   }
 
-  // match_found and game_launch between two looks: the state is idle again, the count tells.
+  /**
+   * match_found and game_launch between two looks: the state is idle again, the count tells.
+   */
   TEST_F(
     LuaLauncherNotify,
     AMatchWhoseGameStartedBeforeTheNextLookStillAlerts
@@ -239,7 +245,9 @@ namespace
     EXPECT_EQ(Num("return table.getn(notifier.notices)"), 1.0);
   }
 
-  // A launcher made again after a game sees the count of the matches before it: no alert for those.
+  /**
+   * A launcher made again after a game sees the count of the matches before it: no alert for those.
+   */
   TEST_F(
     LuaLauncherNotify,
     ANewLauncherDoesNotAlertForEarlierMatches

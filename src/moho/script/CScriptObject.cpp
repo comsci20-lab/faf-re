@@ -27,6 +27,7 @@
 #include "moho/sim/SimThreadRole.h"
 #include "moho/entity/Prop.h"
 #include "moho/unit/core/Unit.h"
+#include "moho/unit/UnitTickStamps.h"
 #include "scfa/core/reflection/Reflection.h"
 
 using namespace moho;
@@ -99,7 +100,9 @@ namespace
     return static_cast<bool>(value);
   }
 
-  /** A weak link that no longer resolves becomes Lua `nil` -- never an unbound `LuaObject`. */
+  /**
+   * A weak link that no longer resolves becomes Lua `nil` -- never an unbound `LuaObject`.
+   */
   [[nodiscard]] LuaPlus::LuaObject MakeNilLuaObject(
     const LuaPlus::LuaObject& stateOwner
   )
@@ -597,7 +600,9 @@ void CScriptObject::LogScriptWarning(
   }
 }
 
-/** See the declaration. */
+/**
+ * See the declaration.
+ */
 bool CScriptObject::RunScriptBool(
   const char* const name,
   const LuaPlus::LuaObject& arg
@@ -729,7 +734,7 @@ int CScriptObject::TaskTick()
   LuaPlus::LuaObject taskTickCallback;
   FindScript(&taskTickCallback, "TaskTick");
   if (!taskTickCallback) {
-    return 0;
+    return -1; // the task ends: 0 would run it again at once, without end
   }
 
   LuaPlus::LuaFunction<int> taskTick{taskTickCallback};
@@ -2453,6 +2458,21 @@ namespace moho
   const LuaFastEnumNamesLink gLuaFastEnumNamesLink;
 } // namespace moho
 
+namespace
+{
+  /**
+   * Every engine call from a script gets its units, props, weapons, navigators and attackers here, so one call covers
+   * them (sim_UnitTicksAhead). What has a lookup of its own (economy events, categories, sounds) changes no such tick.
+   */
+  [[nodiscard]] moho::CScriptObject** HandedToScript(
+    moho::CScriptObject** const slot
+  ) noexcept
+  {
+    moho::UNIT_NoteScriptObject(slot);
+    return slot;
+  }
+} // namespace
+
 moho::CScriptObject** moho::SCR_ScriptObjectSlot(
   const LuaPlus::LuaObject& object
 )
@@ -2480,7 +2500,7 @@ moho::CScriptObject** moho::SCR_ScriptObjectSlot(
         return nullptr;
       }
       const scfa::RRef upcast = scfa::REF_UpcastPtr(userDataRef, CScriptObject::GetPointerType());
-      return static_cast<CScriptObject**>(upcast.mObj);
+      return HandedToScript(static_cast<CScriptObject**>(upcast.mObj));
     }
     if (payloadValue->tt != LUA_TLIGHTUSERDATA && payloadValue->tt != LUA_TUSERDATA) {
       return nullptr;
@@ -2502,5 +2522,5 @@ moho::CScriptObject** moho::SCR_ScriptObjectSlot(
   }
 
   const scfa::RRef upcast = scfa::REF_UpcastPtr(userDataRef, CScriptObject::GetPointerType());
-  return static_cast<CScriptObject**>(upcast.mObj);
+  return HandedToScript(static_cast<CScriptObject**>(upcast.mObj));
 }

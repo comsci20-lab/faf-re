@@ -1,7 +1,8 @@
 -- Report a bug, over the launcher: what went wrong in the player's words, and by itself the logs, the last crash
 -- reports with their dumps and the system (FafLibrary_SendBugReport, src/moho/app/BugReport.h), to this engine's
 -- developers. No account is needed. A report that can't be sent stays as a file the player can pass on by hand.
--- After a crash the next start offers one (OfferCrash). What was typed stays when the dialog closes unsent.
+-- After a crash the next start offers one (OfferCrash), or sends it with the way back into a match that still runs
+-- (returnmatch.lua). What was typed stays when the dialog closes unsent.
 
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
@@ -22,7 +23,7 @@ local draft = { what = '', contact = '' }
 local sending = false -- the report on its way, {id=, crash=}: it goes on when the dialog closes
 
 -- Notes that this crash was asked about, on the disk at once: the next run may crash too.
-local function MarkOffered(crash)
+function MarkOffered(crash)
     Prefs.SetToCurrentProfile('scfa_bug_crash_offered', crash)
     if rawget(_G, 'SavePreferences') then
         SavePreferences()
@@ -101,7 +102,8 @@ local function Follow(job)
                 result, detail = Result(job)
             end
             local launcher = result and import('/scfa/modules/lua/ui/launcher/launcher.lua').Current()
-            if launcher and launcher.notify then
+            -- A match that loads meanwhile takes the launcher off the screen: the log alone says how it went then.
+            if launcher and launcher.notify and not IsDestroyed(launcher.root) then
                 if result == 'failed' then
                     launcher.notify:Add('crash', T('The bug report wasn\'t sent'), T('Click to try again.'), function()
                         Open(launcher)
@@ -341,13 +343,41 @@ function Open(launcher)
     return view
 end
 
---- After a crash, once for each: a notice that opens the report. The call also starts keeping this run's log.
-function OfferCrash(launcher)
+--- The crash of the last run that nobody was asked about yet (FafLibrary_BugReportInfo), or nil. The call also starts
+--- keeping this run's log.
+function CrashToOffer()
     if not Available() then
-        return false
+        return nil
     end
     local info = FafLibrary_BugReportInfo()
     if not info.offer or Prefs.GetFromCurrentProfile('scfa_bug_crash_offered') == info.crash then
+        return nil
+    end
+    return info
+end
+
+--- Sends the report of that crash as it is, without the dialog; a notice says how it went.
+function SendCrash(launcher, info)
+    if sending then
+        return false
+    end
+    local status = launcher.lastStatus or {}
+    local id, why = FafLibrary_SendBugReport({ what = '', contact = '',
+        player = status.signIn == 'signedin' and status.login or '', attach = true })
+    if not id then
+        LOG('LAUNCHER: bug report: not sent: ' .. tostring(why))
+        return false
+    end
+    LOG('LAUNCHER: bug report: sending the crash of the match')
+    sending = { id = id, crash = info.crash }
+    Follow(sending)
+    return true
+end
+
+--- After a crash, once for each: a notice that opens the report.
+function OfferCrash(launcher)
+    local info = CrashToOffer()
+    if not info then
         return false
     end
     MarkOffered(info.crash)

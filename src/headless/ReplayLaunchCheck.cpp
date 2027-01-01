@@ -23,6 +23,7 @@
 #include "moho/net/LaunchInfoBuilder.h"
 #include "moho/sim/SSTICommandSource.h"
 #include "moho/sim/WldSessionInfo.h"
+#include "platform/NumberText.h"
 
 // Added in our engine implementation, server mode: see ReplayLaunchCheck.h.
 
@@ -94,7 +95,9 @@ namespace scfa::headless
       return value.IsNil() ? "nil" : "<other>";
     }
 
-    /** As `Canonical`, but in the tables' own iteration order (what the serialiser writes). */
+    /**
+     * As `Canonical`, but in the tables' own iteration order (what the serialiser writes).
+     */
     [[nodiscard]] std::string Ordered(
       const LuaPlus::LuaObject& value,
       const int depth = 0
@@ -122,7 +125,9 @@ namespace scfa::headless
       fa::string name;
     };
 
-    /** The lobby's game config and participants, read back from a recorded launch. */
+    /**
+     * The lobby's game config and participants, read back from a recorded launch.
+     */
     struct SRebuiltConfig
     {
       LuaPlus::LuaObject dat;
@@ -183,7 +188,7 @@ namespace scfa::headless
         }
         if (option["Human"].GetBoolean()) {
           const char* const ownerText = option["OwnerID"].GetString();
-          const std::int32_t owner = std::atoi(ownerText != nullptr ? ownerText : "");
+          const std::int32_t owner = platform::ReadInt(ownerText != nullptr ? ownerText : "");
           for (const std::uint32_t source : Sources(recorded.mArmyLaunchInfo[army].mUnitSources)) {
             sourceOwner.emplace(source, owner);
           }

@@ -53,8 +53,10 @@ namespace
       (previous < kThreeQuarterProgress && current >= kThreeQuarterProgress);
   }
 
-  // 1.0 / (BuildTime / buildRate) * consumed * 0.1, unguarded (the caller only
-  // skips this when ResourceConsumed == 0).
+  /**
+   * 1.0 / (BuildTime / buildRate) * consumed * 0.1, unguarded (the caller only
+   * skips this when ResourceConsumed == 0).
+   */
   [[nodiscard]] float ComputeBuildProgressDelta(
     const moho::RUnitBlueprint* const blueprint,
     const moho::UnitAttributes& builderAttributes,

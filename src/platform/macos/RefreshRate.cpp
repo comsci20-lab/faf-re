@@ -13,7 +13,9 @@ extern "C" id NSApp; // AppKit's NSApplication.h
 
 namespace
 {
-  // Cut to whole numbers, as SDL does.
+  /**
+   * Cut to whole numbers, as SDL does.
+   */
   [[nodiscard]] platform::window::mac::Place PlaceOfDisplay(
     const unsigned int display
   )

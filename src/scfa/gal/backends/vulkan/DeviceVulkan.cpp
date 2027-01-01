@@ -18,6 +18,7 @@
 #include <string>
 #include <thread>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #if SCFA_PLATFORM_WINDOWS
@@ -86,11 +87,15 @@ namespace scfa::gal
       const char* value;
     };
 
-    // Android's queue takes a picture only when the card is done with the one before it, so a slow card holds the frame
-    // thread in the present, before a frame slot runs out.
+    /**
+     * Android's queue takes a picture only when the card is done with the one before it, so a slow card holds the frame
+     * thread in the present, before a frame slot runs out.
+     */
     constexpr bool kPresentWaitsForCard = SCFA_PLATFORM_ANDROID != 0;
 
-    // The Direct3D 10 effect dialect (see DeviceD3D12), plus one naming this backend.
+    /**
+     * The Direct3D 10 effect dialect (see DeviceD3D12), plus one naming this backend.
+     */
     constexpr MacroPair kInjectedMacros[] = {
       {"technique", "technique10"},
       {"VERSION", "DIRECT3D10"},
@@ -115,7 +120,9 @@ namespace scfa::gal
       {"VULKAN", "1"},
     };
 
-    // D3D10's primitive topology per gal token.
+    /**
+     * D3D10's primitive topology per gal token.
+     */
     constexpr VkPrimitiveTopology kTopologyByToken[15] = {
       VK_PRIMITIVE_TOPOLOGY_MAX_ENUM,
       VK_PRIMITIVE_TOPOLOGY_POINT_LIST,
@@ -138,14 +145,18 @@ namespace scfa::gal
     constexpr std::uint32_t kSamplerBindings = effects::kMaxSamplerSlots; // set 0, bindings 64..127
     constexpr std::uint32_t kZeroBinding = 15U;                           // vertex binding of missing inputs
 
-    /** Diagnostics: SCFA_GAL_VULKAN_11=1 has a device with more than Vulkan 1.1 go the way of one without. */
+    /**
+     * Diagnostics: SCFA_GAL_VULKAN_11=1 has a device with more than Vulkan 1.1 go the way of one without.
+     */
     [[nodiscard]] bool OnlyVulkan11()
     {
       static const char* const asked = std::getenv(SCFA_ENV("GAL_VULKAN_11"));
       return asked != nullptr && asked[0] == '1';
     }
 
-    /** The Vulkan version the backend uses `device` with. */
+    /**
+     * The Vulkan version the backend uses `device` with.
+     */
     [[nodiscard]] std::uint32_t DeviceVersion(
       const VkPhysicalDevice device
     )
@@ -155,7 +166,9 @@ namespace scfa::gal
       return OnlyVulkan11() ? std::min(properties.apiVersion, vulkan::kOldestVulkan) : properties.apiVersion;
     }
 
-    /** Whether a device below Vulkan 1.3 has the two things Vulkan11.h has no stand-in for. */
+    /**
+     * Whether a device below Vulkan 1.3 has the two things Vulkan11.h has no stand-in for.
+     */
     [[nodiscard]] bool ServesBefore13(
       const VkPhysicalDevice device
     )
@@ -199,7 +212,9 @@ namespace scfa::gal
       return format == DXGI_FORMAT_R8G8B8A8_UNORM || format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
     }
 
-    /** See DeviceD3D12: plain counts, D3DSTREAMSOURCE_INDEXEDDATA | count, or an instance-data stream. */
+    /**
+     * See DeviceD3D12: plain counts, D3DSTREAMSOURCE_INDEXEDDATA | count, or an instance-data stream.
+     */
     [[nodiscard]] std::uint32_t InstanceCount(
       const std::int32_t token
     ) noexcept
@@ -211,7 +226,9 @@ namespace scfa::gal
       return std::max<std::uint32_t>(bits & 0x3FFFFFFFU, 1U);
     }
 
-    // D3D11/12 enumerators (as the effect description keeps them) -> Vulkan.
+    /**
+     * D3D11/12 enumerators (as the effect description keeps them) -> Vulkan.
+     */
     [[nodiscard]] VkBlendFactor BlendFactor(
       const std::uint8_t blend
     ) noexcept
@@ -367,10 +384,14 @@ namespace scfa::gal
       visit(rasterizer.slopeScaledDepthBias);
     }
 
-    /** A listed pipeline's format: the back buffer's or the depth buffer's, which each device picks for itself. */
+    /**
+     * A listed pipeline's format: the back buffer's or the depth buffer's, which each device picks for itself.
+     */
     constexpr VkFormat kOwnFormat = VK_FORMAT_MAX_ENUM;
 
-    /** The stages of a listed pipeline's entry points. */
+    /**
+     * The stages of a listed pipeline's entry points.
+     */
     constexpr effects::ShaderStage kListStages[4] = {
       effects::ShaderStage::Vertex,
       effects::ShaderStage::Pixel,
@@ -448,8 +469,10 @@ namespace scfa::gal
   {
     const effects::TextureBinding kNoTextureBinding{};
 
-    // A slot's handles are copied only when they changed: each copy is an atomic increment, and a
-    // decal draw keeps all but a few of its effect's textures.
+    /**
+     * A slot's handles are copied only when they changed: each copy is an atomic increment, and a
+     * decal draw keeps all but a few of its effect's textures.
+     */
     void KeepBinding(
       effects::TextureBinding& slot,
       const effects::TextureBinding& binding
@@ -471,6 +494,8 @@ namespace scfa::gal
   {
     std::vector<VkSampler> samplers;
     int samplerAnisotropy = -1; // effects::gTextureAnisotropy the samplers were made for (ren_TextureAnisotropy)
+    int samplerDetail = -1;     // effects::gTextureDetail `samplers` is of (ren_TaaSharp)
+    std::array<std::vector<VkSampler>, effects::kTextureDetails> samplersByDetail;
     std::int32_t viewportParameter = -1;
     float lastViewport[4]{-1.0f, -1.0f, -1.0f, -1.0f};
     std::int32_t shadowCascadeParameter = -1; // scfa_ShadowCascades (ren_ShadowCascades)
@@ -1020,6 +1045,26 @@ namespace scfa::gal
         extensions.push_back(VK_EXT_DEVICE_FAULT_EXTENSION_NAME);
       }
     }
+    // Added in our engine implementation (issue #1413): optional, for the wait for the display (WaitForDisplay).
+    VkPhysicalDevicePresentWaitFeaturesKHR presentWait{};
+    presentWait.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR;
+    VkPhysicalDevicePresentIdFeaturesKHR presentId{};
+    presentId.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR;
+    presentId.pNext = &presentWait;
+    bool waitsForPresents = false;
+    if (hasExtension(VK_KHR_PRESENT_ID_EXTENSION_NAME) && hasExtension(VK_KHR_PRESENT_WAIT_EXTENSION_NAME)) {
+      VkPhysicalDeviceFeatures2 query{};
+      query.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+      query.pNext = &presentId;
+      Vk().vkGetPhysicalDeviceFeatures2(mPhysical, &query);
+      waitsForPresents = presentId.presentId == VK_TRUE && presentWait.presentWait == VK_TRUE;
+      if (waitsForPresents) {
+        presentWait.pNext = features.pNext;
+        features.pNext = &presentId;
+        extensions.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME);
+        extensions.push_back(VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
+      }
+    }
     VkDeviceCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
     info.pNext = &features;
@@ -1047,6 +1092,10 @@ namespace scfa::gal
         : !effects::RayTracingWanted() ? "Vulkan: ray tracing off (ren_RayTracing -1 at device creation)"
                                        : "Vulkan: no inline ray queries; ray tracing off"
     );
+    if (waitsForPresents) {
+      mWaitForPresent =
+        reinterpret_cast<PFN_vkWaitForPresentKHR>(Vk().vkGetDeviceProcAddr(mDevice, "vkWaitForPresentKHR"));
+    }
     if (displayTiming) {
       mPastPresentationTiming = reinterpret_cast<PFN_vkGetPastPresentationTimingGOOGLE>(
         Vk().vkGetDeviceProcAddr(mDevice, "vkGetPastPresentationTimingGOOGLE")
@@ -1227,7 +1276,11 @@ namespace scfa::gal
     cache.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
     cache.initialDataSize = savedPipelines.size();
     cache.pInitialData = savedPipelines.empty() ? nullptr : savedPipelines.data();
-    if (savedPipelines.empty() || Vk().vkCreatePipelineCache(mDevice, &cache, nullptr, &mPipelineCache) != VK_SUCCESS) {
+    const VkResult taken = Vk().vkCreatePipelineCache(mDevice, &cache, nullptr, &mPipelineCache);
+    if (taken == VK_ERROR_OUT_OF_HOST_MEMORY) {
+      mPipelineCacheFile.LeaveFile();
+    }
+    if (taken != VK_SUCCESS) {
       mPipelineCache = VK_NULL_HANDLE;
       cache.initialDataSize = 0U;
       cache.pInitialData = nullptr;
@@ -1457,6 +1510,9 @@ namespace scfa::gal
     }
     swapChain.hasImage = false;
     swapChain.stale = false;
+    swapChain.presented = 0U;
+    mSilentDisplay = {}; // what a surface before it did says nothing of this one
+    swapChain.presentNumber = 0U;
     scfa::Logf(
       "Vulkan: swap chain %ux%u, %u images, %s, %s",
       extent.width,
@@ -1681,7 +1737,8 @@ namespace scfa::gal
   RenderTargetVulkan::Buffer DeviceVulkan::CreateColorTargetImage(
     const VkFormat format,
     const std::uint32_t width,
-    const std::uint32_t height
+    const std::uint32_t height,
+    const VkImageUsageFlags use
   )
   {
     RenderTargetVulkan::Buffer buffer;
@@ -1694,8 +1751,7 @@ namespace scfa::gal
     info.arrayLayers = 1U;
     info.samples = VK_SAMPLE_COUNT_1_BIT;
     info.tiling = VK_IMAGE_TILING_OPTIMAL;
-    info.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-      VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    info.usage = use | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     CheckVk("DeviceVulkan.cpp", __LINE__, Vk().vkCreateImage(mDevice, &info, nullptr, &buffer.image.image));
     VkMemoryRequirements requirements{};
     Vk().vkGetImageMemoryRequirements(mDevice, buffer.image.image, &requirements);
@@ -2381,8 +2437,13 @@ namespace scfa::gal
     Frame& frame = mFrames[mFrameIndex];
     for (std::size_t index = 0U; index < mSwapChains.size(); ++index) {
       SwapChain& swapChain = mSwapChains[index];
-      swapChain.hasImage = false;
       if (swapChain.swapchain == VK_NULL_HANDLE) {
+        swapChain.hasImage = false;
+        continue;
+      }
+      // A Reset that made only another head's swap chain anew: this head draws on into the image it has. One taken
+      // beside it could never be shown or given back, and after a few of them the acquire would wait for ever.
+      if (swapChain.hasImage) {
         continue;
       }
       // A scaled head's swap chain follows the window: made again once it's out of date (only the window's
@@ -2579,10 +2640,11 @@ namespace scfa::gal
   }
 
   void DeviceVulkan::CopyWrittenOnly(
-    VertexBuffer& buffer
+    VertexBuffer& buffer,
+    const bool writtenOnly
   )
   {
-    static_cast<VertexBufferVulkan&>(buffer).Storage().MarkWrittenOnly();
+    static_cast<VertexBufferVulkan&>(buffer).Storage().MarkWrittenOnly(writtenOnly);
   }
 
   void DeviceVulkan::CopyLockedRangeOnly(
@@ -3931,7 +3993,9 @@ namespace scfa::gal
       }
       const bool scaled = DrawsIntoImageOfItsOwn(headIndex);
       const VkExtent2D headExtent = vulkan::HeadExtent(scaled, size, extent);
-      rebuild[headIndex] = swapChain.swapchain == VK_NULL_HANDLE || scaled != swapChain.scaled ||
+      const bool hasTargets = headIndex < mHeadOutputContexts.size() && mHeadOutputContexts[headIndex].surface &&
+        mHeadOutputContexts[headIndex].depthStencil; // a Reset that failed let go of them
+      rebuild[headIndex] = !hasTargets || swapChain.swapchain == VK_NULL_HANDLE || scaled != swapChain.scaled ||
         extent.width != swapChain.extent.width || extent.height != swapChain.extent.height ||
         headExtent.width != swapChain.headWidth || headExtent.height != swapChain.headHeight ||
         SelectPresentModes(swapChain).front() != swapChain.presentMode;
@@ -4198,6 +4262,54 @@ namespace scfa::gal
     );
   }
 
+  void DeviceVulkan::WaitForDisplay()
+  {
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
+    if (mWaitForPresent == nullptr || mSwapChains.empty()) {
+      return;
+    }
+    const SwapChain& swapChain = mSwapChains.front();
+    if (
+      !swapChain.hasImage || swapChain.stale || swapChain.surfaceLost ||
+      swapChain.presentMode != VK_PRESENT_MODE_FIFO_KHR
+    ) {
+      return;
+    }
+    mDisplayWait.Run([&](const int allowed) {
+      // A hidden window or a display that is off is only asked for an image from a while ago, until it takes them
+      // again.
+      const bool silent = mSilentDisplay.Silent();
+      const auto ahead = static_cast<std::uint64_t>(silent ? 2 * kFramesAheadMost : allowed);
+      if (swapChain.presented < ahead) {
+        return true;
+      }
+      if (!silent) {
+        // The display takes no picture that the card has not finished: this part is a wait for the card (gpuWaitMs).
+        const FramePartScope partWait(FramePart::CardWait);
+        const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+        const auto back = static_cast<std::uint32_t>(std::clamp(allowed, 1, static_cast<int>(vulkan::kFramesInFlight)));
+        WaitForSerial(mFrames[(mFrameIndex + vulkan::kFramesInFlight - back) % vulkan::kFramesInFlight].serial);
+        mCardWaited += std::chrono::steady_clock::now() - start;
+      }
+      const FramePartScope partPresent(FramePart::Present);
+      const DisplayWaitScope displayWait;
+      constexpr std::chrono::nanoseconds kLongest = SilentDisplay::kLongestWait;
+      const VkResult result = mWaitForPresent(
+        mDevice,
+        swapChain.swapchain,
+        swapChain.presented + 1U - ahead,
+        silent ? 0U : static_cast<std::uint64_t>(kLongest.count())
+      );
+      const bool shown = result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR;
+      if (shown) {
+        mSilentDisplay.Answered();
+      } else if (result == VK_TIMEOUT && mSilentDisplay.Unanswered()) {
+        scfa::Warnf("Vulkan: the display takes no images; its pace is not followed until it does");
+      }
+      return shown;
+    });
+  }
+
   void DeviceVulkan::Present()
   {
     const std::lock_guard<std::recursive_mutex> lock(mMutex);
@@ -4281,6 +4393,15 @@ namespace scfa::gal
         times.pTimes = &time;
         present.pNext = &times;
       }
+      VkPresentIdKHR counted{};
+      const std::uint64_t number = ++swapChain.presentNumber;
+      if (mWaitForPresent != nullptr) {
+        counted.sType = VK_STRUCTURE_TYPE_PRESENT_ID_KHR;
+        counted.pNext = present.pNext;
+        counted.swapchainCount = 1U;
+        counted.pPresentIds = &number;
+        present.pNext = &counted;
+      }
       const VkResult result = [&] {
         const FramePartScope partPresent(FramePart::Present);
         if constexpr (!kPresentWaitsForCard) {
@@ -4289,6 +4410,7 @@ namespace scfa::gal
         }
         return Vk().vkQueuePresentKHR(mQueue, &present);
       }();
+      swapChain.hasImage = false; // the next frame asks for another one
       if (result == VK_ERROR_DEVICE_LOST) {
         CheckFrame(__LINE__, result, "presenting");
       } else if (swapChain.scaled && (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)) {
@@ -4300,6 +4422,12 @@ namespace scfa::gal
         static int logged = 0;
         if (logged++ < 8) {
           scfa::Warnf("Vulkan: present of head %u: %s", static_cast<unsigned>(index), vulkan::ResultName(result));
+        }
+      }
+      if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR) {
+        swapChain.presented = number;
+        if (index == 0U && swapChain.presentMode == VK_PRESENT_MODE_FIFO_KHR) {
+          mDisplayWait.Shown();
         }
       }
     }
@@ -4315,7 +4443,7 @@ namespace scfa::gal
       const FramePartScope partWait(FramePart::CardWait);
       WaitForSerial(frame.serial);
     }
-    NoteFramePresented(waitStart);
+    NoteFramePresented(waitStart - std::exchange(mCardWaited, {}));
     CollectCompleted();
     CheckFrame(__LINE__, Vk().vkResetCommandPool(mDevice, frame.pool, 0U), "resetting a command pool");
     frame.used = 0U;
@@ -4635,10 +4763,19 @@ namespace scfa::gal
     // descriptor table holding the old ones is rebuilt on the next bind.
     if (state.samplerAnisotropy != effects::gTextureAnisotropy) {
       state.samplerAnisotropy = effects::gTextureAnisotropy;
-      state.samplers.clear();
-      for (const effects::SamplerDesc& sampler : program.Description().samplers) {
-        state.samplers.push_back(SamplerFor(effects::WithTextureAnisotropy(sampler)));
+      state.samplerDetail = -1;
+      state.samplersByDetail = {};
+    }
+    const int detail = std::clamp(effects::gTextureDetail, 0, effects::kTextureDetails - 1);
+    if (state.samplerDetail != detail) {
+      state.samplerDetail = detail;
+      std::vector<VkSampler>& known = state.samplersByDetail[static_cast<std::size_t>(detail)];
+      if (known.empty()) {
+        for (const effects::SamplerDesc& sampler : program.Description().samplers) {
+          known.push_back(SamplerFor(effects::WithTextureFiltering(sampler)));
+        }
       }
+      state.samplers = known;
       state.tableFrame = ~0ULL;
     }
     return state;
@@ -5056,7 +5193,9 @@ namespace scfa::gal
     return module;
   }
 
-  /** What the process has in use, in bytes. */
+  /**
+   * What the process has in use, in bytes.
+   */
   static std::size_t ProcessMemory()
   {
     PROCESS_MEMORY_COUNTERS counters{};
@@ -5066,7 +5205,9 @@ namespace scfa::gal
       : 0U;
   }
 
-  /** Everything the create info of a pipeline points at, so that a worker thread can build it. */
+  /**
+   * Everything the create info of a pipeline points at, so that a worker thread can build it.
+   */
   struct DeviceVulkan::PipelineJob
   {
     std::string line;     // PipelineList.h's, for the log

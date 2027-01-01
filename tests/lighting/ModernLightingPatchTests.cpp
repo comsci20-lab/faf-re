@@ -195,8 +195,10 @@ TEST(
   }
 }
 
-// The snow pass is appended to terrain.fx only when the file has every name it reads (WeatherSnow.h): a missing one
-// would break every ground shader of an effect compiled as one program.
+/**
+ * The snow pass is appended to terrain.fx only when the file has every name it reads (WeatherSnow.h): a missing one
+ * would break every ground shader of an effect compiled as one program.
+ */
 TEST(
   WeatherSnowFits,
   NeedsEveryNameThePassReads
@@ -215,7 +217,9 @@ TEST(
   EXPECT_FALSE(moho::WeatherSnowFits(""));
 }
 
-// Each name the pass reads appears in it, so the list cannot fall behind the shader.
+/**
+ * Each name the pass reads appears in it, so the list cannot fall behind the shader.
+ */
 TEST(
   WeatherSnowFits,
   ListsNamesThePassUses
@@ -239,8 +243,10 @@ TEST(
   }
 }
 
-// Automatic exposure: the meter writes one exposure the tone map reads, eased from the last frame's within its
-// limits, and the interface drawn in the world keeps the exposure without it.
+/**
+ * Automatic exposure: the meter writes one exposure the tone map reads, eased from the last frame's within its
+ * limits, and the interface drawn in the world keeps the exposure without it.
+ */
 TEST(
   HdrAutoExposure,
   MetersOnceAndLeavesTheInterfaceAlone
@@ -260,7 +266,9 @@ TEST(
   EXPECT_EQ(hdr.find("lerp(mapped, saturate(light),"), std::string_view::npos);
 }
 
-// The bloom spreads light above white before the exposure and the curve, from the float frame, not the display value.
+/**
+ * The bloom spreads light above white before the exposure and the curve, from the float frame, not the display value.
+ */
 TEST(
   HdrBloom,
   SpreadsLightBeforeTheCurve
@@ -284,7 +292,9 @@ TEST(
   EXPECT_NE(wide.find("pow(clamp(Glow.SampleLevel(Linear, at, 0).rgb, 0.0, 64.0), 2.2)"), std::string_view::npos);
 }
 
-// The strategic view settles the automatic exposure at none, inside the easing, so zooming doesn't make it jump.
+/**
+ * The strategic view settles the automatic exposure at none, inside the easing, so zooming doesn't make it jump.
+ */
 TEST(
   HdrExposure,
   SettlesAtNoneInTheStrategicView
@@ -296,8 +306,10 @@ TEST(
   EXPECT_LT(target, hdr.find("exposure = lerp(last.x, target,"));
 }
 
-// The glow amount in alpha is blended over frames with the colour: taken from this frame alone, thin glowing lines
-// blinked in the bloom with the sub-pixel offset.
+/**
+ * The glow amount in alpha is blended over frames with the colour: taken from this frame alone, thin glowing lines
+ * blinked in the bloom with the sub-pixel offset.
+ */
 TEST(
   TemporalAAShader,
   BlendsTheGlowAmount
@@ -308,8 +320,10 @@ TEST(
   EXPECT_EQ(taa.find("float4(result, drawn.a)"), std::string_view::npos);
 }
 
-// The snow undoes the HDR pass's two curves: both shaders carry the same constants, and each curve given the snow's
-// inverse of a value gives that value back.
+/**
+ * The snow undoes the HDR pass's two curves: both shaders carry the same constants, and each curve given the snow's
+ * inverse of a value gives that value back.
+ */
 TEST(
   WeatherSnowFits,
   UndoesTheHdrCurves
@@ -346,8 +360,10 @@ TEST(
   }
 }
 
-// Added in our engine implementation: the snow on units writes its colour through the same curve function as the
-// ground's snow, with the curve the surface pass is given, so a snowed roof matches the snowed ground beside it.
+/**
+ * Added in our engine implementation: the snow on units writes its colour through the same curve function as the
+ * ground's snow, with the curve the surface pass is given, so a snowed roof matches the snowed ground beside it.
+ */
 TEST(
   WeatherSnowFits,
   UnitSnowSharesTheGroundsCurve
@@ -366,8 +382,10 @@ TEST(
   );
 }
 
-// The snow's tint is widened by what the curve's slope narrows it by, at most 1.5 times: not at all below the
-// roll-off's knee, and the film curve's slope is its true derivative.
+/**
+ * The snow's tint is widened by what the curve's slope narrows it by, at most 1.5 times: not at all below the
+ * roll-off's knee, and the film curve's slope is its true derivative.
+ */
 TEST(
   WeatherSnowFits,
   TintFollowsTheCurvesSlope
@@ -411,8 +429,10 @@ TEST(
   }
 }
 
-// Snow on units takes the sun's shadow from meshes nearer the sun and is lit with the ground snow pass's formula (the
-// map's light and shadow fill), so a shaded roof matches shaded ground snow; the open-sun reference takes the fill too.
+/**
+ * Snow on units takes the sun's shadow from meshes nearer the sun and is lit with the ground snow pass's formula (the
+ * map's light and shadow fill), so a shaded roof matches shaded ground snow; the open-sun reference takes the fill too.
+ */
 TEST(
   WeatherSnowFits,
   UnitSnowTakesTheSunsShadow
@@ -438,8 +458,10 @@ TEST(
   }
 }
 
-// Lit snow written through the snow colour's curve inverse comes back from the HDR pass's per-channel curve within 6
-// of 255 on every channel, for knees 0.2 to 0.9, the film curve and exposures 0.5 to 2.
+/**
+ * Lit snow written through the snow colour's curve inverse comes back from the HDR pass's per-channel curve within 6
+ * of 255 on every channel, for knees 0.2 to 0.9, the film curve and exposures 0.5 to 2.
+ */
 TEST(
   WeatherSnowFits,
   LitSnowComesBackThroughTheCurve
@@ -505,8 +527,10 @@ TEST(
   }
 }
 
-// A stone's shadow on lying snow is as dark as any other shadow there: the factor takes open snow to what the snow pass
-// lights shaded snow with, also through the curves the HDR pass puts after it. The light is a warm low sun's.
+/**
+ * A stone's shadow on lying snow is as dark as any other shadow there: the factor takes open snow to what the snow pass
+ * lights shaded snow with, also through the curves the HDR pass puts after it. The light is a warm low sun's.
+ */
 TEST(
   WeatherSnowFits,
   ShadowOnSnowIsTheSnowsOwn
@@ -542,8 +566,10 @@ TEST(
   }
 }
 
-// Wet ground is matte: the mirror of the sky and the sharp glint of the sun belong to puddles alone, on every renderer,
-// and puddles stand only on level ground. The highlight between them is broad and capped.
+/**
+ * Wet ground is matte: the mirror of the sky and the sharp glint of the sun belong to puddles alone, on every renderer,
+ * and puddles stand only on level ground. The highlight between them is broad and capped.
+ */
 TEST(
   WeatherWetGround,
   OnlyPuddlesMirror
@@ -575,8 +601,10 @@ TEST(
   EXPECT_NE(old.find("* 0.03 * WeatherWetLook.z * (1.0 - pool)"), std::string_view::npos);
 }
 
-// While it rains the sun in a lake is a broad soft patch behind clouds: a narrow, bright highlight on the tilted water
-// breaks up into hard white shapes. Only what the rain adds is drawn, and it comes and goes with the wetness.
+/**
+ * While it rains the sun in a lake is a broad soft patch behind clouds: a narrow, bright highlight on the tilted water
+ * breaks up into hard white shapes. Only what the rain adds is drawn, and it comes and goes with the wetness.
+ */
 TEST(
   WeatherRainOnWater,
   SunIsASoftPatch
@@ -597,7 +625,9 @@ TEST(
   );
 }
 
-// Snow lies by the land's slope: a decal's relief on level ground leaves no bare ring in it.
+/**
+ * Snow lies by the land's slope: a decal's relief on level ground leaves no bare ring in it.
+ */
 TEST(
   WeatherSnowFits,
   DecalReliefKeepsNoSnowOff
@@ -608,8 +638,10 @@ TEST(
   EXPECT_NE(snow.find("WeatherSnowCover(p, laid, "), std::string_view::npos);
 }
 
-// The snow's tessellated twin reads every name on its list, and the list holds every outside name the twin reads, so
-// a terrain.fx or terrain_tess.fx without one keeps the flat snow pass instead of failing the whole build.
+/**
+ * The snow's tessellated twin reads every name on its list, and the list holds every outside name the twin reads, so
+ * a terrain.fx or terrain_tess.fx without one keeps the flat snow pass instead of failing the whole build.
+ */
 TEST(
   WeatherSnowTessFits,
   ListsNamesTheTwinUses
@@ -647,9 +679,11 @@ TEST(
   }
 }
 
-// Where the ground's tessellation ends, the snow's twin rises by less than the depth buffer can tell from the ground,
-// and rounding dropped triangles of it on the hillsides: those patches are pulled a hair towards the camera, after
-// everything else has read the position.
+/**
+ * Where the ground's tessellation ends, the snow's twin rises by less than the depth buffer can tell from the ground,
+ * and rounding dropped triangles of it on the hillsides: those patches are pulled a hair towards the camera, after
+ * everything else has read the position.
+ */
 TEST(
   WeatherSnowTessFits,
   StaysOverTheGroundItLiesOn
@@ -674,8 +708,10 @@ TEST(
   EXPECT_NE(source.find("return (nearest - longest < TerrainTessFadeEnd) ? 1.0 : 0.0;"), std::string_view::npos);
 }
 
-// A face the ground's normal picture calls sheer keeps that smooth normal, levelled to the horizon, and a short one
-// leans to up; the mesh's flat facet stands in only where the picture holds no normal at all.
+/**
+ * A face the ground's normal picture calls sheer keeps that smooth normal, levelled to the horizon, and a short one
+ * leans to up; the mesh's flat facet stands in only where the picture holds no normal at all.
+ */
 TEST(
   WeatherSnowFits,
   KeepsTheGroundsNormalOnSheerFaces
@@ -690,8 +726,10 @@ TEST(
   EXPECT_NE(snow.find("hasMap ? normalize(lerp(mappedUp, float3(0, 1, 0), soften))"), std::string_view::npos);
 }
 
-// The strip the waves wash stays bare, however flat the shore, in the ground's snow pass and in the pass that paints
-// snow where that one does not reach, by the same band and weight, so the two agree along a shore.
+/**
+ * The strip the waves wash stays bare, however flat the shore, in the ground's snow pass and in the pass that paints
+ * snow where that one does not reach, by the same band and weight, so the two agree along a shore.
+ */
 TEST(
   WeatherSnowFits,
   LeavesTheWashedStripAtTheWaterBare

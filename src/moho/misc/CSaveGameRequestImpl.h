@@ -88,8 +88,10 @@ namespace moho
 
   private:
     fa::string mSavePath;
-    // Added in our engine implementation: the file that is written and then takes the place of the save. Two saves of
-    // one name that wait at the same time have one each.
+    /**
+     * Added in our engine implementation: the file that is written and then takes the place of the save. Two saves of
+     * one name that wait at the same time have one each.
+     */
     fa::string mTempPath;
     fa::string mSessionName;
     LuaPlus::LuaObject mCompletionCallback;

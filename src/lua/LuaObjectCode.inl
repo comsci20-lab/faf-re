@@ -416,13 +416,13 @@ int setarrayvector(
   lua_State* const state
 )
 {
-#if SCFA_ARCH_64BIT
-  // Landing in the 896-byte class it takes the block the next formation would have reused; ours is twice as
-  // big and doesn't come from that list (26910291 at tick 68348, `CAiBrain:GetListOfUnits`).
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+  // Landing in the 896-byte class it takes the block the next formation would have reused on x86; here, its
+  // number (26910291 at tick 68348, `CAiBrain:GetListOfUnits`).
   const int binaryBytes = size * 8;
   const int binaryOldBytes = table->sizearray * 8;
   if (binaryBytes > 768 && binaryBytes <= 896 && (binaryOldBytes <= 768 || binaryBytes * 2 <= binaryOldBytes)) {
-    moho::SimBlockLane::PassTopBlock();
+    moho::SimBlockLane::Skip();
   }
 #endif
   table->array =
@@ -639,6 +639,34 @@ int RehashTableFromUsage(
 }
 
 /**
+ * Added in our engine implementation (lua_QuickTables): `newkey` for a table without a hash part whose array is full,
+ * when the key follows its last element: what the count and the resize below make of it. Null for every other table.
+ */
+static TObject* LuaGrowList(
+  lua_State* const state,
+  Table* const table,
+  const TObject* const key
+)
+{
+  constexpr int kLongest = 1 << 16;
+  const int size = table->sizearray;
+  if (
+    table->lsizenode != 0 || key->tt != LUA_TNUMBER || size >= kLongest || key->value.n != static_cast<float>(size + 1)
+  ) {
+    return nullptr;
+  }
+  for (int index = 0; index < size; ++index) {
+    if (table->array[index].tt == LUA_TNIL) {
+      return nullptr;
+    }
+  }
+  setarrayvector(static_cast<int>(std::bit_ceil(static_cast<unsigned int>(size) + 1u)), table, state);
+  table->flags = 0;
+  LuaTableWritten(table); // lua_GcCleanLists
+  return &table->array[size];
+}
+
+/**
  * Inserts one missing key into Lua table storage, relocating collided nodes through `firstfree` chains and triggering
  * table resize when hash lanes are exhausted.
  */
@@ -648,6 +676,13 @@ TObject* newkey(
   const TObject* const key
 )
 {
+  // Added in our engine implementation (lua_GlobalCache): a node may get another key or go to another place.
+  global_reads::NoteChanged(state->l_G, table);
+  if (moho::lua_QuickTables) {
+    if (TObject* const slot = LuaGrowList(state, table, key); slot != nullptr) {
+      return slot;
+    }
+  }
   Node* mainPosition = luaH_mainposition(table, key);
   if (mainPosition->i_val.tt != LUA_TNIL) {
     const TObject occupantKey = mainPosition->Key();

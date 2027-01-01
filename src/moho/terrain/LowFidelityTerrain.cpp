@@ -70,8 +70,10 @@ namespace
   // mDecalDrawCommands holds up to 500 TerrainDecalDrawCommand and
   // mSplatVertices up to 1000 CWldSplat::SplatVertex.
 
-  /// Resolves one animated decal texture slot and binds it into `target`. Frame
-  /// seed is the game tick.
+  /**
+   * Resolves one animated decal texture slot and binds it into `target`. Frame
+   * seed is the game tick.
+   */
   void BindLowFidelityDecalTexture(
     moho::ShaderVar& target,
     moho::CWldTerrainDecal& decal,
@@ -904,6 +906,12 @@ namespace moho
               &minRectIndex,
               &maxRectIndex
             );
+            addedIndexCount = mTesselator->DropTrianglesOutsideDecal(
+              baselineIndexCount, decal->mTexMatrix, decal->mType == WldTerrainDecalType_WaterAlbedo
+            );
+            if (addedIndexCount == 0U) {
+              continue;
+            }
 
             if (TerrainIndexRangeFits(baselineIndexCount, static_cast<std::int32_t>(addedIndexCount))) {
               command.startIndex = baselineIndexCount;

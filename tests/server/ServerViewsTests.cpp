@@ -20,6 +20,7 @@
 
 #include <gtest/gtest.h>
 
+#include "../sim/NoRules.h"
 #include "moho/audio/CSndParams.h"
 #include "moho/audio/HSound.h"
 #include "moho/audio/SAudioRequest.h"
@@ -38,6 +39,7 @@
 #include "remote/UnderlayPaths.h"
 #include "remote/ViewLanes.h"
 #include "remote/client/ServerViewClient.h"
+#include "remote/client/StartOnce.h"
 #include "remote/client/ViewMerge.h"
 #include "remote/net/GameLinks.h"
 #include "remote/wire/DecalSoundLanes.h"
@@ -64,7 +66,9 @@ namespace
     );
   }
 
-  /** Storage for an object the views only read some fields of: those are set here, the rest stays zero. */
+  /**
+   * Storage for an object the views only read some fields of: those are set here, the rest stays zero.
+   */
   template <class T>
   class TBareObject
   {
@@ -82,7 +86,9 @@ namespace
     alignas(T) std::byte mBytes[sizeof(T)]{};
   };
 
-  /** An entity that names a sound and an underlay, which its army and that army's allies see. */
+  /**
+   * An entity that names a sound and an underlay, which its army and that army's allies see.
+   */
   class CTestEntity final : public moho::Entity
   {
   public:
@@ -129,7 +135,9 @@ namespace
     }
   };
 
-  /** A player's game: what the server's messages made of it. */
+  /**
+   * A player's game: what the server's messages made of it.
+   */
   class CPlayer
   {
   public:
@@ -144,7 +152,9 @@ namespace
       EXPECT_TRUE(mLink.Open().has_value());
     }
 
-    /** Takes what comes until the view of `beat`; false after ten seconds, and from then on at once. */
+    /**
+     * Takes what comes until the view of `beat`; false after ten seconds, and from then on at once.
+     */
     [[nodiscard]] bool WaitFor(
       const std::uint32_t beat
     )
@@ -167,13 +177,54 @@ namespace
       mLink.Wait(1);
     }
 
-    /** A new link, as after a lost one; the player keeps what it was told, as a game's client does. */
+    /**
+     * A new link, as after a lost one; the player keeps what it was told, as a game's client does.
+     */
     void Reconnect()
     {
       mLink.Reconnect();
     }
 
-    /** What the player holds of entity `id`: "sound|underlay", or "none". */
+    /**
+     * The game's own view client takes the messages too, the first beat's view as the game's driver does.
+     */
+    void HoldInTheGame()
+    {
+      client::SServerGameInfo info;
+      info.mapSizeX = kMapSize;
+      info.mapSizeZ = kMapSize;
+      info.army = mArmy;
+      mGame = std::make_unique<client::CServerViewClient>(mRules, info);
+    }
+
+    /**
+     * What the game holds of its tables and entities: every sound, name and deposit, and each entity's two.
+     */
+    [[nodiscard]] std::vector<std::string> HeldInTheGame() const
+    {
+      const wire::CSessionTableReaders& tables = mGame->Tables();
+      std::vector<std::string> held;
+      for (std::uint32_t id = 0; id < tables.Sounds().Size(); ++id) {
+        held.push_back(std::to_string(id) + " sound " + Sound(id, tables));
+      }
+      for (std::uint32_t id = 0; id < tables.Names().Size(); ++id) {
+        held.push_back(std::to_string(id) + " name " + Name(id, tables));
+      }
+      held.push_back(std::to_string(tables.Deposits().size()) + " deposits");
+      if (const wire::SViewFrame* const shown = mGame->Shown(); shown != nullptr) {
+        for (const wire::SEntityRecord& record : shown->entities) {
+          held.push_back(
+            std::to_string(record.id & 0xFFu) + ": " + Sound(record.appearance.ambientSound, tables) + "|" +
+            Name(record.appearance.underlay, tables)
+          );
+        }
+      }
+      return held;
+    }
+
+    /**
+     * What the player holds of entity `id`: "sound|underlay", or "none".
+     */
     [[nodiscard]] std::string Shown(
       const std::uint32_t id
     ) const
@@ -181,10 +232,12 @@ namespace
       const auto found = std::ranges::find(mShown.entities, id, &wire::SEntityRecord::id);
       return found == mShown.entities.end()
         ? "none"
-        : Sound(found->appearance.ambientSound) + "|" + Name(found->appearance.underlay);
+        : Sound(found->appearance.ambientSound, *mTables) + "|" + Name(found->appearance.underlay, *mTables);
     }
 
-    /** Every sound's cue and every name this player was ever sent, once per time it was sent, in order. */
+    /**
+     * Every sound's cue and every name this player was ever sent, once per time it was sent, in order.
+     */
     std::vector<std::string> mTold;
     std::vector<std::string> mDecals; // the textures of every decal added
     std::vector<std::string> mHeard;  // the cue of every one-shot and every loop started
@@ -197,26 +250,30 @@ namespace
     std::int32_t mWholeStood = -1; // the same of the last whole view, and its beat
     std::uint32_t mWholeBeat = 0;
     std::uint32_t mTableMessages = 0;
+    std::uint32_t mViews = 0;      // every view that came
+    std::size_t mGameRequests = 0; // the sounds that the game's packets asked for
 
   private:
-    [[nodiscard]] std::string Name(
-      const std::uint32_t id
-    ) const
+    [[nodiscard]] static std::string Name(
+      const std::uint32_t id,
+      const wire::CSessionTableReaders& tables
+    )
     {
       if (id == wire::COrdinalTable::kNone) {
         return {};
       }
-      const std::string* const name = mTables->Names().Find(id);
+      const std::string* const name = tables.Names().Find(id);
       return name != nullptr ? *name : "<not told>";
     }
-    [[nodiscard]] std::string Sound(
-      const std::uint32_t id
-    ) const
+    [[nodiscard]] static std::string Sound(
+      const std::uint32_t id,
+      const wire::CSessionTableReaders& tables
+    )
     {
       if (id == wire::COrdinalTable::kNone) {
         return {};
       }
-      const wire::SSoundEntry* const sound = mTables->Sounds().Find(id);
+      const wire::SSoundEntry* const sound = tables.Sounds().Find(id);
       return sound != nullptr ? sound->cue : "<not told>";
     }
 
@@ -245,6 +302,9 @@ namespace
     {
       client::STablesMessage tables;
       ASSERT_TRUE(client::ReadTablesMessage(message, tables));
+      if (mGame) {
+        ASSERT_TRUE(mGame->ApplyTables(tables));
+      }
       if (tables.reset) {
         ++mResets;
         mTables = std::make_unique<wire::CSessionTableReaders>();
@@ -256,10 +316,10 @@ namespace
       wire::BitReader reader(tables.record);
       ASSERT_TRUE(mTables->Read(reader));
       for (std::uint32_t id = sounds; id < mTables->Sounds().Size(); ++id) {
-        mTold.push_back(Sound(id));
+        mTold.push_back(Sound(id, *mTables));
       }
       for (std::uint32_t id = names; id < mTables->Names().Size(); ++id) {
-        mTold.push_back(Name(id));
+        mTold.push_back(Name(id, *mTables));
       }
       mDeposits = mTables->Deposits().size();
     }
@@ -270,6 +330,14 @@ namespace
     {
       client::SViewMessage view;
       ASSERT_TRUE(client::ReadViewMessage(message, view));
+      ++mViews;
+      if (mGame && mStart.TakesView(view.beat)) {
+        moho::SSyncData packet;
+        packet.mCurBeat = static_cast<std::int32_t>(view.beat);
+        packet.mCurTick = packet.mCurBeat;
+        ASSERT_TRUE(mGame->Apply(view, packet));
+        mGameRequests += packet.mAudioRequests.size();
+      }
       if (wire::PeekFrameBaseline(view.own) == wire::kNoBaseline) {
         ++mWhole;
         mWholeStood = view.stood;
@@ -285,21 +353,25 @@ namespace
       wire::SDecalLane decals;
       ASSERT_TRUE(wire::DecodeDecalLane(view.decals, decals));
       for (const wire::SDecalRecord& decal : decals.added) {
-        mDecals.push_back(Name(decal.texture1) + "|" + Name(decal.texture2) + "|" + Name(decal.type));
+        mDecals.push_back(
+          Name(decal.texture1, *mTables) + "|" + Name(decal.texture2, *mTables) + "|" + Name(decal.type, *mTables)
+        );
       }
       wire::SSoundLane sounds;
       ASSERT_TRUE(wire::DecodeSoundLane(view.sounds, sounds));
       for (const wire::SOneShotSound& sound : sounds.oneShots) {
-        mHeard.push_back(Sound(sound.sound));
+        mHeard.push_back(Sound(sound.sound, *mTables));
       }
       for (const wire::SLoopStart& loop : sounds.loopStarts) {
-        mHeard.push_back(Sound(loop.sound));
+        mHeard.push_back(Sound(loop.sound, *mTables));
       }
       mBeat = view.beat;
       mStood = view.stood;
     }
 
-    /** The server's hashes of what the player should hold now. */
+    /**
+     * The server's hashes of what the player should hold now.
+     */
     void TakeCheck(
       const std::vector<std::uint8_t>& message
     )
@@ -329,23 +401,32 @@ namespace
     wire::SViewFrame mOwn;
     wire::SViewFrame mTeam;
     wire::SViewFrame mShown;
+    scfa::tests::NoRules mRules;
+    client::CStartOnce mStart;
+    std::unique_ptr<client::CServerViewClient> mGame; // null: not held in one
   };
 
-  /** A server and its views over a sim it doesn't own. */
+  /**
+   * A server and its views over a sim it doesn't own, or (`host`) a simulating player's program with its players.
+   */
   class CServer
   {
   public:
     CServer(
       const std::size_t armies,
-      const bool teams
+      const bool teams,
+      const bool host = false
     )
-      : mNet(Config())
+      : mNet(Config(host))
     {
       std::map<std::size_t, std::int32_t> players;
       for (std::size_t army = 0; army < armies; ++army) {
         const std::int32_t uid = kFirstUid + static_cast<std::int32_t>(army);
         mNet.AddSeat(uid, "player", "token", mSeat);
         players[army] = uid;
+      }
+      if (host) {
+        mNet.PrepareRecovery();
       }
       EXPECT_TRUE(mNet.Start().has_value());
       auto& rules = *reinterpret_cast<moho::RRuleGameRules*>(&mRules);
@@ -371,10 +452,17 @@ namespace
     }
 
   private:
-    [[nodiscard]] static SServerNetConfig Config()
+    [[nodiscard]] static SServerNetConfig Config(
+      const bool host
+    )
     {
       SServerNetConfig config;
       config.listen = net::SEndpoint(0x7F000001u, 0u); // the loopback address, a port of the system's choice
+      if (host) {
+        config.joinSeconds = 1.0e9;
+        config.reconnectSeconds = 1.0e9;
+        config.resumeBeats = 100u;
+      }
       return config;
     }
 
@@ -388,7 +476,9 @@ namespace
   class ServerViews : public ::testing::Test
   {
   protected:
-    /** Armies that are enemies, but for the pairs in `allies`. */
+    /**
+     * Armies that are enemies, but for the pairs in `allies`.
+     */
     void StartArmies(
       const std::size_t armies,
       const std::initializer_list<std::pair<std::size_t, std::size_t>> allies = {}
@@ -431,7 +521,9 @@ namespace
       }
     }
 
-    /** `army`'s entity `id`, synced with the next beat; its sound's cue is `name`, its underlay "/`name`.dds". */
+    /**
+     * `army`'s entity `id`, synced with the next beat; its sound's cue is `name`, its underlay "/`name`.dds".
+     */
     CTestEntity& Spawn(
       const std::size_t army,
       const std::uint32_t id,
@@ -442,7 +534,9 @@ namespace
       mChanged.push_back(mEntities.back().get());
       return *mEntities.back();
     }
-    /** Whether its army's enemies see `entity`, from the next beat on. */
+    /**
+     * Whether its army's enemies see `entity`, from the next beat on.
+     */
     void ShowToEnemies(
       CTestEntity& entity,
       const bool shown
@@ -452,7 +546,9 @@ namespace
       mChanged.push_back(&entity);
     }
 
-    /** `entity` leaves the sim with the next beat. */
+    /**
+     * `entity` leaves the sim with the next beat.
+     */
     void Destroy(
       CTestEntity& entity
     )
@@ -461,7 +557,9 @@ namespace
       mChanged.push_back(&entity);
     }
 
-    /** The sim asks for a sound in the next beat: `sound` for a one-shot, its handle `loop` for a loop. */
+    /**
+     * The sim asks for a sound in the next beat: `sound` for a one-shot, its handle `loop` for a loop.
+     */
     void Request(
       const moho::EAudioRequestType type,
       moho::CSndParams* const sound,
@@ -475,7 +573,9 @@ namespace
       mPacket.mAudioRequests.PushBack(request);
     }
 
-    /** One beat of the sim, given to these servers' views; the sim's tick stands while `Pause` holds. */
+    /**
+     * One beat of the sim, given to these servers' views; the sim's tick stands while `Pause` holds.
+     */
     void Beat(
       const std::initializer_list<CServer*> servers
     )
@@ -498,7 +598,9 @@ namespace
       mPacket.mAudioRequests.ResetStorageToInline();
     }
 
-    /** From the next beat on the game stands, paused by command source 0, or goes on. */
+    /**
+     * From the next beat on the game stands, paused by command source 0, or goes on.
+     */
     void Pause(
       const bool paused
     )
@@ -507,7 +609,9 @@ namespace
       mSim->mAdvancedThisTick = !paused;
     }
 
-    /** That beat's view, at each player. */
+    /**
+     * That beat's view, at each player.
+     */
     void Arrive(
       const std::initializer_list<CPlayer*> players
     )
@@ -718,6 +822,49 @@ TEST_F(
   EXPECT_EQ(late->Shown(kOther | 1u), "secret|/secret.dds");
 }
 
+/**
+ * Issue #720: a player whose link broke while the game waits for its players gets the game's start a second time.
+ */
+TEST_F(
+  ServerViews,
+  AGamesStartThatComesTwiceLeavesWhatItLeftOnce
+)
+{
+  StartArmies(1);
+  mSim->mSimResources = std::make_shared<moho::CSimResources>();
+  moho::ResourceDeposit& deposit = mSim->mSimResources->deposits_.emplace_back();
+  deposit.footprintRect = {10, 10, 12, 12};
+  CServer host(1, false, true);
+  const auto player = host.Join(0);
+  player->HoldInTheGame();
+  moho::CSndParams shot(fa::string("Bank"), fa::string("Shot"), nullptr, nullptr, {});
+  Request(moho::EAudioRequestType::EntitySound, &shot, nullptr);
+  Spawn(0, 1, "own");
+  Spawn(0, 2, "second");
+  Beat({&host});
+  Arrive({player.get()});
+  const Strings once = player->HeldInTheGame();
+  EXPECT_EQ(once.size(), 8u) << ::testing::PrintToString(once);
+  EXPECT_EQ(player->mGameRequests, 1u);
+
+  player->Reconnect();
+  const std::uint64_t giveUp = NowUs() + 10'000'000u;
+  while (player->mViews < 2u && NowUs() < giveUp) {
+    player->Pump();
+  }
+  ASSERT_EQ(player->mViews, 2u);
+  EXPECT_EQ(player->HeldInTheGame(), once);
+  EXPECT_EQ(player->mGameRequests, 1u) << "the first beat's sounds are heard once";
+
+  // And the beats go on from it, with names that are new.
+  Spawn(0, 3, "later");
+  Beat({&host});
+  Arrive({player.get()});
+  const Strings held = player->HeldInTheGame();
+  EXPECT_NE(std::ranges::find(held, "3: later|/later.dds"), held.end()) << ::testing::PrintToString(held);
+  EXPECT_NE(std::ranges::find(held, "1: own|/own.dds"), held.end()) << ::testing::PrintToString(held);
+}
+
 TEST_F(
   ServerViews,
   DecalsAndSoundsAreToldToThoseWhoSeeAndHearThem
@@ -893,4 +1040,80 @@ TEST_F(
   const auto stood = static_cast<std::int32_t>(mSim->mCurBeat - mSim->mCurTick);
   comeBack();
   EXPECT_EQ(a->mWholeStood, stood);
+}
+
+/**
+ * A simulating player's program checks the players it carries every 2 beats while they hold few records, their team's
+ * included, and every 8 beats when they hold more. `CPlayer` compares each hash with the frames it holds.
+ */
+TEST_F(
+  ServerViews,
+  APlayerWithALargeViewIsCheckedLessOften
+)
+{
+  constexpr std::size_t kMost = kMostRecordsCheckedOften;
+  StartArmies(3, {{0, 1}});
+  CServer server(3, true, true);
+  server.Views().CheckEvery(kCarriedCheckEveryBeats);
+  const auto a = server.Join(0);
+  const auto ally = server.Join(1);
+  const auto enemy = server.Join(2);
+  const auto checksIn8Beats = [&](CPlayer& player) {
+    const std::uint32_t before = player.mChecks;
+    for (int beat = 0; beat < 8; ++beat) {
+      Beat({&server});
+      Arrive({a.get(), ally.get(), enemy.get()});
+    }
+    return player.mChecks - before;
+  };
+  const auto held = [&](const std::size_t army) {
+    const std::size_t team = server.Views().TeamSlotOf(army);
+    return server.Views().HeldCount(static_cast<std::int32_t>(army)) +
+      server.Views().HeldCount(static_cast<std::int32_t>(team));
+  };
+  Spawn(0, 1, "first");
+  Spawn(2, 2, "theirs");
+  Beat({&server});          // from here on eight beats end on an odd one, whose view comes after the last check
+  (void)checksIn8Beats(*a); // the first views, which carry a check each
+  EXPECT_EQ(checksIn8Beats(*a), 4u);
+
+  std::uint32_t id = 10;
+  while (mEntities.size() < kMost) {
+    Spawn(id % 2u, id, "many");
+    ++id;
+  }
+  ASSERT_EQ(checksIn8Beats(*a), 4u);
+  EXPECT_LE(held(0), kMost);
+  while (held(0) < kMost) {
+    Spawn(0, id++, "many");
+    (void)checksIn8Beats(*a);
+  }
+  ASSERT_EQ(held(0), kMost);
+  EXPECT_EQ(checksIn8Beats(*a), 4u);
+
+  CTestEntity& last = Spawn(0, id++, "many");
+  (void)checksIn8Beats(*a);
+  ASSERT_EQ(held(0), kMost + 1u);
+  EXPECT_EQ(checksIn8Beats(*a), 1u);
+  EXPECT_EQ(checksIn8Beats(*ally), 1u);
+  EXPECT_EQ(checksIn8Beats(*enemy), 4u) << "whose view is small";
+  // The next one checks as often again.
+  Destroy(last);
+  (void)checksIn8Beats(*a);
+  EXPECT_EQ(checksIn8Beats(*a), 4u);
+}
+
+/**
+ * A player's game opens the Connectivity dialog once another player was silent for more than 5000 ms. The server's game
+ * waits for nobody, so a seat kept for a player who lost the link must never open it, however long it is kept.
+ */
+TEST(
+  RosterTest,
+  ASeatKeptForAPlayerNeverOpensTheOthersConnectivityDialog
+)
+{
+  EXPECT_EQ(scfa::server::QuietToldToOthersMs(0u), 0.0f);
+  EXPECT_EQ(scfa::server::QuietToldToOthersMs(3'200'000u), 3200.0f) << "the network panel shows a stall";
+  EXPECT_EQ(scfa::server::QuietToldToOthersMs(5'001'000u), 5000.0f);
+  EXPECT_EQ(scfa::server::QuietToldToOthersMs(300'000'000u), 5000.0f);
 }

@@ -15,6 +15,7 @@
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/script/CScriptEvent.h"
 #include "online/LanFiles.h"
+#include "platform/NumberText.h"
 
 // Added in our engine implementation: the map and the sim mods of a LAN game from its host's computer
 // (docs/playing/LAN_FILES.md), the lobby's part. The host's script names a port and a key; the address is never taken
@@ -58,7 +59,7 @@ namespace moho
       const LuaPlus::LuaObject lobbyObject(LuaPlus::LuaStackObject(state, 1));
       const CMatchLobby* const lobby = SCR_FromLua_CMatchLobby(lobbyObject, state);
       const char* const uidText = lua_tostring(state->m_state, 2);
-      const int uid = std::atoi(uidText ? uidText : "");
+      const int uid = platform::ReadInt(uidText ? uidText : "");
       const LuaPlus::LuaObject asked(LuaPlus::LuaStackObject(state, 3));
 
       LanFetch fetch;
@@ -89,7 +90,9 @@ namespace moho
       return 1;
     }
 
-    /// Registers the method with the user script state's `CLobby` when the program starts.
+    /**
+     * Registers the method with the user script state's `CLobby` when the program starts.
+     */
     struct SLanFilesLuaMethods
     {
       SLanFilesLuaMethods()

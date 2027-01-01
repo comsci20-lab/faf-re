@@ -17,7 +17,9 @@ namespace moho::uiart
 {
   namespace
   {
-    /** One pass of a box blur `radius` pixels each way over premultiplied RGBA floats, along rows or columns. */
+    /**
+     * One pass of a box blur `radius` pixels each way over premultiplied RGBA floats, along rows or columns.
+     */
     void BoxPass(
       std::vector<float>& pixels,
       std::vector<float>& scratch,
@@ -64,7 +66,9 @@ namespace moho::uiart
       }
     }
 
-    /** A Gaussian blur of about `sigma` pixels, as three box blurs each way. */
+    /**
+     * A Gaussian blur of about `sigma` pixels, as three box blurs each way.
+     */
     void Blur(
       std::vector<float>& pixels,
       const int width,

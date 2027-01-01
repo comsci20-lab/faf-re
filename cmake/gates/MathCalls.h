@@ -40,16 +40,24 @@
  */
 namespace scfa::gates::math
 {
-  /** The symbol, and the function that calls it, as a demangler writes it. */
+  /**
+   * The symbol, and the function that calls it, as a demangler writes it.
+   */
   using Call = std::pair<std::string, std::string>;
   using Calls = std::set<Call>;
 
-  /** The function of an address that stands in data. */
+  /**
+   * The function of an address that stands in data.
+   */
   inline constexpr std::string_view kInData = "(an address in data)";
-  /** The function of a symbol that is named and never used. */
+  /**
+   * The function of a symbol that is named and never used.
+   */
   inline constexpr std::string_view kUnexplained = "(no call or address found)";
 
-  /** The kind of a file of machine code, and with it how a name of C stands there. */
+  /**
+   * The kind of a file of machine code, and with it how a name of C stands there.
+   */
   enum class Format
   {
     Elf,
@@ -57,43 +65,69 @@ namespace scfa::gates::math
     Coff,  ///< Windows: `sin`, on x86 `_sin`, and `_hypot` of its library
   };
 
-  /** What a check is asked. */
+  /**
+   * What a check is asked.
+   */
   struct Question
   {
-    /** This program: another one looks at everything again. */
+    /**
+     * This program: another one looks at everything again.
+     */
     std::string program;
-    /** The tools of the compiler's own release: only they read the objects of ThinLTO. */
+    /**
+     * The tools of the compiler's own release: only they read the objects of ThinLTO.
+     */
     std::string nm;
     std::string objdump;
-    /** clang itself: its Windows twin `clang-cl` takes no intermediate code. */
+    /**
+     * clang itself: its Windows twin `clang-cl` takes no intermediate code.
+     */
     std::string compiler;
-    /** The compiler's target, "" for the host. */
+    /**
+     * The compiler's target, "" for the host.
+     */
     std::string target;
-    /** The file with the reviewed calls. */
+    /**
+     * The file with the reviewed calls.
+     */
     std::string allowed;
-    /** The object of tests/linux/LibmGatePlanted.cpp, and those of the simulation. */
+    /**
+     * The object of tests/linux/LibmGatePlanted.cpp, and those of the simulation.
+     */
     std::string planted;
     Words objects;
-    /** The file that keeps what the objects call. */
+    /**
+     * The file that keeps what the objects call.
+     */
     std::string facts;
   };
 
-  /** What a check found. */
+  /**
+   * What a check found.
+   */
   struct Answer
   {
-    /** How many objects were looked at, the planted one included. The others had not changed. */
+    /**
+     * How many objects were looked at, the planted one included. The others had not changed.
+     */
     std::size_t looked = 0;
-    /** The calls that nobody reviewed, a line for each. */
+    /**
+     * The calls that nobody reviewed, a line for each.
+     */
     Words refused;
   };
 
-  /** Whether the C library has a function of this name whose result differs between systems. */
+  /**
+   * Whether the C library has a function of this name whose result differs between systems.
+   */
   [[nodiscard]] bool IsMathFunction(std::string_view symbol);
 
-  /** A function's name without the differences of demanglers, of standard libraries (`std::__ndk1`), and of a part that
+  /**
+   * A function's name without the differences of demanglers, of standard libraries (`std::__ndk1`), and of a part that
    * seldom runs, `f(int) (.cold.1)`, or of a lambda in it, `f(int)::$_1::operator()() const`: both are of the same
-   * function. A name of Windows, `public: void __cdecl A::f(struct B *)`, becomes that of the other systems, `A::f(B*)`,
-   * so that one list serves them all. */
+   * function. A name of Windows, `public: void __cdecl A::f(struct B *)`, becomes that of the other systems,
+   * `A::f(B*)`, so that one list serves them all.
+   */
   [[nodiscard]] std::string Normalized(std::string_view function);
 
   /**
@@ -108,6 +142,8 @@ namespace scfa::gates::math
     const std::function<std::string(std::string_view address)>& nameAt
   );
 
-  /** @throws Failure when an object could not be looked at, or when the check no longer sees what is planted. */
+  /**
+   * @throws Failure when an object could not be looked at, or when the check no longer sees what is planted.
+   */
   [[nodiscard]] Answer Check(System& system, const Question& question);
 } // namespace scfa::gates::math

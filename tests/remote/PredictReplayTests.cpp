@@ -232,7 +232,8 @@ namespace
     return cmd;
   }
 
-  /** Builds a multi-phase trace: straight +X, 90-deg turn to +Z, 180-deg turn to -Z, Stop, and optional 5-beat pause.
+  /**
+   * Builds a multi-phase trace: straight +X, 90-deg turn to +Z, 180-deg turn to -Z, Stop, and optional 5-beat pause.
    */
   [[nodiscard]] STraceData BuildTurnStopPauseTrace(
     const bool withPause
@@ -296,7 +297,9 @@ namespace
     return trace;
   }
 
-  /** `trace` (beat == index) with `length` beats of pause put in before beat `at`, everything standing still. */
+  /**
+   * `trace` (beat == index) with `length` beats of pause put in before beat `at`, everything standing still.
+   */
   [[nodiscard]] STraceData WithPause(
     STraceData trace,
     const std::int32_t at,
@@ -318,7 +321,9 @@ namespace
     return trace;
   }
 
-  /** A move at beat 10 and a Stop at beat 70, the unit coming to rest over the next ten beats (beat == index). */
+  /**
+   * A move at beat 10 and a Stop at beat 70, the unit coming to rest over the next ten beats (beat == index).
+   */
   [[nodiscard]] STraceData BuildBrakingStopTrace()
   {
     STraceData trace;
@@ -351,7 +356,9 @@ namespace
     return trace;
   }
 
-  /** Builds a straight-line move trace with an optional 5-beat pause (`ticked=false`). */
+  /**
+   * Builds a straight-line move trace with an optional 5-beat pause (`ticked=false`).
+   */
   [[nodiscard]] STraceData BuildStraightPauseTrace(
     const bool withPause
   )
@@ -390,7 +397,9 @@ namespace
     return trace;
   }
 
-  /** Builds a 6-unit tight crowd moving in mode 2. */
+  /**
+   * Builds a 6-unit tight crowd moving in mode 2.
+   */
   [[nodiscard]] STraceData BuildCrowdTrace()
   {
     STraceData trace;
@@ -429,7 +438,9 @@ namespace
     return trace;
   }
 
-  /** Builds a JSONL string representing a straight-line move trace with distinct non-zero heightmap values. */
+  /**
+   * Builds a JSONL string representing a straight-line move trace with distinct non-zero heightmap values.
+   */
   [[nodiscard]] std::string BuildStraightMoveJsonl(
     const std::array<float, 4>& hmap
   )
@@ -463,7 +474,9 @@ namespace
     return out;
   }
 
-  /** Builds a JSONL trace with an `AITARGET_Entity` Attack command and optional `tgt` delivery before send time `S`. */
+  /**
+   * Builds a JSONL trace with an `AITARGET_Entity` Attack command and optional `tgt` delivery before send time `S`.
+   */
   [[nodiscard]] std::string BuildEntityTargetJsonl(
     const bool deliverTgtBeforeSend,
     const bool tgtDead

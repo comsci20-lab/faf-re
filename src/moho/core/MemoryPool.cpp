@@ -86,11 +86,21 @@ namespace moho
     size_t capacity
   )
   {
+    // Changed in our engine implementation (issue #1415): the place in the list first, and a refusal of it is null too.
+    // The callers hold a lock, and a game that ended here would leave the other threads waiting for it.
+    if (m_chunks.size() == m_chunks.capacity()) {
+      const scfa::WithRefusalRule throwing{scfa::RefusalRule()};
+      try {
+        m_chunks.reserve(std::max<std::size_t>(8u, 2u * m_chunks.size()));
+      } catch (const std::bad_alloc&) {
+        return nullptr;
+      }
+    }
     void* chunk = std::malloc(Stride() * capacity + kChunkSlack);
     if (chunk == nullptr) {
       return nullptr;
     }
-    m_chunks.push_back(chunk);
+    m_chunks.insert(std::upper_bound(m_chunks.begin(), m_chunks.end(), chunk, std::less<const void*>{}), chunk);
 
     char* current_block = FirstBlock(chunk);
     for (std::size_t i = 0; i < capacity; ++i) {

@@ -51,7 +51,9 @@ namespace
     EXPECT_FALSE(moho::OrderPlacesAreFinite(order));
   }
 
-  // The facing and the scale mean something only in an order with a formation, so only there they count.
+  /**
+   * The facing and the scale mean something only in an order with a formation, so only there they count.
+   */
   TEST(
     OrderPlaces,
     TheFacingCountsOnlyForAFormation

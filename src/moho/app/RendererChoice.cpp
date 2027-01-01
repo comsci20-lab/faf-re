@@ -9,7 +9,9 @@
 
 namespace
 {
-  /** table ScfaRenderers(): the option's value of each renderer this build has, in the option's order. */
+  /**
+   * table ScfaRenderers(): the option's value of each renderer this build has, in the option's order.
+   */
   int RenderersBinding(
     lua_State* const luaContext
   )

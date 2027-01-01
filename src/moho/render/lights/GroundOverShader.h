@@ -6,7 +6,9 @@
 
 namespace moho::lights
 {
-  /** Added in our engine implementation: how a light sits on the lit ground (LightEffectPatch adds it). */
+  /**
+   * Added in our engine implementation: how a light sits on the lit ground (LightEffectPatch adds it).
+   */
   inline constexpr const char* kGroundOverSource = SCFA_NIGHT_LIMIT_HLSL R"HLSL(
 float4 dynGround = float4(2.0, 0.7, 1.0, 0.8);   // x: a light's brightness on the ground's colour; y: the share of the room up to white it may fill; z: white (above 1 when the HDR pass maps the frame); w: how much brighter than its lit colour a light may make the ground
 float4 dynGroundBright = float4(0, 0, 0, 0);   // x: how fast that share falls on ground that is bright already (0: not), times the square of its brightness; yzw: noon's light on open ground by how far the night has come (0 by day)

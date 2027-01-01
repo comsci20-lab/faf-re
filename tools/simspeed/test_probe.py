@@ -1,44 +1,13 @@
-"""Unit tests of the probe (mkprobe.py, probe.py) and the cross-PC prediction (predict.py) of issue #779:
+"""Unit tests of the probe (probe.py) and the cross-PC prediction (predict.py) of issue #779:
 python -m unittest discover -s tools/simspeed"""
-import argparse
 import os
 import sys
 import unittest
 
-import mkprobe
 import predict
 import probe
 import report
 import simspeed as m
-
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "replay-parity"))
-import replayfile  # noqa: E402
-
-
-def mk_args(**kw):
-    base = dict(root="/maps/scfa_probe", steps="500,1500", settle=30, measure=80, forced=2, mix="60,15,25",
-                chunk=500, beats=0, seed=779, version="Supreme Commander v1.50.3841")
-    base.update(kw)
-    return argparse.Namespace(**base)
-
-
-class ProbeReplay(unittest.TestCase):
-    def test_header_carries_the_probe_settings(self):
-        data, beats = mkprobe.build(mk_args())
-        info = replayfile.replay_body_info(data)
-        self.assertEqual(info["scmap"], "/maps/scmp_028/scmp_028.scmap")
-        pos = data.index(b"\r\n\x1a\x00") + 4  # the sim mods' size, then the scenario table's
-        mods_size = int.from_bytes(data[pos:pos + 4], "little")
-        options = replayfile.scenario_table(data, pos + 4 + mods_size)["Options"]
-        self.assertEqual(options["ProbeSteps"], "500,1500")
-        self.assertEqual(options["ScenarioFile"], "/maps/scfa_probe/scfa_probe_scenario.lua")
-        self.assertEqual(replayfile.replay_beats(data), beats)
-        self.assertEqual({k: info["game"][k] for k in ("armies", "ai_armies")}, {"armies": 2, "ai_armies": 0})
-
-    def test_schedule_covers_every_step(self):
-        # start 5, baseline 80 + 2, per step: spawn ticks, 2, settle 30, measure 80, 2; margin 40
-        self.assertEqual(mkprobe.schedule_ticks([500, 1500], 30, 80, 2, 500),
-                         5 + 82 + (1 + 2 + 30 + 80 + 2) + (2 + 2 + 30 + 80 + 2) + 40)
 
 
 def run(steps, regular, collections=()):

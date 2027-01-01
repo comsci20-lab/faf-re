@@ -29,7 +29,9 @@ namespace moho
 
   namespace
   {
-    // The most in a phone's game mode "battery saver".
+    /**
+     * The most in a phone's game mode "battery saver".
+     */
     constexpr float kBatterySaverFps = 30.0f;
 
     ScreenFrameLimits gLimits;
@@ -62,13 +64,16 @@ namespace moho
       return framelimit::RateText(APP_DisplayRate(), Part);
     }
 
-    // The Options > Video entry (render features registry). Pure CPU pacing, so every API supports it; applies at once.
+    /**
+     * The Options > Video entry (render features registry). Pure CPU pacing, so every API supports it; applies at once.
+     */
     const bool gRegisteredFeature = [] {
       using render::Api;
       render::Feature feature;
       feature.key = "fps_limit";
       feature.after = "soft_particles";
-      feature.title = "Frame Rate Limit";
+      feature.title = "Frame rate limit";
+      feature.quantity = render::Quantity::FrameRate;
       feature.tip =
         "The most frames per second the game draws. Display's rate follows the display the window is on; Half, Third "
         "and "
@@ -144,7 +149,7 @@ namespace moho
     }
     float limit = 0.0f;
     if (ren_MaxFps > 0.0f && std::isfinite(ren_MaxFps)) {
-      limit = std::min(ren_MaxFps, 10000.0f);
+      limit = framelimit::FixedLimitOf(ren_FpsLimit, ren_MaxFps);
     } else {
       limit = framelimit::LimitOf(ren_FpsLimit, displayHz);
     }
@@ -162,6 +167,12 @@ namespace moho
     }
     // The launcher over its battle (ren_Backdrop): fewer frames of a picture nobody plays.
     return REN_BackdropFrameLimit(limit);
+  }
+
+  float FixedFrameLimitFps()
+  {
+    ApplyCommandLine();
+    return framelimit::FixedLimitOf(ren_FpsLimit, ren_MaxFps, platform::power::SavesBattery(), REN_BenchmarkRuns());
   }
 
   float FrameLimiterShortestFrameMs()

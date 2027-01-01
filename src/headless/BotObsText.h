@@ -21,6 +21,8 @@ namespace scfa::headless
    */
   void AppendFloat(std::string& out, float value, int decimals = 1);
   void AppendPair(std::string& out, float mass, float energy);
-  /** An army's economy as an object of [mass, energy] pairs; the rates are per tick. */
+  /**
+   * An army's economy as an object of [mass, energy] pairs; the rates are per tick.
+   */
   void AppendEconomy(std::string& out, const moho::SEconTotals& economy);
 } // namespace scfa::headless

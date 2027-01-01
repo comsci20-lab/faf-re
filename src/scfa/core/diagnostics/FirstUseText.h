@@ -22,7 +22,9 @@ namespace scfa::diag
   class FirstUseText
   {
   public:
-    /// `write(char* out, std::size_t bytes)` writes the text: the same one each time, with no lock and no allocation.
+    /**
+     * `write(char* out, std::size_t bytes)` writes the text: the same one each time, with no lock and no allocation.
+     */
     template <class Write>
     [[nodiscard]] const char* Get(
       const Write write

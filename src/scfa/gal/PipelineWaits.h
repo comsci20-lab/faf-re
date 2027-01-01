@@ -20,28 +20,38 @@
 
 namespace scfa::gal
 {
-  /** `ren_PipelineWaitLog`: 1 writes a line for each pipeline that a draw had to wait for; 0 (the default) none. */
+  /**
+   * `ren_PipelineWaitLog`: 1 writes a line for each pipeline that a draw had to wait for; 0 (the default) none.
+   */
   inline bool gPipelineWaitLog = false;
 
-  /** The waits of one device's draws (render thread only). */
+  /**
+   * The waits of one device's draws (render thread only).
+   */
   class PipelineWaits
   {
   public:
     using Clock = std::chrono::steady_clock;
 
-    /// A draw that comes back after more than both of these was out of view meanwhile, which was no wait. The time
-    /// alone would leave out the longest waits, those with a stalled frame in them.
+    /**
+     * A draw that comes back after more than both of these was out of view meanwhile, which was no wait. The time
+     * alone would leave out the longest waits, those with a stalled frame in them.
+     */
     static constexpr std::chrono::seconds kOutOfView{1};
     static constexpr std::uint32_t kFramesOutOfView = 30U;
 
-    /// When a draw asked for its pipeline.
+    /**
+     * When a draw asked for its pipeline.
+     */
     struct Moment
     {
       Clock::time_point time;
       std::uint32_t frame = 0U;
     };
 
-    /// A draw was left out, as its pipeline is not there yet.
+    /**
+     * A draw was left out, as its pipeline is not there yet.
+     */
     void LeftOut(
       const std::string& key,
       const Moment& now
@@ -55,7 +65,9 @@ namespace scfa::gal
       wait->second.last = now;
     }
 
-    /// A draw has its pipeline: how many milliseconds it had waited, or nothing when it did not.
+    /**
+     * A draw has its pipeline: how many milliseconds it had waited, or nothing when it did not.
+     */
     std::optional<double> Drawn(
       const std::string& key,
       const Moment& now
@@ -78,7 +90,9 @@ namespace scfa::gal
       return milliseconds;
     }
 
-    /// The pipeline could not be built, so nothing will be drawn with it.
+    /**
+     * The pipeline could not be built, so nothing will be drawn with it.
+     */
     void Failed(
       const std::string& key
     )
@@ -86,12 +100,16 @@ namespace scfa::gal
       mWaiting.erase(key);
     }
 
-    /// Whether anything was noted.
+    /**
+     * Whether anything was noted.
+     */
     [[nodiscard]] bool Used() const noexcept
     {
       return !mWaiting.empty() || mCount != 0U || mOutOfView != 0U;
     }
-    /// Whether a draw waits for a pipeline.
+    /**
+     * Whether a draw waits for a pipeline.
+     */
     [[nodiscard]] bool Any() const noexcept
     {
       return !mWaiting.empty();
@@ -100,7 +118,9 @@ namespace scfa::gal
     {
       return mCount;
     }
-    /// Waits that were not counted, as the draw went out of view.
+    /**
+     * Waits that were not counted, as the draw went out of view.
+     */
     [[nodiscard]] std::uint32_t OutOfView() const noexcept
     {
       return mOutOfView;
@@ -136,7 +156,9 @@ namespace scfa::gal
     double mLongest = 0.0;
   };
 
-  /** Notes a draw that is left out for want of its pipeline (render thread). */
+  /**
+   * Notes a draw that is left out for want of its pipeline (render thread).
+   */
   inline void NotePipelineMissing(
     PipelineWaits& waits,
     const std::string& key
@@ -149,7 +171,9 @@ namespace scfa::gal
     }
   }
 
-  /** Notes that a draw's pipeline is there, or failed to build; a draw that had waited gets a line in the log. */
+  /**
+   * Notes that a draw's pipeline is there, or failed to build; a draw that had waited gets a line in the log.
+   */
   inline void NotePipelineBuilt(
     PipelineWaits& waits,
     const std::string& key,

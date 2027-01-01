@@ -2,7 +2,7 @@
 
 usage: probe.py <base> [--cpu NAME] [--out curve.json]
 
-<base>.tt, <base>.lt and <base>.log are a headless run of the probe replay (mkprobe.py) with --tick-times,
+<base>.tt, <base>.lt and <base>.log are a headless run of the probe replay (`scfa_replays probe`) with --tick-times,
 --load-trace and SCFA_LUAGC_TIMING=1. The map script logs 'PROBE STEP j units=n begin=t', 'PROBE GC j tick=t' and
 'PROBE END j tick=t'. Per step the curve keeps the units (median of the trace's samples in the step), the regular
 dispatch times (beats without a collection) and the step-halves check; over all steps, every collection with its heap

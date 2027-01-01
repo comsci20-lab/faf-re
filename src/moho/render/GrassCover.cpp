@@ -20,6 +20,8 @@
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
 #include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/IndexBuffer.hpp"
+#include "scfa/gal/IndexBufferContext.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/math/VMatrix4.h"
 #include "scfa/gal/RenderProfiler.h"
@@ -31,6 +33,7 @@
 #include "moho/render/GrassCoverShader.h"
 #include "moho/render/GroundHeights.h"
 #include "moho/render/GroundLight.h"
+#include "moho/render/GrassBlades.h"
 #include "moho/render/GroundPlantsShader.h"
 #include "moho/render/GroundStonesShader.h"
 #include "moho/render/WRenViewport.h"
@@ -50,7 +53,9 @@
 
 namespace moho
 {
-  // Added in our engine implementation (ren_Grass): see GrassCover.h.
+  /**
+   * Added in our engine implementation (ren_Grass): see GrassCover.h.
+   */
   int ren_Grass = 0;
   float ren_GrassHeight = 0.3f;
   int ren_GrassDebug = 0;
@@ -65,6 +70,8 @@ namespace moho
   int ren_GrassDecalCopies = 1;
   int ren_GrassCarpetFar = 1;
   int ren_GrassCullView = 1;
+  int ren_GrassBladeIndices = 1;
+  int ren_GrassCarpetTiles = 1;
 
   namespace
   {
@@ -153,26 +160,51 @@ namespace moho
       "the camera. The same tufts.",
       &ren_GrassCullView
     );
+    TConVar<int> gTConVar_ren_GrassBladeIndices(
+      "ren_GrassBladeIndices",
+      "ren_Grass: each corner of a blade of grass is worked out once (1, the default); 0 once for every triangle that "
+      "meets there. The same picture.",
+      &ren_GrassBladeIndices
+    );
+    TConVar<int> gTConVar_ren_GrassCarpetTiles(
+      "ren_GrassCarpetTiles",
+      "ren_GrassCarpet: only the tiles of 16x16 pixels with some carpet in them are drawn, and ground white with snow "
+      "is told by its colour before the map is read (1, the default); 0 every pixel far enough. The same picture.",
+      &ren_GrassCarpetTiles
+    );
 
     constexpr std::uint32_t kMaxRings = 8U;
-    // A ring reaches this many of its cells out from the eye (its square is twice that and one across).
+    /**
+     * A ring reaches this many of its cells out from the eye (its square is twice that and one across).
+     */
     constexpr std::uint32_t kRingCellsOut = 256U;
-    // The most tufts in the list (32 bytes each), and the stones behind them (the shader's two STONE_ capacities).
+    /**
+     * The most tufts in the list (32 bytes each), and the stones behind them (the shader's two STONE_ capacities).
+     */
     constexpr std::uint32_t kMaxTufts = 1U << 19U;
     constexpr std::uint32_t kMaxStones = 65536U;
-    // and the plants behind those (twice the shader's PLANT_CAPACITY)
+    /**
+     * and the plants behind those (twice the shader's PLANT_CAPACITY)
+     */
     constexpr std::uint32_t kMaxPlants = 32768U;
-    // and what the cells of the nearest rings remember of their ground, two cells an element (GrassRemember)
+    /**
+     * and what the cells of the nearest rings remember of their ground, two cells an element (GrassRemember)
+     */
     constexpr std::uint32_t kMemoryRings = 5U;
     constexpr std::uint32_t kMemoryElements = kMemoryRings * kRingCellsOut * 2U * kRingCellsOut;
-    // A cell's memory follows its ground with this time constant, seconds, but by no more than this share a frame: what
-    // it evens out, the anti-aliasing's offset, changes every frame however long a frame takes.
+    /**
+     * A cell's memory follows its ground with this time constant, seconds, but by no more than this share a frame: what
+     * it evens out, the anti-aliasing's offset, changes every frame however long a frame takes.
+     */
     constexpr double kMemorySeconds = 0.16;
     constexpr double kMemoryMostAFrame = 0.08;
-    // The draws in the argument buffer: the tufts, then the stones and their shadows, small on screen and near, then
-    // the plants and theirs, leaves and stalks.
-    constexpr std::uint32_t kDrawArgs = 9U;
+    /**
+     * The draws in the argument buffer, after one free place: the stones and their shadows, small on screen and near,
+     * then the plants and theirs, leaves and stalks, then the tufts, with room for the numbers of an indexed draw.
+     */
+    constexpr std::uint32_t kDrawArgs = 11U;
     constexpr std::uint32_t kDrawArgsBytes = 16U;
+    constexpr std::uint32_t kTuftArgs = 9U * kDrawArgsBytes; // the shader's GRASS_TUFT_ARGS
 
     struct GrassConstants
     {
@@ -198,7 +230,9 @@ namespace moho
     };
     static_assert(sizeof(GrassConstants) == 704, "GrassConstants matches the shader's cbuffer");
 
-    // Whether the mounted folders and archives have a file at the game path.
+    /**
+     * Whether the mounted folders and archives have a file at the game path.
+     */
     bool FileIsThere(
       const char* const path
     )
@@ -210,7 +244,9 @@ namespace moho
       return !found.empty();
     }
 
-    // Whether a terrain layer is snow or ice, by its file's name.
+    /**
+     * Whether a terrain layer is snow or ice, by its file's name.
+     */
     bool IsSnowLayer(
       const fa::string& path
     )
@@ -224,7 +260,9 @@ namespace moho
         name.find("_ice") != std::string::npos;
     }
 
-    // What a terrain layer's texture looks like by itself, without the light and the weather on it.
+    /**
+     * What a terrain layer's texture looks like by itself, without the light and the weather on it.
+     */
     struct LayerColour
     {
       float rgb[3] = {0.5f, 0.5f, 0.5f};
@@ -321,6 +359,9 @@ namespace moho
         compute.name = "GrassCarpetGround";
         compute.computeEntry = "GrassCarpetGroundCS";
         mCarpetGround = device->CreateGpuProgram(compute);
+        compute.name = "GrassCarpetTiles";
+        compute.computeEntry = "GrassCarpetTilesCS";
+        mCarpetTiles = device->CreateGpuProgram(compute);
 
         scfa::gal::GpuProgramDesc draw{};
         draw.name = "Grass";
@@ -385,6 +426,9 @@ namespace moho
         carpet.depthWrite = false;
         carpet.cullBackFaces = false;
         mCarpetDraw = device->CreateGpuProgram(carpet);
+        carpet.name = "GrassCarpetTilesDraw";
+        carpet.vertexEntry = "GrassCarpetTilesVS";
+        mCarpetTilesDraw = device->CreateGpuProgram(carpet);
 
         scfa::gal::GpuBufferDesc args{};
         args.name = "GrassDrawArgs";
@@ -393,6 +437,7 @@ namespace moho
         args.capacity = kDrawArgs;
         args.shaderWrite = true;
         mArgs = device->CreateGpuBuffer(args);
+        mTuftIndices = MakeTuftIndices();
       }
       mSupported = mClear != nullptr && mCull != nullptr && mDraw != nullptr && mArgs != nullptr;
       if (mSupported) {
@@ -402,6 +447,28 @@ namespace moho
       }
     }
     return mSupported;
+  }
+
+  std::shared_ptr<scfa::gal::IndexBuffer> GrassCover::MakeTuftIndices() const
+  {
+    constexpr auto kIndices = GrassTuftIndices();
+    scfa::gal::IndexBufferContext context{};
+    context.size_ = static_cast<std::uint32_t>(kIndices.size());
+    context.format_ = 1U; // 16 bits
+    context.type_ = 1U;
+    std::shared_ptr<scfa::gal::IndexBuffer> buffer = mDevice->CreateIndexBuffer(&context);
+    if (buffer != nullptr) {
+      std::int16_t* const storage = buffer->Lock(0U, 0U, static_cast<scfa::gal::MohoD3DLockFlags>(0));
+      const bool open = storage != nullptr;
+      if (open) {
+        std::copy(kIndices.begin(), kIndices.end(), storage);
+      }
+      buffer->Unlock();
+      if (!open) {
+        buffer.reset();
+      }
+    }
+    return buffer;
   }
 
   bool GrassCover::LoadPlantTextures()
@@ -638,7 +705,9 @@ namespace moho
 
   namespace
   {
-    // How far a tuft still covers ren_GrassMinPixels, and how high the eye is over the ground or water below it.
+    /**
+     * How far a tuft still covers ren_GrassMinPixels, and how high the eye is over the ground or water below it.
+     */
     struct TuftReach
     {
       float reach;
@@ -668,7 +737,9 @@ namespace moho
 
   namespace
   {
-    // The carpet begins at this share of the tufts' reach (the shader's CARPET_FROM): nearer, the tufts are the grass.
+    /**
+     * The carpet begins at this share of the tufts' reach (the shader's CARPET_FROM): nearer, the tufts are the grass.
+     */
     constexpr float kCarpetFrom = 0.2f;
 
     /**
@@ -953,9 +1024,11 @@ namespace moho
       carpetCut = GrassCarpetFarPart(&constants.inverseViewProjection.r[0].x, eyeY, lowest, from, width, height);
       carpetHere = carpetCut.last > 0;
     }
-    // a tint and a depth per 2x2 pixels
+    const bool carpetTiles = ren_GrassCarpetTiles > 0 && mCarpetTiles != nullptr && mCarpetTilesDraw != nullptr;
+    // a tint and a depth per 2x2 pixels, then a mark per 16x16
     const std::uint32_t carpetBlocks =
-      ((static_cast<std::uint32_t>(width) + 1U) / 2U) * ((static_cast<std::uint32_t>(height) + 1U) / 2U) * 2U;
+      ((static_cast<std::uint32_t>(width) + 1U) / 2U) * ((static_cast<std::uint32_t>(height) + 1U) / 2U) * 2U +
+      ((static_cast<std::uint32_t>(width) + 15U) / 16U) * ((static_cast<std::uint32_t>(height) + 15U) / 16U);
     if (carpetHere && (mCarpet == nullptr || mCarpetCapacity < carpetBlocks)) {
       scfa::gal::GpuBufferDesc desc{};
       desc.name = "GrassCarpet";
@@ -968,7 +1041,7 @@ namespace moho
     }
     scfa::gal::GpuDispatch carpet{};
     if (carpetHere) {
-      carpet.program = mCarpetProgram.get();
+      carpet.program = carpetTiles ? mCarpetTiles.get() : mCarpetProgram.get();
       carpet.bindings.constants = &constants;
       carpet.bindings.constantBytes = sizeof(constants);
       carpet.bindings.writeBuffers[0] = mCarpet.get();
@@ -1112,6 +1185,8 @@ namespace moho
           mDevice->DrawGpuProgram(plant);
         }
       }
+      draw.indirectArgsOffset = kTuftArgs;
+      draw.indexBuffer = ren_GrassBladeIndices > 0 ? mTuftIndices.get() : nullptr;
       mDevice->DrawGpuProgram(draw);
     }
 
@@ -1126,11 +1201,11 @@ namespace moho
     mDevice->DispatchGpuProgram(carpet);
 
     scfa::gal::GpuDrawCall apply{};
-    apply.program = mCarpetDraw.get();
+    apply.program = carpetTiles ? mCarpetTilesDraw.get() : mCarpetDraw.get();
     apply.bindings.constants = &constants;
     apply.bindings.constantBytes = sizeof(constants);
     apply.bindings.readBuffers[0] = mCarpet.get();
-    apply.vertexCountPerInstance = GrassCarpetCut::kBands * 12U;
+    apply.vertexCountPerInstance = carpetTiles ? carpet.groupsX * carpet.groupsY * 6U : GrassCarpetCut::kBands * 12U;
     apply.instanceCount = 1U;
     mDevice->DrawGpuProgram(apply);
   }

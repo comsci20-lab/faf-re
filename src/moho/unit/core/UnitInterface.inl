@@ -57,7 +57,7 @@ void Unit::SyncInterface(
     AiBuilder->BuilderSetFactoryQueueDirty(false);
     varData.mDidRefresh = true;
   }
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_QueueHint
   if ((queueHint & 3u) != 0u) {
     ClearQueueSyncHint(); // both flags are clear now
   }
@@ -175,30 +175,7 @@ float Unit::DistanceToOccupiedRect(
     return 0.0f;
   }
 
-  const moho::math::Vector3f& unitPosition = GetPosition();
-  const float sampleX = samplePoint->x;
-  const float sampleZ = samplePoint->z;
-
-  for (const RUnitBlueprintRaisedPlatform& platform : blueprint->Physics.RaisedPlatforms) {
-    const float x0 = platform.Vertex0X + unitPosition.x;
-    const float x1 = platform.Vertex1X + unitPosition.x;
-    const float x3 = platform.Vertex3X + unitPosition.x;
-
-    const float z0 = platform.Vertex0Z + unitPosition.z;
-    const float z2 = platform.Vertex2Z + unitPosition.z;
-    const float z3 = platform.Vertex3Z + unitPosition.z;
-
-    // Four `comiss` + `ja` rejections, so an unordered lane counts as inside.
-    if (!(sampleX > x3) && !(x0 > sampleX) && !(sampleZ > z3) && !(z0 > sampleZ)) {
-      const float zBlend = (sampleZ - z0) / (z2 - z0);
-      const float yOnLeftEdge = ((platform.Vertex2Y - platform.Vertex0Y) * zBlend) + platform.Vertex0Y;
-      const float yOnRightEdge = ((platform.Vertex3Y - platform.Vertex1Y) * zBlend) + platform.Vertex1Y;
-      const float xBlend = (sampleX - x0) / (x1 - x0);
-      return ((yOnRightEdge - yOnLeftEdge) * xBlend) + yOnLeftEdge;
-    }
-  }
-
-  return 0.0f;
+  return surface_motion::RaisedPlatformHeight(blueprint->Physics, GetPosition(), *samplePoint);
 }
 
 void Unit::ToggleScriptBit(
@@ -250,8 +227,10 @@ void Unit::SetFireState(
   MarkNeedsSyncGameData();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   preregister_UnitWeaponInfoTypeInfo_d3b904,
   moho::preregister_UnitWeaponInfoTypeInfo

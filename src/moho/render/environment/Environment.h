@@ -29,7 +29,9 @@ namespace moho
   extern int ren_MapEnvironment;
   extern int ren_LobbyEnvironment;
 
-  /** `ren_Weather` values past the three kinds: the map's or a script's weather, and weather that changes by itself. */
+  /**
+   * `ren_Weather` values past the three kinds: the map's or a script's weather, and weather that changes by itself.
+   */
   constexpr int kWeatherFromMap = 4;
   constexpr int kWeatherChanging = 5;
 
@@ -38,13 +40,19 @@ namespace moho
   public:
     [[nodiscard]] static Environment& Get();
 
-    /** Once a frame on the main thread, before anything draws: this frame's hour, light, weather, fog and exposure. */
+    /**
+     * Once a frame on the main thread, before anything draws: this frame's hour, light, weather, fog and exposure.
+     */
     void BeginFrame();
 
-    /** The light `terrain` gives this frame in place of its map's own, or null while it gives its own. */
+    /**
+     * The light `terrain` gives this frame in place of its map's own, or null while it gives its own.
+     */
     [[nodiscard]] static const environment::Sky* SkyNow(const IWldTerrainRes* terrain) noexcept;
 
-    /** While one lives on a thread, that thread reads every terrain's own light (the map editor saving a map). */
+    /**
+     * While one lives on a thread, that thread reads every terrain's own light (the map editor saving a map).
+     */
     class OwnLightScope
     {
     public:
@@ -54,27 +62,41 @@ namespace moho
       OwnLightScope& operator=(const OwnLightScope&) = delete;
     };
 
-    /** The weather to draw: the lobby host's, or the player's `ren_Weather`: 0 none, 1 rain, 2 snow, 3 storm. */
+    /**
+     * The weather to draw: the lobby host's, or the player's `ren_Weather`: 0 none, 1 rain, 2 snow, 3 storm.
+     */
     [[nodiscard]] int WeatherKind(int option) const noexcept;
-    /** How much of it falls, as a factor on the player's amount. */
+    /**
+     * How much of it falls, as a factor on the player's amount.
+     */
     [[nodiscard]] float WeatherAmount(int option) const noexcept;
-    /** Seconds for the ground to get wet or snowed over: the map's while its weather plays, else `own`. */
+    /**
+     * Seconds for the ground to get wet or snowed over: the map's while its weather plays, else `own`.
+     */
     [[nodiscard]] float WeatherRamp(int option, float own) const noexcept;
 
-    /** Whether weather that is not there now can come later in this game, with the player's `ren_Weather`. */
+    /**
+     * Whether weather that is not there now can come later in this game, with the player's `ren_Weather`.
+     */
     [[nodiscard]] bool WeatherMayCome(int own) const noexcept;
-    /** Seconds of game time, with the part of the tick that is drawn now. */
+    /**
+     * Seconds of game time, with the part of the tick that is drawn now.
+     */
     [[nodiscard]] double GameSeconds() const noexcept
     {
       return mGameSeconds;
     }
-    /** What the weather's chance comes from: the map, and the number the lobby drew for this game. */
+    /**
+     * What the weather's chance comes from: the map, and the number the lobby drew for this game.
+     */
     [[nodiscard]] std::uint32_t WeatherSeed() const noexcept
     {
       return mSeed ^ (mLobby.seed * 0x9e3779b9U);
     }
 
-    /** Factors on the fog's density and the distance haze, and its height (`own` unless the map gives one). */
+    /**
+     * Factors on the fog's density and the distance haze, and its height (`own` unless the map gives one).
+     */
     [[nodiscard]] float FogDensity() const noexcept
     {
       return mFogDensity;
@@ -94,7 +116,9 @@ namespace moho
       return mFogColour;
     }
 
-    /** Factors on the exposure and on the brightness automatic exposure aims for. */
+    /**
+     * Factors on the exposure and on the brightness automatic exposure aims for.
+     */
     [[nodiscard]] float ExposureGain() const noexcept
     {
       return mExposureGain;
@@ -108,13 +132,17 @@ namespace moho
     {
       return mLook.displayTint;
     }
-    /** The same in linear light, for what adds the map's sky texture's light up that way. */
-    /** Level ground's light now against the map's own, per colour, as the lighting in use adds it; 1 by day. */
+    /**
+     * Level ground's light now against the map's own, per colour, as the lighting in use adds it; 1 by day.
+     */
     [[nodiscard]] const float* GroundShare() const noexcept
     {
       return mLook.groundShare;
     }
 
+    /**
+     * The same in linear light, for what adds the map's sky texture's light up that way.
+     */
     [[nodiscard]] const float* LightTint() const noexcept
     {
       return mLook.lightTint;
@@ -127,7 +155,9 @@ namespace moho
     {
       return mLook.nightGround;
     }
-    /** How far the night has come in that: 0 by day, 1 once the ground shows half of noon's brightness or less. */
+    /**
+     * How far the night has come in that: 0 by day, 1 once the ground shows half of noon's brightness or less.
+     */
     [[nodiscard]] float NightShare() const noexcept
     {
       return mLook.nightShare;
@@ -142,7 +172,9 @@ namespace moho
       return mExposureKey;
     }
 
-    /** The hour of the day, 0 to 24; 12 while the day does not run. */
+    /**
+     * The hour of the day, 0 to 24; 12 while the day does not run.
+     */
     [[nodiscard]] float Hour() const noexcept
     {
       return mHour;
@@ -151,12 +183,16 @@ namespace moho
     {
       return mTimeOn;
     }
-    /** 1 in full day, 0 in full night. */
+    /**
+     * 1 in full day, 0 in full night.
+     */
     [[nodiscard]] float Daylight() const noexcept
     {
       return mTimeOn ? mSky[mPublished].daylight : 1.0f;
     }
-    /** What the map's file, the sim's scripts and the interface's scripts ask for together. */
+    /**
+     * What the map's file, the sim's scripts and the interface's scripts ask for together.
+     */
     [[nodiscard]] const environment::Spec& Asked() const noexcept
     {
       return mAsked;
@@ -166,24 +202,40 @@ namespace moho
       return mHasMap;
     }
 
-    /** The interface's scripts lay `spec` over what they asked before (SetEnvironment in user Lua). */
+    /**
+     * The interface's scripts lay `spec` over what they asked before (SetEnvironment in user Lua).
+     */
     void SetUserSpec(const environment::Spec& spec);
-    /** Forgets what the interface's scripts asked (ResetEnvironment in user Lua). */
+    /**
+     * Forgets what the interface's scripts asked (ResetEnvironment in user Lua).
+     */
     void ResetUserSpec();
-    /** A beat's record of what the sim's scripts ask; `serial` changes when they asked something new. */
+    /**
+     * A beat's record of what the sim's scripts ask; `serial` changes when they asked something new.
+     */
     void TakeSimSpec(const environment::Spec& spec, std::uint32_t serial);
-    /** `session` is going: the next game starts afresh, also when it is built at the same address. */
+    /**
+     * `session` is going: the next game starts afresh, also when it is built at the same address.
+     */
     void EndSession(const CWldSession* session) noexcept;
-    /** The game's sim was replaced (a jump on the replay's timeline): what the old one's scripts asked goes. */
+    /**
+     * The game's sim was replaced (a jump on the replay's timeline): what the old one's scripts asked goes.
+     */
     void SimReplaced() noexcept;
 
   private:
-    /** A new game or map: forgets the scripts' layers and reads the map's environment file. */
+    /**
+     * A new game or map: forgets the scripts' layers and reads the map's environment file.
+     */
     void StartSession(CWldSession& session);
     void LoadMapFile(CWldSession& session);
-    /** What the lobby's host picked for this game, from the options it was launched with. */
+    /**
+     * What the lobby's host picked for this game, from the options it was launched with.
+     */
     void ReadLobby(const CWldSession& session);
-    /** The player's `ren_Weather`, or "from the map" where the host picked the map's own. */
+    /**
+     * The player's `ren_Weather`, or "from the map" where the host picked the map's own.
+     */
     [[nodiscard]] int WeatherOption(int option) const noexcept;
     void Publish(const IWldTerrainRes* terrain, const environment::Sky* sky) noexcept;
 
@@ -211,7 +263,9 @@ namespace moho
     float mExposureGain = 1.0f;
     float mExposureKey = 1.0f;
     environment::HourLook mLook;
-    // The map's own sun and the hour's, both of length 1, and the hour's colour against the map's.
+    /**
+     * The map's own sun and the hour's, both of length 1, and the hour's colour against the map's.
+     */
     float mMapSun[3]{0.0f, 1.0f, 0.0f};
     float mHourSun[3]{0.0f, 1.0f, 0.0f};
     float mSunScale[3]{1.0f, 1.0f, 1.0f};
@@ -222,7 +276,9 @@ namespace moho
     environment::WeatherNow mHostNow; // the host's weather now, for a kind the host picked or kinds that take turns
     float mWeatherRamp = 60.0f;
 
-    // The light: two copies, so a thread that is still reading last frame's is not written under.
+    /**
+     * The light: two copies, so a thread that is still reading last frame's is not written under.
+     */
     environment::Sky mSky[2];
     int mPublished = 0;
     bool mSkyValid = false;

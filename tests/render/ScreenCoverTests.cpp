@@ -77,7 +77,9 @@ namespace
       return {&matrix[0][0], eye};
     }
 
-    /** Where the card draws a point, and whether the view shows it. */
+    /**
+     * Where the card draws a point, and whether the view shows it.
+     */
     [[nodiscard]] Pixel Of(
       const Point& point
     ) const
@@ -103,7 +105,9 @@ namespace
     return cover.Pixels(kLeft, kTop, kWidth, kHeight);
   }
 
-  /** The rectangle has to hold a pixel with some of its room to spare: what jitter and rounding may add. */
+  /**
+   * The rectangle has to hold a pixel with some of its room to spare: what jitter and rounding may add.
+   */
   [[nodiscard]] bool Holds(
     const ScreenRect& rect,
     const Pixel& pixel
@@ -134,7 +138,9 @@ namespace
       return std::uniform_real_distribution<float>(low, high)(mRandom);
     }
 
-    /** Between two bounds, often at one of them. */
+    /**
+     * Between two bounds, often at one of them.
+     */
     float Edge(
       const float low,
       const float high

@@ -379,7 +379,7 @@ int moho::cfunc_CUnitScriptTaskSetAIResultL(
     resultArg.TypeError("integer");
   }
 
-  const int rawResult = static_cast<int>(lua_tonumber(rawState, 2));
+  const int rawResult = fa::TruncateToInt(lua_tonumber(rawState, 2));
   *task->mDispatchResult = static_cast<EAiResult>(rawResult);
   return 0;
 }
@@ -442,7 +442,9 @@ int moho::cfunc_LUnitMove(
   return cfunc_LUnitMoveL(moho::SCR_ResolveBindingState(luaContext));
 }
 
-/** Publishes the global Lua binder for `ScriptTask.LUnitMove(self,target)`. */
+/**
+ * Publishes the global Lua binder for `ScriptTask.LUnitMove(self,target)`.
+ */
 moho::CScrLuaInitForm* moho::func_LUnitMove_LuaFuncDef()
 {
   static CScrLuaBinder binder(
@@ -542,7 +544,7 @@ int moho::cfunc_LUnitMoveNearL(
     if (lua_type(rawState, 3) != LUA_TNUMBER) {
       rangeArg.TypeError("integer");
     }
-    const int range = static_cast<int>(lua_tonumber(rawState, 3));
+    const int range = fa::TruncateToInt(lua_tonumber(rawState, 3));
 
     scfa::Rect2i cellRect{};
     (void)ComputeTargetGridRect(&target, &cellRect);

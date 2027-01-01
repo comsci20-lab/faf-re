@@ -21,4 +21,11 @@ namespace scfa::replays
   int PerfReportCommand(const Words& words);
   int ChartsCommand(const Words& words);
   int CorpusCommand(const Words& words);
+  int SyncRulesCommand(const Words& words);
+  int UnpackCommand(const Words& words);
+  int ManifestCommand(const Words& words);
+  int ProbeCommand(const Words& words);
+  int ViewsCommand(const Words& words);
+  int ServerGameCommand(const Words& words);
+  int ServerWatchCommand(const Words& words);
 } // namespace scfa::replays

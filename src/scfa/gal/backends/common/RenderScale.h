@@ -7,42 +7,109 @@
 #include <cstdint>
 #include <string>
 
+#include "platform/PlatformDefines.h"
 #include "scfa/gal/backends/common/ColourGrade.h"
 
-// Added in our engine implementation: render scale. The 3D world is drawn into a target that is a fraction of the
-// window and then upscaled into the back buffer before the interface, which is drawn at native resolution
-// (docs/graphics/RENDERER_BACKENDS.md, "Render scale"). This header holds the quality table, the pure arithmetic around
-// the pass and the HLSL (shared by Direct3D 11, 12 and Vulkan through the GPU programs of GpuDriven.h); a host test
-// runs the same source on a software device.
-//
-// The upscaler is our own, in the spirit of an edge-adaptive spatial upscaler:
-//   - Upscale: the 4x4 source texels around the sample point are weighted with a Lanczos-2 style kernel whose axes
-//   follow the local image
-//     structure. A structure tensor of the luma (bilinearly blended from the four central texels) gives the edge
-//     direction and how one-sided the neighbourhood is; the kernel is stretched along the edge and tightened across it,
-//     so a diagonal edge is reconstructed as a clean line instead of a staircase. The result is clamped to the range of
-//     the four texels around the sample, which removes ringing.
-//   - Sharpen: a contrast-adaptive 5-tap pass on the upscaled image. The negative lobe is limited per pixel to what the
-//   neighbours can take
-//     without leaving the 0..1 range, so flat areas and already-bright edges get nothing and thin dark lines get the
-//     most.
+/**
+ * Added in our engine implementation: render scale. The 3D world is drawn into a target that is a fraction of the
+ * window, or up to twice as wide and high, and then brought to the back buffer's size before the interface, which is
+ * drawn at native resolution
+ * (docs/graphics/RENDERER_BACKENDS.md, "Render scale"). This header holds the quality table, the pure arithmetic around
+ * the pass and the HLSL (shared by Direct3D 11, 12 and Vulkan through the GPU programs of GpuDriven.h); a host test
+ * runs the same source on a software device.
+ *
+ * The upscaler is our own, in the spirit of an edge-adaptive spatial upscaler:
+ *   - Upscale: the 4x4 source texels around the sample point are weighted with a Lanczos-2 style kernel whose axes
+ *   follow the local image
+ *     structure. A structure tensor of the luma (bilinearly blended from the four central texels) gives the edge
+ *     direction and how one-sided the neighbourhood is; the kernel is stretched along the edge and tightened across it,
+ *     so a diagonal edge is reconstructed as a clean line instead of a staircase. The result is clamped to the range of
+ *     the four texels around the sample, which removes ringing.
+ *   - Sharpen: a contrast-adaptive 5-tap pass on the upscaled image. The negative lobe is limited per pixel to what the
+ *   neighbours can take
+ *     without leaving the 0..1 range, so flat areas and already-bright edges get nothing and thin dark lines get the
+ *     most.
+ *   - Shrink: a world drawn larger than the view. Each pixel is the average of the texels it covers, by the area it
+ *   covers of each.
+ */
 namespace scfa::gal
 {
   /**
-   * Fraction of the window's width and height the world is drawn at, from `ren_RenderScale` (0.5 to 1; 1, or anything
-   * that is not a number, draws at the window's size and nothing extra).
+   * The largest share of the window's width and height the world is drawn at.
+   */
+  inline constexpr float kLargestRenderShare = 2.0f;
+
+  /**
+   * The smallest one: a ninth of the pixels. Temporal anti-aliasing rebuilds the rest from the last frames.
+   */
+  inline constexpr float kSmallestRenderShare = 1.0f / 3.0f;
+
+  /**
+   * @brief Whether a share of the window is so close to 1 that the world is drawn at the window's size.
+   */
+  [[nodiscard]] constexpr bool DrawsAtWindowSize(
+    const float share
+  ) noexcept
+  {
+    return !(share < 0.999f || share > 1.001f); // one pixel in a thousand is not worth a pass; true for no number
+  }
+
+  /**
+   * Fraction of the window's width and height the world is drawn at, from `ren_RenderScale` (kSmallestRenderShare to
+   * kLargestRenderShare; 1, or anything that is not a number, draws at the window's size and nothing extra).
    */
   [[nodiscard]] inline float RenderScaleFactorFor(
     const float requested
   ) noexcept
   {
-    if (!(requested < 0.999f)) { // one pixel less in a thousand is not worth an upscale
-      return 1.0f;
-    }
-    return requested < 0.5f ? 0.5f : requested;
+    return DrawsAtWindowSize(requested) ? 1.0f : std::clamp(requested, kSmallestRenderShare, kLargestRenderShare);
   }
 
-  /** About how many pixels of world Automatic (`ren_RenderScale` 0) draws at most: between 720p and 1080p. */
+  /**
+   * The longest side of a world drawn larger than the window, in pixels. A graphics card for Direct3D 11 takes 16384;
+   * Vulkan promises 4096, which is what some phones have.
+   */
+  inline constexpr float kLongestRenderSide = SCFA_PLATFORM_ANDROID ? 4096.0f : 8192.0f;
+
+  /**
+   * About the bytes of graphics memory that one pixel of a world drawn larger than the window takes with every effect
+   * on: colour, depth, two helper targets and their depth (20), the HDR frame, its copy, the interface's mark and the
+   * bloom (23), the grass's copies and the weather's surface (16).
+   */
+  inline constexpr float kRenderBytesPerPixel = 60.0f;
+
+  /**
+   * @brief The largest share of each side the world of a window this size may be drawn at: at least 1.
+   *
+   * A world drawn larger than the window keeps each side to kLongestRenderSide and its targets to a quarter of the
+   * graphics memory. With more than the card has, Windows moves textures out of it and every frame stutters.
+   * @param windowWidth,windowHeight The window's size in pixels.
+   * @param memory The graphics memory in bytes, 0 when the API can't say: only the sides count then.
+   */
+  [[nodiscard]] inline float LargestRenderShareFor(
+    const int windowWidth,
+    const int windowHeight,
+    const std::uint64_t memory
+  ) noexcept
+  {
+    if (windowWidth <= 0 || windowHeight <= 0) {
+      return 1.0f;
+    }
+    const float width = static_cast<float>(windowWidth);
+    const float height = static_cast<float>(windowHeight);
+    float share = std::min(kLargestRenderShare, kLongestRenderSide / std::max(width, height));
+    if (memory != 0U) {
+      // A 32-bit game has 4 GB of addresses for everything, and its targets may take some of them.
+      constexpr std::uint64_t kMost = sizeof(void*) == 4U ? 2ULL << 30U : ~0ULL;
+      const float pixels = static_cast<float>(std::min(memory, kMost)) * 0.25f / kRenderBytesPerPixel;
+      share = std::min(share, std::sqrt(pixels / (width * height)));
+    }
+    return std::max(share, 1.0f);
+  }
+
+  /**
+   * About how many pixels of world `ren_RenderScaleHighest` 0 (Automatic) draws at most: between 720p and 1080p.
+   */
   inline constexpr float kAutomaticRenderPixels = 1.5e6f;
 
   /**
@@ -59,7 +126,9 @@ namespace scfa::gal
     return pixels > kAutomaticRenderPixels ? std::sqrt(kAutomaticRenderPixels / pixels) : 1.0f;
   }
 
-  /** @brief The share of each side of the window that Default (`ren_RenderScale` below 0) draws, before its limit. */
+  /**
+   * @brief The share of each side of the window that Default (`ren_RenderScale` below 0) draws, before its limit.
+   */
   inline constexpr float kDefaultRenderShare = 0.75f;
 
   /**
@@ -90,7 +159,9 @@ namespace scfa::gal
     return std::min(1.0f, std::max(kDefaultRenderShare, fullHd));
   }
 
-  /** @brief The size chosen for the 3D picture as a share of the window's, for each side: 1 without such a size. */
+  /**
+   * @brief The size chosen for the 3D picture as a share of the window's, for each side: 1 without such a size.
+   */
   struct PictureSizeShare
   {
     float ofWindow = 1.0f;
@@ -139,7 +210,7 @@ namespace scfa::gal
    *
    * The size chosen for full screen comes first, as if the display had been switched to it. The setting is a share of
    * that picture.
-   * @param setting `ren_RenderScale`: a share, 0 (Automatic) or below 0 (Default).
+   * @param setting REN_RenderScaleSetting: a share, 0 (Automatic) or below 0 (Default).
    * @param picture PictureShare of the window. Automatic takes the smaller of its own picture and this one.
    * @param windowWidth,windowHeight The window's size in pixels, from which Default works out its share.
    * @param viewWidth,viewHeight The view's size in pixels, which Automatic goes by.
@@ -166,10 +237,11 @@ namespace scfa::gal
   }
 
   /**
-   * @brief RenderScaleFactorFor's limits for a share of the window, taken from the picture that was chosen.
+   * @brief RenderScaleFactorFor's limits for a share of the window, taken from the picture that was chosen: from
+   * kSmallestRenderShare of it to kLargestRenderShare.
    *
-   * The world is drawn at half of the picture at least, not at half of the window: a picture of 1280x720 on a display
-   * of 3840x2160 is a third of it, and must not be drawn at 1920x1080.
+   * The smallest share is one of the picture, not of the window: a picture of 960x540 on a display of 3840x2160 is a
+   * quarter of it, and must not be drawn at 1280x720.
    * @param requested RequestedRenderScale, or less.
    * @param picture PictureShare of the window.
    */
@@ -179,7 +251,7 @@ namespace scfa::gal
   ) noexcept
   {
     const float share = RenderScaleFactorFor(requested / picture.ofWindow) * picture.ofWindow;
-    return share < 0.999f ? share : 1.0f;
+    return DrawsAtWindowSize(share) ? 1.0f : share;
   }
 
   /**
@@ -198,7 +270,9 @@ namespace scfa::gal
     return enabled && taa == 0 && (aa == 0 || aa == 1) && sharpen >= 0.0f && sharpen <= 0.25f && scaleSharpness >= 0.0f;
   }
 
-  /** Size of the scaled target for a window extent: rounded up, at least 1. */
+  /**
+   * Size of the scaled target for a window extent: rounded up, at least 1.
+   */
   [[nodiscard]] inline std::uint32_t RenderScaleExtent(
     const std::uint32_t extent,
     const float factor
@@ -208,7 +282,9 @@ namespace scfa::gal
     return std::max(1U, static_cast<std::uint32_t>(scaled));
   }
 
-  /** Integer pixel rectangle (x, y, width, height). */
+  /**
+   * Integer pixel rectangle (x, y, width, height).
+   */
   struct RenderScaleRect
   {
     int x = 0;
@@ -246,7 +322,9 @@ namespace scfa::gal
     return rect;
   }
 
-  /** The b0 block of the programs (float4s, so every backend lays it out alike). */
+  /**
+   * The b0 block of the programs (float4s, so every backend lays it out alike).
+   */
   struct RenderScaleConstants
   {
     float source[4]; ///< texels of the scaled target: x, y, width, height of the region that is upscaled
@@ -276,8 +354,8 @@ namespace scfa::gal
   }
 
   /**
-   * HLSL. Entry points: `ScaleVS` (one full-screen triangle), `UpscalePS` (source texture `t4` -> the upscaled colour)
-   * and `SharpenPS`
+   * HLSL. Entry points: `ScaleVS` (one full-screen triangle), `UpscalePS` (source texture `t4` -> the upscaled colour),
+   * `ShrinkPS` (the same for a source larger than the view, up to twice as wide and high) and `SharpenPS`
    * (`t4` is the upscaled image, at back buffer coordinates). `Load` only, so the sampler is never used. Pixel
    * coordinates come from SV_Position floored (Vulkan draws through a viewport the engine shifts by half a pixel: the
    * floor is right either way).
@@ -404,6 +482,32 @@ float4 UpscalePS(ScaleVertex v) : SV_Target0
     return float4(clamp(result, mn, mx), alpha);
 }
 
+// The average of the texels a pixel covers, each by the area covered: at most 3 along a side, for a source of up to
+// twice the view's width and height. Alpha, the glow, with them.
+float4 ShrinkPS(ScaleVertex v) : SV_Target0
+{
+    float2 ratio = uSource.zw / uDest.zw;
+    float2 from = (floor(v.position.xy) - uDest.xy) * ratio + uSource.xy;
+    float2 to = from + ratio;
+    int2 lo = int2(uSource.xy);
+    int2 hi = lo + int2(uSource.zw) - 1;
+    int2 first = int2(floor(from + 1.0e-3));
+    float4 sum = 0.0;
+    float wsum = 0.0;
+    [unroll] for (int j = 0; j < 3; ++j)
+    {
+        [unroll] for (int i = 0; i < 3; ++i)
+        {
+            int2 cell = first + int2(i, j);
+            float2 covered = max(min(to, float2(cell) + 1.0) - max(from, float2(cell)), 0.0);
+            float w = covered.x * covered.y;
+            sum += w * scfa_scene.Load(int3(clamp(cell, lo, hi), 0));
+            wsum += w;
+        }
+    }
+    return sum / max(wsum, 1.0e-5);
+}
+
 float4 SharpenPS(ScaleVertex v) : SV_Target0
 {
     int2 pixel = int2(floor(v.position.xy));
@@ -428,9 +532,11 @@ float4 SharpenPS(ScaleVertex v) : SV_Target0
 }
 )hlsl";
 
-  // ren_RenderScaleFast's pass, after kRenderScaleSource: one bilinear sample of the scaled world, clamped to this
-  // view's texels, and the colour grade. With sharpening the phase between texel centres is eased, which steepens edges
-  // without ringing.
+  /**
+   * ren_RenderScaleFast's pass, after kRenderScaleSource: one bilinear sample of the scaled world, clamped to this
+   * view's texels, and the colour grade. With sharpening the phase between texel centres is eased, which steepens edges
+   * without ringing.
+   */
   inline constexpr char kFastScaleSource[] = SCFA_COLOUR_GRADE_HLSL R"hlsl(
 SamplerState FastSampler : register(s0);
 float4 FastScalePS(ScaleVertex v) : SV_Target0

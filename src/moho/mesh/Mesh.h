@@ -114,13 +114,15 @@ namespace moho
     );
 
   public:
-    // These are sheet handles held at the interface, not at a leaf type.
-    // `MeshMaterial::Create` fills five of them from
-    // `ID3DDeviceResources::GetTexture`, which yields `RD3DTextureResource`.
-    // `mEnvironmentSheet` additionally takes the terrain's per-environment
-    // lookup, a different concrete sheet. The one type that both producers and
-    // the `ShaderVar::GetTexture` consumer accept is their shared
-    // `ID3DTextureSheet` base.
+    /**
+     * These are sheet handles held at the interface, not at a leaf type.
+     * `MeshMaterial::Create` fills five of them from
+     * `ID3DDeviceResources::GetTexture`, which yields `RD3DTextureResource`.
+     * `mEnvironmentSheet` additionally takes the terrain's per-environment
+     * lookup, a different concrete sheet. The one type that both producers and
+     * the `ShaderVar::GetTexture` consumer accept is their shared
+     * `ID3DTextureSheet` base.
+     */
     fa::string mShaderAnnotation;
     std::shared_ptr<ID3DTextureSheet> mAlbedoSheet;
     std::shared_ptr<ID3DTextureSheet> mNormalsSheet;
@@ -129,10 +131,12 @@ namespace moho
     std::shared_ptr<ID3DTextureSheet> mSecondarySheet;
     std::shared_ptr<ID3DTextureSheet> mEnvironmentSheet;
     std::int32_t mShaderIndex;
-    // The two technique names the cartographic and depth passes resolve from
-    // `mShaderAnnotation` the first time they reach this material, each with
-    // the byte that records it was looked up -- an empty name is a valid,
-    // cached answer.
+    /**
+     * The two technique names the cartographic and depth passes resolve from
+     * `mShaderAnnotation` the first time they reach this material, each with
+     * the byte that records it was looked up -- an empty name is a valid,
+     * cached answer.
+     */
     fa::string mCartographicTechnique;
     fa::string mDepthTechnique;
     bool mCartographicTechniqueResolved;
@@ -222,12 +226,16 @@ namespace moho
     std::shared_ptr<RMeshBlueprintLOD> lodBlueprintCopy;
     std::shared_ptr<MeshBatch> staticBatch;
     std::shared_ptr<MeshBatch> dynamicBatch;
-    /// Added in our engine implementation (ren_MeshAutoLod): see AutoLevels.
+    /**
+     * Added in our engine implementation (ren_MeshAutoLod): see AutoLevels.
+     */
     std::shared_ptr<const autolod::LevelSet> autoLevels{};
     std::shared_ptr<const autolod::ComingLevels> comingLevels{};
     bool autoLevelsTried = false;
-    /// Added in our engine implementation (ren_FarTeamColour): the nearer LOD that is drawn in place of this one,
-    /// whose texture has no team colour; null for every other LOD. The mesh owns both.
+    /**
+     * Added in our engine implementation (ren_FarTeamColour): the nearer LOD that is drawn in place of this one,
+     * whose texture has no team colour; null for every other LOD. The mesh owns both.
+     */
     const MeshLOD* teamColourLod = nullptr;
   };
 
@@ -293,9 +301,13 @@ namespace moho
     std::uint32_t unk2C;
     fa::vector<MeshLOD*> lods;
     std::uint32_t unk3C;
-    /// Added in our engine implementation (ren_WreckLod): the model is a wreck's.
+    /**
+     * Added in our engine implementation (ren_WreckLod): the model is a wreck's.
+     */
     bool isWreck = false;
-    /// Added in our engine implementation (ren_FarTrees): the model is a tree's.
+    /**
+     * Added in our engine implementation (ren_FarTrees): the model is a tree's.
+     */
     bool isTree = false;
   };
 
@@ -401,7 +413,7 @@ namespace moho
     void SetStance(const VTransform& startTransform, const VTransform& endTransform);
 
     /**
-     * Freezes the last rendered pose and invalidates interpolation on unlock.
+     * Freezes the mesh at the end pose of its stance and invalidates interpolation on unlock.
      */
     void LockPose(bool lockPose);
 
@@ -430,15 +442,21 @@ namespace moho
       const std::shared_ptr<CAniPose>& endPoseArg
     );
 
-    /// Added in our engine implementation: `SetStance`'s last step - republish the swept
-    /// stance bounds into `db`.
+    /**
+     * Added in our engine implementation: `SetStance`'s last step - republish the swept
+     * stance bounds into `db`.
+     */
     void RepublishStanceBounds();
 
-    /** Recomputes interpolated transform fields for the current global interpolant. When a stance update is pending. */
+    /**
+     * Recomputes interpolated transform fields for the current global interpolant. When a stance update is pending.
+     */
     void UpdateInterpolatedFields();
 
-    /// Added in our engine implementation: whether UpdateInterpolatedFields would do work now (its
-    /// early-out test, inverted).
+    /**
+     * Added in our engine implementation: whether UpdateInterpolatedFields would do work now (its
+     * early-out test, inverted).
+     */
     [[nodiscard]] bool InterpolatedFieldsStale() const noexcept
     {
       return !(
@@ -463,15 +481,21 @@ namespace moho
      */
     [[nodiscard]] moho::math::AxisAlignedBox3f GetSweptAlignedBox() const;
 
-    /// Added in our engine implementation: the swept box grown by the box last drawn, while that is a few stances old,
-    /// so a pick between a sync and the next render finds a moving unit where the screen shows it (issue #783).
+    /**
+     * Added in our engine implementation: the swept box grown by the box last drawn, while that is a few stances old,
+     * so a pick between a sync and the next render finds a moving unit where the screen shows it (issue #783).
+     */
     [[nodiscard]] moho::math::AxisAlignedBox3f GetSweptAndDrawnBox() const;
 
-    /// Added in our engine implementation: the most stances a drawn box may lag and still count (GetSweptAndDrawnBox).
+    /**
+     * Added in our engine implementation: the most stances a drawn box may lag and still count (GetSweptAndDrawnBox).
+     */
     static constexpr std::uint8_t kDrawnBoxStances = 8;
 
   public:
-    // The TDatListItem<MeshInstance, void> base.
+    /**
+     * The TDatListItem<MeshInstance, void> base.
+     */
     SpatialDBEntry<MeshInstance> db;
     std::shared_ptr<Mesh> mesh;
     std::int32_t color;
@@ -491,8 +515,10 @@ namespace moho
     std::uint8_t hasStanceUpdatePending;
     std::uint8_t isStaticPose;
     std::uint8_t isLocked;
-    // Added in our engine implementation in the padding (ren_MeshPoseStill): curPose already holds
-    // startPose and endPose, which match, so blending them again would give the same pose.
+    /**
+     * Added in our engine implementation in the padding (ren_MeshPoseStill): curPose already holds
+     * startPose and endPose, which match, so blending them again would give the same pose.
+     */
     std::uint8_t poseStill{};
     std::shared_ptr<const CAniPose> startPose;
     std::shared_ptr<const CAniPose> endPose;
@@ -513,8 +539,10 @@ namespace moho
      */
     std::uint8_t frameCounter;
     std::uint8_t interpolationStateFresh;
-    /// Added in our engine implementation: the stances applied since xMin..zMax and `box` were last built (a draw),
-    /// stopping at 255; a new instance has none built.
+    /**
+     * Added in our engine implementation: the stances applied since xMin..zMax and `box` were last built (a draw),
+     * stopping at 255; a new instance has none built.
+     */
     std::uint8_t stancesSinceDrawn{0xFFu};
     float currInterpolant;
     moho::math::Sphere3f sphere;
@@ -532,20 +560,34 @@ namespace moho
     float renderMaxY;
     float renderMaxZ;
     std::uint8_t boundsValid;
-    /// Added in our engine implementation: where the bone palette texture holds this instance's bones and vertex
-    /// record, and for which batch and filling of it; see `BonePaletteTexture` in HardwareMeshBatch.cpp.
+    /**
+     * Added in our engine implementation: where the bone palette texture holds this instance's bones and vertex
+     * record, and for which batch and filling of it; see `BonePaletteTexture` in HardwareMeshBatch.cpp.
+     */
     std::uint32_t boneEpoch{0};
     std::uint32_t boneBase{0};
     std::uint32_t boneRecord{0};
     std::uint32_t boneBatch{0};
-    /// Added in our engine implementation (ren_FarTrees): the trees that this one is listed with, and its row there.
+    /**
+     * Added in our engine implementation (ren_FarTrees): the trees that this one is listed with, and its row there.
+     */
     FarTrees::Kind* farTrees{nullptr};
     std::uint32_t farTree{0};
+    /**
+     * Added in our engine implementation (ren_TaaMotion): curOrientation and interpolatedPosition as they were before
+     * the frame `placedFrame` (of sFrameSerial; 0 never) placed the instance anew.
+     */
+    moho::math::Quaternionf lastOrientation{1.0f, 0.0f, 0.0f, 0.0f};
+    moho::math::Vector3f lastPosition{0.0f, 0.0f, 0.0f};
+    std::uint32_t placedFrame{0};
+    std::uint32_t lastFrame{0}; ///< the frame that placed it there
 
   public:
     static std::uint8_t sFrameCounter;
     static float sCurrentInterpolant;
-    /// Added in our engine implementation: counts `SetCurrentInterpolant` calls without the 256-frame wrap.
+    /**
+     * Added in our engine implementation: counts `SetCurrentInterpolant` calls without the 256-frame wrap.
+     */
     static std::uint32_t sFrameSerial;
   };
 
@@ -618,18 +660,14 @@ namespace moho
   };
 
   /**
-   * Skinning-palette storage lane embedded of a `MeshShaderPaletteVar`.
-   *
-   * Registration (`register_MeshShaderVar`) reserves the palette to
-   * `kPaletteCapacity` (80) zeroed entries; the buffer is grown/relocated by the
-   * reserve helpers.
-   */
-  /**
-   * An `fa::vector<SkinPaletteEntry>`, not a bespoke type.
+   * The skinning palette of a `MeshShaderPaletteVar`. Registration (`register_MeshShaderVar`) reserves it to
+   * `kPaletteCapacity` (80) zeroed entries.
    */
   struct MeshShaderPaletteBuffer : fa::vector<SkinPaletteEntry>
   {
-    /// Max bone count the skinning palette is reserved to (0x50 entries).
+    /**
+     * Max bone count the skinning palette is reserved to (0x50 entries).
+     */
     static constexpr std::uint32_t kPaletteCapacity = 0x50;
 
     /**
@@ -690,7 +728,9 @@ namespace moho
    */
   void MESH_SetMirrorElevation(bool set, float elevation) noexcept;
 
-  /// Set by Shadow::RenderShadowMap around its mesh batches; inactive otherwise.
+  /**
+   * Set by Shadow::RenderShadowMap around its mesh batches; inactive otherwise.
+   */
   extern ShadowCasterRegion gShadowCasterRegion;
 
   /**
@@ -811,9 +851,9 @@ namespace moho
     /**
      * Rebuilds the renderer's per-key render-batch map for one frame. Clears the owned `meshes` bucket tree, collects
      * every renderable mesh instance whose bounds intersect the camera frustum from the mesh spatial DB.
+     * `autoLodPixels` (ren_MeshAutoLod): the pixels one world unit covers where `fadePlane` measures 1, or 0 for a view
+     * that draws every model's own triangles.
      */
-    /// `autoLodPixels` (ren_MeshAutoLod): the pixels one world unit covers where `fadePlane` measures 1, or 0
-    /// for a view that draws every model's own triangles.
     void Batch(
       std::int32_t gameTick,
       float deltaFrame,
@@ -822,16 +862,20 @@ namespace moho
       float autoLodPixels = 0.0f
     );
 
-    /// Added in our engine implementation (ren_ShadowTileReuse): one bucket of
-    /// a saved batch.
+    /**
+     * Added in our engine implementation (ren_ShadowTileReuse): one bucket of
+     * a saved batch.
+     */
     struct SavedBucket
     {
       MeshBatchKey key;
       std::vector<MeshInstance*> instances;
     };
 
-    /// Added in our engine implementation (ren_ShadowTileReuse): copies the non-empty
-    /// buckets of `meshes`.
+    /**
+     * Added in our engine implementation (ren_ShadowTileReuse): copies the non-empty
+     * buckets of `meshes`.
+     */
     void SaveBatch(std::vector<SavedBucket>& out) const;
 
     /**
@@ -845,8 +889,10 @@ namespace moho
       const std::vector<SavedBucket>& saved
     );
 
-    /// Added in our engine implementation (ren_ShadowTileOnce): takes the instances whose shadow a finer tile holds
-    /// out of `meshes`.
+    /**
+     * Added in our engine implementation (ren_ShadowTileOnce): takes the instances whose shadow a finer tile holds
+     * out of `meshes`.
+     */
     void LeaveOutCovered(const ShadowTileCovered& covered);
 
     /**
@@ -891,13 +937,19 @@ namespace moho
       MeshBatchBucketTree& meshMap
     );
 
-    /** `unitsOnly` (added in our engine implementation, ren_HiddenUnits): only the materials that draw a unit. */
+    /**
+     * `unitsOnly` (added in our engine implementation, ren_HiddenUnits): only the materials that draw a unit.
+     */
     void RenderDepth(const GeomCamera3& camera, MeshBatchBucketTree& meshMap, bool unitsOnly = false);
 
-    /** Added in our engine implementation (ren_HiddenUnits): each mesh of the batch that RenderUnitDepth draws. */
+    /**
+     * Added in our engine implementation (ren_HiddenUnits): each mesh of the batch that RenderUnitDepth draws.
+     */
     void ForEachUnit(const std::function<void(const MeshInstance&)>& visit);
 
-    /** Added in our engine implementation (ren_HiddenUnits): the depth pass of the batch's unit materials alone. */
+    /**
+     * Added in our engine implementation (ren_HiddenUnits): the depth pass of the batch's unit materials alone.
+     */
     void RenderUnitDepth(const GeomCamera3& camera);
 
     /**
@@ -912,8 +964,16 @@ namespace moho
      */
     void Render(std::int32_t meshFlags, const GeomCamera3& camera, Shadow* shadow, MeshBatchBucketTree& meshMap);
 
-    /** Added in our engine implementation. */
+    /**
+     * Added in our engine implementation.
+     */
     void PrepareBonePalettes();
+
+    /**
+     * Added in our engine implementation (ren_MeshDepthAhead): writes the depth of the largest batches of units that
+     * Render(meshFlags) will draw from `meshes`, into the targets it will draw to. Call it before the ground is drawn.
+     */
+    void RenderDepthAhead(std::int32_t meshFlags, const GeomCamera3& camera);
 
   public:
     /**
@@ -933,9 +993,11 @@ namespace moho
 
     MeshEnvironment meshEnvironment;
     MeshRendererMeshCacheTree meshCacheTree;
-    // Global/shared texture lanes loaded by LoadGlobalTextures. They are the
-    // owning resource handles, not the extracted `TextureD3D9`, so the lane
-    // type is `RD3DTextureResource`.
+    /**
+     * Global/shared texture lanes loaded by LoadGlobalTextures. They are the
+     * owning resource handles, not the extracted `TextureD3D9`, so the lane
+     * type is `RD3DTextureResource`.
+     */
     std::shared_ptr<RD3DTextureResource> dissolveTex;
     std::shared_ptr<RD3DTextureResource> meshEnvironmentTex;
     std::shared_ptr<RD3DTextureResource> anisotropiclookupTex;
@@ -949,6 +1011,18 @@ namespace moho
      * The renderer's own spatial database.
      */
     SpatialDB<MeshInstance> meshSpatialDb;
+
+  private:
+    /**
+     * Selects the mesh effect and hands it what a depth pass reads: the time, the view and the projection.
+     */
+    CD3DEffect* BeginDepthPass(const GeomCamera3& camera);
+
+    /**
+     * Added in our engine implementation (ren_MeshDepthAhead): the buckets of `meshes` to draw with their own
+     * technique, in the order of `meshes`: their depth is there, or is to be from the next frame on.
+     */
+    std::vector<const MeshBatchBucketTree::value_type*> mOwnPass;
   };
 
   /**

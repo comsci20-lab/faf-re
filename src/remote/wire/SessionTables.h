@@ -43,7 +43,9 @@ namespace scfa::remote::wire
     [[nodiscard]] bool operator==(const SDeposit&) const noexcept = default;
   };
 
-  /** An inclusive rectangle of height-field cells, as `scfa::Rect2i` holds one. */
+  /**
+   * An inclusive rectangle of height-field cells, as `scfa::Rect2i` holds one.
+   */
   struct SCellRect
   {
     std::int32_t x0 = 0;
@@ -69,7 +71,9 @@ namespace scfa::remote::wire
     [[nodiscard]] bool operator==(const STerrainEdit&) const noexcept = default;
   };
 
-  /** The session's side: what the records of all its views name, and the edits every client gets. */
+  /**
+   * The session's side: what the records of all its views name, and the edits every client gets.
+   */
   class CSessionTableWriters
   {
   public:
@@ -81,27 +85,43 @@ namespace scfa::remote::wire
     static constexpr std::uint32_t kMaxTerrainEdits = 1u << 12; // in one record
     static constexpr std::uint32_t kMaxEditCells = 1u << 21;    // in one edit: a 1025-cell square fits
 
-    /** The session's id of `entry`, interning it. From any thread, as `Name`, `WriteSound` and `WriteName`. */
+    /**
+     * The session's id of `entry`, interning it. From any thread, as `Name`, `WriteSound` and `WriteName`.
+     */
     [[nodiscard]] std::uint32_t Sound(const SSoundEntry& entry);
-    /** The session's id of `name`, as `Sound`. */
+    /**
+     * The session's id of `name`, as `Sound`.
+     */
     [[nodiscard]] std::uint32_t Name(std::string_view name);
-    /** Writes the sound `id` as the entry `clientId` of a client's table (`CClientTables`). */
+    /**
+     * Writes the sound `id` as the entry `clientId` of a client's table (`CClientTables`).
+     */
     void WriteSound(std::uint32_t id, std::uint32_t clientId, BitWriter& writer) const;
-    /** The name `id`, as `WriteSound`. */
+    /**
+     * The name `id`, as `WriteSound`.
+     */
     void WriteName(std::uint32_t id, std::uint32_t clientId, BitWriter& writer) const;
-    /** Tells this session from any other (for a thread's own caches of its ids). */
+    /**
+     * Tells this session from any other (for a thread's own caches of its ids).
+     */
     [[nodiscard]] std::uint64_t Serial() const noexcept
     {
       return mSerial;
     }
-    /** Queues a deposit the sim added (false past `kMaxDeposits`, which the client would refuse). */
+    /**
+     * Queues a deposit the sim added (false past `kMaxDeposits`, which the client would refuse).
+     */
     bool Deposit(const SDeposit& deposit);
-    /** Deposits queued or written so far: the sim's deposits from this index on are new. */
+    /**
+     * Deposits queued or written so far: the sim's deposits from this index on are new.
+     */
     [[nodiscard]] std::size_t DepositCount() const noexcept
     {
       return mDepositCount;
     }
-    /** Queues a terrain edit (false when it is too large or too many are queued). */
+    /**
+     * Queues a terrain edit (false when it is too large or too many are queued).
+     */
     bool TerrainEdit(STerrainEdit edit);
 
     /**
@@ -132,28 +152,36 @@ namespace scfa::remote::wire
   class CClientTables
   {
   public:
-    /** `session` outlives this. */
+    /**
+     * `session` outlives this.
+     */
     explicit CClientTables(
       const CSessionTableWriters& session
     ) noexcept
       : mSession(&session)
     {}
 
-    /** The client's number for the session's sound `id`, its next one if it has none yet; `kNone` stays `kNone`. */
+    /**
+     * The client's number for the session's sound `id`, its next one if it has none yet; `kNone` stays `kNone`.
+     */
     [[nodiscard]] std::uint32_t Sound(
       const std::uint32_t id
     )
     {
       return mSounds.Give(id);
     }
-    /** The same for a name. */
+    /**
+     * The same for a name.
+     */
     [[nodiscard]] std::uint32_t Name(
       const std::uint32_t id
     )
     {
       return mNames.Give(id);
     }
-    /** As `Sound`, but `kNone` for one no lane has named. */
+    /**
+     * As `Sound`, but `kNone` for one no lane has named.
+     */
     [[nodiscard]] std::uint32_t KnownSound(
       const std::uint32_t id
     ) const noexcept
@@ -167,7 +195,9 @@ namespace scfa::remote::wire
       return mNames.Find(id);
     }
 
-    /** How many of the entries one client was sent. */
+    /**
+     * How many of the entries one client was sent.
+     */
     struct SHeld
     {
       std::uint32_t sounds = 0;
@@ -190,7 +220,9 @@ namespace scfa::remote::wire
       {
         return id < mClient.size() ? mClient[id] : COrdinalTable::kNone;
       }
-      /** The session's ids by the client's numbers. */
+      /**
+       * The session's ids by the client's numbers.
+       */
       [[nodiscard]] const std::vector<std::uint32_t>& Given() const noexcept
       {
         return mGiven;
@@ -209,7 +241,9 @@ namespace scfa::remote::wire
   class CSessionTableReaders
   {
   public:
-    /** Reads one record; false (with whatever was read kept) when it is malformed. */
+    /**
+     * Reads one record; false (with whatever was read kept) when it is malformed.
+     */
     [[nodiscard]] bool Read(BitReader& reader);
 
     [[nodiscard]] const CSoundTableReader& Sounds() const noexcept
@@ -220,12 +254,16 @@ namespace scfa::remote::wire
     {
       return mNames;
     }
-    /** Every deposit read so far, in the sim's order. */
+    /**
+     * Every deposit read so far, in the sim's order.
+     */
     [[nodiscard]] const std::vector<SDeposit>& Deposits() const noexcept
     {
       return mDeposits;
     }
-    /** The terrain edits read since the last call, in order (the client applies each once). */
+    /**
+     * The terrain edits read since the last call, in order (the client applies each once).
+     */
     [[nodiscard]] std::vector<STerrainEdit> TakeTerrainEdits() noexcept
     {
       std::vector<STerrainEdit> taken;

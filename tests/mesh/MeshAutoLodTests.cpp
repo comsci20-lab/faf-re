@@ -65,8 +65,10 @@ namespace
     return vertex;
   }
 
-  /// Appends a gently curved sheet of `cells` x `cells` quads from (x0, 0) to (x0 + size, size) and returns its
-  /// first vertex. The curve keeps the simplifier from flattening it for free.
+  /**
+   * Appends a gently curved sheet of `cells` x `cells` quads from (x0, 0) to (x0 + size, size) and returns its
+   * first vertex. The curve keeps the simplifier from flattening it for free.
+   */
   std::uint16_t AppendSheet(
     TestMesh& mesh,
     const int cells,
@@ -381,8 +383,10 @@ namespace
     EXPECT_FALSE(moho::autolod::IsWreckModel("", ""));
   }
 
-  // The ray-traced scene leaves out the wrecks past their blueprint's distance, so they may not share a batch with
-  // the near ones.
+  /**
+   * The ray-traced scene leaves out the wrecks past their blueprint's distance, so they may not share a batch with
+   * the near ones.
+   */
   TEST(
     MeshAutoLod,
     KeepsFarWrecksApartFromNearOnesInABatch

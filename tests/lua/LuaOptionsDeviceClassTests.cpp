@@ -148,7 +148,9 @@ namespace
     EXPECT_TRUE(Bool("return optionItemMap.mainmenu_bgmovie.default"));
   }
 
-  // Render resolution: a new profile starts on Default (-1), one that holds 100% keeps it.
+  /**
+   * 3D resolution: a new profile starts on Default (-1), one that holds 100% keeps it.
+   */
   TEST_F(
     LuaOptionsDeviceClass,
     DefaultIsForProfilesThatHoldNoRenderResolution
@@ -172,8 +174,10 @@ namespace
     EXPECT_EQ(Str("return optionItemMap.render_scale.custom.states[1].text"), "Default (1920x1080)");
   }
 
-  // Without a profile FAF's Prefs answers with the options' defaults (FAForever/fa#7454), which it takes from the list:
-  // what the hook asks for while it makes the list must not make it again.
+  /**
+   * Without a profile FAF's Prefs answers with the options' defaults (FAForever/fa#7454), which it takes from the list:
+   * what the hook asks for while it makes the list must not make it again.
+   */
   TEST_F(
     LuaOptionsDeviceClass,
     WithoutAProfileTheOptionsAreListedOnce
@@ -207,8 +211,10 @@ namespace
     EXPECT_EQ(Num("return made"), 3.0);
   }
 
-  // A phone or tablet without ray tracing hardware was in the Low class before there was a lowest one: the game's own
-  // settings follow, unless the player chose them.
+  /**
+   * A phone or tablet without ray tracing hardware was in the Low class before there was a lowest one: the game's own
+   * settings follow, unless the player chose them.
+   */
   TEST_F(
     LuaOptionsDeviceClass,
     AWeakPhonesProfileGoesDownToTheGamesOwnLow
@@ -223,8 +229,10 @@ namespace
     EXPECT_EQ(Str("return Held()"), "0 fps60 false false 2");
   }
 
-  // A computer that lost its driver, or had none when it was last started, and has one now: a computer's lowest class
-  // has settings of its own, which the class remembered in the profile stands for both ways.
+  /**
+   * A computer that lost its driver, or had none when it was last started, and has one now: a computer's lowest class
+   * has settings of its own, which the class remembered in the profile stands for both ways.
+   */
   TEST_F(
     LuaOptionsDeviceClass,
     AComputersProfileGoesDownWithoutADriverAndUpWithOne
@@ -248,8 +256,10 @@ namespace
     EXPECT_EQ(Str("return Held()"), "-1 fps60 true true 1");
   }
 
-  // The engine sets the entry up itself before the options are read, with one default for every device
-  // (SetupFidelitySettings).
+  /**
+   * The engine sets the entry up itself before the options are read, with one default for every device
+   * (SetupFidelitySettings).
+   */
   TEST_F(
     LuaOptionsDeviceClass,
     TheEnginesOwnDefaultGivesWayToTheClasses
@@ -260,7 +270,9 @@ namespace
     EXPECT_EQ(Str("return Held()"), "0 fps60 false false 0");
   }
 
-  // "Reset to defaults" reads the items' defaults.
+  /**
+   * "Reset to defaults" reads the items' defaults.
+   */
   TEST_F(
     LuaOptionsDeviceClass,
     TheGamesOwnOptionsHaveTheClassesDefaults
@@ -272,7 +284,9 @@ namespace
     EXPECT_EQ(Num("return optionItemMap.fidelity.default"), 1.0);
   }
 
-  // The app's versions before the classes filled a phone's profile with what Medium has.
+  /**
+   * The app's versions before the classes filled a phone's profile with what Medium has.
+   */
   TEST_F(
     LuaOptionsDeviceClass,
     AnOlderPhoneProfileMovesWhereThePlayerLeftItAlone
@@ -318,8 +332,10 @@ namespace
     EXPECT_TRUE(Bool("return string.find(logged, 'render_scale') ~= nil and string.find(logged, 'fps_limit') == nil"));
   }
 
-  // As release 2026.12.004 leaves the profile of a player who chose nothing, on a computer of the High class: written
-  // by its own optionslogic.lua here, not taken from today's table.
+  /**
+   * As release 2026.12.004 leaves the profile of a player who chose nothing, on a computer of the High class: written
+   * by its own optionslogic.lua here, not taken from today's table.
+   */
   TEST_F(
     LuaOptionsDeviceClass,
     AnUntouchedProfileOfAnEarlierVersionMovesToo
@@ -339,7 +355,9 @@ namespace
     EXPECT_EQ(Str("return Held()"), "75 fps60 false false 1");
   }
 
-  // Up to 2026.12.005 Medium had FAF's Medium shaders, half-size textures and no colour grade.
+  /**
+   * Up to 2026.12.005 Medium had FAF's Medium shaders, half-size textures and no colour grade.
+   */
   TEST_F(
     LuaOptionsDeviceClass,
     AProfileOnTheOldMediumTakesTheNewOneOnce
@@ -372,7 +390,9 @@ namespace
     EXPECT_EQ(Str("return Look()"), "1 1 0");
   }
 
-  // The preset's own Medium goes by the device for the two rows a phone draws lighter.
+  /**
+   * The preset's own Medium goes by the device for the two rows a phone draws lighter.
+   */
   TEST_F(
     LuaOptionsDeviceClass,
     ThePresetsMediumIsLighterOnAPhone
@@ -383,7 +403,9 @@ namespace
     EXPECT_EQ(Num("return optionItemMap.fidelity.presetKeys.enhanced"), 2.0);
   }
 
-  // The options are first read while the graphics card is still unknown.
+  /**
+   * The options are first read while the graphics card is still unknown.
+   */
   TEST_F(
     LuaOptionsDeviceClass,
     NothingMovesBeforeTheGraphicsCardIsKnown
@@ -395,8 +417,10 @@ namespace
     EXPECT_EQ(Str("return Held()"), "0 fps60 false false 1");
   }
 
-  // /resetgraphics, the Android app's Reset graphics: what Defaults and Apply do on the Video tab, except for the
-  // displays. The Lua state of every game applies the options again, and the player may have changed them by then.
+  /**
+   * /resetgraphics, the Android app's Reset graphics: what Defaults and Apply do on the Video tab, except for the
+   * displays. The Lua state of every game applies the options again, and the player may have changed them by then.
+   */
   TEST_F(
     LuaOptionsDeviceClass,
     ResetGraphicsPutsTheVideoOptionsBackOnce
@@ -425,8 +449,10 @@ namespace
     EXPECT_EQ(Num("return applied"), 4.0);
   }
 
-  // The menus can be in a window while the profile holds a full-screen mode (windowedmenu.lua). Alt+Enter, or the green
-  // button on macOS, goes to that mode and leaves it in the profile.
+  /**
+   * The menus can be in a window while the profile holds a full-screen mode (windowedmenu.lua). Alt+Enter
+   * and system fullscreen toggles go to that mode.
+   */
   TEST_F(
     LuaOptionsDeviceClass,
     FullScreenFromAWindowedMenuTakesTheProfilesMode
@@ -435,8 +461,9 @@ namespace
     Run(R"(
       executed = {}
       function ConExecute(command) table.insert(executed, command) end
-      function GetPreference() return 'borderless' end
-      function SetPreference() end
+      local prefs = { scfa_fullscreen_mode = 'borderless' }
+      function GetPreference(key) return prefs[key] end
+      function SetPreference(key, value) prefs[key] = value end
       local baseImport = import
       function import(path)
         if string.find(path, 'windowedmenu') then return { OnPrimaryAdapterChanged = function() end } end
@@ -451,6 +478,13 @@ namespace
     // The command line set the window (/windowed): the profile's mode was not asked for, and stays as it is.
     Run("profile.options.primary_adapter = '1024,768,60' executed = {} ScfaToggleFullscreen(false, false)");
     EXPECT_EQ(Str("return executed[1]"), "SC_PrimaryAdapter borderless");
+    EXPECT_EQ(Str("return profile.options.primary_adapter"), "1024,768,60");
+    // Tiling switches the same option to Windowed. Going fullscreen again restores the previous resolution.
+    Run("executed = {} ScfaToggleFullscreen(true, true)");
+    EXPECT_EQ(Str("return executed[1]"), "SC_PrimaryAdapter windowed");
+    EXPECT_EQ(Str("return profile.options.primary_adapter"), "windowed");
+    Run("executed = {} ScfaToggleFullscreen(false, true)");
+    EXPECT_EQ(Str("return executed[1]"), "SC_PrimaryAdapter 1024,768,60");
     EXPECT_EQ(Str("return profile.options.primary_adapter"), "1024,768,60");
   }
 } // namespace

@@ -26,8 +26,10 @@ namespace moho
 {
   namespace
   {
-    /// Format the thumbnail sheet is created with: gal format 2 is
-    /// D3DFMT_A8R8G8B8.
+    /**
+     * Format the thumbnail sheet is created with: gal format 2 is
+     * D3DFMT_A8R8G8B8.
+     */
     constexpr int kThumbnailSheetFormat = 2;
   } // namespace
 

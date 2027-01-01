@@ -17,6 +17,8 @@
 //    ground is darker and deeper in colour and stays matte, with a soft sheen at most; only puddles, in hollows and on
 //    level spots, mirror the sky and the sun. Its slope is the heightfield's; nothing is drawn under the water's
 //    surface.
+//  - `SurfaceDrawnPS` works out the marked tiles' pixels in the draw itself (`ren_WeatherSurfaceInDraw`), with
+//    `WEATHER_SNOW_ALONE` defined, which leaves out the code for rain and lightning.
 //  - `SurfaceCompositeVS`/`PS` puts the layers over the frame and adds the reflected light in one draw (premultiplied
 //    blending; alpha untouched); `SurfaceSpecularPS` only adds light, for the rain on the water.
 //  - `SurfaceMarksCS`, `SurfaceMarkedCS` and `SurfaceTilesVS` are the same surface while snow lies
@@ -780,9 +782,9 @@ void SurfaceMarksCS(uint3 id : SV_DispatchThreadID, uint3 tile : SV_GroupID, uin
     }
 }
 
-// The layers and the added light of the view's pixel `id`. `marked`: SurfaceMarks is there to read, and what can't show
-// is not worked out; the picture is the same.
-void SurfacePixel(uint2 id, const bool marked)
+// The layers of the view's pixel `id`, their opacity in w, and the added `light`. `marked`: SurfaceMarks is there to
+// read, and what can't show is not worked out; the picture is the same.
+void SurfaceLayers(uint2 id, const bool marked, out float4 layers, out float3 light)
 {
     const int2 pixel = int2(ViewRect.xy) + int2(id.xy);
     const int2 last = int2(ViewRect.xy + ViewRect.zw) - 1;
@@ -793,7 +795,11 @@ void SurfacePixel(uint2 id, const bool marked)
     float keep = 1.0;
     float3 spec = 0.0; // light the wet surface reflects, added after the layers
     float strike = 0.0; // lightning's light on this pixel
+#ifdef WEATHER_SNOW_ALONE
+    const float wet = 0.0; // this program leaves out the rain, and lightning below
+#else
     const float wet = SunColor.w;
+#endif
 #ifdef WEATHER_RAIN_ALONE
     const float snow = 0.0; // this program leaves out the snow, and lightning below
 #else
@@ -982,7 +988,7 @@ void SurfacePixel(uint2 id, const bool marked)
     Layer(add, keep, 0.0, SkyTint.w);
     // Lightning: a strike lights the land round it and, softly, the whole picture. What it lights shows its own colour,
     // so a dark night gives up the ground for a moment instead of turning grey.
-#ifndef WEATHER_RAIN_ALONE
+#if !defined(WEATHER_RAIN_ALONE) && !defined(WEATHER_SNOW_ALONE)
     [branch] if (Sun.w > 0.0 || Strikes[0].w > 0.0) {
         [branch] if (sky || WetLook.y < 0.0) {
             Layer(add, keep, float3(0.8, 0.86, 1.0), Sun.w * 0.25);
@@ -999,11 +1005,20 @@ void SurfacePixel(uint2 id, const bool marked)
     // The blended colour is kept to 0..1; what lies above (snow written for the HDR curve at a low exposure) goes to
     // the added light, so the two still sum to it.
     const float3 blended = saturate(colour);
-    spec += (colour - blended) * opacity;
+    layers = float4(blended, opacity);
+    light = spec + (colour - blended) * opacity;
+}
+
+// Both of the view's pixel `id` into SurfaceOut.
+void SurfacePixel(uint2 id, const bool marked)
+{
+    float4 layers;
+    float3 light;
+    SurfaceLayers(id, marked, layers, light);
     const uint index = id.y * (uint)ViewRect.z + id.x;
-    SurfaceOut[index * 2] = PackColor(float4(blended, opacity));
+    SurfaceOut[index * 2] = PackColor(layers);
     // The added light, in halves (0 to 2).
-    SurfaceOut[index * 2 + 1] = PackColor(float4(saturate(spec * 0.5), 1.0));
+    SurfaceOut[index * 2 + 1] = PackColor(float4(saturate(light * 0.5), 1.0));
 }
 
 [numthreads(8, 8, 1)]
@@ -1099,6 +1114,26 @@ float4 SurfaceCompositePS(float4 position : SV_Position) : SV_Target
     const uint at = (local.y * (uint)ViewRect.z + local.x) * 2;
     const float4 c = UnpackColor(SurfaceIn[at]);
     const float3 light = UnpackColor(SurfaceIn[at + 1]).rgb * 2.0;
+    if (max(c.a, max(light.r, max(light.g, light.b))) <= 0.0) {
+        discard;
+    }
+    return float4(c.rgb * c.a + light, c.a);
+}
+
+// SurfaceMarkedCS and SurfaceCompositePS in one, over the marked tiles: nothing goes through SurfaceOut. The numbers
+// are rounded as they would have been there.
+float4 SurfaceDrawnPS(float4 position : SV_Position) : SV_Target
+{
+    const uint2 local = uint2(clamp(int2(floor(position.xy) - ViewRect.xy), int2(0, 0), int2(ViewRect.zw) - 1));
+    [branch] if (SurfaceMarks[SlopePlace(local)] == kNothingHere) {
+        discard;
+        return 0.0;
+    }
+    float4 layers;
+    float3 light;
+    SurfaceLayers(local, true, layers, light);
+    const float4 c = UnpackColor(PackColor(layers));
+    light = UnpackColor(PackColor(float4(light * 0.5, 1.0))).rgb * 2.0;
     if (max(c.a, max(light.r, max(light.g, light.b))) <= 0.0) {
         discard;
     }

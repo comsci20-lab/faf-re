@@ -13,7 +13,9 @@
 
 namespace scfa::replays
 {
-  /** A file or a folder (its name ends with a slash) of a zip file. */
+  /**
+   * A file or a folder (its name ends with a slash) of a zip file.
+   */
   struct ZipEntry
   {
     std::string name;
@@ -34,7 +36,9 @@ namespace scfa::replays
     }
   };
 
-  /** Reads a zip file, stored or deflated. Failure for one that is damaged or of another kind. */
+  /**
+   * Reads a zip file, stored or deflated. Failure for one that is damaged or of another kind.
+   */
   class ZipReader
   {
   public:
@@ -59,9 +63,13 @@ namespace scfa::replays
   public:
     explicit ZipWriter(const fs::path& path);
 
-    /** Adds <bytes> under the name, the time and the attributes of <like>, deflated or as they are. */
+    /**
+     * Adds <bytes> under the name, the time and the attributes of <like>, deflated or as they are.
+     */
     void Add(const ZipEntry& like, std::string_view bytes, bool deflated);
-    /** Writes the list of entries: without it the file is none. */
+    /**
+     * Writes the list of entries: without it the file is none.
+     */
     void Finish();
 
   private:
@@ -71,6 +79,8 @@ namespace scfa::replays
     std::vector<ZipEntry> entries_;
   };
 
-  /** Unpacks all of the zip file into <folder>. Failure for a name that leads out of it. */
+  /**
+   * Unpacks all of the zip file into <folder>. Failure for a name that leads out of it.
+   */
   void Unzip(const fs::path& path, const fs::path& folder);
 } // namespace scfa::replays

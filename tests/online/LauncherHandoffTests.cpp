@@ -30,7 +30,9 @@ namespace
     return parsed ? *parsed : scfa::online::JsonNode{};
   }
 
-  /** A stand-in launcher: listens on 127.0.0.1, takes one game, reads and writes whole lines. */
+  /**
+   * A stand-in launcher: listens on 127.0.0.1, takes one game, reads and writes whole lines.
+   */
   class FakeLauncher
   {
   public:
@@ -56,7 +58,9 @@ namespace
       return mGame != net::kInvalidSocket;
     }
 
-    /** The next line the game sent; empty after 5 s or when it closed. */
+    /**
+     * The next line the game sent; empty after 5 s or when it closed.
+     */
     std::string Line()
     {
       const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
@@ -248,7 +252,9 @@ TEST(
   handoff.Stop();
 }
 
-// The handoff that tools/handoff is tested with too (tests/samples/README.md).
+/**
+ * The handoff that tools/handoff is tested with too (tests/samples/README.md).
+ */
 TEST(
   LauncherHandoff,
   TheSampleOfTheToolsIsWhatTheGameSendsAndTakes

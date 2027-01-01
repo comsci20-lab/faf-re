@@ -43,7 +43,9 @@ namespace
     return extension == ".lua";
   }
 
-  // A splitter's sash between two panes: dragging it moves `position` (the first pane's size).
+  /**
+   * A splitter's sash between two panes: dragging it moves `position` (the first pane's size).
+   */
   bool Sash(
     const char* const id,
     const bool vertical,
@@ -401,8 +403,10 @@ void moho::ScrDebugWindow::ListFolder(
   std::sort(folder.files.begin(), folder.files.end());
 }
 
-// The source tree (GenericDirCtrl, id 201, filter "Script files (*.lua)|*.lua"): a double-click
-// on a file opens it (OnSourceFileActivated).
+/**
+ * The source tree (GenericDirCtrl, id 201, filter "Script files (*.lua)|*.lua"): a double-click
+ * on a file opens it (OnSourceFileActivated).
+ */
 void moho::ScrDebugWindow::DrawSourceTree(
   FolderNode& folder
 )
@@ -701,8 +705,10 @@ void moho::ScrDebugWindow::Draw()
 
 namespace
 {
-  // Added in our engine implementation (dedicated-server plan WPL.4): the window side of the script debugger, for
-  // moho/misc/ScrDebugHooks.cpp (see ScrDebugHooks.h).
+  /**
+   * Added in our engine implementation (dedicated-server plan WPL.4): the window side of the script debugger, for
+   * moho/misc/ScrDebugHooks.cpp (see ScrDebugHooks.h).
+   */
   void OpenScrDebugWindow(
     moho::ScrDebugWindow*& runtimeWindow
   )

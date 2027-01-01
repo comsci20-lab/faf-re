@@ -11,15 +11,17 @@
 scfa_flags(every FLAGS --dry-run --quiet --verbose --help -h)
 scfa_flags(build play debug perf test package FLAGS --target=<system>)
 scfa_flags(play package FLAGS --processor=<row>)
+scfa_flags(play FLAGS --map=<map> --ais=<number>)
 scfa_flags(package FLAGS --version=<tag> --fa-lua=<folder> --list)
 scfa_flags(build FLAGS --configure)
-scfa_flags(test FLAGS --rerun-failed --no-cpp --plan --all --from=<point> --to=<point> --around=<point> --for=<length>)
+scfa_flags(test FLAGS --rerun-failed --no-cpp --plan --all --from=<point> --to=<point> --around=<point> --for=<length>
+  --views=<what>)
 # ctest's own that choose tests or show more, which these commands look at themselves.
 scfa_flags(test FLAGS -R=<regex> -E=<regex> -L=<regex> -LE=<regex> -j=<number> -N -V -VV)
 scfa_flags(check FLAGS --body=<file> --kinds --plan --json --base=<commit> --head=<commit>
   --graph=<configuration>=<folder> --same=<folder>=<folder> --quick --full)
 scfa_flags(format FLAGS --check)
-scfa_flags(profile FLAGS --store)
+scfa_flags(profile FLAGS --compare --store --released)
 scfa_flags(clean FLAGS --delete=<size>)
 scfa_flags(path FLAGS --remove)
 scfa_flags(update FLAGS --latest)

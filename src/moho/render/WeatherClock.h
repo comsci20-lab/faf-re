@@ -22,7 +22,9 @@ namespace moho
     static constexpr int kSnow = 2;
     static constexpr int kStorm = 3;
 
-    /** The weather is gone: what comes next starts with a frame of no time and nothing in the air. */
+    /**
+     * The weather is gone: what comes next starts with a frame of no time and nothing in the air.
+     */
     void Reset() noexcept
     {
       mLast = -1.0;
@@ -63,7 +65,9 @@ namespace moho
       }
     }
 
-    /** Seconds of falling so far: everything that moves in the weather goes by it. */
+    /**
+     * Seconds of falling so far: everything that moves in the weather goes by it.
+     */
     [[nodiscard]] double Seconds() const noexcept
     {
       return mSeconds;
@@ -79,13 +83,17 @@ namespace moho
       return mSnow;
     }
 
-    /** How much is in the air, 0 to 1. */
+    /**
+     * How much is in the air, 0 to 1.
+     */
     [[nodiscard]] float Falling() const noexcept
     {
       return mFalling;
     }
 
-    /** Seconds of the wall clock the last Advance moved on by, in a pause too: what fades by itself goes by it. */
+    /**
+     * Seconds of the wall clock the last Advance moved on by, in a pause too: what fades by itself goes by it.
+     */
     [[nodiscard]] float Step() const noexcept
     {
       return mStep;
@@ -115,7 +123,9 @@ namespace moho
       return kind != kNone ? 1.0f : 0.0f;
     }
 
-    /** What lies builds up over `ramp` seconds and goes over twice that; what is in the air takes a few seconds. */
+    /**
+     * What lies builds up over `ramp` seconds and goes over twice that; what is in the air takes a few seconds.
+     */
     void Build(
       const float step,
       const int kind,
@@ -129,7 +139,9 @@ namespace moho
       mFalling += (FallingGoal(kind) - mFalling) * std::min(step / 4.0f, 1.0f);
     }
 
-    /** The picture shows `kind` in full: a change made in a pause is over. */
+    /**
+     * The picture shows `kind` in full: a change made in a pause is over.
+     */
     [[nodiscard]] bool Settled(
       const int kind
     ) const noexcept

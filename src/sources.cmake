@@ -19,6 +19,7 @@ set(SCFA_ENGINE_SOURCES
   moho/misc/OfflineTranslation.cpp
   moho/misc/StringUtils.cpp
   moho/misc/ID3DDeviceResources.cpp
+  scfa/core/memory/MemoryRefusal.cpp
   scfa/core/reflection/voidTypeInfo.cpp
   scfa/core/reflection/RIntegerTypes.cpp
   scfa/core/reflection/RBoolType.cpp
@@ -88,6 +89,7 @@ set(SCFA_ENGINE_SOURCES
   scfa/gal/effects/ShaderCompiler.cpp
   scfa/gal/effects/EffectParameters.cpp
   scfa/gal/effects/EffectRuntime.cpp
+  scfa/gal/effects/ShaderWorkers.cpp
   scfa/gal/backends/common/D3dx11Texture.cpp
   scfa/gal/backends/common/ImageCodec.cpp
   scfa/gal/backends/common/ImageCodecDirectXTex.cpp
@@ -132,9 +134,14 @@ set(SCFA_ENGINE_SOURCES
   scfa/core/reflection/ReflectionTypes.cpp
   lua/LuaTableIterator.cpp
   lua/LuaDump.cpp
+  lua/LuaJoinedOps.cpp
+  lua/LuaNameRecords.cpp
+  lua/LuaProfile.cpp
   lua/LuaError.cpp
   lua/LuaObject.cpp
   lua/LuaParser.cpp
+  lua/LuaScriptEnd.cpp
+  lua/LuaScriptWatch.cpp
   lua/LuaObjectTypeInfo.cpp
   lua/LuaRuntimeTypeInfo.cpp
   lua/LuaStateSerializer.cpp
@@ -289,6 +296,7 @@ set(SCFA_ENGINE_SOURCES
   moho/serialization/typeinfo/SWorldParticleTypeInfo.cpp
   moho/serialization/serializers/SWorldParticleSerializer.cpp
   moho/particles/BeamRenderHelpers.cpp
+  moho/particles/PackedParticles.cpp
   moho/particles/ParticleRenderBuckets.cpp
   moho/particles/ParticleRenderWorkItem.cpp
   moho/particles/SParticleBuffer.cpp
@@ -300,6 +308,7 @@ set(SCFA_ENGINE_SOURCES
   moho/particles/CWorldParticles.cpp
   moho/render/lights/LightCollector.cpp
   moho/render/lights/LightField.cpp
+  moho/render/lights/LightFieldPlan.cpp
   moho/render/lights/LightGrid.cpp
   moho/render/lights/LightEffectPatch.cpp
   moho/render/lights/LightBinding.cpp
@@ -326,7 +335,7 @@ set(SCFA_ENGINE_SOURCES
   scfa/core/diagnostics/CrashReportDialog.cpp
   scfa/core/diagnostics/ProbeWatch.cpp
   scfa/core/diagnostics/FrameSampler.cpp
-  scfa/core/diagnostics/BuildInfo.cpp
+  scfa/core/diagnostics/FreezeWatch.cpp
   scfa/core/diagnostics/CommandLineRedact.cpp
   lua/LuaCrashDump.cpp
   lua/LuaMemAccounting.cpp
@@ -500,6 +509,8 @@ set(SCFA_ENGINE_SOURCES
   moho/app/WRefEditDialog.cpp
   moho/sim/UserCommandIssue.cpp
   moho/ui/UserQueueReorder.cpp
+  moho/ui/UserWaypointFollowers.cpp
+  moho/ui/WaypointFollowers.cpp
   moho/ui/QueueReorderPlan.cpp
   moho/sim/PlannedFactoryProxy.cpp
   moho/render/CDebugCanvasRender.cpp
@@ -641,6 +652,7 @@ set(SCFA_ENGINE_SOURCES
   moho/ai/CAiPersonalitySerializer.cpp
   moho/ai/CAiPersonalityTypeInfo.cpp
   moho/ai/CAiReconDBImpl.cpp
+  moho/ai/ReconTickAhead.cpp
   moho/ai/CAiPersonality.cpp
   moho/ai/CAiPersonalityLuaFunctionThunks.cpp
   moho/sim/ReconBlipTypeInfo.cpp
@@ -699,6 +711,9 @@ set(SCFA_ENGINE_SOURCES
   moho/unit/Broadcaster.cpp
   moho/unit/CUnitMotion.cpp
   moho/unit/MotionPrepass.cpp
+  moho/unit/UnitTickAhead.cpp
+  moho/unit/UnitTickCapture.cpp
+  moho/unit/UnitTickCompute.cpp
   moho/unit/tasks/CBuildTaskHelperTypeInfo.cpp
   moho/unit/tasks/CUnitCaptureTask.cpp
   moho/unit/tasks/CUnitMobileBuildTaskTypeInfo.cpp
@@ -818,6 +833,8 @@ set(SCFA_ENGINE_SOURCES
   moho/render/PerformanceReading.cpp
   moho/render/PerformanceWords.cpp
   moho/mesh/MeshBoneEffectPatch.cpp
+  moho/mesh/MeshDepthFirst.cpp
+  moho/mesh/MeshDepthFirstPatch.cpp
   moho/mesh/MeshBoneTextureSwitch.cpp
   moho/mesh/HardwareMeshBatch.cpp
   moho/mesh/MeshBatchKey.cpp
@@ -833,7 +850,15 @@ set(SCFA_ENGINE_SOURCES
   moho/effects/rendering/CEffectImplSerializer.cpp
   moho/particles/CParticleTextureCountedPtr.cpp
   moho/particles/ParticleEffectPatch.cpp
+  moho/particles/MovementDust.cpp
   moho/particles/ParticleLowRes.cpp
+  moho/particles/ParticleMerge.cpp
+  moho/particles/ParticleMergePatch.cpp
+  moho/particles/ParticleRamp.h
+  moho/particles/ParticleRampPatch.cpp
+  moho/particles/ParticleTrim.cpp
+  moho/particles/ParticleTrimCache.cpp
+  moho/particles/ParticleTrimPatch.cpp
   moho/particles/SWorldBeam.cpp
   moho/render/EmitterTypeTypeInfo.cpp
   moho/effects/rendering/IEffect.cpp
@@ -1035,7 +1060,9 @@ set(SCFA_ENGINE_SOURCES
   moho/render/WreckGround.cpp
   moho/render/GroundInterface.cpp
   moho/render/HiddenUnits.cpp
+  moho/render/UnitMotion.cpp
   moho/render/DynamicLights.cpp
+  moho/render/ShadingRate.cpp
   moho/render/TemporalAA.cpp
   moho/render/FrameLimiter.cpp
   moho/render/Backdrop.cpp
@@ -1067,6 +1094,7 @@ set(SCFA_ENGINE_SOURCES
   moho/render/environment/LowGround.cpp
   moho/render/lightning/Lightning.cpp
   moho/render/lightning/LightningModel.cpp
+  moho/render/LeanBloom.cpp
   moho/render/WideBloomRenderer.cpp
   moho/render/UiBackdrop.cpp
   moho/render/BoxRenderer.cpp
@@ -1090,6 +1118,7 @@ set(SCFA_ENGINE_SOURCES
   moho/ui/CMauiBitmap.cpp
   moho/ui/UiArt.cpp
   moho/ui/UiArtSvg.cpp
+  moho/ui/UiDrawings.cpp
   moho/ui/UiArtLua.cpp
   moho/ui/LoadingInfoLua.cpp
   moho/ui/UiLayoutLua.cpp
@@ -1103,6 +1132,7 @@ set(SCFA_ENGINE_SOURCES
   moho/ui/UiKeptBlocks.cpp
   moho/ui/UiQuietFrames.cpp
   moho/ui/UiRasterCache.cpp
+  moho/ui/UiPlacement.cpp
   moho/ui/UiTransition.cpp
   moho/ui/UiTransitionSpec.cpp
   moho/ui/UiTransitionLua.cpp
@@ -1115,6 +1145,10 @@ set(SCFA_ENGINE_SOURCES
   moho/ui/CMauiMovie.cpp
   moho/ui/CMauiText.cpp
   moho/ui/CUIMapPreview.cpp
+  moho/render/mappicture/MapPainter.cpp
+  moho/render/mappicture/MapPictureFile.cpp
+  moho/render/mappicture/MapPictureSharpen.cpp
+  moho/render/mappicture/MapPictureWork.cpp
   moho/ui/CLuaWldUIProvider.cpp
   moho/ui/UiKeyMapping.cpp
   moho/ui/CMauiEventMapper.cpp
@@ -1206,6 +1240,7 @@ set(SCFA_ENGINE_SOURCES
   moho/render/RayRoofs.cpp
   moho/render/RayScene.cpp
   moho/render/Shadow.cpp
+  moho/render/shadow/GroundSunOnce.cpp
   moho/render/shadow/ShadowEffectPatch.cpp
   moho/render/shadow/ShadowFilter.cpp
   moho/render/SelectionBracketParams.cpp
@@ -1229,6 +1264,8 @@ set(SCFA_ENGINE_SOURCES
   moho/ui/SelectionDragger.cpp
   moho/ui/UiRuntimeTypeUpcastBridges.cpp
   moho/misc/SessionStartup.cpp
+  moho/misc/ReplaySource.cpp
+  moho/misc/ReplaySeal.cpp
   moho/misc/ReplaySessionSetup.cpp
   moho/misc/CSaveGameRequestImpl.cpp
   moho/script/ScriptedDecalTypeInfo.cpp
@@ -1255,6 +1292,7 @@ set(SCFA_ENGINE_SOURCES
   moho/sim/CWldSessionRender.cpp
   moho/sim/UICommandGraph.cpp
   moho/sim/CWldSessionTypes.cpp
+  moho/sim/BeatAhead.cpp
   moho/sim/CWldSessionCore.cpp
   moho/sim/SimSpeedTrace.cpp
   moho/sim/CWldSessionCommands.cpp
@@ -1286,6 +1324,8 @@ set(SCFA_ENGINE_SOURCES
   moho/app/MapGenerator.cpp
   moho/app/ModFolder.cpp
   moho/app/OnlineLauncher.cpp
+  moho/app/OwnServer.cpp
+  moho/app/PeerReturn.cpp
   moho/app/ProfileFile.cpp
   moho/app/SharedMods.cpp
   moho/app/SteamStatus.cpp
@@ -1300,6 +1340,7 @@ set(SCFA_ENGINE_SOURCES
   moho/app/FramePacingSettings.cpp
   moho/app/ResolutionCommands.cpp
   moho/app/FrameSpaces.cpp
+  moho/app/MainDisplay.cpp
   moho/app/WinMain.cpp
   moho/unit/core/UserUnitTypeInfo.cpp
   moho/sim/ESpecialFileTypeTypeInfo.cpp
@@ -1316,6 +1357,7 @@ set(SCFA_ENGINE_SOURCES
   scfa/gal/LongFrameLog.cpp
   scfa/gal/RenderScalePass.cpp
   scfa/gal/FitPass.cpp
+  scfa/view/DisplayKind.cpp
   scfa/view/ScreenSpaces.cpp
   scfa/gal/DxgiAdapterInfo.cpp
   scfa/gal/Effect.cpp
@@ -1342,8 +1384,13 @@ set(SCFA_ENGINE_SOURCES
   ${SCFA_SCRIPTED_INPUT_SOURCES}
   platform/sdl/MemorySdl.cpp
   platform/sdl/PowerSdl.cpp
+  platform/speed/SpeedKeeper.cpp
+  platform/windows/SpeedWindows.cpp
   platform/windows/ProcessorsWindows.cpp
   platform/windows/ProcessUsageWindows.cpp
+  platform/windows/ProgramWatchWindows.cpp
+  platform/Edid.cpp
+  platform/windows/DisplayWindows.cpp
   platform/windows/WindowSdlWindows.cpp
   # The touch controls (issue #480, docs/playing/TOUCH_CONTROLS.md): the window system's touch host, the gestures, the touch
   # layer and the touch scheme Griff: client only (sim_sources.cmake).

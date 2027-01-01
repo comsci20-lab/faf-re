@@ -19,7 +19,7 @@ add_library(scfa-sfd STATIC
   "${SFD_ROOT}/SfdHeaderParser.cpp" "${SFD_ROOT}/SfdMetadata.cpp"
   "${SFD_ROOT}/FfmpegSfdDecoder.cpp" "${SFD_ROOT}/DirectSoundMovieSink.cpp"
   "${SFD_ROOT}/IndependentSfdBackend.cpp"
-  "${SCFA_ROOT}/src/moho/audio/SofdecRuntime.cpp")
+  "${SCFA_ROOT}/src/moho/audio/SofdecRuntime.cpp" "${SCFA_ROOT}/src/scfa/core/memory/MemoryRefusal.cpp")
 target_include_directories(scfa-sfd PUBLIC "${SCFA_ROOT}/src")
 target_link_libraries(scfa-sfd PUBLIC FFmpeg::FFmpeg)
 target_link_libraries(scfa-sfd PUBLIC dsound dxguid user32)

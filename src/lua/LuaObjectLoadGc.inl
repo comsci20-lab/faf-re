@@ -79,9 +79,11 @@ void LuaLoadProtoLineInfo(
   return byteValue;
 }
 
-// The recursive nested-proto loader has external linkage (defined in the
-// LuaPlus block below so LuaParser.cpp's luaU_undump can call it). Re-expose
-// it here so the constant/child-proto reader can recurse by simple name.
+/**
+ * The recursive nested-proto loader has external linkage (defined in the
+ * LuaPlus block below so LuaParser.cpp's luaU_undump can call it). Re-expose
+ * it here so the constant/child-proto reader can recurse by simple name.
+ */
 using LuaPlus::LuaLoadProtoObject;
 
 /**
@@ -308,8 +310,10 @@ extern "C" void reallymarkobject(
   }
 }
 
-/// Fixed in our engine implementation, see `ForgetDeadRemovedKeys`: the nodes this thread's
-/// serial traversals found with a removed collectable key.
+/**
+ * Fixed in our engine implementation, see `ForgetDeadRemovedKeys`: the nodes this thread's
+ * serial traversals found with a removed collectable key.
+ */
 static thread_local std::vector<Node*> tRemovedKeyNodes;
 
 /**
@@ -801,12 +805,7 @@ void checkSizes(
     globalState->buff.buffsize = newBufferSize;
   }
 
-  const std::uint32_t nblocks = static_cast<std::uint32_t>(globalState->nblocks);
-  const std::uint32_t thresholdBase =
-    static_cast<std::int32_t>(nblocks) >= 0 ? nblocks + nblocks : nblocks + 0x10000000u;
-
-  const std::uint32_t adjustedThreshold = thresholdBase - static_cast<std::uint32_t>(deadmem);
-  globalState->GCthreshold = static_cast<lu_mem>(adjustedThreshold);
+  globalState->GCthreshold = LuaGcThresholdAfter(globalState->nblocks, deadmem);
 }
 
 /**
@@ -940,7 +939,7 @@ int LuaDebugGetInfo(
   ::lua_Debug activationRecord{};
 
   if (lua_isnumber(state, 1) != 0) {
-    const int level = static_cast<int>(lua_tonumber(state, 1));
+    const int level = fa::TruncateToInt(lua_tonumber(state, 1));
     if (lua_getstack(state, level, &activationRecord) == 0) {
       lua_pushnil(state);
       return 1;

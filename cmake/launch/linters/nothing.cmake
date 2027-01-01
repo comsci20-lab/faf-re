@@ -2,7 +2,8 @@
 scfa_lint_nothing(WHY "`format` and .github/workflows/format-check.yml look at C++"
   FILES "*.c" "*.cpp" "*.h" "*.hpp" "*.inl" "*.inc" .clang-format .clang-tidy .clangd)
 scfa_lint_nothing(WHY "the compiler of the build reads them, and no maintained linter does"
-  FILES "*.S" "*.asm" "*.rc" "*.manifest" "*.hlsl" "*.hlsli" "*.fx")
+  FILES "*.S" "*.asm" "*.rc" "*.manifest" "*.hlsl" "*.hlsli" "*.fx"
+    tools/architecture-guard/adapters/outbound/store/schema/KeptFacts.fbs) # compiled with the program that reads it
 # GUARDED(lint): gersemi, the only maintained formatter of CMake, was tried here (0.30.0) and left out.
 #   Why: it writes each word of a longer command line on a line of its own: 1,900 more lines in the files of launch
 #     alone, and `ctest --test-dir <folder> --parallel <jobs>` is no line any more that one can read or search.
@@ -31,8 +32,8 @@ scfa_lint_nothing(WHY "texts for people, which the review reads. tests/launch/Gu
 scfa_lint_nothing(WHY "data and settings, which the program that reads them refuses when they are wrong"
   FILES "*.json" "*.pem" "*.yaml" "*.yml" "*.toml" "*.xml" "*.tsv" "*.sets" "*.matches" "*.service" "*.example" "*.in"
     "*.dockerignore" Dockerfile .editorconfig .shellcheckrc .git-blame-ignore-revs .gitattributes .gitignore .gitmodules
-    CODEOWNERS)
+    CODEOWNERS architecture.module)
 scfa_lint_nothing(WHY "changes to the code of others, exactly as git applies them"
   FILES "*.patch")
 scfa_lint_nothing(WHY "pictures and packed data, which have no text"
-  FILES "*.bin" "*.dds" "*.gz" "*.ico" "*.jpg" "*.png" "*.profdata" "*.svg" "*.zip")
+  FILES "*.bin" "*.dds" "*.gz" "*.ico" "*.jpg" "*.pdf" "*.png" "*.profdata" "*.svg" "*.zip")

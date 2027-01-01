@@ -12,7 +12,9 @@
 
 namespace scfa::replays
 {
-  /** Seconds that replays took: <start> + ticks x (<perTick> + <perTickPlayer> x players). */
+  /**
+   * Seconds that replays took: <start> + ticks x (<perTick> + <perTickPlayer> x players).
+   */
   struct TimeModel
   {
     double start = 0;
@@ -21,7 +23,9 @@ namespace scfa::replays
     std::size_t replays = 0;
   };
 
-  /** Fitted by least squares to the results that passed without M28AI, to replace the numbers of SecondsFor. */
+  /**
+   * Fitted by least squares to the results that passed without M28AI, to replace the numbers of SecondsFor.
+   */
   [[nodiscard]] std::optional<TimeModel> FitTimeModel(const std::vector<JsonNode>& results);
 
   struct Report

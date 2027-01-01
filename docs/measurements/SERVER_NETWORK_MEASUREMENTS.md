@@ -237,6 +237,15 @@ Each game ran twice: with no limit on animation data, and with each player's ani
 
 Compare the bytes over the game rather than the means: the earlier 16-player run fell behind real time (3,723 s for its 28,226 beats, against 3,152 s now), which spread its bytes over more seconds. In a 1v1, where animated units are most of what changes, playing animations on the player's side halves the traffic, and the 16 KB/s limit no longer changes it. In the 8- and 16-player games the change is 2-6 %, so animations are a small share of their bytes.
 
+**The same recordings on 2026-12-30** (master as of `f7b04a806`, no limit on animation data, one Linux machine that other jobs kept busy). The figures are bytes a beat times ten, so a game that runs late doesn't look smaller; like the ones above they count every datagram and leave out the first 40 s. The older runs are per second of real time.
+
+| Game | Beats counted | Download per player, 2026-12-08 (KB/s) | Download per player, 2026-12-30 (KB/s) | Difference | Range over players (KB/s) |
+|---|---|---|---|---|---|
+| 1v1 | 7,771 | 17.4 | 19.0 | +9 % | 18.2-19.7 |
+| 8 players | 20,854 | 79.6 | 89.4 | +12 % | 84.5-97.8 |
+
+The cause of the difference is not traced. The 8-player game's test players stopped at beat 21,264 of 23,202, so its last three minutes are missing here and present in the older figure. That game also ran late (8.9 beats a second), so nothing about time is read from it, nor from its busiest 10 seconds. Both games played their recording with no checksum mismatch, and every view decoded.
+
 **Connection a player needs**, from the busiest 10 seconds of any player: about 0.4 Mbit/s down for a 1v1 and about 1.7 Mbit/s down for an 8- or 16-player game, under 0.1 Mbit/s up. The server needs about 0.7 Mbit/s up for a 1v1 and about 11-12 Mbit/s for 8 or 16 players. The minimums the server host publishes with each lobby (165 KB/s per player up to 2 players and 360 KB/s above, set from the runs of 2026-11-11) are above every figure here.
 
 # Part 5: server time per game size

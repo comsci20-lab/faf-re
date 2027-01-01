@@ -356,7 +356,9 @@ namespace moho
     return out;
   }
 
-  /** Spherical linear interpolation between two unit quaternions. */
+  /**
+   * Spherical linear interpolation between two unit quaternions.
+   */
   moho::math::Quaternionf* SLERP(
     const moho::math::Quaternionf* const q2,
     const moho::math::Quaternionf* const q1,

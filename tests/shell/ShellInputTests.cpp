@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The keyboard and the wheel on their way from the window system to a window of the game
-// (src/platform/sdl/WindowSdl.cpp, src/platform/shell/Shell.cpp), with SDL's dummy driver: no window is shown.
+// (src/platform/sdl/WindowSdl.cpp, src/platform/shell/Shell.cpp), and the system's changes of full screen on theirs to
+// the game, with SDL's dummy driver: no window is shown.
 #include "platform/Window.h"
 #include "platform/shell/Shell.h"
 #include "platform/shell/frame.h"
@@ -17,7 +18,9 @@ namespace
   using platform::window::Event;
   using platform::window::EventType;
 
-  // Takes each key press when told to, as the game takes a hotkey, and keeps the characters and the wheel's turns.
+  /**
+   * Takes each key press when told to, as the game takes a hotkey, and keeps the characters and the wheel's turns.
+   */
   class ListeningWindow : public ShellTopLevelWindow
   {
   public:
@@ -92,7 +95,9 @@ namespace
       ShellApp::Deliver(event);
     }
 
-    // The keys that the engine reads from SDL's queue.
+    /**
+     * The keys that the engine reads from SDL's queue.
+     */
     static std::vector<Event> Keys()
     {
       std::vector<Event> keys;
@@ -104,7 +109,9 @@ namespace
       return keys;
     }
 
-    // A physical key moves, and the keyboard's layout of that moment has <key> on it.
+    /**
+     * A physical key moves, and the keyboard's layout of that moment has <key> on it.
+     */
     static void Move(
       const SDL_Scancode place,
       const SDL_Keycode key,
@@ -139,7 +146,9 @@ TEST_F(
   EXPECT_EQ(first->typed, U"y");
 }
 
-// Issue #1331: a hotkey without a character of its own took the first letter of the next text.
+/**
+ * Issue #1331: a hotkey without a character of its own took the first letter of the next text.
+ */
 TEST_F(
   ShellInput,
   AKeyThatTheGameTookLeavesTheNextTextWhole
@@ -164,7 +173,9 @@ TEST_F(
   EXPECT_EQ(first->typed, U"я") << "after the window lost the keyboard and got it back";
 }
 
-// Two keys overlap when somebody types fast: the release of the one before does not let the character through.
+/**
+ * Two keys overlap when somebody types fast: the release of the one before does not let the character through.
+ */
 TEST_F(
   ShellInput,
   TheReleaseOfAnotherKeyChangesNothing
@@ -178,7 +189,9 @@ TEST_F(
   EXPECT_EQ(first->typed, U"");
 }
 
-// Issue #1273: a touchpad turns the wheel by less than one of Windows' units at a time.
+/**
+ * Issue #1273: a touchpad turns the wheel by less than one of Windows' units at a time.
+ */
 TEST_F(
   ShellInput,
   SmallTurnsOfTheWheelAddUp
@@ -209,7 +222,35 @@ TEST_F(
   EXPECT_EQ(second->turned, 0);
 }
 
-// Issue #1329: the layout changes while a key is held, and its release names another letter.
+/**
+ * Issue #1439: SDL gives a turn sideways as a wheel event whose vertical part is 0. It must not spend half a unit.
+ */
+TEST_F(
+  ShellInput,
+  ZeroVerticalWheelPreservesRemainder
+)
+{
+  Turn(*second, 1.0f); // nothing left over from another test
+  for (const float direction : {1.0f, -1.0f}) {
+    const int whole = direction > 0.0f ? 8 : -8;
+    first->turned = second->turned = 0;
+    Turn(*first, direction / 16.0f); // 7.5 units
+    EXPECT_EQ(first->turned, whole);
+    for (int step = 0; step < 3; ++step) {
+      Turn(*first, 0.0f);
+      Turn(*second, 0.0f);
+    }
+    EXPECT_EQ(first->turned, whole);
+    Turn(*first, direction / 16.0f); // the other half
+    EXPECT_EQ(first->turned, direction > 0.0f ? 15 : -15);
+    EXPECT_EQ(second->turned, 0);
+  }
+  EXPECT_EQ(first->emptyTurns + second->emptyTurns, 0);
+}
+
+/**
+ * Issue #1329: the layout changes while a key is held, and its release names another letter.
+ */
 TEST_F(
   ShellInput,
   AReleaseEndsThePressThatWasMade
@@ -231,3 +272,71 @@ TEST_F(
   }
   EXPECT_EQ(moves, "+Y+Z+Y-Y-Z+Z-Z");
 }
+
+namespace
+{
+  /**
+   * A window manager that takes the game out of full screen, or puts it there, tells the game even when the window
+   * keeps its size (WSupComFrame::ApplyPendingResize compares the two).
+   */
+  class FullscreenEvents : public ::testing::TestWithParam<SDL_EventType>
+  {
+  protected:
+    void SetUp() override
+    {
+      ASSERT_TRUE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+      ASSERT_TRUE(platform::window::Init()) << SDL_GetError();
+      mWindow = SDL_CreateWindow("game", 1280, 960, SDL_WINDOW_RESIZABLE);
+      ASSERT_NE(mWindow, nullptr) << SDL_GetError();
+      (void)Resizes(); // what the new window has queued
+    }
+
+    void TearDown() override
+    {
+      SDL_DestroyWindow(mWindow);
+      platform::window::Shutdown();
+    }
+
+    /**
+     * Empties the queue as the game's loop does. Returns the resizes of the window.
+     */
+    std::vector<platform::window::Event> Resizes() const
+    {
+      std::vector<platform::window::Event> resizes;
+      for (platform::window::Event event{}; platform::window::PollEvent(event); event = {}) {
+        if (event.type == platform::window::EventType::Resized && event.window == mWindow) {
+          resizes.push_back(event);
+        }
+      }
+      return resizes;
+    }
+
+    SDL_Window* mWindow = nullptr;
+  };
+} // namespace
+
+TEST_P(
+  FullscreenEvents,
+  ReachTheGameAsAResizeWhereTheSystemDecides
+)
+{
+  SDL_Event change{};
+  change.type = GetParam();
+  change.window.windowID = SDL_GetWindowID(mWindow);
+  ASSERT_TRUE(SDL_PushEvent(&change)) << SDL_GetError();
+
+  const std::vector<platform::window::Event> resizes = Resizes();
+  if (!platform::window::kFollowsSystemFullscreen) {
+    EXPECT_TRUE(resizes.empty());
+    return;
+  }
+  ASSERT_EQ(resizes.size(), 1U);
+  EXPECT_EQ(resizes.front().width, 1280);
+  EXPECT_EQ(resizes.front().height, 960);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+  BothWays,
+  FullscreenEvents,
+  ::testing::Values(SDL_EVENT_WINDOW_ENTER_FULLSCREEN, SDL_EVENT_WINDOW_LEAVE_FULLSCREEN)
+);

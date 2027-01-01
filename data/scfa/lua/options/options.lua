@@ -63,7 +63,7 @@ do
     end
 end
 
--- Issue #1186: FAF's Frametime set the shortest frame too, beside Frame Rate Limit (moho/render/FrameLimiter.cpp), and
+-- Issue #1186: FAF's Frametime set the shortest frame too, beside Frame rate limit (moho/render/FrameLimiter.cpp), and
 -- nobody could tell which one counted. That one is the only one now; what a profile had set is taken over once
 -- (MigrateSavedDefaults in modules/lua/ui/fafstart.lua).
 do
@@ -816,7 +816,7 @@ do
     end
 end
 
--- Fast scaling (ren_RenderScaleFast), on Android: with Render resolution on Automatic or below 100 %, one pass brings the
+-- Fast enlarging (ren_RenderScaleFast), on Android: with 3D resolution on Automatic or below 100 %, one pass brings the
 -- world to the screen in place of the upscale, sharpening, FXAA and Post passes. On until the player turns it off.
 do
     local function Supported(command)
@@ -840,12 +840,12 @@ do
     local video = options and options.video
     if video and video.items and Supported('ren_RenderScaleFast') then
         table.insert(video.items, {
-            title = 'Fast scaling',
+            title = 'Fast enlarging',
             key = 'render_scale_fast',
             follows = 'render_scale',
             type = 'toggle',
             default = 1,
-            tip = 'With Render resolution on Automatic or below 100 %: one pass brings the world to the screen in '
+            tip = 'With 3D resolution on Adaptive or below 100 %: one pass brings the world to the screen in '
                 .. 'place of the upscale, its sharpening, the colour grading\'s and FXAA, much faster on a large screen '
                 .. 'such as a tablet\'s. '
                 .. 'The picture is a little softer and FXAA is left out; the interface stays sharp. SMAA, temporal '
@@ -1081,7 +1081,7 @@ do
         end
         item.default = 2
         item.tip = 'MSDF fonts is a modern scalable font renderer built on multi-channel signed distance fields: text '
-            .. 'stays sharp at any size and interface scale. Original draws text with the Windows glyphs, as the original '
+            .. 'stays sharp at any size of the interface. Original draws text with the Windows glyphs, as the original '
             .. 'game does. The remastered UI look always uses MSDF fonts.'
         -- Original first: the game's options window draws two choices as a switch, the second one lit.
         item.custom = {
@@ -1117,7 +1117,8 @@ do
             if items then
                 for index, item in items do
                     if item.key == 'ui_scale' then
-                        item.title = "In-game UI scale"
+                        item.title = "Interface size"
+                        item.quantity = 'size'
                         item.default = UiScale.DefaultGameScale and UiScale.DefaultGameScale() or item.default
                         item.restart = nil
                         AddTouchSteps(item.custom.states)
@@ -1128,7 +1129,8 @@ do
                         end
                         if not HasOptionKey(items, 'ui_scale_auto') then
                             table.insert(items, index + 1, {
-                                title = "Match in-game UI to display scale",
+                                title = "Interface size follows the display",
+                                quantity = 'size',
                                 key = 'ui_scale_auto',
                                 type = 'toggle',
                                 -- Reset to defaults follows the display; a profile without the setting yet gets
@@ -1148,13 +1150,14 @@ do
                             })
                         end
                         if not HasOptionKey(items, 'menu_scale') then
-                            local textSizes = { { text = "Match menu scale", key = 0 } }
+                            local textSizes = { { text = "Match menu size", key = 0 } }
                             for _, percent in ipairs({80, 90, 100, 110, 125, 150, 175, 200}) do
                                 table.insert(textSizes, { text = percent .. "%", key = percent / 100 })
                             end
                             AddTouchSteps(textSizes)
                             table.insert(items, index, {
-                                title = "Pre-game menu scale",
+                                title = "Pre-game menu size",
+                                quantity = 'size',
                                 key = 'menu_scale',
                                 type = 'toggle',
                                 default = UiScale.DefaultMenuScale and UiScale.DefaultMenuScale() or 1,
@@ -1163,6 +1166,7 @@ do
                             })
                             table.insert(items, index + 1, {
                                 title = "Pre-game text size",
+                                quantity = 'size',
                                 key = 'menu_text_scale',
                                 type = 'toggle',
                                 default = 0,
@@ -1505,6 +1509,39 @@ do
                     key = 'scfa_menu_battle',
                     type = 'toggle',
                     default = true,
+                    set = function(key, value, startup)
+                        if startup then
+                            return
+                        end
+                        local launcher = import('/scfa/modules/lua/ui/launcher/launcher.lua').Current()
+                        if not launcher then
+                            return
+                        end
+                        local Battle = import('/scfa/modules/lua/ui/launcher/battle.lua')
+                        if not value then
+                            if Battle.InBattle() or Battle.Loading() then
+                                -- Defer one frame so optionsLogic finishes saving preferences before ExitGame runs.
+                                ForkThread(function()
+                                    WaitSeconds(0)
+                                    local now = import('/scfa/modules/lua/ui/launcher/launcher.lua').Current()
+                                    local b = import('/scfa/modules/lua/ui/launcher/battle.lua')
+                                    if now and (b.InBattle() or b.Loading()) then
+                                        b.Leave('ShowPage', { now.page })
+                                    end
+                                end)
+                            end
+                        elseif launcher.MaybeStartBattle then
+                            -- optionsLogic saves preferences right after item.set returns, so wait a frame before
+                            -- Battle.MayStart() reads the new value.
+                            ForkThread(function()
+                                WaitSeconds(0)
+                                local now = import('/scfa/modules/lua/ui/launcher/launcher.lua').Current()
+                                if now and now.MaybeStartBattle then
+                                    now:MaybeStartBattle()
+                                end
+                            end)
+                        end
+                    end,
                     custom = {
                         states = {
                             { text = "<LOC _On>", key = true },
@@ -1568,6 +1605,45 @@ do
                     key = 'scfa_menu_battle_sound',
                     type = 'toggle',
                     default = false,
+                    custom = {
+                        states = {
+                            { text = "<LOC _On>", key = true },
+                            { text = "<LOC _Off>", key = false },
+                        },
+                    },
+                })
+                break
+            end
+        end
+    end
+end
+
+-- The launcher's own music (launcher.lua, Launcher:SetMusic): the music volume is one for the launcher and for games, so
+-- without this nobody could have a quiet launcher and music in a game. Right under that volume.
+do
+    for _, tab in options do
+        local items = type(tab) == 'table' and tab.items
+        if items and not HasOptionKey(items, 'scfa_menu_music') then
+            local at = nil
+            for index, item in items do
+                if item.key == 'music_volume' then
+                    at = index
+                end
+            end
+            if at then
+                table.insert(items, at + 1, {
+                    title = "Launcher music",
+                    key = 'scfa_menu_music',
+                    type = 'toggle',
+                    default = true,
+                    set = function(key, value, startup)
+                        -- At the start there is no launcher yet, and it reads the option itself.
+                        local launcher = not startup and
+                            import('/scfa/modules/lua/ui/launcher/launcher.lua').Current()
+                        if launcher then
+                            launcher:SetMusic(value)
+                        end
+                    end,
                     custom = {
                         states = {
                             { text = "<LOC _On>", key = true },
@@ -1709,13 +1785,14 @@ do
     Toggle('scfa_menu_ice_debug', 'Auto-open ICE debug panel',
         'Show network connections and the log when a multiplayer lobby opens. Press Ctrl+Shift+F11 to toggle the panel.', false)
     if items and not HasOptionKey(items, 'scfa_menu_ice_scale') then
-        local sizes = { { text = 'Match in-game UI scale', key = 0 } }
+        local sizes = { { text = 'Match interface size', key = 0 } }
         for _, percent in ipairs({50, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300}) do
             table.insert(sizes, { text = percent .. '%', key = percent })
         end
         table.insert(items, {
             key = 'scfa_menu_ice_scale',
-            title = 'ICE debug panel scale',
+            title = 'ICE debug panel size',
+            quantity = 'size',
             tip = 'Resize the network panel, including text and buttons. The panel shrinks if needed to fit the window.',
             type = 'toggle',
             default = 0,
@@ -1873,23 +1950,37 @@ end
 do
     local items = options.gameplay and options.gameplay.items
     if items and not HasOptionKey(items, 'touch_scheme') and rawget(_G, 'Touch_Screen') and Touch_Screen() then
+        local german = string.lower(tostring(rawget(_G, '__language') or 'us')) == 'de'
         table.insert(items, 1, {
-            title = "Touch controls",
+            title = german and "Touch-Steuerung" or "Touch controls",
             key = 'touch_scheme',
             type = 'toggle',
             default = 'griff',
-            tip = "How the fingers play. Griff: a drag from the handle beside the selection gives it a route, a tap "
+            tip = german and ("Griff zeichnet Routen vom Griff aus. Beim Befehlsrad ziehst du direkt von einer "
+                .. "ausgewählten Einheit. Tippe auf die Einheitenkarte rechts oder drücke Strg + mittlere Maustaste "
+                .. "für Befehle. Info zeigt die Einheitendaten. Griff Enhanced bietet zusätzliche Gesten wie "
+                .. "Lasso und Routen aus Gruppenkreisen. Im Mausmodus ist Halten ein Rechtsklick.")
+                or "Command wheel: drag from a selected unit for a route. Tap the selection card or press Ctrl + "
+                .. "middle mouse for orders, Info for stats. Griff: drag from the handle for a route. A tap "
                 .. "selects or orders, and the rail at the top left has Box and Plus. Griff Enhanced: Griff with what "
                 .. "is still being tried out: a drag from a group's circle gives that group a route, a building's plan "
                 .. "shows above the finger that rests, a rested finger drags a waypoint, and a tap beside an enemy or "
                 .. "a wreck means it. A finger as the mouse: a tap clicks, a held finger is the right button, two "
                 .. "fingers move the camera. Off: the first finger is a plain mouse.",
             set = function(key, value, startup)
-                Touch_SetScheme(value)
+                local mode = import('/scfa/modules/lua/ui/griff/griffmode.lua')
+                Touch_SetScheme(mode.Set(value))
+                if not startup and rawget(_G, 'ForkThread') then
+                    ForkThread(function()
+                        WaitSeconds(0)
+                        import('/scfa/modules/lua/ui/uiscale.lua').OnWindowResized()
+                    end)
+                end
             end,
             custom = {
                 states = {
                     { text = "Griff", key = 'griff' },
+                    { text = german and "Griff - Befehlsrad" or "Griff - Command wheel", key = 'griff_radial' },
                     { text = "Griff Enhanced", key = 'griff_enhanced' },
                     { text = "A finger as the mouse", key = 'mouse' },
                     { text = "<LOC _Off>", key = 'off' },
@@ -2013,6 +2104,31 @@ do
             end
             Row(group[1], group[2], 'toggle', 'hud', { states = states })
         end
+    end
+end
+
+-- Arrange the interface (/scfa/modules/lua/ui/hud/editor.lua): a button, not a value. A press of it calls `update` with
+-- 0 in every options window, as FAF's dialog does; any other value is one that a cancel or a reset puts back. First on the
+-- Interface tab, under its first header.
+do
+    local items = options.ui and options.ui.items
+    if items and not HasOptionKey(items, 'scfa_hud_arrange') and rawget(_G, 'moho')
+        and rawget(moho.control_methods, 'SetPlacement') then
+        table.insert(items, items[1] and items[1].type == 'header' and 2 or 1, {
+            title = "Arrange the interface",
+            key = 'scfa_hud_arrange',
+            type = 'button',
+            default = false,
+            tip = "Gives each part of the match's interface a place and a size of its own: drag it, and pull its corner to "
+                .. "make it larger or smaller. In a match the game goes on meanwhile, and what you change shows at once; in "
+                .. "the menus the parts are shown over a still map. Each layout of the interface keeps its own arrangement.",
+            update = function(control, value)
+                if value == 0 then
+                    import('/scfa/modules/lua/ui/hud/editor.lua').OpenFromOptions()
+                end
+            end,
+            custom = { text = "Arrange" },
+        })
     end
 end
 

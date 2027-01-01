@@ -12,7 +12,9 @@
 
 namespace scfa::testwatch
 {
-  /** Starts what follows the first `skipped` words, with the own input and output. */
+  /**
+   * Starts what follows the first `skipped` words, with the own input and output.
+   */
   inline bool StartRest(
     const int skipped,
     const char* const own,

@@ -16,7 +16,9 @@ namespace scfa::fafwrap
 {
   namespace
   {
-    /** The value after `option`, any case; the arguments' end when there is none. */
+    /**
+     * The value after `option`, any case; the arguments' end when there is none.
+     */
     std::vector<std::string>::iterator ValueOf(
       std::vector<std::string>& args,
       const std::string_view option
@@ -28,7 +30,8 @@ namespace scfa::fafwrap
       return at == args.end() ? at : at + 1;
     }
 
-    /** The FAF game version the client got ready: GameVersion in fa_path.lua above the init file's folder; 0 if none.
+    /**
+     * The FAF game version the client got ready: GameVersion in fa_path.lua above the init file's folder; 0 if none.
      */
     int VersionBeside(
       const std::filesystem::path& init

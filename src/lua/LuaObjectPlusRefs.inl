@@ -53,7 +53,9 @@ void CompareWeak(
   }
 }
 
-/// Compares the parallel propagation's marks (and weak sets) with the reference.
+/**
+ * Compares the parallel propagation's marks (and weak sets) with the reference.
+ */
 void CompareReference(
   const std::vector<Table*>* const weakSets,
   const std::size_t weakBase[3]
@@ -93,7 +95,9 @@ void CompareReference(
   }
 }
 
-/// After the whole mark: no marked weak table may still hold an unmarked collectable.
+/**
+ * After the whole mark: no marked weak table may still hold an unmarked collectable.
+ */
 void CheckWeakInvariant(
   global_State* const g
 )
@@ -166,7 +170,9 @@ void CheckWeakInvariant(
   }
 }
 
-/// Live closures holding an open upvalue into the stack of a thread this collection frees.
+/**
+ * Live closures holding an open upvalue into the stack of a thread this collection frees.
+ */
 void CheckDeadThreadUpvalues(
   global_State* const g
 )
@@ -209,7 +215,9 @@ void CheckDeadThreadUpvalues(
   }
 }
 
-/// The root state's LuaObject list: every back-link must point at its node.
+/**
+ * The root state's LuaObject list: every back-link must point at its node.
+ */
 void CheckLuaObjectList(
   global_State* const g
 )
@@ -230,7 +238,7 @@ void CheckLuaObjectList(
       }
       return;
     }
-    if (node->m_prev != expectedPrev) {
+    if (lua::object_links::BackLink(*node) != expectedPrev) {
       if (Report()) {
         scfa::Warnf(
           "[GCVERIFY] collection %ld: LuaObject %p at %zu has a bad back-link",
@@ -283,7 +291,9 @@ namespace
       return std::atomic_ref<lu_byte>(marked).load(std::memory_order_relaxed);
     }
 
-    /// `if ((marked & 0x11) == 0) marked |= 1;` as one atomic step: true for the one caller that marked it.
+    /**
+     * `if ((marked & 0x11) == 0) marked |= 1;` as one atomic step: true for the one caller that marked it.
+     */
     [[nodiscard]] bool Claim(
       lu_byte& marked
     ) noexcept
@@ -349,7 +359,9 @@ namespace
       std::vector<Node*> removedKeys; // see ForgetDeadRemovedKeys
     };
 
-    /// Work shared between the participants: donated gray objects, and how many hold work.
+    /**
+     * Work shared between the participants: donated gray objects, and how many hold work.
+     */
     struct SharedWork
     {
       std::mutex mutex;
@@ -366,13 +378,15 @@ namespace
       LuaState* rootObjects = nullptr; // first round: the LuaPlus objects of this LuaState are roots too
       bool timing = false;             // SCFA_LUAGC_TIMING: participants count their busy and idle time
 #if defined(SCFA_WORKER_ORDER_CHECK)
-      bool inTurn = false;             // sim_WorkerOrderCheck: the participants run one after another, on one thread
+      bool inTurn = false; // sim_WorkerOrderCheck: the participants run one after another, on one thread
 #endif
     };
 
 #if defined(SCFA_WORKER_ORDER_CHECK)
-    /// `sim_WorkerOrderCheck`: participants that run in turn cannot wait for one that comes later, so nobody counts as
-    /// holding work before the first starts. Out of line and `noexcept`: the stored profile knows the caller's shape.
+    /**
+     * `sim_WorkerOrderCheck`: participants that run in turn cannot wait for one that comes later, so nobody counts as
+     * holding work before the first starts. Out of line and `noexcept`: the stored profile knows the caller's shape.
+     */
     [[gnu::noinline]] void NoteTurns(
       Round& round,
       const EGcPoolKind kind
@@ -384,7 +398,9 @@ namespace
       }
     }
 
-    /// The participant that walks the LuaPlus objects starts: in turn it counts itself as holding work only now.
+    /**
+     * The participant that walks the LuaPlus objects starts: in turn it counts itself as holding work only now.
+     */
     [[gnu::noinline]] void CountRootWalkerIn(
       Round& round
     ) noexcept
@@ -396,7 +412,9 @@ namespace
     }
 #endif
 
-    /// After a successful claim: queue the object for traversal (reallymarkobject's switch).
+    /**
+     * After a successful claim: queue the object for traversal (reallymarkobject's switch).
+     */
     void QueueClaimed(
       WorkerLists& lists,
       GCObject* object
@@ -448,7 +466,9 @@ namespace
       }
     }
 
-    /// `traversetable`.
+    /**
+     * `traversetable`.
+     */
     void TraverseTable(
       Round& round,
       WorkerLists& lists,
@@ -513,7 +533,9 @@ namespace
       }
     }
 
-    /// `traverseproto`.
+    /**
+     * `traverseproto`.
+     */
     void TraverseProto(
       WorkerLists& lists,
       Proto* const f
@@ -543,7 +565,9 @@ namespace
       }
     }
 
-    /// `traverselclosure`.
+    /**
+     * `traverselclosure`.
+     */
     void TraverseLuaClosure(
       WorkerLists& lists,
       LClosure* const cl
@@ -572,7 +596,9 @@ namespace
       }
     }
 
-    /// `traversestack`'s marking half: the thread's globals and its live stack slots.
+    /**
+     * `traversestack`'s marking half: the thread's globals and its live stack slots.
+     */
     void MarkThreadStack(
       WorkerLists& lists,
       lua_State* const thread
@@ -584,7 +610,9 @@ namespace
       }
     }
 
-    /// `traversestack`'s middle: the unused tail of the stack, up to the highest frame top, is cleared to nil.
+    /**
+     * `traversestack`'s middle: the unused tail of the stack, up to the highest frame top, is cleared to nil.
+     */
     [[nodiscard]] TObject* ClearThreadStackTail(
       lua_State* const thread
     )
@@ -642,7 +670,9 @@ namespace
       ShrinkThreadStacksIfSparse(ClearThreadStackTail(thread), thread);
     }
 
-    /// The LuaPlus GC hook's walk (`LuaPlusGCFunction`): every LuaObject of the root LuaState is a root.
+    /**
+     * The LuaPlus GC hook's walk (`LuaPlusGCFunction`): every LuaObject of the root LuaState is a root.
+     */
     void MarkRootObjects(
       Round& round,
       WorkerLists& lists,
@@ -704,14 +734,18 @@ namespace
 
     constexpr std::size_t kMaxMarkBatch = 32u;
 
-    /// `lua_GcMarkBatch`, at most kMaxMarkBatch (0 or 1: one object at a time).
+    /**
+     * `lua_GcMarkBatch`, at most kMaxMarkBatch (0 or 1: one object at a time).
+     */
     [[nodiscard]] inline std::size_t MarkBatch() noexcept
     {
       const int setting = moho::lua_GcMarkBatch;
       return setting <= 1 ? 1u : std::min<std::size_t>(static_cast<std::size_t>(setting), kMaxMarkBatch);
     }
 
-    /// Asks for the first lines of what traversing `object` reads after its header.
+    /**
+     * Asks for the first lines of what traversing `object` reads after its header.
+     */
     inline void PrefetchSlots(
       GCObject* const object
     ) noexcept
@@ -827,7 +861,9 @@ namespace
       }
     }
 
-    /// Puts the weak-table list `list` (linked through gclist, ending at `tail`) in front of `target`.
+    /**
+     * Puts the weak-table list `list` (linked through gclist, ending at `tail`) in front of `target`.
+     */
     void PrependList(
       GCObject*& target,
       GCObject* const list,
@@ -841,7 +877,9 @@ namespace
       target = list;
     }
 
-    /// The gray object after `object` on a serial gray list.
+    /**
+     * The gray object after `object` on a serial gray list.
+     */
     [[nodiscard]] GCObject* NextGray(
       GCObject* const object
     ) noexcept
@@ -1047,7 +1085,9 @@ namespace
         (std::atomic_ref<lu_byte>(object->gch.marked).load(std::memory_order_relaxed) & 1u) == 0u;
     }
 
-    /// `cleartablekeys` for one table.
+    /**
+     * `cleartablekeys` for one table.
+     */
     void ClearKeys(
       Table* const table
     ) noexcept
@@ -1063,7 +1103,9 @@ namespace
       }
     }
 
-    /// `cleartablevalues` for one table.
+    /**
+     * `cleartablevalues` for one table.
+     */
     void ClearValues(
       Table* const table
     ) noexcept
@@ -1094,7 +1136,9 @@ namespace
       unsigned clear;
     };
 
-    /// Clears every table of `lists`, as the serial calls would in the order given.
+    /**
+     * Clears every table of `lists`, as the serial calls would in the order given.
+     */
     void Clear(
       std::initializer_list<WeakList> lists
     )
@@ -1194,7 +1238,9 @@ namespace
     constexpr lu_byte kMarkedBit = 0x01u;
     constexpr int kStringBucketsPerChunk = 4096;
 
-    /// One dead object and the link the serial sweep would unlink it through.
+    /**
+     * One dead object and the link the serial sweep would unlink it through.
+     */
     struct DeadRecord
     {
       LuaPlus::ObjectPointer<GCObject> object;
@@ -1204,7 +1250,9 @@ namespace
         headLink; // string buckets: the bucket head; null: the link carried in from the previous chunk
     };
 
-    /// A stretch of one GC list (or a range of string buckets) classified by one participant.
+    /**
+     * A stretch of one GC list (or a range of string buckets) classified by one participant.
+     */
     struct Chunk
     {
       GCObject* first = nullptr; // first object of the stretch (list chunks)
@@ -1218,7 +1266,9 @@ namespace
       std::vector<LuaPlus::ObjectPointer<GCObject>> live;
     };
 
-    /// Where one list's chunks are in the chunk array.
+    /**
+     * Where one list's chunks are in the chunk array.
+     */
     struct ListPlan
     {
       GCObject** headLink = nullptr;
@@ -1227,7 +1277,9 @@ namespace
       std::size_t chunkEnd = 0;
     };
 
-    /// Kept between collections so the per-chunk records do not reallocate every sweep.
+    /**
+     * Kept between collections so the per-chunk records do not reallocate every sweep.
+     */
     std::vector<Chunk> sSimChunks;
     std::vector<Chunk> sUserChunks;
 
@@ -1262,14 +1314,18 @@ namespace
       return GetActiveGcPool().IsParallel();
     }
 
-    /// What a classification pass takes off its list.
+    /**
+     * What a classification pass takes off its list.
+     */
     enum class EPass
     {
       kSweep,   // sweeplist: anything not marked above the limit (also records the survivors)
       kSeparate // luaC_separateudata: unreachable userdata that still want finalising
     };
 
-    /// One object of a chunk's walk: into the chunk's live or dead records.
+    /**
+     * One object of a chunk's walk: into the chunk's live or dead records.
+     */
     inline void ClassifyObject(
       Chunk& chunk,
       GCObject* const object,
@@ -1331,7 +1387,9 @@ namespace
       }
     }
 
-    /// The most list chunks one job of the parallel classification walks in turn (`lua_GcSweepLanes`).
+    /**
+     * The most list chunks one job of the parallel classification walks in turn (`lua_GcSweepLanes`).
+     */
     constexpr std::size_t kMaxSweepLanes = 32u;
 
     /**
@@ -1440,7 +1498,9 @@ namespace
       return chunks[used++];
     }
 
-    /// Splits the list at `headLink` into chunks at `starts` (objects on it, in list order).
+    /**
+     * Splits the list at `headLink` into chunks at `starts` (objects on it, in list order).
+     */
     void AddListChunks(
       std::vector<Chunk>& chunks,
       std::size_t& used,
@@ -1467,7 +1527,9 @@ namespace
       plan.chunkEnd = used;
     }
 
-    /// The replay knows which objects it frees next: start loading them (and their links) early.
+    /**
+     * The replay knows which objects it frees next: start loading them (and their links) early.
+     */
     void PrefetchAhead(
       const std::vector<DeadRecord>& dead,
       const std::size_t at
@@ -1483,7 +1545,9 @@ namespace
       }
     }
 
-    /// Replays one list's dead records in list order; returns the objects freed.
+    /**
+     * Replays one list's dead records in list order; returns the objects freed.
+     */
     int ReplayList(
       lua_State* const state,
       const ListPlan& plan,
@@ -1525,7 +1589,9 @@ namespace
       return freed;
     }
 
-    /// Replays the string chunks' dead records, bucket by bucket; returns the strings freed.
+    /**
+     * Replays the string chunks' dead records, bucket by bucket; returns the strings freed.
+     */
     int ReplayStrings(
       lua_State* const state,
       const std::vector<Chunk>& chunks,
@@ -1582,7 +1648,9 @@ namespace
       return starts;
     }
 
-    /// SCFA_LUAGC_TIMING detail of one parallel sweep.
+    /**
+     * SCFA_LUAGC_TIMING detail of one parallel sweep.
+     */
     void ReportSweep(
       lua::GcTimer& timer,
       const std::vector<Chunk>& chunks,
@@ -1651,6 +1719,7 @@ namespace
       lua::GcTimer* const timer = lua::GcTimer::Current(); // SCFA_LUAGC_TIMING only
       const long long classifyStart = timer != nullptr ? lua::GcTimer::Now() : 0;
       try {
+        const scfa::MayBeRefused without(scfa::RefusableRequest::ScriptCollector);
         const std::size_t lanes = SweepLanes(used, pool.workerCount);
         const std::size_t grain = std::max<std::size_t>(lanes, 1u);
         pool.ParallelFor(used, grain, [&chunks, &strings, lanes](const std::size_t begin, const std::size_t end) {
@@ -1785,6 +1854,7 @@ namespace
       }
       const stringtable& strings = g->strt;
       try {
+        const scfa::MayBeRefused without(scfa::RefusableRequest::ScriptCollector);
         const std::size_t lanes = SweepLanes(used, pool.workerCount);
         const std::size_t grain = std::max<std::size_t>(lanes, 1u);
         pool.ParallelFor(used, grain, [&chunks, &strings, lanes](const std::size_t begin, const std::size_t end) {
@@ -1867,7 +1937,9 @@ namespace
       sRootListEpoch.fetch_add(1u, std::memory_order_relaxed);
     }
 
-    /// Makes the next sweep of `g` on this thread start from nothing (another sweep freed objects).
+    /**
+     * Makes the next sweep of `g` on this thread start from nothing (another sweep freed objects).
+     */
     void Forget(
       const global_State* const g
     ) noexcept
@@ -1878,9 +1950,11 @@ namespace
       }
     }
 
-    /// `sweeplist(&g->rootgc, nullptr, state, 0)` with prefetches from the last survivors. `kSideMarks`:
-    /// the mark is the bitmap's or the header's (lua_GcSideMarks), and a survivor's header is written
-    /// only if it carries bit 0.
+    /**
+     * `sweeplist(&g->rootgc, nullptr, state, 0)` with prefetches from the last survivors. `kSideMarks`:
+     * the mark is the bitmap's or the header's (lua_GcSideMarks), and a survivor's header is written
+     * only if it carries bit 0.
+     */
     template <bool kSideMarks = false>
     void SweepRootObjects(
       lua_State* const state
@@ -2039,7 +2113,9 @@ namespace
         *mNext++ = object;
       }
 
-      /// Cuts the list behind the last survivor; nothing is added after it until Restart.
+      /**
+       * Cuts the list behind the last survivor; nothing is added after it until Restart.
+       */
       void Finish()
       {
         mList.resize(static_cast<std::size_t>(mNext - mList.data()));
@@ -2276,6 +2352,9 @@ namespace
     const lu_mem size
   )
   {
+#if INTPTR_MAX != INT32_MAX // order/containers-and-sorting#pointers-as-keys-of-a-script
+    lua::gArenaRefusals.fetch_add(1u, std::memory_order_relaxed);
+#endif
     static std::atomic_flag reported = ATOMIC_FLAG_INIT;
     if (reported.test_and_set(std::memory_order_relaxed)) {
       return;
@@ -2287,7 +2366,7 @@ namespace
       static_cast<unsigned long long>((globalState != nullptr) ? globalState->nblocks : 0u),
       static_cast<unsigned long long>((globalState != nullptr) ? globalState->GCthreshold : 0u)
     );
-#if INTPTR_MAX != INT32_MAX
+#if INTPTR_MAX != INT32_MAX // order/containers-and-sorting#pointers-as-keys-of-a-script
     const lua::ArenaUsage usage = lua::ArenaReadUsage();
     constexpr double kMiB = 1024.0 * 1024.0;
     scfa::Warnf(
@@ -2335,7 +2414,9 @@ namespace
 #pragma warning(disable : 4297)
 #endif
 extern "C" {
-// Both hooks reach the engine's small-block allocator, and both of those are engine code, not CRT.
+/**
+ * Both hooks reach the engine's small-block allocator, and both of those are engine code, not CRT.
+ */
 void* __cdecl realloc_0(void* pblock, std::size_t newsize);
 void __cdecl free_crt(void* ptr);
 
@@ -2352,7 +2433,7 @@ void* __cdecl luaHelper_ReallocFunction(
   const unsigned int /*flags*/
 )
 {
-#if INTPTR_MAX == INT32_MAX
+#if INTPTR_MAX == INT32_MAX // order/containers-and-sorting#pointers-as-keys-of-a-script
   return realloc_0(ptr, static_cast<std::size_t>(size));
 #else
   return lua::ArenaReallocate(ptr, static_cast<std::size_t>(oldsize), static_cast<std::size_t>(size));
@@ -2368,14 +2449,16 @@ void __cdecl luaHelper_FreeFunction(
   void* const /*data*/
 )
 {
-#if INTPTR_MAX == INT32_MAX
+#if INTPTR_MAX == INT32_MAX // order/containers-and-sorting#pointers-as-keys-of-a-script
   free_crt(ptr);
 #else
   lua::ArenaFree(ptr);
 #endif
 }
 
-// Allocator hooks and tuning knobs
+/**
+ * Allocator hooks and tuning knobs
+ */
 ReallocFunction luaHelper_Realloc = &luaHelper_ReallocFunction;
 FreeFunction luaHelper_Free = &luaHelper_FreeFunction;
 void* luaHelper_memData = nullptr;
@@ -2383,17 +2466,13 @@ int lua_minimumnumstrings = 0x1F;
 int lua_minimumauxspace = 0;
 
 /**
- * The VM's single allocation choke point. A zero `size` frees, anything else resizes
- * through the global_State's realloc hook, and either way the allocated-byte counter
- * is adjusted by the same delta. Note the counter update runs even on the error
- * paths, not an oversight here.
- *
- * x64 port: the counter moves by `accountedOldSize`/`accountedSize`, the
- * sizes the x86 binary allocated, so collections run at the same points on
- * every build (LuaMemAccounting.h); on x86 they equal `oldsize`/`size`.
+ * The VM's single allocation choke point. A zero `size` frees, anything else resizes through the global_State's realloc
+ * hook, and either way the allocated-byte counter is adjusted by the same delta. Note the counter update runs even on
+ * the error paths, not an oversight here. x64 port: the counter moves by `accountedOldSize`/`accountedSize`, the sizes
+ * the x86 binary allocated, so collections run at the same points on every build (LuaMemAccounting.h); on x86 they
+ * equal `oldsize`/`size`. noexcept(false) is load-bearing: /EHc makes the compiler assume an extern "C" function cannot
+ * throw, and this one does.
  */
-// noexcept(false) is load-bearing: /EHc makes the compiler assume an extern "C"
-// function cannot throw, and this one does.
 void* luaM_realloc(
   lua_State* const state,
   void* const block,

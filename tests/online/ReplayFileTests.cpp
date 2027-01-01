@@ -78,7 +78,9 @@ TEST_F(
   EXPECT_EQ(*unpacked, stream);
 }
 
-// The engine's paths are UTF-8, also where the system reads a char string in another code page.
+/**
+ * The engine's paths are UTF-8, also where the system reads a char string in another code page.
+ */
 TEST_F(
   HeadlessReplayFile,
   ItsNameMayHaveLettersOfAnyLanguage
@@ -91,7 +93,9 @@ TEST_F(
   EXPECT_EQ(*unpacked, "stream");
 }
 
-// The vault's older files hold a zlib stream behind its size, as base64: here "old stream".
+/**
+ * The vault's older files hold a zlib stream behind its size, as base64: here "old stream".
+ */
 TEST_F(
   HeadlessReplayFile,
   TheOlderFormOfTheFileIsReadToo
@@ -102,7 +106,9 @@ TEST_F(
   EXPECT_EQ(*unpacked, "old stream");
 }
 
-// Whoever starts it reads one line, and it has to say which file and what is wrong.
+/**
+ * Whoever starts it reads one line, and it has to say which file and what is wrong.
+ */
 TEST_F(
   HeadlessReplayFile,
   ADamagedOneSaysWhichAndWhy

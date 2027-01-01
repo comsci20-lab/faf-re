@@ -45,6 +45,15 @@ local function KeyText(key)
     return ok and text or key
 end
 
+--- All keys of an action, the one that Change key replaces first: "F1, Alt + 1".
+local function KeysText(keys)
+    local texts = {}
+    for _, key in ipairs(keys or {}) do
+        table.insert(texts, KeyText(key))
+    end
+    return table.concat(texts, ', ')
+end
+
 --- Adds the keys to tap to `children`, the nodes of the dialog that asks for a key (`codes`: FAF's names by key code).
 --- onKey(code) is a tapped key, onModifier(name, lit) a modifier that a tap lights or puts out.
 local function AddTapKeys(children, codes, onKey, onModifier)
@@ -104,17 +113,17 @@ local function Rows(filter)
     for index, category in categories.keyCategoryOrder or {} do
         order[Lower(category)] = index
     end
-    local lookup = KeyMapper.GetKeyLookup()
+    local keysOf = KeyMapper.GetKeysByAction()
     local rows = {}
     for action, info in KeyMapper.GetKeyActions() do
         local category = Lower(info.category or 'none')
         local title = categories.keyCategories[category] or categories.keyCategories[info.category or 'none'] or
             category
-        local key = lookup[action]
+        local keys = keysOf[action]
         local row = {
             key = action, action = action, name = KeyMapper.GetActionName(action) or action,
-            category = category, categoryTitle = LOC(title), order = order[category] or 999, binding = key,
-            keyText = KeyText(key),
+            category = category, categoryTitle = LOC(title), order = order[category] or 999,
+            binding = keys and keys[1], keyText = KeysText(keys),
         }
         if filter == '' or string.find(Lower(row.name), filter, 1, true) or
             string.find(Lower(row.keyText), filter, 1, true) or string.find(Lower(row.categoryTitle), filter, 1, true) or
@@ -484,7 +493,7 @@ function Build(launcher, parent, options)
             { 'text', text = touch and T('For %s. Tap Ctrl, Alt or Shift too for a combination.', entry.name) or
                 T('For %s. Hold Ctrl, Alt or Shift with it for a combination.', entry.name),
                 style = 'muted', at = { left = 26, right = 26, top = touch and 36 or 60 } },
-            { 'label', id = 'key', text = entry.keyText ~= '' and entry.keyText or '...', style = 'key',
+            { 'label', id = 'key', text = entry.binding and KeyText(entry.binding) or '...', style = 'key',
                 at = touch and { right = 26, top = 8 } or { centerX = 0, top = 100 } },
             { 'paragraph', id = 'clash', style = 'warn', at = { left = 26, right = 26, top = touch and 56 or 150 } },
             -- Takes the keys while the dialog is open; the buttons made after it stay on top for the mouse.

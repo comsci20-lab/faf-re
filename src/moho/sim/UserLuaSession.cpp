@@ -163,8 +163,7 @@ int moho::cfunc_WorldIsLoadingL(
 {
   moho::SCR_ExpectExactArgs(state, 0, kWorldIsLoadingHelpText);
 
-  const EWldFrameAction frameAction = WLD_GetFrameAction();
-  lua_pushboolean(state->m_state, frameAction == EWldFrameAction::Loading || frameAction == EWldFrameAction::Preload);
+  lua_pushboolean(state->m_state, WLD_IsLoading());
   (void)lua_gettop(state->m_state);
   return 1;
 }

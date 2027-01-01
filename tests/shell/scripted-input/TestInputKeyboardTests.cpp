@@ -10,7 +10,9 @@
 #include "platform/sdl/TestInputQueue.h"
 #include "platform/windows/WindowsKeyMessageRepeat.h"
 
-// The dummy keyboard uses the same pinned SDL backend entry points as the platform drivers.
+/**
+ * The dummy keyboard uses the same pinned SDL backend entry points as the platform drivers.
+ */
 extern "C" void SDL_AddKeyboard(SDL_KeyboardID keyboardID, const char* name);
 extern "C" void SDL_RemoveKeyboard(SDL_KeyboardID keyboardID);
 extern "C" bool

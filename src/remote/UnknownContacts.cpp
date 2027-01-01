@@ -23,7 +23,9 @@ namespace scfa::remote
     constexpr std::uint32_t kFamilyReconBlip = 3u;
     constexpr std::uint8_t kUnitBusy = 8u; // `SUnitFields::unitFlags`
 
-    /** The group of `look`: blueprints of one group can't be told apart while unknown. */
+    /**
+     * The group of `look`: blueprints of one group can't be told apart while unknown.
+     */
     [[nodiscard]] constexpr std::size_t Group(
       const SUnknownLook& look
     ) noexcept
@@ -32,7 +34,9 @@ namespace scfa::remote
     }
     constexpr std::size_t kGroups = 8u;
 
-    /** How the client shows it (`SEntityRecord::flags`, FrameBuilder.cpp). */
+    /**
+     * How the client shows it (`SEntityRecord::flags`, FrameBuilder.cpp).
+     */
     [[nodiscard]] moho::EUserEntityVisibilityMode Mode(
       const wire::SEntityRecord& record
     ) noexcept

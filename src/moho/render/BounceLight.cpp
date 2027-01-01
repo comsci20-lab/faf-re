@@ -25,7 +25,9 @@
 
 namespace moho
 {
-  // Added in our engine implementation (ren_RayBounce): see BounceLight.h.
+  /**
+   * Added in our engine implementation (ren_RayBounce): see BounceLight.h.
+   */
   int ren_RayBounce = 0;
   int ren_RayBounceRays = 4;
   float ren_RayBounceRadius = 10.0f;
@@ -72,11 +74,12 @@ namespace moho
       float eye[4];
       float params[4];
       float params2[4];
-      float rayGrid[4];   // ren_RayPoints: only the programs of the coarser grid declare it
-      float lamps[8];     // ren_LightLayer: only the layer's program declares it, and ren_RayRoofs'
-      RayRoofGrids roofs; // ren_RayRoofs: only its programs declare them
+      float rayGrid[4];         // ren_RayPoints: only the programs of the coarser grid declare it
+      float lamps[8];           // ren_LightLayer: only the layer's program declares it, and ren_RayRoofs'
+      RayRoofGrids roofs;       // ren_RayRoofs: only its programs declare them
+      RayRoofGrids closerRoofs; // ren_RayRoofsCloser: only its programs declare them
     };
-    static_assert(sizeof(BounceConstants) == 320, "BounceConstants matches the shader's cbuffer");
+    static_assert(sizeof(BounceConstants) == 384, "BounceConstants matches the shader's cbuffer");
 
     [[nodiscard]] BounceConstants ConstantsFor(
       const GeomCamera3& camera,
@@ -112,6 +115,7 @@ namespace moho
       std::copy(std::begin(grid.shader), std::end(grid.shader), constants.rayGrid);
       if (RayScene::Instance().RoofBuffer() != nullptr) {
         constants.roofs = RayScene::Instance().Roofs().For(ren_RayBounceRadius);
+        constants.closerRoofs = RayScene::Instance().Roofs().Closer(ren_RayBounceRadius);
       }
       return constants;
     }
@@ -165,7 +169,7 @@ namespace moho
     const RayKernelPoints points
   )
   {
-    const std::uint32_t cuts = RayScene::Instance().RoofBuffer() != nullptr ? kRayCutRoofs : 0U;
+    const std::uint32_t cuts = RayScene::Instance().RoofBuffer() != nullptr ? RayScene::RoofCuts() : 0U;
     return mKernels.For(*mDevice, "BounceLight", kBounceLightShaderSource, "BounceCS", points, cuts);
   }
 

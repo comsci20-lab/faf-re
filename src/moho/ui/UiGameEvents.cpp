@@ -16,10 +16,14 @@ namespace moho
 {
   namespace
   {
-    /// The Lua state of the game whose interface is up.
+    /**
+     * The Lua state of the game whose interface is up.
+     */
     LuaPlus::LuaState* sPlayingState = nullptr;
 
-    /// Pushes gamemain.lua's `function`; false, with nothing pushed, when it has none.
+    /**
+     * Pushes gamemain.lua's `function`; false, with nothing pushed, when it has none.
+     */
     [[nodiscard]] bool PushGameEvent(
       LuaPlus::LuaState* const state,
       const char* const function
@@ -38,7 +42,9 @@ namespace moho
       return false;
     }
 
-    /// Pushes a list of `units`.
+    /**
+     * Pushes a list of `units`.
+     */
     void PushUnits(
       LuaPlus::LuaState* const state,
       const std::vector<UserUnit*>& units
@@ -54,7 +60,9 @@ namespace moho
       list.PushStack(state);
     }
 
-    /// A number that differs when the unit's orders do: which ones, their order, types and counts.
+    /**
+     * A number that differs when the unit's orders do: which ones, their order, types and counts.
+     */
     [[nodiscard]] std::uint64_t OrdersMark(
       UserUnit& unit
     )

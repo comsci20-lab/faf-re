@@ -25,7 +25,9 @@ namespace scfa::setup
     constexpr char kSetting[] = "executableDecorator";
     constexpr char kSettingShown[] = "\"Command Line Format for Executable\"";
 
-    /** How often setup asks to close the client before it goes on without. */
+    /**
+     * How often setup asks to close the client before it goes on without.
+     */
     constexpr int kCloseTries = 5;
 
     JsonNode* Member(
@@ -49,7 +51,9 @@ namespace scfa::setup
       return hooks.fafClientRunning ? hooks.fafClientRunning() : FafClientRunning();
     }
 
-    /** The program a command starts, its first word. */
+    /**
+     * The program a command starts, its first word.
+     */
     std::string ProgramOf(
       const std::string& command
     )
@@ -63,7 +67,9 @@ namespace scfa::setup
       return program;
     }
 
-    /** Whether a command only starts the game, as an empty setting does. */
+    /**
+     * Whether a command only starts the game, as an empty setting does.
+     */
     bool IsDefault(
       const std::string& command
     )
@@ -71,7 +77,9 @@ namespace scfa::setup
       return command.empty() || command == "%s" || command == "\"%s\"";
     }
 
-    /** Writes the client's settings beside the old file first, so a failed write leaves that as it was. */
+    /**
+     * Writes the client's settings beside the old file first, so a failed write leaves that as it was.
+     */
     std::expected<void, std::string> WritePrefs(
       const std::filesystem::path& file,
       const std::string& text
@@ -94,7 +102,9 @@ namespace scfa::setup
       return {};
     }
 
-    /** The running client would write its own settings over the new ones: asks to close it. False when it stays. */
+    /**
+     * The running client would write its own settings over the new ones: asks to close it. False when it stays.
+     */
     bool ClientClosed(
       const bool ask
     )
@@ -110,7 +120,9 @@ namespace scfa::setup
       return true;
     }
 
-    /** Sets the client's command, or clears it when `command` is empty. */
+    /**
+     * Sets the client's command, or clears it when `command` is empty.
+     */
     std::expected<void, std::string> ChangeCommand(
       const std::string& command,
       const bool ask

@@ -41,7 +41,7 @@ PRESET_NAMES = (("original", "Low"), ("balanced", "Medium"), ("enhanced", "High"
 RENDERERS = (("D3D9", "Direct3D 9"), ("D3D11", "Direct3D 11"), ("D3D12", "Direct3D 12"), ("Vulkan", "Vulkan"))
 # The rows before the groups: where the game draws, and the preset.
 SCREEN = ("scfa_visual_preset", "graphics_api", "graphics_adapter", "display_monitor", "fps_limit", "render_scale")
-SCREEN += ("render_scale_fps",)
+SCREEN += ("render_scale_fps", "render_scale_highest")
 C_STRING = r'"(?:[^"\\\n]|\\.)*"'
 LUA_STRING = r"'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\""
 

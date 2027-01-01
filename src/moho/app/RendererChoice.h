@@ -26,7 +26,9 @@ namespace moho
     {"vulkan", scfa::gal::DeviceApi::Vulkan},
   };
 
-  /** The clients of the other systems hold Vulkan alone (cmake/ScfaPosixClient.cmake). */
+  /**
+   * The clients of the other systems hold Vulkan alone (cmake/ScfaPosixClient.cmake).
+   */
   inline constexpr Renderer kPosixRenderers[] = {{"vulkan", scfa::gal::DeviceApi::Vulkan}};
 
 #if SCFA_PLATFORM_POSIX
@@ -35,7 +37,9 @@ namespace moho
   inline constexpr std::span<const Renderer> kRenderers = kWindowsRenderers;
 #endif
 
-  /** @brief The renderer of an option's value among `built`; `Unset` for "auto" and for one that is not there. */
+  /**
+   * @brief The renderer of an option's value among `built`; `Unset` for "auto" and for one that is not there.
+   */
   [[nodiscard]] constexpr scfa::gal::DeviceApi RendererByKey(
     const std::span<const Renderer> built,
     const std::string_view key
@@ -49,7 +53,9 @@ namespace moho
     return scfa::gal::DeviceApi::Unset;
   }
 
-  /** @brief What a start tries for a chosen renderer: that one, then Direct3D 9 where `built` has it. */
+  /**
+   * @brief What a start tries for a chosen renderer: that one, then Direct3D 9 where `built` has it.
+   */
   [[nodiscard]] inline std::vector<scfa::gal::DeviceApi> RenderersForChoice(
     const std::span<const Renderer> built,
     const scfa::gal::DeviceApi chosen
@@ -63,7 +69,9 @@ namespace moho
     return attempts;
   }
 
-  /** @brief What a start tries when nothing was chosen, on this system. */
+  /**
+   * @brief What a start tries when nothing was chosen, on this system.
+   */
   [[nodiscard]] inline std::vector<scfa::gal::DeviceApi> AutomaticRenderers()
   {
     using scfa::gal::DeviceApi;

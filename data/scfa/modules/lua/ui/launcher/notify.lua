@@ -89,31 +89,60 @@ function Notifier:Toast(notice)
     if not root then
         return
     end
-    local toast = Theme.Panel(root, C.panel, C.lineStrong, 'pop')
+    local toast = Theme.Panel(root, Theme.Solid(), C.lineStrong, 'pop')
     Theme.Brackets(toast, C.accent)
     toast.Depth:Set(function() return root.Depth() + 300 end)
-    LayoutHelpers.SetDimensions(toast, 360, 74)
+    local width = math.min(Scale(440), root.Width() - Scale(48))
+    toast.Width:Set(width)
     toast.Right:Set(function() return root.Right() - Scale(24) end)
+    toast.Left:Set(function() return toast.Right() - width end)
+    toast.Top:Set(0)
+    toast.Bottom:Set(Scale(74))
     local icons = { friend = 'users', room = 'users', message = 'chat', mention = 'chat', match = 'play',
         discord = 'chat', crash = 'bug' }
     local icon = Theme.Icon(toast, icons[notice.kind] or 'bell', 20, C.accent)
     LayoutHelpers.AtLeftTopIn(icon, toast, 14, 14)
+    local closeHit = Group(toast)
+    LayoutHelpers.SetDimensions(closeHit, 26, 26)
+    LayoutHelpers.AtRightTopIn(closeHit, toast, 6, 6)
+    closeHit.Depth:Set(function() return toast.Depth() + 35 end)
+    local closeIcon = Theme.Icon(closeHit, 'close', 14, C.subtle, 2.2)
+    LayoutHelpers.AtCenterIn(closeIcon, closeHit)
     local title = Theme.Cell(toast, 14, C.text, true)
     title.Left:Set(function() return icon.Right() + Scale(12) end)
-    title.Right:Set(function() return toast.Right() - Scale(14) end)
+    title.Right:Set(function() return closeHit.Left() - Scale(6) end)
     title.Top:Set(function() return toast.Top() + Scale(12) end)
     Theme.SetText(title, notice.title)
-    local text = Theme.Cell(toast, 12, C.muted)
+    local text = Theme.Paragraph(toast, 12, C.muted)
+    text.maxLines = 3
     text.Left:Set(title.Left)
-    text.Right:Set(title.Right)
+    text.Right:Set(function() return toast.Right() - Scale(14) end)
     text.Top:Set(function() return title.Bottom() + Scale(6) end)
-    Theme.SetText(text, notice.text)
+    text:SetText(notice.text or '', C.muted)
+    local hasBody = (notice.text or '') ~= ''
+    toast.boxHeight = hasBody and math.max(Scale(72), Scale(12 + 18 + 6 + 14) + text.Height()) or Scale(52)
     local notifier = self
+    closeHit.HandleEvent = function(control, event)
+        if event.Type == 'MouseEnter' then
+            closeIcon:SetIcon('close', C.text)
+            return true
+        elseif event.Type == 'MouseExit' then
+            closeIcon:SetIcon('close', C.subtle)
+            return true
+        elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+            Theme.ClickSound()
+            toast.ends = 0
+            notifier:ExpireToasts()
+            return true
+        end
+        return false
+    end
     Theme.HitArea(toast, function(control, event)
         if event.Type == 'ButtonPress' and event.Modifiers.Left then
             Theme.ClickSound()
             notifier:Act(notice)
             toast.ends = 0
+            notifier:ExpireToasts()
             return true
         end
         return false
@@ -130,9 +159,14 @@ end
 
 function Notifier:PlaceToasts()
     local root = self.launcher.root
-    for i, toast in self.toasts do
-        local index = i - 1
-        toast.Bottom:Set(function() return root.Bottom() - Scale(52 + index * 84) end)
+    local offset = Scale(46)
+    for _, toast in self.toasts do
+        local bottomOffset = offset
+        local boxH = toast.boxHeight or Scale(74)
+        toast.Top:Set(function() return root.Bottom() - bottomOffset - boxH end)
+        toast.Height:Set(boxH)
+        toast.Bottom:Set(function() return root.Bottom() - bottomOffset end)
+        offset = offset + boxH + Scale(10)
     end
 end
 

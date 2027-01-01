@@ -41,7 +41,9 @@ namespace
     return std::string(ref.GetLexical().view());
   }
 
-  /** Parses `text` into a `T` that starts as `start`; returns whether it was taken and the value after. */
+  /**
+   * Parses `text` into a `T` that starts as `start`; returns whether it was taken and the value after.
+   */
   template <class T>
   std::pair<bool, T> Parse(
     const char* const text,
@@ -646,8 +648,10 @@ namespace
 #endif
   }
 
-  // REF_EnumNameCacheEnabled: every name, its other spellings, joined names and bad names parse to the same value and
-  // the same result with the memo off and on, the second of two parses in a row coming from the memo.
+  /**
+   * REF_EnumNameCacheEnabled: every name, its other spellings, joined names and bad names parse to the same value and
+   * the same result with the memo off and on, the second of two parses in a row coming from the memo.
+   */
   TEST(
     ReflectionEnums,
     NameMemoGivesTheScanValue
@@ -704,7 +708,9 @@ namespace
     EXPECT_GT(options.size(), 10u);
   }
 
-  // A freed block is soon handed out again, so a type that only destroys its objects takes a new address for each.
+  /**
+   * A freed block is soon handed out again, so a type that only destroys its objects takes a new address for each.
+   */
   TEST(
     ReflectionRefs,
     DeletingAReconDatabaseGivesItsMemoryBack

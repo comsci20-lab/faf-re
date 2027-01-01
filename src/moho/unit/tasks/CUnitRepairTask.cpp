@@ -243,7 +243,9 @@ namespace moho
     constexpr int kRepairTaskAssertLine = 1388;
     constexpr char kAiUnitBuildSource[] = __FILE__;
 
-    // Larger XZ footprint extent of the owner unit (max(mSizeX, mSizeZ)).
+    /**
+     * Larger XZ footprint extent of the owner unit (max(mSizeX, mSizeZ)).
+     */
     [[nodiscard]] float LargerFootprintExtent(
       const SFootprint& footprint
     ) noexcept
@@ -253,7 +255,9 @@ namespace moho
       return static_cast<float>(sizeX > sizeZ ? sizeX : sizeZ);
     }
 
-    // Larger skirt extent of the target blueprint (max(SkirtSizeX, SkirtSizeZ)).
+    /**
+     * Larger skirt extent of the target blueprint (max(SkirtSizeX, SkirtSizeZ)).
+     */
     [[nodiscard]] float LargerSkirtExtent(
       const RUnitBlueprint& blueprint
     ) noexcept
@@ -263,8 +267,10 @@ namespace moho
       return skirtZ > skirtX ? skirtZ : skirtX;
     }
 
-    // Horizontal (XZ) distance between two world positions, minus the owner's
-    // footprint extent and the target blueprint's skirt extent.
+    /**
+     * Horizontal (XZ) distance between two world positions, minus the owner's
+     * footprint extent and the target blueprint's skirt extent.
+     */
     [[nodiscard]] float BuildRangeGap(
       const moho::math::Vector3f& builderPos,
       const moho::math::Vector3f& targetPos,

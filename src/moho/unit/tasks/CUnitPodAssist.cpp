@@ -44,10 +44,14 @@ namespace
     return static_cast<moho::IAiCommandDispatchImpl*>(dispatchTask);
   }
 
-  // The attach approach aims ten ticks of host motion ahead of the bone, so a
-  // pod chasing a moving host converges instead of trailing it.
+  /**
+   * The attach approach aims ten ticks of host motion ahead of the bone, so a
+   * pod chasing a moving host converges instead of trailing it.
+   */
   constexpr float kAttachApproachLeadTicks = 10.0f;
-  // Distance at which the pod counts as having reached the bone.
+  /**
+   * Distance at which the pod counts as having reached the bone.
+   */
   constexpr float kAttachContactDistance = 0.5f;
 
   [[nodiscard]] moho::ETaskState NextTaskState(

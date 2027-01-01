@@ -26,9 +26,11 @@ namespace scfa::release::manifest
       std::string_view system;
     };
 
-    // The updater takes the package of its own system. The Android app is installed whole by the phone and the Mac app
-    // by the player, so no updater unpacks those two. A package for newer processors ends otherwise and is none of
-    // them.
+    /**
+     * The updater takes the package of its own system. The Android app is installed whole by the phone and the Mac app
+     * by the player, so no updater unpacks those two. A package for newer processors ends otherwise and is none of
+     * them.
+     */
     constexpr std::array<Kind, 5> kPackages{{
       {"-x64.zip", "windows-x64"},
       {"-x86.zip", "windows-x86"},
@@ -90,7 +92,9 @@ namespace scfa::release::manifest
       return online::JsonObject(std::move(file));
     }
 
-    /** The version of FAF's game that the report's replays are of, "" without. */
+    /**
+     * The version of FAF's game that the report's replays are of, "" without.
+     */
     std::string TestedVersion(
       const Release& release
     )

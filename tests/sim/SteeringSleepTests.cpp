@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The sleep of an idle steering task (sim_SteeringSleep, src/moho/ai/CAiSteeringImpl.cpp) on real units without a game:
 // everything that can end the idle state keeps the task from sleeping, and everything that writes it wakes the task.
+// The same for the task that hands a unit its orders (sim_DispatchSleep, src/moho/ai/IAiCommandDispatchImpl.cpp).
 
 #include "scfa/core/reflection/Reflection.h"
 
@@ -16,6 +17,7 @@
 #include "lua/LuaObject.h"
 #include "lua/LuaPrimitives.h"
 #include "moho/ai/CAiSteeringImpl.h"
+#include "moho/ai/IAiCommandDispatchImpl.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/sim/COGrid.h"
 #include "moho/sim/CRandomStream.h"
@@ -23,6 +25,8 @@
 #include "moho/sim/STIMap.h"
 #include "moho/sim/Sim.h"
 #include "moho/task/CTaskThread.h"
+#include "moho/unit/CUnitCommand.h"
+#include "moho/unit/CUnitCommandQueue.h"
 #include "moho/unit/CUnitMotion.h"
 #include "moho/unit/core/Unit.h"
 #include "LoneUnit.h"
@@ -33,7 +37,9 @@ namespace
   using scfa::tests::LoneUnit;
   using scfa::tests::SimStorage;
 
-  /// A land unit with its motion and steering; the steering's task runs in `stage`.
+  /**
+   * A land unit with its motion and steering; the steering's task runs in `stage`.
+   */
   struct SteeredUnit
   {
     SteeredUnit(
@@ -110,7 +116,9 @@ namespace
       return *mUnit->steering.mOwnerThread;
     }
 
-    /// `write` must bring the sleeping task back.
+    /**
+     * `write` must bring the sleeping task back.
+     */
     void ExpectWake(
       const char* const what,
       const std::function<void()>& write
@@ -123,7 +131,9 @@ namespace
       EXPECT_TRUE(!Thread().mAsleep || Thread().mRejoin);
     }
 
-    /// With `write` made behind the wakes' back, the check of sim_TaskSleepCheck must see that there is work.
+    /**
+     * With `write` made behind the wakes' back, the check of sim_TaskSleepCheck must see that there is work.
+     */
     void ExpectInput(
       const char* const what,
       const std::function<void()>& write
@@ -195,8 +205,10 @@ TEST_F(
   });
 }
 
-// A flying unit aims at its last waypoint for as long as it has one; with none left it sleeps, whatever a land unit
-// would have to do.
+/**
+ * A flying unit aims at its last waypoint for as long as it has one; with none left it sleeps, whatever a land unit
+ * would have to do.
+ */
 TEST_F(
   SteeringSleep,
   AFlyingUnitSleepsOnlyWithoutWaypoints
@@ -241,7 +253,9 @@ TEST_F(
   });
 }
 
-// Another unit's path crosses the standing one: the prediction goes into the standing unit's record.
+/**
+ * Another unit's path crosses the standing one: the prediction goes into the standing unit's record.
+ */
 TEST_F(
   SteeringSleep,
   APredictedCollisionWakesTheUnitInTheWay
@@ -312,6 +326,59 @@ TEST_F(
 
   mStage.Teardown();
   mUnit.reset(); // before the script state its object lives in
+}
+
+/**
+ * A unit without orders: the task that hands them out leaves the walk, and only a queued order brings it back. The
+ * order here is an empty slot, which the task looks at and leaves.
+ */
+TEST(
+  OrderDispatchSleep,
+  AQueuedOrderWakesIt
+)
+{
+  const auto storage = std::make_unique<SimStorage>();
+  auto* const sim = reinterpret_cast<moho::Sim*>(storage->bytes);
+  auto* const stage = new (&sim->mTaskStageB) moho::CTaskStage();
+  const std::unique_ptr<moho::Unit> unit = LoneUnit();
+  unit->SimulationRef = sim;
+  moho::CUnitCommandQueue queue(unit.get());
+  unit->CommandQueue = &queue;
+  auto dispatch = std::make_unique<moho::IAiCommandDispatchImpl>(unit.get());
+  unit->AiCommandDispatch = dispatch.get();
+  const moho::CTaskThread* const thread = dispatch->mOwnerThread;
+  ASSERT_NE(thread, nullptr);
+
+  queue.MarkNeedsRefresh(); // tells the unit that its queue is empty
+  stage->UserFrame();
+  EXPECT_TRUE(thread->mAsleep) << "no order";
+  queue.MarkNeedsRefresh();
+  EXPECT_TRUE(thread->mAsleep && !thread->mRejoin) << "still no order";
+
+  queue.mCommandVec.push_back(moho::WeakPtr<moho::CUnitCommand>());
+  queue.MarkNeedsRefresh();
+  EXPECT_TRUE(!thread->mAsleep || thread->mRejoin) << "an order";
+  stage->UserFrame();
+  EXPECT_FALSE(thread->mAsleep) << "the order is still there";
+
+  queue.mCommandVec.clear();
+  queue.MarkNeedsRefresh();
+  moho::sim_TaskSleepCheck = true;
+  stage->UserFrame();
+  EXPECT_TRUE(thread->mCheckAsleep) << "it would sleep";
+  queue.mCommandVec.push_back(moho::WeakPtr<moho::CUnitCommand>()); // behind the wake's back
+  unit->NoteQueueChanged(true);
+  stage->UserFrame();
+  EXPECT_FALSE(thread->mCheckAsleep) << "the check found the order";
+  moho::sim_TaskSleepCheck = false;
+
+  queue.mCommandVec.clear();
+  dispatch.reset();
+  unit->AiCommandDispatch = nullptr;
+  unit->CommandQueue = nullptr;
+  unit->SimulationRef = nullptr;
+  stage->Teardown();
+  stage->~CTaskStage();
 }
 
 #endif

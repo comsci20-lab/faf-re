@@ -162,7 +162,9 @@ namespace
     EXPECT_EQ(Str("return Result()"), "de | loaded XX,de | rebuilt 0");
   }
 
-  // On Android the app follows the game, except to the English the game shows for a language its files lack.
+  /**
+   * On Android the app follows the game, except to the English the game shows for a language its files lack.
+   */
   TEST_F(
     LuaLanguageOption,
     TheAndroidAppFollowsAnInstalledLanguageOnly
@@ -179,7 +181,9 @@ namespace
     EXPECT_EQ(Str("return app"), "us");
   }
 
-  // FAF's options dialog with the engine's hook (data/scfa/lua/ui/dialogs/options.lua): work for after it closes.
+  /**
+   * FAF's options dialog with the engine's hook (data/scfa/lua/ui/dialogs/options.lua): work for after it closes.
+   */
   class LuaOptionsDialogHook : public scfa_lua_tests::LuaFixture
   {
   protected:
@@ -310,7 +314,9 @@ namespace
     EXPECT_TRUE(Bool("return shown == listedOptions and ShownOptions() == allOptions"));
   }
 
-  // The restart offered by the options screens (data/scfa/modules/lua/ui/restart.lua) for options taken at a start.
+  /**
+   * The restart offered by the options screens (data/scfa/modules/lua/ui/restart.lua) for options taken at a start.
+   */
   class LuaRestartOffer : public scfa_lua_tests::LuaFixture
   {
   protected:

@@ -27,24 +27,34 @@ namespace moho
 // only; Direct3D 11, 12 and Vulkan (the other backends keep the shipped water).
 namespace moho::water
 {
-  // Whether the water effect gets the patch on this API: the Direct3D 10 effect dialect backends. The switches below
-  // are shader constants set every frame, so all of them change at once in a running game.
+  /**
+   * Whether the water effect gets the patch on this API: the Direct3D 10 effect dialect backends. The switches below
+   * are shader constants set every frame, so all of them change at once in a running game.
+   */
   [[nodiscard]] bool ReflectionPatchWanted(scfa::gal::DeviceApi api);
 
-  // The size of the wind's waves, 0.1 to 1 of the full swell (ren_WaterWaveSize).
+  /**
+   * The size of the wind's waves, 0.1 to 1 of the full swell (ren_WaterWaveSize).
+   */
   [[nodiscard]] float WaterWaveSize();
 
-  // How much of what stands on the water it mirrors when seen from above, 0 to 0.7 (ren_WaterMirror).
+  /**
+   * How much of what stands on the water it mirrors when seen from above, 0 to 0.7 (ren_WaterMirror).
+   */
   [[nodiscard]] float WaterMirrorShare();
 
-  // Once a view, when its meshes are batched and before its water is drawn: whether any of them reaches under water. If
-  // none does, the water doesn't look for units under it (ren_WaterUnitShapes). `border`: the frame round the map,
-  // which is in every view and stands beside its water, never in it.
+  /**
+   * Once a view, when its meshes are batched and before its water is drawn: whether any of them reaches under water. If
+   * none does, the water doesn't look for units under it (ren_WaterUnitShapes). `border`: the frame round the map,
+   * which is in every view and stands beside its water, never in it.
+   */
   void NoteMeshesUnderWater(const MeshRenderer& renderer, std::span<MeshInstance* const> border);
 
-  // Once per frame right before the water is drawn, with the world's colour and depth targets bound: copies the scene
-  // depth, binds it and the parameters to the water effect. `ground`: the map's heights, for the units under deep
-  // water.
+  /**
+   * Once per frame right before the water is drawn, with the world's colour and depth targets bound: binds the scene
+   * depth (a copy where a draw can't read the depth it tests against) and the parameters to the water effect. `ground`:
+   * the map's heights, for the units under deep water.
+   */
   void BindWaterReflections(
     scfa::gal::Device* device,
     const moho::GeomCamera3& camera,
@@ -52,6 +62,13 @@ namespace moho::water
     moho::CHeightField* ground
   );
 
-  // Frees the GPU resources (a device reset, shutdown).
+  /**
+   * After the water is drawn: lets go of the scene depth where the water read the depth target itself.
+   */
+  void UnbindSceneDepth();
+
+  /**
+   * Frees the GPU resources (a device reset, shutdown).
+   */
   void ReleaseWaterReflections();
 } // namespace moho::water

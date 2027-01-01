@@ -20,6 +20,7 @@ set(SCFA_HEADLESS_SOURCES
   headless/ReplayInboundCheck.cpp
   headless/ReplayKeyframes.cpp
   headless/ReplayLaunchCheck.cpp
+  headless/ReplayLuaBadCalls.cpp
   headless/ReplayLuaState.cpp
   headless/ReplayModCheck.cpp
   headless/ReplayMoments.cpp
@@ -32,9 +33,11 @@ set(SCFA_HEADLESS_SOURCES
   headless/SimProbe.cpp
   headless/SimProbeCurve.cpp
   headless/SimProbeMeasure.cpp
+  headless/SimProbeReplay.cpp
   headless/SimSpeedCompact.cpp
   headless/SimSpeedPredict.cpp
   headless/SimSpeedReport.cpp
+  headless/SimSpeedWorker.cpp
   headless/SimProbeLua.cpp
   headless/StateDigest.cpp
   headless/ReplayViewBench.cpp
@@ -44,6 +47,7 @@ set(SCFA_HEADLESS_SOURCES
   headless/ReplayViewFrameStats.cpp
   headless/HeadlessEntry.cpp
   headless/HeadlessMain.cpp
+  headless/GameWindow.cpp
   headless/LiveLockstep.cpp
   headless/LiveOptions.cpp
   headless/ReplayRunner.cpp

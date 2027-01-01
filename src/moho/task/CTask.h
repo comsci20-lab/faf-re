@@ -77,8 +77,10 @@ namespace moho
     CTask* mSubtask{nullptr}; // task stack link
   };
 
-  /// Added in our engine implementation: a script that a task's step runs can end the order, which deletes the task.
-  /// `flag` is the task's `mDestroyFlag`, read before the script; it is null while no task thread runs the task.
+  /**
+   * Added in our engine implementation: a script that a task's step runs can end the order, which deletes the task.
+   * `flag` is the task's `mDestroyFlag`, read before the script; it is null while no task thread runs the task.
+   */
   [[nodiscard]] inline bool IsTaskDestroyed(
     const bool* const flag
   ) noexcept
@@ -86,8 +88,10 @@ namespace moho
     return flag != nullptr && *flag;
   }
 
-  /// Added in our engine implementation: the same for code that also runs outside the task's step, as the events of an
-  /// order do. The task's own flag still hears of it.
+  /**
+   * Added in our engine implementation: the same for code that also runs outside the task's step, as the events of an
+   * order do. The task's own flag still hears of it.
+   */
   class CTaskDestroyWatch : public scfa::NonCopyable
   {
   public:

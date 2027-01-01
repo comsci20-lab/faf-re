@@ -10,7 +10,9 @@ namespace scfa::replays
   namespace
   {
     constexpr std::string_view kVault = "custom_vault_path = ";
-    // FAF's init file mounts the player's folder of preferences.
+    /**
+     * FAF's init file mounts the player's folder of preferences.
+     */
     constexpr std::string_view kPrefsMount =
       "MountDirectory(SHGetFolderPath('LOCAL_APPDATA') .. 'Gas Powered Games/Supreme Commander Forged Alliance', "
       "'/preferences')";

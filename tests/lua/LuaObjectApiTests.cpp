@@ -9,6 +9,7 @@
 // The calls that raise Lua errors are made from inside a C function that Lua calls through pcall,
 // as the engine makes them: the error then has a frame to unwind to.
 
+#include <limits>
 #include <map>
 #include <string>
 #include <gtest/gtest.h>
@@ -59,7 +60,9 @@ namespace
     return 1;
   }
 
-  // Uses the LuaState argument helpers a binding uses: CheckString, OptNumber, CheckAny.
+  /**
+   * Uses the LuaState argument helpers a binding uses: CheckString, OptNumber, CheckAny.
+   */
   int Describe(
     lua_State* const L
   )
@@ -164,6 +167,23 @@ namespace
     EXPECT_TRUE(t[1].IsNil());
     t.SetString("name", nullptr); // a null string writes nil
     EXPECT_TRUE(t["name"].IsNil());
+  }
+
+  /**
+   * The conversion of the original's GetInteger and ToInteger (cvttss2si).
+   */
+  TEST_F(
+    LuaObjectApi,
+    IntegersOfNumbersOutsideTheIntRange
+  )
+  {
+    constexpr int kIndefinite = std::numeric_limits<int>::min();
+    LuaObject t = NewTable();
+    for (const float number : {std::numeric_limits<float>::quiet_NaN(), 3.0e9f, -3.0e9f}) {
+      t.SetNumber("number", number);
+      EXPECT_EQ(t["number"].GetInteger(), kIndefinite) << number;
+      EXPECT_EQ(t["number"].ToInteger(), kIndefinite) << number;
+    }
   }
 
   TEST_F(
@@ -507,8 +527,10 @@ namespace
     EXPECT_EQ(lua_gettop(L()), 0); // every call restored the stack
   }
 
-  // The engine catches a script's error and goes on, so a failed call may leave nothing on the stack: a game with
-  // many script errors would fill it up.
+  /**
+   * The engine catches a script's error and goes on, so a failed call may leave nothing on the stack: a game with
+   * many script errors would fill it up.
+   */
   TEST_F(
     LuaObjectApi,
     AFailedCallLeavesNothingOnTheStack
@@ -529,7 +551,9 @@ namespace
     lua_settop(L(), 0);
   }
 
-  // A script can keep the object of a unit that is gone and still call these on it.
+  /**
+   * A script can keep the object of a unit that is gone and still call these on it.
+   */
   TEST_F(
     LuaObjectApi,
     UnitSettersPassOverAUnitThatIsGone
@@ -605,8 +629,10 @@ namespace
     EXPECT_EQ(original["x"].GetInteger(), 1);
   }
 
-  // A LuaObject is a root: what it holds survives collections with no Lua reference left, and goes
-  // once the object lets go.
+  /**
+   * A LuaObject is a root: what it holds survives collections with no Lua reference left, and goes
+   * once the object lets go.
+   */
   TEST_F(
     LuaObjectApi,
     ReferencesSurviveCollection
@@ -693,7 +719,9 @@ namespace
     EXPECT_TRUE(state.GetGlobal("string").IsTable());
   }
 
-  // A thread state shares the root's globals and runs code of its own.
+  /**
+   * A thread state shares the root's globals and runs code of its own.
+   */
   TEST_F(
     LuaObjectApi,
     ThreadStatesShareGlobals
@@ -724,8 +752,10 @@ namespace
     }
   };
 
-  // lua_FastFactoryLookup: Get hands out the same table with the raw reads as with GetGlobal/GetByIndex, and after
-  // `__factory_objects` is replaced (as a load does) both paths see the replacement's entry.
+  /**
+   * lua_FastFactoryLookup: Get hands out the same table with the raw reads as with GetGlobal/GetByIndex, and after
+   * `__factory_objects` is replaced (as a load does) both paths see the replacement's entry.
+   */
   TEST_F(
     LuaObjectApi,
     FactoryGetSameTableFastAndOriginal
@@ -755,8 +785,10 @@ namespace
     EXPECT_EQ(originalAgain.m_object.value.p, recreated.m_object.value.p);
   }
 
-  // RawGlobalIndexSlot (lua_FastFactoryLookup): the slot GetGlobal(name).GetByIndex(i) reads when both are there, null
-  // when the name, the table or the entry is missing.
+  /**
+   * RawGlobalIndexSlot (lua_FastFactoryLookup): the slot GetGlobal(name).GetByIndex(i) reads when both are there, null
+   * when the name, the table or the entry is missing.
+   */
   TEST_F(
     LuaObjectApi,
     RawGlobalIndexSlotMatchesGetGlobalGetByIndex

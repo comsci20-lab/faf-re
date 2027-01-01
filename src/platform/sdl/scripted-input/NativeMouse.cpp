@@ -6,7 +6,9 @@
 
 #include <utility>
 
-// SDL's internal input entry points (src/events/SDL_mouse_c.h). The client and test link SDL statically.
+/**
+ * SDL's internal input entry points (src/events/SDL_mouse_c.h). The client and test link SDL statically.
+ */
 extern "C" void
 SDL_SendMouseMotion(Uint64 timestamp, SDL_Window* window, SDL_MouseID mouseID, bool relative, float x, float y);
 extern "C" void SDL_SendMouseButtonClicks(
@@ -22,8 +24,10 @@ namespace platform::window::test::steps
 {
   namespace
   {
-    // The native helpers update SDL's device state but discard the result of SDL_PushEvent.
-    // Only the window owner arms a receipt, and only for the duration of one synchronous call.
+    /**
+     * The native helpers update SDL's device state but discard the result of SDL_PushEvent.
+     * Only the window owner arms a receipt, and only for the duration of one synchronous call.
+     */
     struct NativeSubmission
     {
       InputState& script;
@@ -88,8 +92,10 @@ namespace platform::window::test::steps
       }
     }
 
-    // Focus and position were validated by the owner. A null target prevents extra focus
-    // and emulated touch callbacks preceding the edge (SDL_mouse.c). No cursor warp.
+    /**
+     * Focus and position were validated by the owner. A null target prevents extra focus
+     * and emulated touch callbacks preceding the edge (SDL_mouse.c). No cursor warp.
+     */
     struct NativeCall
     {
       explicit NativeCall(

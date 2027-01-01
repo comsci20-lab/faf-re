@@ -51,6 +51,9 @@ BEGIN
       // for any featured mod; the client's wrapper (tools/setup/FafWrap.h) hands it the ones listed here
       // (comma-separated) and starts FAF's exe for the rest.
       VALUE "ScfaLegacyGpgNet", "faf,fafbeta,fafdevelop"
+      // /gpgnet together with /nativenet: the game runs its own peer links while the FAF client serves GPGNet. FAF's
+      // client offers "Built into the game" for an exe with this value.
+      VALUE "ScfaNativeNetwork", "gpgnet"
     END
   END
   BLOCK "VarFileInfo"

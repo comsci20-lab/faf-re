@@ -20,7 +20,9 @@ namespace moho
   class CWorkerJobChunks
   {
   public:
-    /// Opens job `number` with `chunks` chunks (below 2^32). Only after the job before it is `Done`.
+    /**
+     * Opens job `number` with `chunks` chunks (below 2^32). Only after the job before it is `Done`.
+     */
     void Begin(
       const std::uint32_t number,
       const std::size_t chunks
@@ -30,7 +32,9 @@ namespace moho
       mNext.store(static_cast<std::uint64_t>(number) << 32u, std::memory_order_release);
     }
 
-    /// The next chunk of job `number`, which has `chunks`; nothing once all are claimed or another job is open.
+    /**
+     * The next chunk of job `number`, which has `chunks`; nothing once all are claimed or another job is open.
+     */
     [[nodiscard]] std::optional<std::size_t> Claim(
       const std::uint32_t number,
       const std::size_t chunks
@@ -49,13 +53,17 @@ namespace moho
       return std::nullopt;
     }
 
-    /// Reports a claimed chunk as finished; true for the job's last one.
+    /**
+     * Reports a claimed chunk as finished; true for the job's last one.
+     */
     [[nodiscard]] bool Finish() noexcept
     {
       return mLeft.fetch_sub(1u, std::memory_order_acq_rel) == 1u;
     }
 
-    /// Whether every chunk has finished; their writes are visible to the caller then.
+    /**
+     * Whether every chunk has finished; their writes are visible to the caller then.
+     */
     [[nodiscard]] bool Done() const noexcept
     {
       return mLeft.load(std::memory_order_acquire) == 0u;

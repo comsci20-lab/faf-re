@@ -260,12 +260,12 @@ function(plain out text)
   set(${out} "${text}" PARENT_SCOPE)
 endfunction()
 
-# Sets <out> to ON when the workflow <name> runs `scfa check <name>`, so the very lines of its part. What it does besides
-# still has to stand in the part.
+# Sets <out> to `scfa check <name>`, on Windows `scfa.cmd check <name>`, when the workflow <name> runs it, so the very
+# lines of its part, and else to OFF. What it does besides still has to stand in the part.
 function(runs_itself out name)
   set(${out} OFF PARENT_SCOPE)
-  if("${WORKFLOW_${name}}" MATCHES "\n *- run: (sh )?[.]/scfa check ${name} *\n")
-    set(${out} ON PARENT_SCOPE)
+  if("${WORKFLOW_${name}}" MATCHES "\n *- run: (sh )?[.]/scfa([.]cmd)? check ${name} *\n")
+    set(${out} "scfa${CMAKE_MATCH_2} check ${name}" PARENT_SCOPE)
   endif()
 endfunction()
 
@@ -434,7 +434,7 @@ Add scfa_check_needs(${use}) before the command.")
   commands_of(theirs "${WORKFLOW_${name}}")
   runs_itself(itself "${name}")
   if(itself)
-    list(APPEND WORDS "scfa check ${name}")
+    list(APPEND WORDS "${itself}")
     list(REMOVE_DUPLICATES WORDS)
   endif()
   set(ours "")
@@ -560,8 +560,11 @@ foreach(index RANGE 1 ${count})
   string(REGEX REPLACE ".*-" "" profile "${name}")
   if(NOT target STREQUAL "scfa_tests")
     string(REPLACE "build play" "build" command "build ${profile}")
-  elseif(profile MATCHES "^(races|memory)$")
+  elseif(profile MATCHES "^(races|memory|shipped)$")
     set(command "test ${profile}")
+    if(name MATCHES "^windows-x86-") # which a computer for x64 builds
+      string(APPEND command " --target windows-x86")
+    endif()
   else()
     set(command "${profile}")
   endif()

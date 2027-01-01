@@ -14,7 +14,9 @@ namespace scfa::replays
   {
     const std::string kSignIn = "https://hydra.faforever.com";
     const std::string kData = "https://api.faforever.com/data/";
-    // Of FAF's client: application-prod.yml and api/TokenRetriever.java of downlords-faf-client.
+    /**
+     * Of FAF's client: application-prod.yml and api/TokenRetriever.java of downlords-faf-client.
+     */
     constexpr const char* kClient = "2e8808cf-5889-469b-b2c3-01f0cc58c4af";
     constexpr const char* kScopes = "openid offline public_profile";
 
@@ -30,7 +32,9 @@ namespace scfa::replays
       return Join(words, "&");
     }
 
-    /** A line of a file with options for curl. */
+    /**
+     * A line of a file with options for curl.
+     */
     std::string Line(
       std::string_view option,
       std::string_view value

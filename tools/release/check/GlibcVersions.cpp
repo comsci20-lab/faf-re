@@ -45,7 +45,9 @@ namespace scfa::release::glibc
       std::uint64_t flags = 0; ///< where the file has them
     };
 
-    /** A program or library, read by what the loader reads: it needs no table of sections. */
+    /**
+     * A program or library, read by what the loader reads: it needs no table of sections.
+     */
     class Elf
     {
     public:
@@ -134,7 +136,9 @@ namespace scfa::release::glibc
         throw Failure(std::format("the loader finds nothing at {:#x}", address));
       }
 
-      /** The first value of each entry that the loader reads. */
+      /**
+       * The first value of each entry that the loader reads.
+       */
       [[nodiscard]] std::map<std::uint64_t, std::uint64_t> Dynamic() const
       {
         std::map<std::uint64_t, std::uint64_t> entries;

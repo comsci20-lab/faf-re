@@ -1,20 +1,26 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include "moho/entity/HealthMath.h"
 #include "moho/unit/MotionPrepass.h"
+#include "legacy/math/X87Math.h"
 #include "moho/sim/SimSharedField.h"
 #include "moho/sim/SimThreadRole.h"
 #include "moho/lua/ScrLuaUserData.h"
+#include "moho/effects/rendering/EffectSteps.h"
 #include "moho/entity/EntityPrivate.h"
 #include "moho/entity/EntityMemoryManager.h"
 #include "moho/entity/EntityPool.h"
 #include "moho/sim/SimConVarAccess.h"
+#include "moho/unit/UnitTickAhead.h"
 #include "platform/NanSign.h"
 #include <utility>
 
 namespace moho
 {
-  /// Added in our engine implementation: see CScriptModuleExistenceCache below. Same
-  /// answers either way.
+  /**
+   * Added in our engine implementation: see CScriptModuleExistenceCache below. Same
+   * answers either way.
+   */
   bool sim_CacheScriptModuleLookups = true;
 
   TConVar<bool> gTConVar_sim_CacheScriptModuleLookups(
@@ -273,7 +279,9 @@ namespace
     std::unordered_map<std::string, bool> mExists;
   };
 
-  /// Never destroyed: the disk watch it registers with may already be gone at exit.
+  /**
+   * Never destroyed: the disk watch it registers with may already be gone at exit.
+   */
   [[nodiscard]] CScriptModuleExistenceCache& ScriptModuleExistence()
   {
     static CScriptModuleExistenceCache* const sCache = new CScriptModuleExistenceCache();
@@ -494,6 +502,7 @@ namespace
     moho::CColPrimitiveBase* replacement
   )
   {
+    moho::UNIT_NoteShape(entity); // the old shape goes
     moho::CColPrimitiveBase* const old = entity.CollisionExtents;
     entity.CollisionExtents = replacement;
     ::operator delete(old);
@@ -798,8 +807,10 @@ namespace moho
     cloak = EncodeIntelRangeLane(blueprint->Intel.CloakFieldRadius);
   }
 
-  // Added in our engine implementation (sim_EntityPool, sim_EntityPools): see EntityPool and EntityMemoryManager. With
-  // sim_EntityPools on, a size that has a slab pool comes from a 64 KB slab; everything else goes through EntityPool.
+  /**
+   * Added in our engine implementation (sim_EntityPool, sim_EntityPools): see EntityPool and EntityMemoryManager. With
+   * sim_EntityPools on, a size that has a slab pool comes from a 64 KB slab; everything else goes through EntityPool.
+   */
   void* Entity::operator new(
     std::size_t size
   )
@@ -808,18 +819,6 @@ namespace moho
       return block;
     }
     return EntityPool::sInstance->Allocate(size);
-  }
-
-  void* Entity::operator new(
-    std::size_t size,
-    std::nothrow_t
-  ) noexcept
-  {
-    try {
-      return Entity::operator new(size);
-    } catch (...) {
-      return nullptr;
-    }
   }
 
   void Entity::operator delete(
@@ -1110,6 +1109,7 @@ namespace moho
     if (SimulationRef != nullptr && SimulationRef->mEntityDB != nullptr) {
       (void)SimulationRef->mEntityDB->ReleaseId(static_cast<std::uint32_t>(id_));
     }
+    CEffectSteps::EntityGone(SimulationRef, this); // Added in our engine implementation (sim_EffectStepsTarget)
 
     delete mMotor;
     mMotor = nullptr;
@@ -1216,12 +1216,8 @@ namespace moho
   }
 
   /**
-   * Initializes Entity base state for derived runtime lanes, applies caller
-   * collision bucket flags, and finalizes ownership through `StandardInit`.
-   */
-  /**
-   * `Entity` does derive from `CTask`, and `CTask`'s ctor pushes onto a thread only when it is
-   * given one.
+   * Initializes the entity's base state, applies the caller's collision bucket flags, and finalizes ownership through
+   * `StandardInit`. `CTask`'s constructor pushes onto a thread only when it is given one.
    */
   Entity::Entity(
     Sim* sim,
@@ -1763,6 +1759,11 @@ namespace moho
   int Entity::TaskTick()
   {
 #if SCFA_ARCH_64BIT
+    if (tUnitTicksAhead != EUnitTicksAhead::Off) [[unlikely]] {
+      if (int result = 0; UNIT_TickAhead(*this, result)) {
+        return result;
+      }
+    }
     // sim_TaskTickHint: the scroller and the attachment target (a line each) are read only when a bit says the entity
     // may have one; a bit seen empty is cleared.
     const bool taskHints = sim_TaskTickHint;
@@ -1776,7 +1777,7 @@ namespace moho
       if (CTextureScroller* const scroller = mScroller; scroller != nullptr) {
         scroller->Tick();
       } else if (taskHints) {
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_TaskTickHint
         ClearTaskHint(kHintScroller);
 #endif
       }
@@ -1791,7 +1792,7 @@ namespace moho
         const VTransform attachedTransform = CalculateAttachedTransform();
         SetPendingTransform(attachedTransform, 1.0f);
       } else if (taskHints) {
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_TaskTickHint
         std::atomic_ref<std::uint8_t>(mShootersHint)
           .fetch_and(static_cast<std::uint8_t>(~kHintAttached), std::memory_order_seq_cst);
         if (mAttachInfo.GetAttachTargetEntity() != nullptr) {
@@ -1942,6 +1943,7 @@ namespace moho
     }
 
     (void)mShooters.Remove(shooter);
+    UNIT_NoteOwnInput(*this);
   }
 
   /**
@@ -2338,6 +2340,7 @@ namespace moho
     // sim_TaskTickHint: set after the target is in place; a tick that clears the bit reads the target again.
     std::atomic_ref<std::uint8_t>(mShootersHint).fetch_or(kHintAttached, std::memory_order_seq_cst);
 #endif
+    UNIT_NoteOwnInput(*this);
     return true;
   }
 
@@ -2364,6 +2367,7 @@ namespace moho
 
       SEntAttachInfo detached;
       ApplyAttachInfo(mAttachInfo, detached);
+      UNIT_NoteOwnInput(*this);
 
       return true;
     }
@@ -2465,8 +2469,8 @@ namespace moho
   {
     // The two health fractions are quantized to 0.25 steps via floor().
     const float invMaxHealth = 1.0f / mVarDat.mMaxHealth;
-    const float nextBucket = std::floor(invMaxHealth * newHealth * 4.0f) * 0.25f;
-    const float prevBucket = std::floor(invMaxHealth * mVarDat.mHealth * 4.0f) * 0.25f;
+    const float nextBucket = health_math::Quarter(invMaxHealth, newHealth);
+    const float prevBucket = health_math::Quarter(invMaxHealth, mVarDat.mHealth);
 
     mVarDat.mHealth = newHealth;
 
@@ -2511,14 +2515,7 @@ namespace moho
       return;
     }
 
-    float next = mVarDat.mHealth + delta;
-    // Keep `next` only when strictly below max (NaN -> max).
-    if (!(mVarDat.mMaxHealth > next)) {
-      next = mVarDat.mMaxHealth;
-    }
-    if (next < 0.0f) {
-      next = 0.0f;
-    }
+    const float next = health_math::Adjusted(mVarDat.mHealth, mVarDat.mMaxHealth, delta);
     if (next != mVarDat.mHealth) {
       SetHealth(next);
     }
@@ -2555,6 +2552,7 @@ namespace moho
 
     mVarDat.mRequestRefreshUI = 1;
     mVarDat.mIsDead = 1;
+    UNIT_NoteGone(*this);
   }
 
   /**
@@ -2595,6 +2593,7 @@ namespace moho
     }
 
     DestroyQueuedFlag = 1u;
+    UNIT_NoteGone(*this);
     SimulationRef->mDeletionQueue.push_back(this);
     SimulationRef->Logf("Entity 0x%08x queued for delete.\n", static_cast<unsigned int>(id_));
 
@@ -2617,7 +2616,11 @@ namespace moho
     // here while the beat's coordinates advance, outside any prepass.
     if ((mBucketFlags & 0x300u) != 0u && !IsSimWorkerThread()) {
       ++gCollidePlacesVersion;
+      if (mSpatialGrid != nullptr) {
+        mSpatialGrid->StampAreaOf(*this); // sim_GatherAreaStamps
+      }
     }
+    UNIT_NoteShape(*this); // every relink into the grid during the units' turns ends here too
 #endif
   }
 
@@ -2847,6 +2850,7 @@ namespace moho
     if (newLayer == oldLayer) {
       return;
     }
+    UNIT_NoteSeenInput(*this);
 
     const char* oldName = LayerToString(oldLayer);
     const char* newName = LayerToString(newLayer);
@@ -2993,6 +2997,7 @@ namespace moho
   {
     ++gUnitPlacesVersion; // Added in our engine implementation, sim_ParallelTargetGather
 
+    UNIT_NoteSeenInput(*this); // a warp in the middle of the units' turns
     mVarDat.mLastTransform = mVarDat.mCurTransform;
     mVarDat.mCurTransform = mPendingTransform;
     mVarDat.mCurImpactValue = mPendingVelocityScale;
@@ -3031,7 +3036,7 @@ namespace moho
   )
   {
     TDatListItem<Entity, EntityDirtyList>::ListLinkBefore(&sim.mCoordEntities);
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_DirtyEntityOrder
     sim.mDirtyOrder.Append(this, mDirtyPlace);
 #endif
   }
@@ -3039,11 +3044,22 @@ namespace moho
   void Entity::UnlinkDirty() noexcept
   {
     TDatListItem<Entity, EntityDirtyList>::ListUnlink();
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_DirtyEntityOrder
     if (mDirtyPlace != 0u && SimulationRef != nullptr) {
       SimulationRef->mDirtyOrder.Remove(mDirtyPlace);
     }
 #endif
+  }
+
+  void Entity::SettleUnsynced()
+  {
+    if (mQueueRelinkBlocked != 0u) {
+      return; // units, projectiles and blips stay in it for life
+    }
+    if (const Prop* const prop = IsProp(); prop != nullptr && !prop->IsAtRest()) {
+      return;
+    }
+    UnlinkDirty();
   }
 
   void Entity::AdvanceCoordsOwn(
@@ -3241,7 +3257,7 @@ namespace moho
         boneIdentifier.TypeError("integer");
       }
 
-      const int boneIndex = static_cast<int>(lua_tonumber(rawState, stackIndex));
+      const int boneIndex = fa::TruncateToInt(lua_tonumber(rawState, stackIndex));
       const int minBoneIndex = allowNilAndSpecialIndices ? -2 : 0;
       const int boneCount = entity->GetBoneCount();
       if (boneIndex < minBoneIndex || boneIndex >= boneCount) {

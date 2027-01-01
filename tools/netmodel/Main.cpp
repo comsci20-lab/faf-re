@@ -42,7 +42,9 @@ namespace
   constexpr int kUsage = 2;
   constexpr int kFailed = 101; // what a run that cannot go on has always ended with
 
-  /** One place after the point. */
+  /**
+   * One place after the point.
+   */
   JsonNode Rounded(
     const double x
   )
@@ -68,7 +70,9 @@ namespace
     return JsonArray(std::move(items));
   }
 
-  /** One figure of what the display showed, where it ran. */
+  /**
+   * One figure of what the display showed, where it ran.
+   */
   std::optional<double> Shown(
     const ServerPrediction& p,
     double DisplayFigures::* const figure
@@ -77,7 +81,9 @@ namespace
     return p.sim ? std::optional((*p.sim).*figure) : std::nullopt;
   }
 
-  /** `text` as a number that the command line has to give. */
+  /**
+   * `text` as a number that the command line has to give.
+   */
   double Asked(
     const std::string& name,
     const std::string& text
@@ -249,7 +255,9 @@ namespace
     });
   }
 
-  /** What stands behind the word `name`. */
+  /**
+   * What stands behind the word `name`.
+   */
   std::optional<std::string> Option(
     const Arguments& arguments,
     const std::string& name
@@ -279,7 +287,9 @@ namespace
     return c;
   }
 
-  /** The runs of a bench file, a line each. A line that is no JSON, as of a run that was stopped, is left out. */
+  /**
+   * The runs of a bench file, a line each. A line that is no JSON, as of a run that was stopped, is left out.
+   */
   void ReadRuns(
     const std::string& path,
     std::vector<JsonNode>& runs
@@ -295,7 +305,9 @@ namespace
     }
   }
 
-  /** `text`, and spaces after it up to `width` letters. */
+  /**
+   * `text`, and spaces after it up to `width` letters.
+   */
   std::string Padded(
     const std::string& text,
     const std::size_t width
@@ -307,7 +319,9 @@ namespace
     return letters < width ? text + std::string(width - letters, ' ') : text;
   }
 
-  /** One line of `check`: the model's figure, then the bench's. */
+  /**
+   * One line of `check`: the model's figure, then the bench's.
+   */
   std::string LineOf(
     const std::string& profile,
     const std::string& config,
@@ -437,7 +451,9 @@ namespace
     }
   }
 
-  /** Every figure of a prediction by its name, a line each. */
+  /**
+   * Every figure of a prediction by its name, a line each.
+   */
   std::string Told(
     const ServerPrediction& p
   )
@@ -601,7 +617,9 @@ namespace
     );
   }
 
-  /** One prediction from key=value arguments, given as a bench run's JSON would hold them. */
+  /**
+   * One prediction from key=value arguments, given as a bench run's JSON would hold them.
+   */
   void Predict(
     const Arguments& arguments
   )

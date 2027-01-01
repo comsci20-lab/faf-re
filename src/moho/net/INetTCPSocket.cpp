@@ -65,10 +65,5 @@ INetTCPSocket* moho::NET_TCPConnect(
   // Added in our engine implementation: a delayed live game sends nothing for minutes (see KeepAlive).
   scfa::remote::net::tcp::KeepAlive(sock);
 
-  const auto stream = new (std::nothrow) CNetTCPBuf(sock);
-  if (!stream) {
-    // FA/Moho behavior: allocation failure returns null without closing `sock`.
-    return nullptr;
-  }
-  return stream;
+  return platform::net::SocketOwner(sock).GiveTo<CNetTCPBuf>();
 }

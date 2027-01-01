@@ -8,14 +8,20 @@
 
 namespace platform
 {
-  /** What a thread that loads and the threads that wait for it share; each system's own. */
+  /**
+   * What a thread that loads and the threads that wait for it share; each system's own.
+   */
   struct SLoader;
 
-  /** @brief The thread at work on a file or a shader, kept beside the flag that says so. */
+  /**
+   * @brief The thread at work on a file or a shader, kept beside the flag that says so.
+   */
   class LoaderId
   {
   public:
-    /// Empty when the memory for this thread's own state is out: a failed claim must not throw past the flag it guards.
+    /**
+     * Empty when the memory for this thread's own state is out: a failed claim must not throw past the flag it guards.
+     */
     [[nodiscard]] static LoaderId Current() noexcept;
 
   private:
@@ -46,7 +52,9 @@ namespace platform
   private:
     std::shared_ptr<SLoader> mLoader;
 #if SCFA_PLATFORM_MACOS // quality-of-service overrides
-    /// The override.
+    /**
+     * The override.
+     */
     void* mLift = nullptr;
 #endif
   };

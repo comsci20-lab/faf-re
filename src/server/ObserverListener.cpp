@@ -3,8 +3,10 @@
 #include "server/ObserverListener.h"
 #include "remote/net/TcpSocket.h"
 #include "moho/core/ThreadPlacement.h"
+#include "moho/sim/SimWorkerPool.h"
 
 #include <algorithm>
+#include <system_error>
 #include <utility>
 
 // Added in our engine implementation, dedicated server: see ObserverListener.h.
@@ -66,9 +68,15 @@ namespace scfa::server
     if (mListenSocket == remote::net::tcp::kNoSocket) {
       return std::unexpected("observe: can't listen on " + at.Text());
     }
-    mThread = std::thread([this] {
-      Run();
-    });
+    try {
+      moho::CheckWorkerStartLimit(0u);
+      mThread = std::thread([this] {
+        Run();
+      });
+    } catch (const std::system_error& error) {
+      Stop();
+      return std::unexpected("observe: the system gave no thread for it (" + std::string(error.what()) + ")");
+    }
     return {};
   }
 

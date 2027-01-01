@@ -11,6 +11,7 @@ local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Look = import('/scfa/modules/lua/ui/launcher/look.lua')
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local Anim = import('/scfa/modules/lua/ui/launcher/anim.lua')
+local WindowSpot = import('/scfa/modules/lua/ui/game/windowspot.lua')
 local T = import('/scfa/modules/lua/ui/launcher/lang.lua').T
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -67,7 +68,7 @@ end
 --- Opens the menu with FAF's `entries` ({action, label, disableOnGameOver}, ...), running `actions[action]` on a
 --- click; a second call closes it. onClose runs when it goes (the tab's button unchecks).
 -- The remastered menu (Options > Interface > Remastered UI look): the same entries on glass buttons in a light glass
--- window, from the design's pieces in scfa-ui.nx2 (remaster/frame.lua). Sizes in units: the design's pixels * 0.8.
+-- window, drawn from the design (remaster/frame.lua). Sizes in units: the design's pixels * 0.8.
 local kGlass = { width = 332.8, top = 51.2, pitch = 54.4, button = 46.4, bottom = 67.2, side = 20 }
 -- The design gives the title, the buttons' labels and Close Menu the game's own title face.
 local kTitleFont = 'Zeroes Three'
@@ -335,7 +336,7 @@ local function OpenGlass(opts)
     local root = Layer()
     Anim.Attach(root)
     local w, h, left, top = Glass.Place()
-    local spot = { left = Scale(left), top = Scale(top) }
+    local spot = WindowSpot.New(w, h, left, top)
     local cover = Widgets.Modal(root, w, h, {
         see = true,
         bare = true,
@@ -382,15 +383,18 @@ local function OpenGlass(opts)
         header = function() return panel.Top() + math.floor(64 * 0.8 * LayoutHelpers.GetPixelScaleFactor()) end,
         minWidth = minWidth,
         minHeight = minHeight,
-        onPlace = function(newLeft, newTop)
-            spot.left, spot.top = newLeft - root.Left(), newTop - root.Top()
+        onPlace = function(newLeft, newTop, newWidth, newHeight)
+            WindowSpot.Move(spot, root, newLeft, newTop, newWidth, newHeight)
             dialog.Fit()
         end,
         onDone = function()
-            Glass.Save(LayoutHelpers.InvScaleNumber(spot.left), LayoutHelpers.InvScaleNumber(spot.top),
-                LayoutHelpers.InvScaleNumber(panel.Width()), LayoutHelpers.InvScaleNumber(panel.Height()))
+            Glass.Save(WindowSpot.Units(spot))
         end,
     })
+    dialog.Refit = function()
+        WindowSpot.Fit(spot, root, panel)
+        dialog.Fit()
+    end
     -- The bare panel takes no clicks of its own: the edges and the title band go to the mover, under the window's
     -- controls.
     catcher.Depth:Set(function() return panel.Depth() + 1 end)
@@ -441,9 +445,8 @@ function OpenOptions(tab, opts)
     local frameWidth, frameHeight = Widgets.FrameUnits()
     local low = Theme.Low() and not (Look.Metal() and frameWidth >= kOptionsMinWidth and frameHeight >= kOptionsMinHeight)
     local w, h, left, top = OptionsPlace()
-    -- In pixels from here on: where the dialog rests, which a move or a resize changes.
-    local spot = { left = Scale(left), top = Scale(top) }
-    -- The design's notched glass window with its title, when its pieces are there (scfa-ui.nx2) and the look is Metal.
+    local spot = WindowSpot.New(w, h, left, top)
+    -- The design's notched glass window with its title, when the engine can draw it and the look is Metal.
     local skin = CurrentSkin()
     local glass = not low and Look.Metal() and Frame.Has('holo', skin)
     local cover = low and Widgets.Modal(root, w, h) or Widgets.Modal(root, w, h, {
@@ -520,22 +523,27 @@ function OpenOptions(tab, opts)
             minHeight = kOptionsMinHeight,
             onPlace = function(newLeft, newTop, newWidth, newHeight)
                 local resized = newWidth ~= spot.width or newHeight ~= spot.height
-                spot.width, spot.height = newWidth, newHeight
-                spot.left, spot.top = newLeft - root.Left(), newTop - root.Top()
+                WindowSpot.Move(spot, root, newLeft, newTop, newWidth, newHeight)
                 if resized and view and view.Refresh then
                     pcall(view.Refresh, view)
                 end
             end,
             onDone = function()
-                SetPreference(kOptionsPlace, {
-                    left = LayoutHelpers.InvScaleNumber(spot.left),
-                    top = LayoutHelpers.InvScaleNumber(spot.top),
-                    width = LayoutHelpers.InvScaleNumber(panel.Width()),
-                    height = LayoutHelpers.InvScaleNumber(panel.Height()),
-                })
+                local keptLeft, keptTop, keptWidth, keptHeight = WindowSpot.Units(spot)
+                SetPreference(kOptionsPlace, { left = keptLeft, top = keptTop, width = keptWidth, height = keptHeight })
                 SavePreferences()
             end,
         })
+    end
+    dialog.Refit = function()
+        if low then
+            Widgets.FitModal(panel, w, h)
+        else
+            WindowSpot.Fit(spot, root, panel)
+        end
+        if view and view.Refresh then
+            pcall(view.Refresh, view)
+        end
     end
     -- The page repaints as the launcher's pages do (a few times a second).
     local since = 0
@@ -576,6 +584,14 @@ end
 --- The options dialog on screen, or false.
 function CurrentOptions()
     return currentOptions
+end
+
+--- The interface has another scale, or the game's window another size (uiscale.lua): the options on screen stay on it.
+function RefitOptions()
+    local options = CurrentOptions()
+    if options and options.Refit and not options.closed and not IsDestroyed(options.cover) then
+        options.Refit()
+    end
 end
 
 --- Opens the options on screen again, in another look, the way they were opened: over the Profile Manager still

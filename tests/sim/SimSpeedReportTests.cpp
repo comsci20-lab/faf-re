@@ -20,7 +20,9 @@ namespace
   using scfa::headless::SIMSPEED_ReportJson;
   using scfa::headless::SSimSpeedReportGame;
 
-  /** A game of `beats` beats from tick `firstBeat`: `ms(beat)` each, one collection every 70, a load every 10. */
+  /**
+   * A game of `beats` beats from tick `firstBeat`: `ms(beat)` each, one collection every 70, a load every 10.
+   */
   template <typename TMs, typename TUnits>
   std::vector<SSimLoadRecord> Game(
     const std::uint32_t beats,
@@ -168,7 +170,9 @@ TEST(
   EXPECT_EQ(scfa::headless::SIMSPEED_MapFolder(""), "");
 }
 
-// The player's consent for these reports is its own: desync telemetry doesn't include it, and off is the default.
+/**
+ * The player's consent for these reports is its own: desync telemetry doesn't include it, and off is the default.
+ */
 TEST(
   SimSpeedReport,
   SentOnlyWithItsOwnSwitch
@@ -194,7 +198,9 @@ TEST(
   moho::telemetry_Endpoint = fa::string(endpoint.c_str());
 }
 
-// A run with /nobugreport and without /telemetry sends no desync or crash record, not even one an earlier run queued.
+/**
+ * A run with /nobugreport and without /telemetry sends no desync or crash record, not even one an earlier run queued.
+ */
 TEST(
   SimSpeedReport,
   ARunThatSendsOnlySimSpeedKeepsTheOtherRecords

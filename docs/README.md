@@ -15,6 +15,7 @@ The documentation of scfa-re. Each subject has its folder, and each page is list
 | [Multiplayer network](#multiplayer-network) | [`network/`](network/) | How players' games connect to each other and to FAF. |
 | [Game servers](#game-servers) | [`servers/`](servers/) | Games where one server runs the simulation, and the services around it. |
 | [Development](#development) | [`development/`](development/) | Getting a build, how the engine is put together, the commands, and the replay checks a change has to pass. |
+| [Platforms](#platforms) | [`platforms/`](platforms/) | Where the system, the processor, the compiler or a library could change a result of the simulation, and the one way to write each such place. |
 | [Project rules](#project-rules) | [`rules/`](rules/) | The rules the build, the commands and the checks follow, one page for each. |
 | [Measurements and studies](#measurements-and-studies) | [`measurements/`](measurements/) | Numbers taken at a date, and experiments with their results. A report says what was true when it was measured. |
 
@@ -36,6 +37,7 @@ Folder: [`changelog/`](changelog/). Every release: what is new, changed, faster,
 | Page | File | What it covers |
 |---|---|---|
 | [Changelog](changelog/README.md) | `README.md` | Every release: what is new, changed, faster, fixed and removed, each entry with its commit. <sub>reference</sub> |
+| [What scfa-re changes compared with FAF's game](changelog/COMPARED_WITH_FAF.md) | `COMPARED_WITH_FAF.md` | Everything that differs from FAF's own exe, the biggest changes first, written to be posted as an announcement. <sub>report</sub> |
 
 ## Reference
 
@@ -58,6 +60,7 @@ Folder: [`playing/`](playing/). Features a player meets, and how to use them.
 |---|---|---|
 | [Forged Alliance (scfa-re) on a Mac](playing/MACOS.md) | `MACOS.md` | The Mac app: installing it, what it downloads, building it yourself. <sub>guide</sub> |
 | [Display, full screen and graphics card](playing/DISPLAY.md) | `DISPLAY.md` | Where the window goes, the full-screen modes, and which graphics card draws the game. <sub>guide</sub> |
+| [Arranging the interface](playing/ARRANGE_INTERFACE.md) | `ARRANGE_INTERFACE.md` | Giving each part of the match's interface a place and a size of its own. <sub>guide</sub> |
 | [Keyboard](playing/KEYBOARD.md) | `KEYBOARD.md` | The default keys on a laptop or a small keyboard without number pad and function row, and the rule for a new default key. <sub>guide</sub> |
 | [Performance panel](playing/PERFORMANCE_PANEL.md) | `PERFORMANCE_PANEL.md` | How fast the game runs, what it uses of the computer and what holds it back; what each number means, and its reading as JSON. <sub>guide</sub> |
 | [Benchmark](playing/BENCHMARK.md) | `BENCHMARK.md` | Measuring the frame rate in two battles that are always the same, and what the result says. <sub>guide</sub> |
@@ -141,13 +144,27 @@ Folder: [`development/`](development/). Getting a build, how the engine is put t
 | [From nothing to your first pull request, fast](development/DEVELOPING.md) | `DEVELOPING.md` | From an empty machine to a first pull request, with the smallest command that proves each step. <sub>guide</sub> |
 | [How to build right](development/BUILDING.md) | `BUILDING.md` | Which build command to use, which settings may change and which may not. <sub>guide</sub> |
 | [Architecture](development/ARCHITECTURE.md) | `ARCHITECTURE.md` | How the engine is put together, in diagrams, with links into the detail pages. <sub>design</sub> |
+| [Architecture guard: draw the border once](development/architecture-guard/README.md) | `README.md` | Say in one small file what a part of the engine may use, and every include that crosses the border is named before the game is compiled: a look at it, how to join, its speed and its limits. <sub>design</sub> |
+| [The rules and the words of a declaration](development/architecture-guard/RULES.md) | `RULES.md` | Every word of a declaration, and every refusal with its cause and its cure. <sub>reference</sub> |
+| [A worked declaration: one batch of unit motion](development/architecture-guard/EXAMPLE.md) | `EXAMPLE.md` | All files of a small example module, what each includes, and the declaration that they keep to. <sub>reference</sub> |
+| [How the checker grows](development/architecture-guard/GROWTH.md) | `GROWTH.md` | How to add a rule, a language, a kind of check or an output to the checker, each with a whole small example. <sub>design</sub> |
 | [Scripted input](development/SCRIPTED_INPUT.md) | `SCRIPTED_INPUT.md` | How to drive a client, detect a refused action and verify its effect. <sub>design</sub> |
+| [The room and the launcher's windows: one design](development/ROOM_AND_WINDOWS.md) | `ROOM_AND_WINDOWS.md` | A proposal for the room before a game and for every window of the launcher: which part gets which space at each display size, the five kinds of window with their movements, where each button stands, presets. <sub>plan</sub> |
 | [The launch commands: decisions and reasons](development/COMMANDS.md) | `COMMANDS.md` | The launch commands: what was decided about each, why, and what a change needs. <sub>design</sub> |
 | [Scripts beside the command](development/SCRIPTS.md) | `SCRIPTS.md` | The scripts that are no command of scfa: what each does, who starts it, and why it stays. <sub>reference</sub> |
 | [Toolchains](development/TOOLCHAINS.md) | `TOOLCHAINS.md` | Where every tool's version is set, for each system. <sub>reference</sub> |
 | [PR replay check](development/PR_REPLAY_CHECK.md) | `PR_REPLAY_CHECK.md` | The replays to play before a pull request that can change the simulation, and how to read the result. <sub>guide</sub> |
 | [Retail replay parity](development/RETAIL_REPLAY_PARITY.md) | `RETAIL_REPLAY_PARITY.md` | How replays are checked bit for bit against the original game, and the latest results. <sub>report</sub> |
 | [x87 math](development/X87_MATH.md) | `X87_MATH.md` | How the simulation gets an Intel x87 unit's exact results on every processor, and how that is proved. <sub>design</sub> |
+
+## Platforms
+
+Folder: [`platforms/`](platforms/). Where the system, the processor, the compiler or a library could change a result of the simulation, and the one way to write each such place.
+
+| Page | File | What it covers |
+|---|---|---|
+| [What differs between platforms](platforms/README.md) | `README.md` | Each difference by class, with its owner in the code, the right result, its test, and the gaps. <sub>reference</sub> |
+| [The faster paths of the 64-bit builds](platforms/faster-paths.md) | `faster-paths.md` | What only a 64-bit build does, by the switch that turns it off, with its files and tests. <sub>reference</sub> |
 
 ## Project rules
 
@@ -165,6 +182,7 @@ Folder: [`measurements/`](measurements/). Numbers taken at a date, and experimen
 |---|---|---|
 | [Performance](measurements/PERFORMANCE.md) | `PERFORMANCE.md` | How fast the engine simulates and draws against the original game, and what each speed-up gave. <sub>report</sub> |
 | [Performance audit of the render stack](measurements/PERFORMANCE_AUDIT.md) | `PERFORMANCE_AUDIT.md` | What each render feature cost on three renderers, November 2026. <sub>report</sub> |
+| [Will this game slow down? The maths of the lobby's forecast](measurements/SIM_SPEED_FORECAST.md) | `SIM_SPEED_FORECAST.md` | The article behind the sim speed shown in the lobby, in English and Russian: the model, its tests and its limits. <sub>report</sub> |
 | [Simulation bottlenecks](measurements/RESEARCH_PERF_BOTTLENECKS.md) | `RESEARCH_PERF_BOTTLENECKS.md` | Where a simulation tick's time goes, and what the speed-up experiments found. <sub>report</sub> |
 | [Network: four ways to connect, a model of each, and bench measurements](measurements/NETWORK_MEASUREMENTS.md) | `NETWORK_MEASUREMENTS.md` | The four ways to connect players compared on simulated networks, with a model that predicts each figure. <sub>report</sub> |
 | [Four ways to connect: the same games, the same networks](measurements/NETWORK_COMPARISON.md) | `NETWORK_COMPARISON.md` | Whole 4-player games played four ways on the same simulated networks. <sub>report</sub> |

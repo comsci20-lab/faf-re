@@ -12,7 +12,9 @@ namespace moho
 {
   namespace
   {
-    // More than a busy naval fight lands between two frames; past it the events are dropped (render only).
+    /**
+     * More than a busy naval fight lands between two frames; past it the events are dropped (render only).
+     */
     constexpr std::size_t kMaxQueued = 4096U;
 
     std::atomic<bool> gEnabled{false};

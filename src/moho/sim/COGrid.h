@@ -1,8 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "scfa/core/containers/FastVector.h"
@@ -12,6 +14,7 @@
 #include "legacy/containers/Vector.h"
 #include "moho/collision/CColPrimitiveBase.h"
 #include "moho/sim/CollisionShape.h"
+#include "moho/sim/FootprintFits.h"
 #include "moho/sim/SFootprint.h"
 #include "platform/PlatformDefines.h"
 #include "moho/math/Sphere3.h"
@@ -29,9 +32,11 @@ namespace moho
   {
     ENTITYTYPE_Unit = 0x0100,
     ENTITYTYPE_Prop = 0x0200,
-    // `Projectile::Projectile` passes 0x400 to the Entity ctor and
-    // `CAiAttackerImpl::TrackToTarget` gathers projectiles with 0x400; the
-    // script-created `Entity(LuaObject, ...)` ctor registers 0x800.
+    /**
+     * `Projectile::Projectile` passes 0x400 to the Entity ctor and
+     * `CAiAttackerImpl::TrackToTarget` gathers projectiles with 0x400; the
+     * script-created `Entity(LuaObject, ...)` ctor registers 0x800.
+     */
     ENTITYTYPE_Projectile = 0x0400,
     ENTITYTYPE_Entity = 0x0800,
   };
@@ -45,73 +50,138 @@ namespace moho
   };
 
   /**
-   * The 4x4-cell collision bucket grid every entity's `CollisionShape<Entity>`
-   * links into.
+   * Added in our engine implementation (`sim_ParallelTargetGather`): counts what could change which units a gather
+   * finds: a unit entering or leaving a grid cell, and an entity's position advancing. Sim thread only.
    */
-  /// Added in our engine implementation (`sim_ParallelTargetGather`): counts what could change which units a gather
-  /// finds: a unit entering or leaving a grid cell, and an entity's position advancing. Sim thread only.
   extern std::uint64_t gUnitPlacesVersion;
 
-  /// Added in our engine implementation (64-bit builds): a target search skips grid cells whose units all belong
-  /// to its army's allies.
+  /**
+   * Added in our engine implementation (64-bit builds): a target search skips grid cells whose units all belong
+   * to its army's allies.
+   */
   extern bool sim_TargetSkipAllyCells;
-  /// With sim_TargetSkipAllyCells, also gather in full and log a TARGETSKIP mismatch when the non-ally units differ.
+  /**
+   * With sim_TargetSkipAllyCells, also gather in full and log a TARGETSKIP mismatch when the non-ally units differ.
+   */
   extern bool sim_TargetSkipAllyCellsCheck;
 
   struct BVIntSet;
-  /// Added in our engine implementation (sim_TargetSkipAllyCells): the armies of `allies` below index 63 as one bit
-  /// each, the mask a target gather skips with (bit 63, armies past 62 and units without an army, never skipped).
+  /**
+   * Added in our engine implementation (sim_TargetSkipAllyCells): the armies of `allies` below index 63 as one bit
+   * each, the mask a target gather skips with (bit 63, armies past 62 and units without an army, never skipped).
+   */
   [[nodiscard]] std::uint64_t COGRID_AllyArmyBits(const BVIntSet& allies) noexcept;
 
 #if SCFA_ARCH_64BIT
-  /// Added in our engine implementation (`sim_PatrolCandidates`): counts the prop changes stamped into
-  /// `mPropBlockStamps`.
+  /**
+   * Added in our engine implementation (`sim_PatrolCandidates`): counts the prop changes stamped into
+   * `mPropBlockStamps`.
+   */
   extern std::uint32_t gPropPlaceSerial;
-  /// Added in our engine implementation (`sim_PatrolCandidates`): moves when the buckets are relinked at once
-  /// or a grid goes away.
-  extern std::uint32_t gPropPlaceGeneration;
+  /**
+   * Added in our engine implementation (`sim_PatrolCandidates`): moves when every kept prop block is out of date at
+   * once: the buckets were relinked, or a prop blueprint was registered again.
+   */
+  extern std::atomic<std::uint32_t> gPropPlaceGeneration;
   extern bool sim_PatrolCandidates;
   extern bool sim_PatrolCandidatesCheck;
+  extern bool sim_PatrolUnitBlocks;
 
   /**
-   * Added in our engine implementation (`sim_PatrolCandidates`): a prop in the cells of a patrol leg's search box. It
-   * can't move or change its shape without a stamp of its blocks, so its position and box test are kept with it.
+   * Added in our engine implementation (`sim_PatrolCandidates`): what a prop's blueprint offers a patrol, as bits.
    */
-  struct SPatrolProp
+  enum EPropKind : std::uint32_t
   {
-    enum class EBoxTest : std::uint8_t
-    {
-      Open, // not tested yet
-      Hit,
-      Miss,
-    };
-
-    Entity* mEntity;
-    moho::math::Vector3f mPosition;
-    std::uint32_t mWalk;  // the walk position of its first cell in the walked rect
-    std::uint32_t mBlock; // that cell's block, counted within the walked rect
-    EBoxTest mBoxTest;
+    PROPKIND_Reclaimable = 1u << 0u,
+    PROPKIND_Energy = 1u << 1u, // reclaimable, and holds energy
+    PROPKIND_Mass = 1u << 2u,   // reclaimable, and holds mass
   };
 
-  /// Added in our engine implementation (`sim_PatrolCandidates`): the props one patrol task keeps, in gather order.
-  struct SPatrolProps
+  /**
+   * Added in our engine implementation (`sim_PatrolCandidates`): a prop linked into a block of 8 x 8 cells. It can't
+   * move or change its shape without a stamp of its blocks, so its position is kept with it.
+   */
+  struct SBlockProp
+  {
+    Entity* mEntity;
+    moho::math::Vector3f mPosition;
+    std::uint32_t mKinds; // EPropKind bits
+  };
+
+  /**
+   * Added in our engine implementation (`sim_PatrolCandidates`): what the props of one block of 8 x 8 cells share.
+   */
+  struct SPropBlock
+  {
+    moho::math::AxisAlignedBox3f mPositions; // around their positions
+    moho::math::AxisAlignedBox3f mShapes;    // around their collision bounds
+    std::uint32_t mKinds = 0u;               // all their EPropKind bits
+    std::uint32_t mSerial = 0u;              // `gPropPlaceSerial` when it was filled
+    bool mFilled = false;
+  };
+
+  /**
+   * Added in our engine implementation (`sim_PatrolUnitBlocks`): a unit linked into a block of 8 x 8 cells.
+   */
+  struct SBlockUnit
+  {
+    Entity* mEntity;
+    moho::math::Vector3f mPosition;
+  };
+
+  /**
+   * Added in our engine implementation (`sim_PatrolUnitBlocks`): what the units of one block of 8 x 8 cells share.
+   */
+  struct SUnitBlock
+  {
+    moho::math::AxisAlignedBox3f mPositions{};  // around their positions
+    std::uint64_t mArmies = 0u;                 // their `UnitArmyBit`s; 0: no unit of use
+    std::uint64_t mVersion = ~std::uint64_t{0}; // `gUnitPlacesVersion` when it was filled
+  };
+
+  /**
+   * Added in our engine implementation (`sim_PatrolCandidates`): the search box of one patrol leg and its cells.
+   */
+  struct SPatrolArea
   {
     moho::math::Box3f mBox{};
     moho::math::AxisAlignedBox3f mBounds{};
     CollisionDBRect mRect{};
-    const EntityOccupationManager* mGrid = nullptr;
-    std::uint32_t mGeneration = 0u;
-    std::uint32_t mSerial = 0u;
     int mStartX = 0;
     int mStartZ = 0;
     int mCountX = 0;
     int mCountZ = 0;
-    bool mValid = false;
-    bool mHitsOnly = false; // for this box: too many props to keep untested, so only those that hit it are kept
-    std::vector<SPatrolProp> mProps;
   };
 
-  /// Added in our engine implementation (`sim_PatrolCandidates`): `CollectEntitiesInBox`'s two tests of one candidate.
+  /**
+   * Added in our engine implementation (`sim_GatherAreaStamps`): the blocks of cells a gather walks, first to last.
+   */
+  struct SGatherArea
+  {
+    std::int32_t mFirstX = 0;
+    std::int32_t mFirstZ = 0;
+    std::int32_t mLastX = -1;
+    std::int32_t mLastZ = -1;
+    bool mKnown = false; // false: the walk wraps at the grid's edge
+  };
+
+  /**
+   * Added in our engine implementation (`sim_GatherAreaStamps`): the moment a gather was prepared.
+   */
+  struct SGatherStart
+  {
+    std::uint32_t mPeriod = 0u; // 0: the grid kept no stamps
+    std::uint32_t mSerial = 0u;
+  };
+
+  /**
+   * Added in our engine implementation: a prepared gather stays good while nothing changed in the cells it walked.
+   */
+  extern bool sim_GatherAreaStamps;
+
+  /**
+   * Added in our engine implementation (`sim_PatrolCandidates`): `CollectEntitiesInBox`'s two tests of one candidate.
+   */
   [[nodiscard]] bool
   COGRID_BoxHitsEntity(const moho::math::Box3f& box, const moho::math::AxisAlignedBox3f& bounds, const Entity& entity);
 
@@ -125,6 +195,13 @@ namespace moho
     const CollisionShapeBase& shape,
     std::uint32_t& walkIndex
   ) noexcept;
+
+  /**
+   * Added in our engine implementation (`sim_PatrolCandidates`): false only when no shape within `shapes` can hit
+   * `box`: one of the box's two level axes separates them, with room for rounding.
+   */
+  [[nodiscard]] bool
+  COGRID_BoxMayHitWithin(const moho::math::Box3f& box, const moho::math::AxisAlignedBox3f& shapes) noexcept;
 #endif
 
   struct EntityOccupationManager
@@ -148,10 +225,22 @@ namespace moho
      */
     std::vector<std::uint64_t> mOccupiedBits[3];
 
-    /** The family slot of `mOccupiedBits` for `bucketHeads`, one of the three bucket arrays. */
+    /**
+     * Added in our engine implementation, 64-bit builds only (`sim_GatherProjectileCells`): how many projectile nodes
+     * each entity bucket holds, and one bit per bucket that holds any. A shield is an entity in every cell under it, so
+     * a gather for projectiles alone would walk far more lists than hold one. Kept like `mOccupiedBits`.
+     */
+    std::vector<std::uint16_t> mProjectileNodes;
+    std::vector<std::uint64_t> mProjectileBits;
+
+    /**
+     * The family slot of `mOccupiedBits` for `bucketHeads`, one of the three bucket arrays.
+     */
     [[nodiscard]] int OccupiedFamily(const EntityCollisionCellNode* const* bucketHeads) const noexcept;
 
-    /** Sets every bit from the bucket heads as they are now (a keyframe load relinks every bucket at once). */
+    /**
+     * Sets every bit from the bucket heads as they are now (a keyframe load relinks every bucket at once).
+     */
     void RebuildOccupiedBits();
 
     /**
@@ -162,10 +251,14 @@ namespace moho
      */
     std::vector<std::uint64_t> mUnitArmyBits;
 
-    /** The army bit of the unit that owns `shape` (see `mUnitArmyBits`). */
+    /**
+     * The army bit of the unit that owns `shape` (see `mUnitArmyBits`).
+     */
     [[nodiscard]] static std::uint64_t UnitArmyBit(const CollisionShapeBase* shape) noexcept;
 
-    /** `mUnitArmyBits` from the unit buckets as they are now. */
+    /**
+     * `mUnitArmyBits` from the unit buckets as they are now.
+     */
     void RebuildUnitArmyBits();
 
     /**
@@ -178,16 +271,137 @@ namespace moho
     void StampPropCell(int bucketIndex) noexcept;
 
     /**
-     * Added in our engine implementation (`sim_PatrolCandidates`): brings `kept` up to date for its walked rect, from
-     * the blocks stamped since, or whole when it isn't valid. False when a prop's cells wrap at the grid's edge.
+     * Added in our engine implementation, 64-bit (`sim_PatrolCandidates`): the props of each block, filled when a
+     * patrol first looks there and again once the block is stamped. A prop is in every block it has a cell in.
      */
-    [[nodiscard]] bool UpdatePatrolProps(SPatrolProps& kept) const;
+    static constexpr int kPropBlockShift = 3; // 8 x 8 cells
+    std::vector<SPropBlock> mPropBlocks;
+    std::vector<std::vector<SBlockProp>> mBlockProps;
+    std::vector<std::pair<float, std::uint32_t>> mNearBlocks; // PATROL_FindNearest's working memory
+    std::uint32_t mPropBlockGeneration = 0u;
+
+    using PropKindsFn = std::uint32_t (*)(Entity&);
 
     /**
-     * Added in our engine implementation (`sim_PatrolCandidates`): `kept` as the props in the cells of `box` now. False
-     * when only the full gather can answer. Sim thread only.
+     * The cells of `box`; false when only the full gather can answer for them.
      */
-    [[nodiscard]] bool KeepPatrolProps(SPatrolProps& kept, const moho::math::Box3f& box);
+    [[nodiscard]] bool PatrolAreaOf(const moho::math::Box3f& box, SPatrolArea& area) const;
+
+    /**
+     * Makes the block table ready for a search: allocated, and nothing in it from before a relink of all buckets.
+     */
+    void BeginPropBlocks();
+
+    /**
+     * The props of block `index` as they are now.
+     */
+    const SPropBlock& UpdatePropBlock(
+      const std::uint32_t index,
+      const PropKindsFn kindsOf
+    )
+    {
+      SPropBlock& block = mPropBlocks[index];
+      if (!block.mFilled || mPropBlockStamps[index] > block.mSerial) {
+        FillPropBlock(index, kindsOf);
+      }
+      return block;
+    }
+    void FillPropBlock(std::uint32_t index, PropKindsFn kindsOf);
+    [[nodiscard]] int PropBlocksInRow() const noexcept
+    {
+      return (mWidth + (1 << kPropBlockShift) - 1) >> kPropBlockShift;
+    }
+
+    /**
+     * Added in our engine implementation, 64-bit (`sim_PatrolUnitBlocks`): the units of each block, filled when a
+     * patrol first looks there and again once `gUnitPlacesVersion` moved. A unit is in every block it has a cell in.
+     */
+    std::vector<SUnitBlock> mUnitBlocks;
+    std::vector<std::vector<SBlockUnit>> mBlockUnits;
+    std::uint64_t mUnitSearchVersion = ~std::uint64_t{0}; // `gUnitPlacesVersion` at the last patrol search
+    std::uint64_t mUnitBlockAnswers = 0u;                 // searches answered by the blocks
+
+    /**
+     * False for a unit that no patrol wants as long as `gUnitPlacesVersion` stays.
+     */
+    using UnitCountsFn = bool (*)(const Entity&);
+
+    /**
+     * True, with the block table allocated, when no unit moved since the last patrol search: one alone isn't worth it.
+     */
+    [[nodiscard]] bool BeginUnitBlocks();
+
+    /**
+     * The units of block `index` as they are now.
+     */
+    const SUnitBlock& UpdateUnitBlock(
+      const std::uint32_t index,
+      const UnitCountsFn counts
+    )
+    {
+      SUnitBlock& block = mUnitBlocks[index];
+      if (block.mVersion != gUnitPlacesVersion) {
+        FillUnitBlock(index, counts);
+      }
+      return block;
+    }
+    void FillUnitBlock(std::uint32_t index, UnitCountsFn counts);
+
+    /**
+     * Whether a gather of `area` meets prop `a` before prop `b`; both have cells in it that don't wrap.
+     */
+    [[nodiscard]] bool GatherMeetsPropFirst(const SPatrolArea& area, const Entity& a, const Entity& b) const noexcept;
+
+    /**
+     * Added in our engine implementation, 64-bit (`sim_GatherAreaStamps`): for each block of 8 x 8 cells, the number of
+     * the last change to what a gather for a box reads there, one for units and one for props: a shape linked or
+     * unlinked (also to the same cells: that changes the order), its bounds or collision primitive. A new position
+     * alone is not noted. Kept only from `BeginAreaStamps` to `EndAreaStamps`, the motion stage of a beat, and written
+     * by the sim thread alone; the workers change shapes only while the beat's coordinates advance, outside that part.
+     */
+    static constexpr int kAreaBlockShift = 3;
+    std::vector<std::uint32_t> mAreaStamps;
+    std::uint32_t mAreaSerial = 0u;
+    std::uint32_t mAreaLast[2] = {0u, 0u}; // the newest number of each kind in any block
+    std::uint32_t mAreaPeriod = 0u;        // which BeginAreaStamps, never 0 while stamps are kept
+    int mAreaRowShift = 0;
+    bool mAreaStampsOn = false;
+
+    /**
+     * Starts keeping stamps and returns now as a gather's start; gathers prepared before are no longer good.
+     */
+    [[nodiscard]] SGatherStart BeginAreaStamps();
+    void EndAreaStamps() noexcept
+    {
+      mAreaStampsOn = false;
+    }
+
+    /**
+     * Stamps every cell `shape` is linked into: its bounds or primitive changed.
+     */
+    void StampAreaOf(const CollisionShapeBase& shape) noexcept;
+    void StampAreaCell(
+      const int bucketIndex,
+      const int kind
+    ) noexcept
+    {
+      const int x = (bucketIndex & (mWidth - 1)) >> kAreaBlockShift;
+      const int z = bucketIndex >> (mGridWidthShift + kAreaBlockShift);
+      const auto block = (static_cast<std::size_t>(z) << mAreaRowShift) + static_cast<std::size_t>(x);
+      mAreaStamps[(block * 2u) + static_cast<std::size_t>(kind)] = ++mAreaSerial;
+      mAreaLast[kind] = mAreaSerial;
+    }
+
+    /**
+     * The blocks a gather of `rect` walks.
+     */
+    [[nodiscard]] SGatherArea AreaOf(const CollisionDBRect& rect) const noexcept;
+
+    /**
+     * True when a gather of `flags` over `area`, prepared at `start`, would read the same now.
+     */
+    [[nodiscard]] bool
+    AreaUnchanged(const SGatherArea& area, EEntityType flags, const SGatherStart& start) const noexcept;
 #endif
 
     /**
@@ -249,6 +463,10 @@ namespace moho
     );
   };
 
+  /**
+   * The 4x4-cell collision bucket grid every entity's `CollisionShape<Entity>`
+   * links into.
+   */
   class COGrid
   {
   public:
@@ -277,6 +495,7 @@ namespace moho
     scfa::BitArray2D terrainOccupation;
     scfa::BitArray2D waterOccupation;
     scfa::BitArray2D mOccupation;
+    CFootprintFits mFootprintFits; // sim_FormationSlotTable: whoever writes the two bitmaps above tells it
 
     /**
      * Releases the three occupancy bit-arrays and the embedded occupation
@@ -334,7 +553,9 @@ namespace moho
       const moho::math::Vector3f& lineEnd
     );
 
-    /** Quantizes `bounds` to collision cells and gathers the unmarked entities of `flags` in them. */
+    /**
+     * Quantizes `bounds` to collision cells and gathers the unmarked entities of `flags` in them.
+     */
     int GatherUnmarkedEntities(
       const moho::math::AxisAlignedBox3f& bounds,
       EEntityType flags,
@@ -353,19 +574,14 @@ namespace moho
 
 #if SCFA_ARCH_64BIT
     /**
-     * Added in our engine implementation (`sim_PatrolCandidates`): the props in the cells of `box` that `owner` (a
-     * patrol task) keeps, brought up to date; null when only the full gather can answer.
+     * Added in our engine implementation (`sim_PatrolCandidatesCheck`): compares the block table with a full gather's
+     * hits in `area` when the search read it, notes whether both gave the same answer, and logs each difference.
      */
-    [[nodiscard]] SPatrolProps* KeepPatrolProps(const moho::math::Box3f& box, const void* owner);
-    static void ReleasePatrolProps(const void* owner) noexcept;
-
-    /**
-     * Added in our engine implementation (`sim_PatrolCandidatesCheck`): compares `kept` with a full gather's hits,
-     * notes whether both gave the same answer, and logs each difference.
-     */
-    static void CheckPatrolProps(
-      const SPatrolProps& kept,
+    void CheckPatrolSearch(
+      const SPatrolArea& area,
       const scfa::core::FastVectorN<CollisionResult, 10>& fullHits,
+      EntityOccupationManager::PropKindsFn kindsOf,
+      bool readProps,
       bool sameAnswer
     );
 #endif
@@ -385,6 +601,13 @@ namespace moho
      * that is not an ignorable "source" unit (per `func_IsSourceUnit(mode, ...)`).
      */
     [[nodiscard]] static bool UnitIsBlocked(const SOCellPos& cellPos, COGrid& grid, Unit* unit, int mode);
+
+#if SCFA_ARCH_64BIT
+    /**
+     * Added in our engine implementation (`sim_GatherAreaStamps`): the blocks `CollectEntitiesInBox` walks for `box`.
+     */
+    [[nodiscard]] SGatherArea AreaOfBox(const moho::math::Box3f& box) const noexcept;
+#endif
   };
 
   /**
@@ -417,6 +640,36 @@ namespace moho
     const moho::math::Vector3f& center,
     std::uint64_t skipArmies =
       0u // Added in our engine implementation (sim_TargetSkipAllyCells): armies whose units the caller drops
+  );
+
+  /**
+   * Added in our engine implementation (`sim_AroundPointUnitList`): the cells `EntitiesAroundPoint` walks, to ask of
+   * one unit whether that gather would find it in them (its distance is a test of its own).
+   */
+  struct SAroundPointCells
+  {
+    const EntityOccupationManager* mGrid;
+    int mStartX;
+    int mStartZ;
+    int mCountX;
+    int mCountZ;
+
+    [[nodiscard]] bool HoldUnit(const CollisionShapeBase& shape) const noexcept;
+    /**
+     * How many of the cells hold units, counted up to about `limit`.
+     */
+    [[nodiscard]] std::size_t CountWithUnits(std::size_t limit) const noexcept;
+  };
+
+  /**
+   * False when there are no cells, or the walk wraps at the grid's edge, and on x86, whose grid keeps no bit for a
+   * cell with units: only the gather itself can answer then.
+   */
+  [[nodiscard]] bool COGRID_AroundPointCells(
+    const EntityOccupationManager& grid,
+    const moho::math::Vector3f& center,
+    float radius,
+    SAroundPointCells& cells
   );
 
   /**

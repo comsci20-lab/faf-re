@@ -112,7 +112,7 @@ function Build(launcher, page)
     view.next = Theme.Button(page, '', function() view:Turn(1) end, 'ghost', { icon = 'arrowRight', width = 36 })
 
     -- The ranking on the left, the signed-in player and the chosen one on the right.
-    local area, detail = Widgets.ListAndDetails(page, top, view.search, low and 330 or 400)
+    local area, detail = Widgets.ListAndDetails(page, top, view.search, low and 330 or 400, { backing = true })
     -- Right-aligned over the list, but never over the checkbox on a narrow window.
     view.next.Right:Set(function()
         return math.max(area.Right(), view.activeBox.Right() + Scale((low and 10 or 24) + 10 + 4) +
@@ -410,18 +410,22 @@ function Build(launcher, page)
         local signedIn = status.lobby == 'signedin' and (status.login or '') ~= ''
         local row = mine and mine.row
         if not signedIn then
-            Theme.SetText(self.youRank, '-')
+            Theme.SetText(self.youRank, '—')
+            Theme.SetColor(self.youRank, C.subtle)
             Theme.SetText(self.youFacts, T('Connect to FAF to see your place.'))
         elseif not mine or mine.state == 'asking' or mine.state == 'counting' then
             Theme.SetText(self.youRank, '...')
+            Theme.SetColor(self.youRank, C.muted)
             Theme.SetText(self.youFacts, T('Asking FAF where %s stands...', status.login))
         elseif mine.state == 'none' then
-            Theme.SetText(self.youRank, '-')
+            Theme.SetText(self.youRank, '—')
+            Theme.SetColor(self.youRank, C.subtle)
             Theme.SetText(self.youFacts, self.active and N(kActiveDays, 'No rated game here in the last %d day.',
                 'No rated game here in the last %d days.') or T('No rated game on this ladder yet.'))
         else
             local known = self.total and self.total > 0 and not self.searching
             Theme.SetText(self.youRank, known and T('#%s  of %s', tostring(row.rank), self.total) or ('#' .. tostring(row.rank)))
+            Theme.SetColor(self.youRank, C.text)
             Theme.SetText(self.youFacts, T('Rating %s', row.rating) .. '  -  ' .. N(row.games, '%d game', '%d games') ..
                 '  -  ' .. T('%s won', row.winRate) ..
                 (known and ('  -  ' .. T('top %.1f%%', math.max(0.1, row.rank * 100 / self.total))) or ''))

@@ -27,7 +27,9 @@ namespace scfa::diag
 
     static constexpr unsigned kKept = 16;
 
-    /// Names a new report: `write(Names& out)` writes both paths. Called by the one thread that writes the report.
+    /**
+     * Names a new report: `write(Names& out)` writes both paths. Called by the one thread that writes the report.
+     */
     template <class Write>
     const Names& Name(
       const Write write
@@ -39,7 +41,9 @@ namespace scfa::diag
       return names;
     }
 
-    /// The newest report's names; before the first report, those that one written now would have.
+    /**
+     * The newest report's names; before the first report, those that one written now would have.
+     */
     template <class Write>
     [[nodiscard]] const Names& Newest(
       const Write write

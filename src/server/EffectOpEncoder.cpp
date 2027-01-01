@@ -118,6 +118,7 @@ namespace scfa::server
     pending.floatOffset = static_cast<std::uint32_t>(mFloats.size());
     pending.floatCount = args.values != nullptr ? args.valueCount : 0u;
     pending.armies = args.armies;
+    pending.landMovement = args.landMovement && op == EEffectOp::CreateAttachedEmitter;
     mFloats.insert(mFloats.end(), args.values, args.values + pending.floatCount);
 
     if (op == EEffectOp::SetFloat) {
@@ -203,6 +204,7 @@ namespace scfa::server
       entry.id = pending.id;
       entry.param = pending.param;
       entry.armies = pending.armies;
+      entry.landMovement = pending.landMovement;
       out.push_back(std::to_underlying(pending.op));
       if (pending.op != EEffectOp::CreateLightParticle) {
         AppendVarint(out, pending.id);
@@ -415,7 +417,9 @@ namespace scfa::server
 
   namespace
   {
-    /** Copies ops field by field (`AppendForClient`); `Ok` false once a field runs past the end. */
+    /**
+     * Copies ops field by field (`AppendForClient`); `Ok` false once a field runs past the end.
+     */
     class COpCopier
     {
     public:
@@ -448,7 +452,9 @@ namespace scfa::server
         return mIn[mAt++];
       }
 
-      /** A varint, copied. */
+      /**
+       * A varint, copied.
+       */
       std::uint32_t Varint() noexcept
       {
         const std::uint32_t value = Read();
@@ -458,7 +464,9 @@ namespace scfa::server
         return value;
       }
 
-      /** An entity field: the value + 1 as a varint, translated. */
+      /**
+       * An entity field: the value + 1 as a varint, translated.
+       */
       void Entity()
       {
         const auto entity = static_cast<std::int32_t>(Read() - 1u);
@@ -468,7 +476,9 @@ namespace scfa::server
         }
       }
 
-      /** The effect's id, translated. */
+      /**
+       * The effect's id, translated.
+       */
       void Effect()
       {
         const std::uint32_t id = Read();
@@ -477,7 +487,9 @@ namespace scfa::server
         }
       }
 
-      /** A name field: its entry + 1 (0 none) as a varint, translated. Returns it as it was. */
+      /**
+       * A name field: its entry + 1 (0 none) as a varint, translated. Returns it as it was.
+       */
       std::uint32_t Name(
         const EEffectNameTable table
       )

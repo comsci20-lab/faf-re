@@ -59,10 +59,10 @@ local function Links()
     return links
 end
 
--- The link to `client` among `links.peers`: by the player's id, else by name.
-local function PeerOf(links, client)
+--- The link to `client` among `links.peers`, by the player's id alone: the lobby shortens and changes names.
+function PeerOf(links, client)
     for _, p in links.peers or {} do
-        if (client.uid and p.id == client.uid) or (p.login ~= '' and p.login == client.name) then
+        if p.id == client.uid then
             return p
         end
     end
@@ -73,13 +73,39 @@ local function Kilo(n)
     return string.format('%.1fk', (n or 0) / 1000)
 end
 
+-- A client's ping, which is 0 until it is measured (GetSessionClients).
+function PingText(ms)
+    return (ms or 0) > 0 and string.format('%d ms', ms) or '–'
+end
+
 local function PingColor(ms)
+    if (ms or 0) <= 0 then return Argb(T.soft) end
     if ms < 200 then return 'ff7fe08a' end
     if ms < 400 then return 'ffffcf3a' end
     return 'ffff5a4a'
 end
 
 --- The window on screen (tests), or false.
+--- The Mode and Links chips of `links` (ScfaNet_Links): how the game's players are linked, and by what.
+function LinkChips(links)
+    local server = links.mode == 'server'
+    local mode = server and LangUI.T('Game server') or links.steam and 'P2P (Steam)' or
+        links.mode and (links.links == 'none' and 'P2P' or 'P2P (ICE)') or '–'
+    local overSteam, besideSteam = 0, 0
+    for _, p in links.peers or {} do
+        if p.connected and p.path == 'steam' then
+            overSteam = overSteam + 1
+        elseif p.connected then
+            besideSteam = besideSteam + 1
+        end
+    end
+    return mode, server and LangUI.T('The server') or
+        overSteam > 0 and (besideSteam > 0 and 'Steam + ICE' or 'Steam') or
+        links.links == 'native' and LangUI.T('Native ICE (this game)') or
+        links.links == 'adapter' and LangUI.T('ICE adapter (launcher)') or
+        links.links == 'none' and LangUI.T('Direct, no ICE') or '–'
+end
+
 function Current()
     return current
 end
@@ -247,10 +273,9 @@ function Open(clients, onClose)
         local outs = ClientArmies.Of(now, GetArmiesTable().armiesTable)
         local links = Links()
         local server = links.mode == 'server'
-        chips[1]:SetText(server and LangUI.T('Game server') or links.mode and LangUI.T('Peer to peer') or '–')
-        chips[2]:SetText(server and LangUI.T('The server') or links.links == 'native' and LangUI.T('Native ICE (this game)') or
-            links.links == 'adapter' and LangUI.T('ICE adapter (launcher)') or
-            links.links == 'none' and LangUI.T('Direct, no ICE') or '–')
+        local mode, by = LinkChips(links)
+        chips[1]:SetText(mode)
+        chips[2]:SetText(by)
         -- the links' lanes: all encrypted, all plain, or some of each
         local enc, plain = 0, 0
         for _, p in links.peers or {} do
@@ -283,7 +308,8 @@ function Open(clients, onClose)
                 row.res:SetText(peer and tostring(peer.resends) or '–')
                 row.res:SetColor(peer and peer.resends > 500 and 'ffffcf3a' or 'ffeef4f5')
                 row.data:SetText(peer and (Kilo(peer.sent) .. ' / ' .. Kilo(peer.received)) or '–')
-                row.path:SetText(peer and (peer.path == 'relayed' and LangUI.T('Relayed') or peer.path == 'direct' and LangUI.T('Direct') or '–') or '–')
+                local path = peer and peer.path
+                row.path:SetText(path == 'relayed' and LangUI.T('Relayed') or path == 'direct' and LangUI.T('Direct') or path == 'steam' and 'Steam' or '–')
                 row.path:SetColor(peer and peer.path == 'relayed' and 'ffffcf3a' or 'ffeef4f5')
                 row.enc:SetText(peer and (peer.lane == 'encrypted' and LangUI.T('Encrypted') or peer.lane == 'plain' and LangUI.T('Plain') or '–') or '–')
                 row.enc:SetColor(peer and peer.lane == 'encrypted' and 'ff7fe08a' or Argb(T.soft))
@@ -292,8 +318,8 @@ function Open(clients, onClose)
                 row.name:SetText(client.name or '')
                 row.name:SetColor(bad and 'ffff7a6a' or 'fff1f6f7')
                 if client.connected then
-                    row.ping:SetText(string.format('%d ms', client.ping or 0))
-                    row.ping:SetColor(PingColor(client.ping or 0))
+                    row.ping:SetText(PingText(client.ping))
+                    row.ping:SetColor(PingColor(client.ping))
                     if quiet > 3000 then
                         row.quiet:SetText(string.format('%d:%02d', math.floor(quiet / 60000), math.mod(math.floor(quiet / 1000), 60)))
                     else

@@ -41,7 +41,9 @@ faults. The computers of the jobs differ in speed: compare inside one run, or tw
       Option{"--base-label", Option::Takes::Word, false, "what to call that one"},
     };
 
-    /** What perf.csv and the table have of a replay. */
+    /**
+     * What perf.csv and the table have of a replay.
+     */
     constexpr std::array kColumns = {
       "id",           "players",      "map",         "m28",    "verdict",    "wall_s",    "game_s",   "sim_s",
       "speed",        "beats",        "mean_ms",     "p50_ms", "p95_ms",     "p99_ms",    "p999_ms",  "max_ms",
@@ -49,7 +51,9 @@ faults. The computers of the jobs differ in speed: compare inside one run, or tw
       "sys_s",        "peak_rss_mb",  "minflt",      "majflt", "cpu",
     };
 
-    /** What perf.md compares, by the median of the replays. */
+    /**
+     * What perf.md compares, by the median of the replays.
+     */
     constexpr std::array<std::pair<const char*, const char*>, 7> kMeasures = {{
       {"speed", "speed (game s / sim s)"},
       {"p50_ms", "median beat (ms)"},
@@ -77,7 +81,9 @@ table{border-collapse:collapse;font-size:12px;width:100%}td,th{padding:3px 6px;b
 .tiles{display:flex;gap:24px;flex-wrap:wrap;margin:12px 0}.tile b{display:block;font-size:22px}.tile{color:var(--text-secondary)}
 )";
 
-    /** The timed replays of a run, by id. */
+    /**
+     * The timed replays of a run, by id.
+     */
     using Rows = std::map<long long, JsonNode>;
 
     const JsonNode& Of(
@@ -90,7 +96,9 @@ table{border-collapse:collapse;font-size:12px;width:100%}td,th{padding:3px 6px;b
       return value != nullptr ? *value : kNone;
     }
 
-    /** Whether it was measured, and so is written with a point; a count is not. */
+    /**
+     * Whether it was measured, and so is written with a point; a count is not.
+     */
     bool IsMeasured(
       const JsonNode& value
     )
@@ -173,7 +181,9 @@ table{border-collapse:collapse;font-size:12px;width:100%}td,th{padding:3px 6px;b
       return rows;
     }
 
-    /** Null when there is no value. */
+    /**
+     * Null when there is no value.
+     */
     JsonNode MedianOf(
       std::vector<JsonNode> values
     )
@@ -237,7 +247,9 @@ table{border-collapse:collapse;font-size:12px;width:100%}td,th{padding:3px 6px;b
 
     // ---- perf.md ----
 
-    /** A measure of the replays that both runs timed, and by how much it changed: the median of each one's change. */
+    /**
+     * A measure of the replays that both runs timed, and by how much it changed: the median of each one's change.
+     */
     std::string Compared(
       const Rows& rows,
       const Rows& base,
@@ -331,7 +343,9 @@ table{border-collapse:collapse;font-size:12px;width:100%}td,th{padding:3px 6px;b
       Chart{"Peak resident memory", "MB", "peak_rss_mb", false},
     };
 
-    /** A dot for each replay, sorted by its value; the other run's value as a ring. */
+    /**
+     * A dot for each replay, sorted by its value; the other run's value as a ring.
+     */
     std::string Drawn(
       const Chart& chart,
       const Rows& rows,

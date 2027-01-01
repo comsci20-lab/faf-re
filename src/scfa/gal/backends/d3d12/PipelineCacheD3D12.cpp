@@ -9,8 +9,11 @@
 #include <cwchar>
 #include <iterator>
 #include <mutex>
+#include <optional>
 #include <thread>
+#include <utility>
 
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/PipelineDiskCache.h"
 #include "scfa/gal/backends/common/SnapshotFile.h"
@@ -21,7 +24,9 @@ namespace scfa::gal::d3d12
   {
     constexpr const char* kFileName = "pipelines-d3d12.bin";
 
-    // Written on detached threads, and the last time on the thread that closes the cache.
+    /**
+     * Written on detached threads, and the last time on the thread that closes the cache.
+     */
     backend::SnapshotFile gFile;
 
     [[nodiscard]] bool StartupFlagDisables()
@@ -30,7 +35,10 @@ namespace scfa::gal::d3d12
       return commandLine != nullptr && std::wcsstr(commandLine, L"/nopipelinecache") != nullptr;
     }
 
-    [[nodiscard]] std::vector<std::uint8_t> ReadFileBytes(
+    /**
+     * @return The file, empty where there is none to use; nothing when it was refused memory (issue #1415).
+     */
+    [[nodiscard]] std::optional<std::vector<std::uint8_t>> ReadFileBytes(
       const std::string& path
     )
     {
@@ -44,7 +52,10 @@ namespace scfa::gal::d3d12
       }
       LARGE_INTEGER size{};
       if (::GetFileSizeEx(file, &size) && size.QuadPart > 0 && size.QuadPart < (512LL << 20)) {
-        bytes.resize(static_cast<std::size_t>(size.QuadPart));
+        if (!scfa::ResizeRefusable(scfa::RefusableRequest::CacheFile, bytes, static_cast<std::size_t>(size.QuadPart))) {
+          ::CloseHandle(file);
+          return std::nullopt;
+        }
         DWORD read = 0U;
         if (!::ReadFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &read, nullptr) || read != bytes.size()) {
           bytes.clear();
@@ -113,7 +124,12 @@ namespace scfa::gal::d3d12
 
     mPath = directory + kFileName;
     RemoveStaleTemporaries(mPath);
-    mBlob = ReadFileBytes(mPath);
+    if (std::optional<std::vector<std::uint8_t>> bytes = ReadFileBytes(mPath); bytes.has_value()) {
+      mBlob = std::move(*bytes);
+    } else {
+      scfa::Warnf("D3D12: no memory to read pipeline cache %s; this session leaves it as it is", mPath.c_str());
+      mPath.clear(); // Save writes nothing
+    }
     HRESULT result = E_FAIL;
     if (!mBlob.empty()) {
       result = device1->CreatePipelineLibrary(mBlob.data(), mBlob.size(), IID_PPV_ARGS(&mLibrary));
@@ -126,6 +142,9 @@ namespace scfa::gal::d3d12
           static_cast<unsigned long>(result)
         );
         mBlob.clear();
+        if (result == E_OUTOFMEMORY) {
+          mPath.clear(); // the file is good: Save writes nothing over it (issue #1415)
+        }
       }
     }
     if (mLibrary == nullptr) {
@@ -136,7 +155,9 @@ namespace scfa::gal::d3d12
         return;
       }
     }
-    scfa::Logf("D3D12: pipeline cache %s (%zu KB)", mPath.c_str(), mBlob.size() / 1024U);
+    if (!mPath.empty()) {
+      scfa::Logf("D3D12: pipeline cache %s (%zu KB)", mPath.c_str(), mBlob.size() / 1024U);
+    }
   }
 
   void PipelineCache::Close() noexcept
@@ -148,6 +169,7 @@ namespace scfa::gal::d3d12
     const std::lock_guard<std::mutex> lock(mMutex);
     if (mLibrary != nullptr) {
       try {
+        const scfa::MayBeRefused without(scfa::RefusableRequest::CacheFile);
         TakeFailedSave();
         if (mUnsaved != 0U) {
           mUnsaved = 0U;
@@ -233,6 +255,7 @@ namespace scfa::gal::d3d12
     lock.unlock(); // a Load or Store never waits for a save
     // The library's serialization took 17 ms of a frame: it runs on a thread of its own, and Close waits for it.
     try {
+      const scfa::MayBeRefused without(scfa::RefusableRequest::CacheFile);
       std::thread([this] {
         Save();
         mSaving = false;
@@ -259,6 +282,7 @@ namespace scfa::gal::d3d12
   void PipelineCache::Save() noexcept
   {
     try {
+      const scfa::MayBeRefused without(scfa::RefusableRequest::CacheFile);
       // The library is free-threaded: a worker can store a pipeline between the size and the copy, and Serialize
       // then refuses the smaller buffer. Measure again.
       for (int attempt = 0; attempt < 3; ++attempt) {

@@ -10,7 +10,7 @@
 table ScfaBenchmark_Measure( boolean on )
 ```
 
-*Interface · since next release · [source](../../../src/moho/render/Benchmark.cpp)*
+*Interface · since 2026.12.007 · [source](../../../src/moho/render/Benchmark.cpp)*
 
 True begins to count frames; false ends that and returns { frames, seconds, fps, lowFps (what 99 % of the frames reach), longestMs, cardWait (the share of the time spent waiting for the graphics card, below 0 when not measured), worldShare, limit = 'card', 'processor', 'display' or 'unknown', hidden (the window was minimized or the game held meanwhile, so the numbers say nothing), renderer, card }, or nothing when no frames were being counted.
 
@@ -28,7 +28,7 @@ True begins to count frames; false ends that and returns { frames, seconds, fps,
 bool ScfaBenchmark_Start()
 ```
 
-*Interface · since next release · [source](../../../src/moho/render/Benchmark.cpp)*
+*Interface · since 2026.12.007 · [source](../../../src/moho/render/Benchmark.cpp)*
 
 A benchmark begins: until ScfaBenchmark_Stop or the game's end there is no frame rate limit and no vertical sync, and the render resolution doesn't follow the frame rate. False without a renderer.
 
@@ -42,6 +42,6 @@ A benchmark begins: until ScfaBenchmark_Stop or the game's end there is no frame
 ScfaBenchmark_Stop()
 ```
 
-*Interface · since next release · [source](../../../src/moho/render/Benchmark.cpp)*
+*Interface · since 2026.12.007 · [source](../../../src/moho/render/Benchmark.cpp)*
 
 The benchmark ends: the player's frame rate limit and vertical sync are back.

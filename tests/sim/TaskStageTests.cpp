@@ -58,7 +58,9 @@ namespace
     int calls = 0;
   };
 
-  // Its step makes the task below it drop everything above, itself included, as a killed builder's command does.
+  /**
+   * Its step makes the task below it drop everything above, itself included, as a killed builder's command does.
+   */
   class SelfInterruptingTask final : public moho::CTask
   {
   public:
@@ -85,7 +87,9 @@ namespace
   };
 
 #if SCFA_ARCH_64BIT
-  /// Notes each run in a shared list, asks to sleep when told to, and can wake another task while it runs.
+  /**
+   * Notes each run in a shared list, asks to sleep when told to, and can wake another task while it runs.
+   */
   class SleepyTask final : public moho::CTask
   {
   public:
@@ -118,7 +122,9 @@ namespace
     SleepyTask* wakes = nullptr;
   };
 
-  /// Notes each run, then waits as many frames as told, and can end another thread of its stage while it runs.
+  /**
+   * Notes each run, then waits as many frames as told, and can end another thread of its stage while it runs.
+   */
   class WaitingTask final : public moho::CTask
   {
   public:
@@ -152,7 +158,9 @@ namespace
     WaitingTask* ends = nullptr;
   };
 
-  /// Walks a stage of its own, as a unit's attacker does.
+  /**
+   * Walks a stage of its own, as a unit's attacker does.
+   */
   class OwnStageTask final : public moho::CTask
   {
   public:
@@ -182,7 +190,9 @@ namespace
     std::array<char, 64u * 13u> lines{};
   };
 
-  /// The runs of many small stages inside one walk, with waits of all lengths and threads that end others.
+  /**
+   * The runs of many small stages inside one walk, with waits of all lengths and threads that end others.
+   */
   std::string RunsOfSmallStages()
   {
     moho::CTaskStage stage;
@@ -194,7 +204,9 @@ namespace
       owners.back()->many = i % 3 == 0;
       for (int k = 0; k < 3; ++k) {
         const char name = static_cast<char>('!' + i * 3 + k);
-        tasks.push_back(new WaitingTask(owners.back()->own, runs, name, k == 0 ? 1 : 1 + (i * 7 + k * 5) % 23));
+        // In every fourth stage all tasks wait, so some of its walks visit nobody.
+        const int wait = k == 0 && i % 4 != 0 ? 1 : 2 + (i * 7 + k * 5) % 23;
+        tasks.push_back(new WaitingTask(owners.back()->own, runs, name, wait));
       }
     }
     for (int walk = 0; walk < 60; ++walk) {
@@ -306,8 +318,10 @@ TEST(
 #endif
 
 #if SCFA_ARCH_64BIT
-// What sim_TaskSleep's users (land navigators, steering) rely on: an idle task is left out until it is woken, and then
-// runs where it would have run had it never left.
+/**
+ * What sim_TaskSleep's users (land navigators, steering) rely on: an idle task is left out until it is woken, and then
+ * runs where it would have run had it never left.
+ */
 TEST(
   TaskStage,
   SleepingTaskRunsAgainAtItsPlaceAfterAWake
@@ -350,8 +364,10 @@ TEST(
 #endif
 
 #if SCFA_ARCH_64BIT
-// Each unit's weapon tasks are walked in a small stage of their own inside the units' walk. Loading ahead across those
-// stages, and leaving waiting tasks out, must not change who runs when.
+/**
+ * Each unit's weapon tasks are walked in a small stage of their own inside the units' walk. Loading ahead across those
+ * stages, and leaving waiting tasks out, must not change who runs when.
+ */
 TEST(
   TaskStage,
   SmallStagesInsideAWalkRunTheSameWithAndWithoutTheirSwitches
@@ -361,23 +377,72 @@ TEST(
   std::string plain;
   for (const bool ahead : {false, true}) {
     for (const bool timed : {false, true}) {
-      moho::task_WalkAheadNested = ahead;
-      moho::sim_SubsetTimedWaits = timed;
-      const std::string runs = RunsOfSmallStages();
-      if (plain.empty()) {
-        plain = runs;
-        EXPECT_GT(plain.size(), 1000u);
+      for (const bool quiet : {false, true}) {
+        moho::task_WalkAheadNested = ahead;
+        moho::sim_SubsetTimedWaits = timed;
+        moho::task_QuietStages = quiet;
+        const std::string runs = RunsOfSmallStages();
+        if (plain.empty()) {
+          plain = runs;
+          EXPECT_GT(plain.size(), 1000u);
+        }
+        EXPECT_EQ(runs, plain) << "task_WalkAheadNested " << ahead << ", sim_SubsetTimedWaits " << timed
+                               << ", task_QuietStages " << quiet;
       }
-      EXPECT_EQ(runs, plain) << "task_WalkAheadNested " << ahead << ", sim_SubsetTimedWaits " << timed;
     }
   }
   moho::task_WalkAheadNested = true;
+  moho::task_QuietStages = true;
   moho::sim_SubsetTimedWaits = waits;
 }
 #endif
 
 #if SCFA_ARCH_64BIT
-// What a walk loads ahead must be what the next walk reads eight threads later, across the small stages too.
+/**
+ * A stage counts as quiet only while a walk of it would visit nobody: not with a thread in its list, one that was woken
+ * or one whose wait ends in that walk. The walks it leaves out still count as walks.
+ */
+TEST(
+  TaskStage,
+  AStageIsQuietOnlyWhenItsNextWalkVisitsNobody
+)
+{
+  moho::CTaskStage stage;
+  std::string runs;
+  EXPECT_TRUE(stage.NextWalkIsQuiet());
+  auto* const waiting = new WaitingTask(stage, runs, 'w', 4);
+  EXPECT_FALSE(stage.NextWalkIsQuiet());
+  stage.UserFrame(); // it runs, and waits three frames
+  std::string quiet;
+  for (int walk = 0; walk < 8; ++walk) {
+    quiet += stage.NextWalkIsQuiet() ? 'q' : '-';
+    stage.UserFrame();
+  }
+  EXPECT_EQ(quiet, "qq-qq-qq");
+  EXPECT_EQ(runs, "www");
+
+  waiting->mOwnerThread->SetPendingFrames(1); // a write to its wait brings it back
+  EXPECT_FALSE(stage.NextWalkIsQuiet());
+  stage.UserFrame();
+  EXPECT_EQ(runs, "wwww");
+  stage.UserFrame(); // looks once more for the end of the wait that was written over
+  EXPECT_TRUE(stage.NextWalkIsQuiet());
+  stage.Teardown();
+
+  SleepyTask sleeper(stage, runs, 's');
+  sleeper.idle = true;
+  stage.UserFrame();
+  EXPECT_TRUE(stage.NextWalkIsQuiet());
+  moho::TaskSleepWake(sleeper.mOwnerThread);
+  EXPECT_FALSE(stage.NextWalkIsQuiet());
+  stage.Teardown();
+}
+#endif
+
+#if SCFA_ARCH_64BIT
+/**
+ * What a walk loads ahead must be what the next walk reads eight threads later, across the small stages too.
+ */
 TEST(
   TaskStage,
   NotesOfALastWalkNameTheThreadEightPlacesLater

@@ -9,9 +9,6 @@ inputs:
   downloads:
     description: Whether to restore the downloads that Replay check keeps in the cache
     default: "true"
-  packages:
-    description: More packages of Python, as in .github/actions/python
-    default: ""
   own-folder:
     description: Puts LLVM into a folder of its release, or with "false" where its installer does by itself
     default: "true"
@@ -40,8 +37,6 @@ runs:
         key: windows-downloads-${{ steps.tools.outputs.windows-llvm }}-${{ hashFiles('cmake/settings/tools.cmake') }}
         restore-keys: windows-downloads-${{ steps.tools.outputs.windows-llvm }}-
     - uses: $/.github/actions/python
-      with:
-        packages: ${{ inputs.packages }}
     - shell: pwsh
       env:
         LLVM_VERSION: ${{ steps.tools.outputs.windows-llvm }}

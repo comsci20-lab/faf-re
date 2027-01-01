@@ -17,8 +17,10 @@ namespace platform::window
   {
     std::optional<std::string> privateText;
 
-    // SDL can return an allocated empty string on refusal. Its list of formats can
-    // disprove emptiness but cannot certify that all native formats could be restored.
+    /**
+     * SDL can return an allocated empty string on refusal. Its list of formats can
+     * disprove emptiness but cannot certify that all native formats could be restored.
+     */
     [[nodiscard]] bool AmbiguousEmptyRead()
     {
       if (*SDL_GetError() != '\0' || SDL_HasClipboardText()) {

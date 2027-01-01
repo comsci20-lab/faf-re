@@ -58,7 +58,9 @@ namespace
     tCalls[tCount++] = HookCall{op, size, ptr};
   }
 
-  /** Arms the hook for one scope and removes it afterwards, so other tests run without it. */
+  /**
+   * Arms the hook for one scope and removes it afterwards, so other tests run without it.
+   */
   struct ArmedHook
   {
     ArmedHook()
@@ -94,7 +96,9 @@ namespace
     throw std::runtime_error(message);
   }
 
-  /** Reads the byte at <offset>, which the optimizer cannot leave out. */
+  /**
+   * Reads the byte at <offset>, which the optimizer cannot leave out.
+   */
   char ReadAt(
     const char* const block,
     const std::size_t offset
@@ -103,7 +107,9 @@ namespace
     return *const_cast<const volatile char*>(block + offset);
   }
 
-  /** Whether AddressSanitizer looks at each read and write of this program. */
+  /**
+   * Whether AddressSanitizer looks at each read and write of this program.
+   */
 #if defined(__SANITIZE_ADDRESS__)
   constexpr bool kWatched = true;
 #elifdef __has_feature
@@ -120,7 +126,9 @@ namespace
   std::atomic<int> gExitRounds{0};
   std::atomic<int> gSpoiledBlocks{0};
 
-  /** Takes blocks, marks each as its own and gives them back; counts those another thread wrote to meanwhile. */
+  /**
+   * Takes blocks, marks each as its own and gives them back; counts those another thread wrote to meanwhile.
+   */
   void TakeAndGiveBlocks(
     const int rounds,
     const unsigned mark
@@ -142,7 +150,9 @@ namespace
     }
   }
 
-  /** Runs after the engine's own callback (.CRT$XLB), so the ending thread has given its cache of blocks back. */
+  /**
+   * Runs after the engine's own callback (.CRT$XLB), so the ending thread has given its cache of blocks back.
+   */
   void __stdcall AtThreadExit(
     void*,
     const DWORD reason,
@@ -163,8 +173,10 @@ extern "C" const PIMAGE_TLS_CALLBACK gHeapTestThreadExit = &AtThreadExit;
 #pragma const_seg()
 #endif
 
-// The builds with AddressSanitizer are worth something only while they see the engine's own blocks. On Windows they do
-// so by the row engine-blocks of cmake/settings/diagnose.cmake (https://github.com/Draiget/scfa-re/issues/903).
+/**
+ * The builds with AddressSanitizer are worth something only while they see the engine's own blocks. On Windows they do
+ * so by the row engine-blocks of cmake/settings/diagnose.cmake (https://github.com/Draiget/scfa-re/issues/903).
+ */
 TEST(
   Heap,
   AFaultInAnEngineBlockIsSeen
@@ -186,9 +198,11 @@ TEST(
   }
 }
 
-// Units take blocks that begin at a cache line (sim_UnitLineAlign, src/moho/unit/core/Unit.h). They come from C++'s
-// library and not from the engine. Bytes that only fill up to the line are no fault to AddressSanitizer everywhere, so
-// this reads after the delete.
+/**
+ * Units take blocks that begin at a cache line (sim_UnitLineAlign, src/moho/unit/core/Unit.h). They come from C++'s
+ * library and not from the engine. Bytes that only fill up to the line are no fault to AddressSanitizer everywhere, so
+ * this reads after the delete.
+ */
 TEST(
   Heap,
   AFaultInAnAlignedBlockIsSeen
@@ -205,8 +219,10 @@ TEST(
   EXPECT_DEATH(static_cast<void>(ReadAt(block, 512)), "heap-use-after-free");
 }
 
-// Allocations report (0, requested size, block); frees report (1, size, block), where the size is the block's on
-// x86 and 0 on x64 (the x64 free path has no size to hand over).
+/**
+ * Allocations report (0, requested size, block); frees report (1, size, block), where the size is the block's on
+ * x86 and 0 on x64 (the x64 free path has no size to hand over).
+ */
 TEST(
   Heap,
   MemHookSeesAllocationsAndFrees
@@ -273,9 +289,11 @@ TEST(
 }
 
 #if SCFA_PLATFORM_WINDOWS
-// The system refuses the commit for real (a job object's limit). Nothing between the limit and its lift may allocate
-// for the test itself, so the blocks stand in fixed arrays and the assertions come afterwards
-// (https://github.com/Draiget/scfa-re/issues/1308).
+/**
+ * The system refuses the commit for real (a job object's limit). Nothing between the limit and its lift may allocate
+ * for the test itself, so the blocks stand in fixed arrays and the assertions come afterwards
+ * (https://github.com/Draiget/scfa-re/issues/1308).
+ */
 TEST(
   Heap,
   RefusedMemoryIsNullAndTheHeapStaysUsable
@@ -349,8 +367,10 @@ TEST(
 #endif // SCFA_PLATFORM_WINDOWS
 
 #if SCFA_PLATFORM_WINDOWS && !SCFA_ARCH_64BIT
-// A thread without a cache of blocks (it ends, or the cache was refused) takes each block from the lists all threads
-// share.
+/**
+ * A thread without a cache of blocks (it ends, or the cache was refused) takes each block from the lists all threads
+ * share.
+ */
 TEST(
   Heap,
   AThreadWithoutACacheSharesTheListsSafely
@@ -375,8 +395,10 @@ TEST(
 #endif
 
 #if SCFA_ARCH_64BIT
-// Freed blocks wait on their thread's own lists, which go to the other threads when it ends. A thread that only frees
-// gives them back too: fewer here than it would hand over while it runs.
+/**
+ * Freed blocks wait on their thread's own lists, which go to the other threads when it ends. A thread that only frees
+ * gives them back too: fewer here than it would hand over while it runs.
+ */
 TEST(
   Heap,
   AThreadThatOnlyFreesGivesItsBlocksToTheOthers
@@ -436,7 +458,9 @@ TEST(
   EXPECT_EQ(lua::ArenaReadUsage().classFreeBlocks[sizeClass], before.classFreeBlocks[sizeClass] + given.size());
 }
 
-// The same when it frees them all at once, as the collector's threads gather them.
+/**
+ * The same when it frees them all at once, as the collector's threads gather them.
+ */
 TEST(
   Heap,
   AThreadThatOnlyFreesGatheredLuaBlocksGivesThemToTheOthers

@@ -34,7 +34,9 @@ namespace moho
 
   struct SMsdfGlyphGeometry
   {
-    // The strips share the same horizontal span and texture coordinates.
+    /**
+     * The strips share the same horizontal span and texture coordinates.
+     */
     float mLeft = 0.0f;
     float mRight = 0.0f;
     float mU0 = 0.0f;
@@ -43,14 +45,18 @@ namespace moho
     std::size_t mCount = 0;
     bool mHasInk = false;
 
-    // The legacy glyph counter includes ink culled by the clip.
+    /**
+     * The legacy glyph counter includes ink culled by the clip.
+     */
     [[nodiscard]] std::uint32_t GlyphCount() const
     {
       return mHasInk ? 1u : 0u;
     }
   };
 
-  // Place the bound font's geometry, then cut it against the run's clip.
+  /**
+   * Place the bound font's geometry, then cut it against the run's clip.
+   */
   class MsdfGlyphRunGeometry
   {
   public:

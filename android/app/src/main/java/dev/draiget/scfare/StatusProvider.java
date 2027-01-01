@@ -17,7 +17,9 @@ import android.util.Base64;
 import java.io.File;
 import java.io.IOException;
 
-/** Read-only game data and one-use replay tokens for the signed Android client. */
+/**
+ * Read-only game data and one-use replay tokens for the signed Android client.
+ */
 public final class StatusProvider extends ContentProvider {
     static final ReplayRequest.Token TOKEN = new ReplayRequest.Token();
     // SHA-256 of the signer of FAForever.Client_1.1.0_android_arm64.apk, encoded as Base64.

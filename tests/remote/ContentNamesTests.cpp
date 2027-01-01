@@ -163,8 +163,10 @@ TEST(
   }
 }
 
-// A tree that stands gets no updates while the others around it change; one that moved gets one more the beat after, so
-// the screen doesn't go on sliding it, and then none. The caller's frame gives its storage back each time.
+/**
+ * A tree that stands gets no updates while the others around it change; one that moved gets one more the beat after, so
+ * the screen doesn't go on sliding it, and then none. The caller's frame gives its storage back each time.
+ */
 TEST(
   ContentNames,
   OnlyWhatMovedOrStoppedIsUpdated

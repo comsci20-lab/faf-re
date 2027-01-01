@@ -15,17 +15,25 @@
 
 namespace scfa::replays
 {
-  /** One recording that the runner at home plays, in headless or in the game itself. */
+  /**
+   * One recording that the runner at home plays, in headless or in the game itself.
+   */
   class HomeGame
   {
   public:
-    /** What it is called on its command line. */
+    /**
+     * What it is called on its command line.
+     */
     [[nodiscard]] static std::string TitleOf(long long id);
 
-    /** Starts it. */
+    /**
+     * Starts it.
+     */
     HomeGame(const Home& home, HomeConfig config, Pooled recording, Build build);
 
-    /** Looks how far it is. Returns the verdict once there is one; the program may still run then. */
+    /**
+     * Looks how far it is. Returns the verdict once there is one; the program may still run then.
+     */
     [[nodiscard]] std::optional<std::string> Look();
     void Suspend(bool suspended);
     void Stop();
@@ -42,27 +50,39 @@ namespace scfa::replays
     {
       return suspended_;
     }
-    /** Whether the game was loaded. */
+    /**
+     * Whether the game was loaded.
+     */
     [[nodiscard]] bool Loaded() const
     {
       return course_.beat >= 0;
     }
-    /** How long it has run, without the time that it was suspended. */
+    /**
+     * How long it has run, without the time that it was suspended.
+     */
     [[nodiscard]] double Seconds() const
     {
       return seconds_;
     }
-    /** All that it said of itself, on one line. */
+    /**
+     * All that it said of itself, on one line.
+     */
     [[nodiscard]] std::string Notes() const;
-    /** What it wrote: the engine's log, and what headless said. */
+    /**
+     * What it wrote: the engine's log, and what headless said.
+     */
     [[nodiscard]] std::vector<fs::path> Logs() const
     {
       return {log_, said_};
     }
-    /** What the runner writes down of it. */
+    /**
+     * What the runner writes down of it.
+     */
     [[nodiscard]] Ran Result(const std::string& verdict) const;
     [[nodiscard]] JsonNode More() const;
-    /** How it is, for the console. */
+    /**
+     * How it is, for the console.
+     */
     [[nodiscard]] JsonNode State() const;
 
   private:
@@ -87,6 +107,7 @@ namespace scfa::replays
     Watch::time_point looked_ = Watch::now();
     double gameSeconds_ = 0;
     bool suspended_ = false;
+    GameProfile profile_; ///< goes after the program that uses it
     std::unique_ptr<Program> program_;
   };
 

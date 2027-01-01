@@ -183,7 +183,9 @@ namespace
       }
     }
   }
-  /** Everything a free changes: the calling thread's lists, the shared ones, the free runs, and the blocks. */
+  /**
+   * Everything a free changes: the calling thread's lists, the shared ones, the free runs, and the blocks.
+   */
   struct ArenaState
   {
     ThreadLists mine;
@@ -216,7 +218,9 @@ namespace
     }
   };
 
-  /** The order in which the free blocks would be handed out, with a 0 behind each batch, and the free runs. */
+  /**
+   * The order in which the free blocks would be handed out, with a 0 behind each batch, and the free runs.
+   */
   std::vector<std::uintptr_t> FreeOrder()
   {
     std::vector<std::uintptr_t> order;
@@ -245,7 +249,9 @@ namespace
     return order;
   }
 
-  // The same blocks freed one by one and gathered by several threads: every free list in the same order.
+  /**
+   * The same blocks freed one by one and gathered by several threads: every free list in the same order.
+   */
   TEST_F(
     LuaArenaReuse,
     GatheredFreesKeepTheOrder
@@ -362,8 +368,10 @@ void operator delete(
   std::free(block);
 }
 
-// Keep the replacement allocation family paired, including GoogleTest's
-// nothrow temporary-buffer path (for example std::stable_sort).
+/**
+ * Keep the replacement allocation family paired, including GoogleTest's
+ * nothrow temporary-buffer path (for example std::stable_sort).
+ */
 void* operator new[](
   std::size_t bytes
 )

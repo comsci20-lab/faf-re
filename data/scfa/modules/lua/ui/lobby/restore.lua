@@ -286,8 +286,9 @@ local function SeatProblem(L, message)
     for key, value in saved do
         local now = gameInfo.GameOptions[key]
         -- Who simulates is no part of the saved game (lobby.lua keeps the mode off in this lobby), nor is how far behind
-        -- it spectators watch.
-        if key == 'ScfaCarriedPlayers' or key == 'ScfaSpectatorDelay' then
+        -- it spectators watch, nor how long it waits for a player who dropped out.
+        if key == 'ScfaCarriedPlayers' or key == 'ScfaOwnPrograms' or key == 'ScfaSpectatorDelay'
+            or key == 'ScfaRejoinWait' then
             now = nil
         end
         if now ~= nil and type(value) ~= 'table' and type(now) ~= 'table' and tostring(now) ~= tostring(value) then

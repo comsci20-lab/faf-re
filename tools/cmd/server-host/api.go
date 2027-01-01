@@ -240,6 +240,13 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.lobbyLog(w, r, id, false)
 		case sub == "log/stream" && r.Method == http.MethodGet:
 			a.lobbyLog(w, r, id, true)
+		case sub == "launch" && r.Method == http.MethodGet:
+			text, err := a.m.launchOf(id)
+			if err != nil {
+				fail(w, http.StatusNotFound, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "launch": text})
 		default:
 			a.proxy(w, r, id, "/"+sub)
 		}
@@ -342,13 +349,14 @@ func (a *api) public(w http.ResponseWriter, r *http.Request, rest string) {
 		a.serveSettings(w, r)
 	case rest == "requests" && r.Method == http.MethodPost:
 		var body RequestBody
-		dec := json.NewDecoder(io.LimitReader(r.Body, 64<<10))
+		dec := json.NewDecoder(io.LimitReader(r.Body, 2*maxLaunch)) // a launch's text grows in JSON
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&body); err != nil {
 			fail(w, http.StatusBadRequest, fmt.Errorf("body: %w", err))
 			return
 		}
 		ip := clientIP(r)
+		body.service = a.authorized(r) && (body.LobbyOnly || body.Launch != "")
 		v, status, err := a.m.submitRequest(body, ip)
 		if err != nil {
 			log.Printf("request from %s (%s) refused (%d): %v", strings.TrimSpace(body.Player), ip, status, err)

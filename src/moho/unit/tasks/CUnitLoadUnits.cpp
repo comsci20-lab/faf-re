@@ -114,7 +114,9 @@ namespace
     (void)unit->RunScript(scriptName);
   }
 
-  /** `CUnitLoadUnits::DoTask`. */
+  /**
+   * `CUnitLoadUnits::DoTask`.
+   */
   [[nodiscard]] bool IsEligiblePickupCandidate(
     const moho::Unit* const unit
   ) noexcept

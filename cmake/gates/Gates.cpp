@@ -12,6 +12,7 @@
  * Of a pull request. cmake/gates/Check.cmake builds and starts it, for the workflows and for `scfa check`:
  *
  *   scfa_gates platform-macros  root=<checkout> [file=<path> | base=<commit> head=<commit>]   PlatformMacros.h
+ *   scfa_gates nothrow-new      root=<checkout> [file=<path> | base=<commit> head=<commit>]   NothrowNew.h
  *   scfa_gates shared-fields    root=<checkout> [file=<path> | base=<commit> head=<commit>]   SharedFields.h
  *   scfa_gates license-line     root=<checkout> [file=<path>]                                 LicenseLine.h
  *   scfa_gates faf-game root=<checkout> branches=<list>                               FafGameVersion.h
@@ -21,6 +22,7 @@
 #include "FafGameVersion.h"
 #include "LicenseLine.h"
 #include "MathCalls.h"
+#include "NothrowNew.h"
 #include "PlatformMacros.h"
 #include "SharedFields.h"
 #include "SourceLines.h"
@@ -59,8 +61,10 @@ namespace
   using scfa::gates::Failure;
   using scfa::gates::Words;
 
-  /// Windows refuses to open, move or delete a file while a virus scanner reads it, which it does for a moment after
-  /// each new one: takes `step` again for up to 2 seconds, until it says that it was not refused.
+  /**
+   * Windows refuses to open, move or delete a file while a virus scanner reads it, which it does for a moment after
+   * each new one: takes `step` again for up to 2 seconds, until it says that it was not refused.
+   */
   template <typename Step>
   void WhenFree(
     const Step& step
@@ -271,7 +275,9 @@ namespace
     }
   };
 
-  /** The words <name>=<value> of the command. */
+  /**
+   * The words <name>=<value> of the command.
+   */
   class Options
   {
   public:
@@ -313,7 +319,9 @@ namespace
     std::map<std::string, std::string> values_;
   };
 
-  /** GitHub shows a line that begins so beside the place that it names. */
+  /**
+   * GitHub shows a line that begins so beside the place that it names.
+   */
   bool OnGitHub()
   {
     const char* const actions = std::getenv("GITHUB_ACTIONS");
@@ -337,7 +345,8 @@ namespace
     return finds.empty();
   }
 
-  /** The checks of a pull request, which read the sources: whether nothing is refused, or nothing when <check> is none.
+  /**
+   * The checks of a pull request, which read the sources: whether nothing is refused, or nothing when <check> is none.
    */
   std::optional<bool> PassesInSources(
     scfa::gates::System& system,
@@ -346,19 +355,25 @@ namespace
   )
   {
     namespace gates = scfa::gates;
-    if (check == "platform-macros" || check == "shared-fields") {
+    struct LineCheck
+    {
+      std::string_view name;
+      const gates::source::LineRule& rule;
+      const char* help;
+    };
+    const LineCheck lineChecks[] = {
+      {"platform-macros", gates::platform_macros::Rule(), "src/platform/PlatformDefines.h lists the macros"},
+      {"nothrow-new", gates::nothrow_new::Rule(), "cmake/gates/NothrowNew.h says what to write instead"},
+      {"shared-fields", gates::shared_fields::Rule(), "cmake/gates/SharedFields.h says why"},
+    };
+    if (const auto found = std::ranges::find(lineChecks, check, &LineCheck::name); found != std::end(lineChecks)) {
       const gates::source::Question question{
         .root = options.Get("root"),
         .file = options.GetOr("file", ""),
         .base = options.GetOr("base", ""),
         .head = options.GetOr("head", ""),
       };
-      const bool macros = check == "platform-macros";
-      return NothingFound(
-        gates::source::Check(system, macros ? gates::platform_macros::Rule() : gates::shared_fields::Rule(), question),
-        check,
-        macros ? "src/platform/PlatformDefines.h lists the macros" : "cmake/gates/SharedFields.h says why"
-      );
+      return NothingFound(gates::source::Check(system, found->rule, question), check, found->help);
     }
     if (check == "license-line") {
       return NothingFound(
@@ -381,7 +396,9 @@ namespace
     return std::nullopt;
   }
 
-  /** Looks, prints, and says whether nothing is refused. */
+  /**
+   * Looks, prints, and says whether nothing is refused.
+   */
   bool Passes(
     scfa::gates::System& system,
     const std::string& check,

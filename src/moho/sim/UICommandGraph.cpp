@@ -9,12 +9,16 @@
 #include <unordered_map>
 #include <unordered_set>
 
-// Defined at file scope (global namespace, external linkage) in CrtRuntimeExportedHelpers.cpp - shared by every legacy
-// VC8 "<container> too long" throw lane.
+/**
+ * Defined at file scope (global namespace, external linkage) in CrtRuntimeExportedHelpers.cpp - shared by every legacy
+ * VC8 "<container> too long" throw lane.
+ */
 [[noreturn]] void EngineThrowContainerTooLong(const char* message);
 
-// Forward declaration: this symbol is referenced by the linker at global scope (not inside namespace moho), so its
-// definition stays at global scope near the end of this file.
+/**
+ * Forward declaration: this symbol is referenced by the linker at global scope (not inside namespace moho), so its
+ * definition stays at global scope near the end of this file.
+ */
 moho::CommandModeData* func_GetRightMouseButtonAction(
   moho::CommandModeData* out,
   moho::MouseInfo* mouseInfo,
@@ -24,15 +28,19 @@ moho::CommandModeData* func_GetRightMouseButtonAction(
 namespace moho
 {
 
-  // Command-waypoint drawing parameters; see the declarations in CWldSession.h
-  // for the per-symbol addresses. All seven are zero at image load and stay so
-  // until `UICommandGraph::LoadWaypointParams` imports them.
+  /**
+   * Command-waypoint drawing parameters; see the declarations in CWldSession.h
+   * for the per-symbol addresses. All seven are zero at image load and stay so
+   * until `UICommandGraph::LoadWaypointParams` imports them.
+   */
   std::int32_t ui_CurveSegments = 20;
   bool ui_DrawPathPreview = false;
   bool ui_PathPreview = false;
 
-  // Initial values from the shipped .data; commandwaypoint.lua may override the
-  // waypoint/path ones (UICommandGraph::LoadPathParams), missing keys keep these.
+  /**
+   * Initial values from the shipped .data; commandwaypoint.lua may override the
+   * waypoint/path ones (UICommandGraph::LoadPathParams), missing keys keep these.
+   */
   float ui_CurveSmoothness = 50.0f;
   float ui_PathSmoothness = 2.0f;
   float ui_MaxTextLOD = 80.0f;
@@ -48,8 +56,10 @@ namespace moho
   float ui_MaxWaypointSize = 100.0f;
   float ui_WaypointLineScale = 1.0f;
 
-  // Added in our engine implementation: the lines are see-through for flat, dark ground; the modern lighting's bright
-  // and detailed ground washed them out.
+  /**
+   * Added in our engine implementation: the lines are see-through for flat, dark ground; the modern lighting's bright
+   * and detailed ground washed them out.
+   */
   static int ui_OrderLineStrong = 1;
 
   namespace
@@ -275,7 +285,7 @@ namespace moho
     const auto toAddress = reinterpret_cast<std::uintptr_t>(key.second);
     const auto combined =
       static_cast<std::uint32_t>(3863u * fromAddress + 7919u * toAddress + 53849u * (fromAddress ^ toAddress));
-    return fa::hash_value(static_cast<long>(combined));
+    return fa::hash_value(static_cast<std::int32_t>(combined));
   }
 
   bool UICommandGraph::EdgeKeyHashCompare::operator()(
@@ -356,8 +366,10 @@ namespace moho
   namespace
   {
 
-    // Forward declarations: reopens the same file-scope anonymous namespace that defines these two sentinel-headed
-    // RB-tree walkers further below, so `AttachCommandGraphNodeUnique`/`AttachCommandGraphNodeHinted` below.
+    /**
+     * Forward declarations: reopens the same file-scope anonymous namespace that defines these two sentinel-headed
+     * RB-tree walkers further below, so `AttachCommandGraphNodeUnique`/`AttachCommandGraphNodeHinted` below.
+     */
     template <typename TNode>
     [[nodiscard]] bool IsSentinelNode(const TNode* node);
     template <typename TNode>
@@ -368,8 +380,10 @@ namespace moho
 
   namespace
   {
-    /// The bucket tree's key order: by the texture's control block, and what
-    /// `owner_before` compares.
+    /**
+     * The bucket tree's key order: by the texture's control block, and what
+     * `owner_before` compares.
+     */
     [[nodiscard]] bool TextureOwnerBefore(
       const std::shared_ptr<ID3DTextureSheet>& lhs,
       const std::shared_ptr<ID3DTextureSheet>& rhs
@@ -863,17 +877,6 @@ namespace moho
       CON_Executef("path_GeneratePreview %s", MAUI_KeyIsDown(MKEY_SHIFT) ? "end" : "start");
     }
   }
-
-  /**
-   * `LinkCommandGraphEdge` and `AddCommandQueueToCommandGraph` are both defined
-   * later in this file, after
-   * `LowerBoundWeakEntitySetNode`/`ResolveCommandIssueTarget`/
-   * `ResolveCommandGraphAnchorWorldPosition` and the rest of the
-   * command-issue-history helper cluster they call. `RebuildCommandQueueNodes`
-   * below still calls `AddCommandQueueToCommandGraph` by name; that resolves
-   * through the `friend` declarations on `UICommandGraph` (found via ADL on the
-   * `UICommandGraph&` argument), so textual order here does not matter.
-   */
 
   /**
    * Travel time in game ticks along one orderline: the distance between the two endpoint centroids divided by the
@@ -1751,8 +1754,10 @@ namespace moho
   namespace
   {
 
-    // Forward declarations: reopens the same file-scope anonymous namespace that defines these two sentinel-headed
-    // RB-tree walkers further below (by the selection/save-tree helpers), so `DrawCommandGraphMesh` below.
+    /**
+     * Forward declarations: reopens the same file-scope anonymous namespace that defines these two sentinel-headed
+     * RB-tree walkers further below (by the selection/save-tree helpers), so `DrawCommandGraphMesh` below.
+     */
     template <typename TNode>
     [[nodiscard]] bool IsSentinelNode(const TNode* node);
     template <typename TNode>
@@ -1761,7 +1766,9 @@ namespace moho
     [[nodiscard]] TNode* PrevTreeNode(TNode* node);
   } // namespace
 
-  /** The per-frame command-graph render pass. */
+  /**
+   * The per-frame command-graph render pass.
+   */
   void UICommandGraph::DrawCommandGraphMesh(
     const GeomCamera3& camera,
     CD3DPrimBatcher& batcher,
@@ -1853,8 +1860,10 @@ namespace moho
     return graph->ResolveCursorHighlightCommandId(camera, cursorScreenPos);
   }
 
-  // Forward declarations for functions `DrawPathPreview` below needs whose own out-of-line definitions live later in
-  // this TU (`func_ GetRightMouseButtonAction`, at global scope, is referenced by the linker at global scope so its.
+  /**
+   * Forward declarations for functions `DrawPathPreview` below needs whose own out-of-line definitions live later in
+   * this TU (`func_ GetRightMouseButtonAction`, at global scope, is referenced by the linker at global scope so its.
+   */
   moho::math::Vector3f*
   MultQuadVec(moho::math::Vector3f* dest, const moho::math::Vector3f* vec, const moho::math::Quaternionf* quat);
 
@@ -2186,7 +2195,9 @@ namespace moho
       return parent;
     }
 
-    /** Predecessor mirror of `NextTreeNode` above. */
+    /**
+     * Predecessor mirror of `NextTreeNode` above.
+     */
     template <typename TNode>
     [[nodiscard]] TNode* PrevTreeNode(
       TNode* node
@@ -2653,8 +2664,10 @@ namespace moho
 
   namespace
   {
-    // Added in our engine implementation (`ui_TransportPreOrders`): ghost meshes of pre-ordered buildings,
-    // keyed by command id.
+    /**
+     * Added in our engine implementation (`ui_TransportPreOrders`): ghost meshes of pre-ordered buildings,
+     * keyed by command id.
+     */
     std::unordered_map<std::uint64_t, std::shared_ptr<MeshInstance>> sPreOrderGhostMeshes;
 
     [[nodiscard]] std::unordered_map<std::int32_t, std::uint32_t> BuildPreOrderCommandUnitCounts()
@@ -3205,8 +3218,10 @@ namespace moho
 
   namespace
   {
-    // Added in our engine implementation (`ui_TransportPreOrders`): the pre-order-only graph, built
-    // on first use for the session that draws it and dropped once no pre-order is left.
+    /**
+     * Added in our engine implementation (`ui_TransportPreOrders`): the pre-order-only graph, built
+     * on first use for the session that draws it and dropped once no pre-order is left.
+     */
     std::shared_ptr<UICommandGraph> sPreOrderGraph;
     CWldSession* sPreOrderGraphSession = nullptr;
   } // namespace

@@ -204,8 +204,10 @@ namespace
     EXPECT_TRUE(Bool("return stops == 1 and launched"));
   }
 
-  // FAF's lobby presses Launch again by itself with more to say: once a random map is chosen, that it is
-  // (FAForever/fa#7524). A hook that kept that to itself would have it choose the next map, for ever.
+  /**
+   * FAF's lobby presses Launch again by itself with more to say: once a random map is chosen, that it is
+   * (FAForever/fa#7524). A hook that kept that to itself would have it choose the next map, for ever.
+   */
   TEST_F(
     LuaLobbyLanFiles,
     TheLaunchGetsAllThatFafsLobbyHandsOn

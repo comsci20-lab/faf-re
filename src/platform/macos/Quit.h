@@ -19,6 +19,8 @@ namespace platform::window::mac
    */
   void TakeOverTerminate(objc_class* application, void (*playerQuits)());
 
-  /** The same for the application that runs; after SDL_Init, which makes it. */
+  /**
+   * The same for the application that runs; after SDL_Init, which makes it.
+   */
   void TakeOverTerminate(void (*playerQuits)());
 } // namespace platform::window::mac

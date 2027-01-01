@@ -247,7 +247,9 @@ namespace
     return rotation;
   }
 
-  /// `{cos(-p/2), sin(-p/2), 0, 0}`, the barrel quaternion `RotatePitchBone` builds from the pitch (as above).
+  /**
+   * `{cos(-p/2), sin(-p/2), 0, 0}`, the barrel quaternion `RotatePitchBone` builds from the pitch (as above).
+   */
   [[nodiscard]] moho::math::Quaternionf PitchRotationFor(
     const float pitch
   )
@@ -792,9 +794,7 @@ bool moho::CAimManipulator::ManipulatorUpdate()
 
   bool isWeaponLabelMatch = false;
   if (weapon != nullptr) {
-    fa::string weaponLabel;
-    (void)weapon->GetLabel(&weaponLabel);
-    isWeaponLabelMatch = (_stricmp(weaponLabel.c_str(), this->mLabel.c_str()) == 0);
+    isWeaponLabelMatch = (_stricmp(weapon->mLabel.c_str(), this->mLabel.c_str()) == 0);
   }
 
   if (isWeaponLabelMatch) {
@@ -811,7 +811,9 @@ bool moho::CAimManipulator::ManipulatorUpdate()
   return false;
 }
 
-/** Follows `ManipulatorUpdate`'s branches on the sim thread before the unit's pose update is queued. */
+/**
+ * Follows `ManipulatorUpdate`'s branches on the sim thread before the unit's pose update is queued.
+ */
 bool moho::CAimManipulator::IsPoseJobQuiet(
   const Unit& owner,
   bool& outTargetSet
@@ -855,6 +857,23 @@ bool moho::CAimManipulator::IsPoseJobQuiet(
     headingMotion = platform::Abs(step) > kTrackingMotionEpsilon;
   }
   return headingMotion == this->mIsTracking;
+}
+
+bool moho::CAimManipulator::IsPoseJobAtRest(
+  const Unit& owner
+) const
+{
+  if (this->mUnit.GetObjectPtr() != &owner || this->mIsTracking || this->mResetTime > 0) {
+    return false;
+  }
+  const UnitWeapon* const weapon = this->mWeapon.GetObjectPtr();
+  if (weapon != nullptr && weapon->mTarget.targetType != EAiTargetType::AITARGET_None) {
+    return false;
+  }
+  const float step = ComputeTrackingStep(
+    this->mHeadingOffset + 0.0f, this->mHeading, this->mMinHeading, this->mMaxHeading, this->mHeadingMaxSlew
+  );
+  return platform::Abs(step) <= kTrackingMotionEpsilon;
 }
 
 /**
@@ -1632,7 +1651,7 @@ int moho::cfunc_CAimManipulatorSetResetPoseTimeL(
   // `fmul` by the 10.0f constant under 24-bit precision control (a float
   // product), then `_ftol2` truncation. A double product truncates 0.3 * 10 to
   // 2 where the engine gets 3.
-  manipulator->SetResetPoseTime(static_cast<std::int32_t>(static_cast<float>(lua_tonumber(rawState, 2)) * 10.0f));
+  manipulator->SetResetPoseTime(fa::TruncateToInt(static_cast<float>(lua_tonumber(rawState, 2)) * 10.0f));
   return 0;
 }
 

@@ -17,6 +17,7 @@
 #include "lua/LuaObject.h"
 #include "lua/LuaRuntimeTypes.h"
 #include "platform/NanSign.h"
+#include "platform/NumberText.h"
 
 using namespace scfa;
 
@@ -158,7 +159,7 @@ namespace
       float value
     ) override
     {
-      WriteScalarWithTrailingSpace(platform::NanToPc(value));
+      WriteScalarWithTrailingSpace(platform::NumberText("%g", value)); // as a stream writes it
     }
 
     void WriteUInt64(
@@ -488,8 +489,10 @@ namespace
     }
 
   private:
-    // `scfa::CreateBinaryWriteArchive` sets the shared owner's `px`/`pn.pi_`
-    // pair and then a plain duplicate of the same handle.
+    /**
+     * `scfa::CreateBinaryWriteArchive` sets the shared owner's `px`/`pn.pi_`
+     * pair and then a plain duplicate of the same handle.
+     */
     std::shared_ptr<std::FILE> mFile;
     std::FILE* mCachedFile = nullptr;
   };

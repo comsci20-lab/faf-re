@@ -7,7 +7,9 @@ struct objc_object;
 
 namespace platform::window::mac
 {
-  /** Where a display lies on the desktop, as SDL_GetDisplayBounds gives it. */
+  /**
+   * Where a display lies on the desktop, as SDL_GetDisplayBounds gives it.
+   */
   struct Place
   {
     int x = 0;

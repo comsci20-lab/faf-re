@@ -42,10 +42,14 @@ namespace scfa::update
     const char* accountFile;
   };
 
-  /** Every server, the main one first. */
+  /**
+   * Every server, the main one first.
+   */
   [[nodiscard]] std::span<const FafServer> FafServers() noexcept;
 
-  /** The server of that name; the main one for any other name. */
+  /**
+   * The server of that name; the main one for any other name.
+   */
   [[nodiscard]] const FafServer& FafServerNamed(std::string_view name) noexcept;
 
   /**
@@ -61,7 +65,9 @@ namespace scfa::update
    */
   [[nodiscard]] std::string ServiceUrlOn(const FafServer& server, const std::string& url);
 
-  /** The server the player chose: server.txt in `dataFolder`'s first line, "main" when there is none. */
+  /**
+   * The server the player chose: server.txt in `dataFolder`'s first line, "main" when there is none.
+   */
   [[nodiscard]] std::string ReadServerChoice(const std::filesystem::path& dataFolder);
 
   /**
@@ -77,7 +83,9 @@ namespace scfa::update
    */
   [[nodiscard]] std::filesystem::path GameCacheFolder();
 
-  /** scfa-re/online in `cache`, with what an earlier build kept of it in `data` moved over. */
+  /**
+   * scfa-re/online in `cache`, with what an earlier build kept of it in `data` moved over.
+   */
   [[nodiscard]] std::filesystem::path
   CacheFolderIn(const std::filesystem::path& cache, const std::filesystem::path& data);
 

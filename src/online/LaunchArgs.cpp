@@ -14,7 +14,9 @@ namespace scfa::online
 {
   namespace
   {
-    // The TrueSkill starting pair, which describes an unrated player (launcher.rs DEFAULT_MEAN, DEFAULT_DEVIATION).
+    /**
+     * The TrueSkill starting pair, which describes an unrated player (launcher.rs DEFAULT_MEAN, DEFAULT_DEVIATION).
+     */
     constexpr double kDefaultMean = 1500.0;
     constexpr double kDefaultDeviation = 500.0;
 
@@ -50,7 +52,9 @@ namespace scfa::online
       }
     }
 
-    /** A rating as the clients write it: whole numbers without decimals (launcher.rs keeps them as i32). */
+    /**
+     * A rating as the clients write it: whole numbers without decimals (launcher.rs keeps them as i32).
+     */
     std::string RatingText(
       const double value
     )
@@ -72,7 +76,9 @@ namespace scfa::online
       return static_cast<int>(value->number);
     }
 
-    /** The faction of a matchmaker game: a number from FAF's lobby server, a name from its game service. */
+    /**
+     * The faction of a matchmaker game: a number from FAF's lobby server, a name from its game service.
+     */
     std::optional<int> ReadFaction(
       const JsonNode& node
     )
@@ -184,6 +190,15 @@ namespace scfa::online
     return launch;
   }
 
+  bool CancelsLaunch(
+    const JsonNode& message,
+    const GameLaunch& launch
+  )
+  {
+    const JsonNode* const id = message.Get("game_id");
+    return id != nullptr && !launch.uid.empty() && id->text == launch.uid;
+  }
+
   std::vector<std::string> BuildPlayerArgs(
     const LaunchPlayer* const player,
     const std::string& gameRatingType
@@ -292,6 +307,11 @@ namespace scfa::online
       if (!local.bindAddress.empty()) {
         args.push_back("/nativenetbind");
         args.push_back(local.bindAddress);
+      }
+      if (!local.seatKeyFile.empty()) {
+        args.push_back("/rejoinoffer");
+        args.push_back("/rejoinkeyfile");
+        args.push_back(local.seatKeyFile);
       }
     }
     return args;

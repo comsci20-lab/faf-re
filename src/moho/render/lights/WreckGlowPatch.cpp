@@ -11,7 +11,9 @@ namespace moho::lights
 {
   namespace
   {
-    // `age` and `born` in game ticks, ten a second. The wrecks of a map are born with the game.
+    /**
+     * `age` and `born` in game ticks, ten a second. The wrecks of a map are born with the game.
+     */
     constexpr const char* kGlowCode = R"HLSL(
 // ---- FAF wreck glow (WreckGlowPatch.cpp, ren_WreckGlow) ----
 )HLSL" SCFA_EXACT_NOISE_HLSL R"HLSL(

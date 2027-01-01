@@ -13,12 +13,16 @@ namespace scfa::netmodel
 {
   namespace
   {
-    /** Orders and views of the first 20 s and the last 10 s are left out, as the lab's report does. */
+    /**
+     * Orders and views of the first 20 s and the last 10 s are left out, as the lab's report does.
+     */
     constexpr double kSkipStartMs = 20'000.0;
     constexpr double kSkipEndMs = 10'000.0;
     constexpr double kFrameS = 1.5 / 60.0;
 
-    /** The percentile `q` of values in rising order. */
+    /**
+     * The percentile `q` of values in rising order.
+     */
     double Percentile(
       const std::vector<double>& sorted,
       const double q
@@ -42,7 +46,9 @@ namespace scfa::netmodel
       return all;
     }
 
-    /** The number at the end of a path of members; NaN when it is missing. */
+    /**
+     * The number at the end of a path of members; NaN when it is missing.
+     */
     double Read(
       const JsonNode& run,
       const std::initializer_list<const char*> path
@@ -55,7 +61,9 @@ namespace scfa::netmodel
       return node != nullptr && node->kind == JsonNode::Kind::Number ? node->number : kNan;
     }
 
-    /** What each run gave at one lag. */
+    /**
+     * What each run gave at one lag.
+     */
     struct Totals
     {
       double ms = 0.0;

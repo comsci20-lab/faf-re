@@ -6,7 +6,9 @@
 
 namespace platform
 {
-  /// The switch user_GiveWay: off, a GiveWay that is made from then on does nothing.
+  /**
+   * The switch user_GiveWay: off, a GiveWay that is made from then on does nothing.
+   */
   inline bool gGiveWay = true;
 
   /**
@@ -23,7 +25,9 @@ namespace platform
   class GiveWay
   {
   public:
-    /** Whose thread it is. */
+    /**
+     * Whose thread it is.
+     */
     enum class Thread
     {
       Stays,       ///< it works on afterwards
@@ -36,7 +40,9 @@ namespace platform
     GiveWay& operator=(const GiveWay&) = delete;
 
   private:
-    /** How it was lowered, and so what to give back. */
+    /**
+     * How it was lowered, and so what to give back.
+     */
     enum class Lowered
     {
       Not,

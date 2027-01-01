@@ -74,7 +74,9 @@ namespace
 {
   constexpr unsigned kSide = 128U;
 
-  // the cells: some near the middle of the map, some thousands away on either side
+  /**
+   * the cells: some near the middle of the map, some thousands away on either side
+   */
   constexpr char kRun[] = R"HLSL(
 RWStructuredBuffer<float4> Out : register(u0);
 [numthreads(128, 1, 1)] void Main(uint3 id : SV_DispatchThreadID)
@@ -84,7 +86,9 @@ RWStructuredBuffer<float4> Out : register(u0);
 }
 )HLSL";
 
-  /** What the shader has to give for one corner, in whole numbers proper. */
+  /**
+   * What the shader has to give for one corner, in whole numbers proper.
+   */
   [[nodiscard]] float Expected(
     const long long x,
     const long long y
@@ -99,7 +103,9 @@ RWStructuredBuffer<float4> Out : register(u0);
     return (static_cast<float>(whole(h * h + cube)) + 0.5f) / 887.0f;
   }
 
-  /** The shared header's numbers: a square's corners in the first half, then a cube's lower and upper ones. */
+  /**
+   * The shared header's numbers: a square's corners in the first half, then a cube's lower and upper ones.
+   */
   constexpr char kRunShared[] = R"HLSL(
 RWStructuredBuffer<float4> Out : register(u0);
 [numthreads(128, 1, 1)]
@@ -112,7 +118,9 @@ void Main(uint3 id : SV_DispatchThreadID)
 }
 )HLSL";
 
-  /** The same for a corner of a cube. */
+  /**
+   * The same for a corner of a cube.
+   */
   [[nodiscard]] float Expected3(
     const long long x,
     const long long y,
@@ -270,7 +278,9 @@ void Main(uint3 id : SV_DispatchThreadID)
     }
   }
 
-  // Numbers that change slowly from cell to cell along an axis show as streaks.
+  /**
+   * Numbers that change slowly from cell to cell along an axis show as streaks.
+   */
   TEST(
     ExactNoise,
     NoStreaksAlongAnAxis

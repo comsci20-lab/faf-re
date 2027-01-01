@@ -5,16 +5,22 @@
 #include <algorithm>
 #include <cstdint>
 
-// Added in our engine implementation: where the time of a slow frame went, worked out from the moments a device notes
-// for each frame. All moments are milliseconds on one clock, the graphics card's included. Used by the slow frame log
-// (`d3d_SlowFrameLog`).
+/**
+ * Added in our engine implementation: where the time of a slow frame went, worked out from the moments a device notes
+ * for each frame. All moments are milliseconds on one clock, the graphics card's included. Used by the slow frame log
+ * (`d3d_SlowFrameLog`).
+ */
 namespace scfa::gal
 {
-  /** The moments of one frame. */
+  /**
+   * The moments of one frame.
+   */
   struct FrameMoments
   {
     std::uint64_t number = 0U;
     double begin = 0.0;        ///< the frame thread starts it: the wait of the frame before is over
+    double displayWait = 0.0;  ///< how long it waited for the display before it took the mouse's messages
+    double earlyCardWait = 0.0; ///< before that: how long it waited for the card to finish the picture due
     double submitted = 0.0;    ///< its commands have reached the card's queue
     double presentBegin = 0.0; ///< into the swap chain's Present
     double presentEnd = 0.0;
@@ -55,13 +61,15 @@ namespace scfa::gal
     return "";
   }
 
-  /** The parts of one slow frame, in milliseconds. */
+  /**
+   * The parts of one slow frame, in milliseconds.
+   */
   struct SlowFrameParts
   {
     double wall = 0.0;        ///< start of the frame to the start of the next
     double ownWork = 0.0;     ///< of it, outside Present and the wait
-    double present = 0.0;     ///< of it, inside Present
-    double wait = 0.0;        ///< of it, waiting for the frame slot
+    double present = 0.0;     ///< of it, inside Present and waiting for the display
+    double wait = 0.0;        ///< of it, waiting for the card: for the frame slot and for the picture due
     double cardHeld = 0.0;    ///< the card still before the frame waited for, with that frame's commands queued
     double cardStarved = 0.0; ///< the card still before the frame waited for, without them
     double fenceLate = 0.0;   ///< from the card's end of the frame waited for to the end of the wait
@@ -80,8 +88,8 @@ namespace scfa::gal
   {
     SlowFrameParts parts;
     parts.wall = slow.waitEnd - slow.begin;
-    parts.present = slow.presentEnd - slow.presentBegin;
-    parts.wait = slow.waitEnd - slow.waitBegin;
+    parts.present = slow.presentEnd - slow.presentBegin + slow.displayWait;
+    parts.wait = slow.waitEnd - slow.waitBegin + slow.earlyCardWait;
     parts.ownWork = parts.wall - parts.present - parts.wait;
     // Only what falls into this frame counts: a pause of the card before it began belongs to an earlier frame.
     const double free = std::max(before.cardEnd, slow.begin);

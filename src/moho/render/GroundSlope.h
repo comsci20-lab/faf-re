@@ -4,9 +4,13 @@
 
 namespace moho::groundslope
 {
-  /** Added in our engine implementation: whether the frame effect in use has the pass of GroundSlopePatch.h. */
+  /**
+   * Added in our engine implementation: whether the frame effect in use has the pass of GroundSlopePatch.h.
+   */
   void SetBuilt(bool built) noexcept;
 
-  /** The frame.fx technique that turns the ground's normals with the slope (`ren_GroundSlopeRelief`). */
+  /**
+   * The frame.fx technique that turns the ground's normals with the slope (`ren_GroundSlopeRelief`).
+   */
   [[nodiscard]] const char* BasisTechnique() noexcept;
 } // namespace moho::groundslope

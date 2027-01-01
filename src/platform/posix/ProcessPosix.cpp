@@ -42,8 +42,10 @@ extern char** environ;
 
 namespace platform::process
 {
-  // Start's launch, answering the new program's id (below, with Start). A quiet program's standard streams are
-  // /dev/null instead of the game's.
+  /**
+   * Start's launch, answering the new program's id (below, with Start). A quiet program's standard streams are
+   * /dev/null instead of the game's.
+   */
   static std::expected<pid_t, std::string>
   Launch(const std::string& program, const std::vector<std::string>& args, bool quiet);
 
@@ -319,11 +321,74 @@ namespace platform::process
     pid_t pid = -1;
   };
 
+#if !SCFA_PLATFORM_ANDROID // an app starts no programs (Launch)
+  namespace
+  {
+    /**
+     * What the system refused a child between the fork and its program, told through a pipe. The pipe closes without a
+     * word once the program runs.
+     */
+    struct SRefusal
+    {
+      const char* what = nullptr; ///< text of this program, which the child is a copy of
+      int error = 0;
+    };
+
+    /**
+     * Two descriptors above the standard streams, which the child puts others in place of. Closed by any start of a
+     * program, on Linux from the first moment: a program started beside this one would keep the reader waiting.
+     */
+    [[nodiscard]] bool MakePipe(
+      int (&ends)[2]
+    )
+    {
+      int made[2] = {-1, -1};
+#if SCFA_PLATFORM_LINUX // pipe2 is missing on macOS
+      const int failed = ::pipe2(made, O_CLOEXEC);
+#else
+      const int failed = ::pipe(made);
+#endif
+      if (failed != 0) {
+        return false;
+      }
+      ends[0] = ::fcntl(made[0], F_DUPFD_CLOEXEC, 3);
+      ends[1] = ::fcntl(made[1], F_DUPFD_CLOEXEC, 3);
+      const int error = errno;
+      (void)::close(made[0]);
+      (void)::close(made[1]);
+      if (ends[0] >= 0 && ends[1] >= 0) {
+        return true;
+      }
+      for (const int end : ends) {
+        if (end >= 0) {
+          (void)::close(end);
+        }
+      }
+      errno = error;
+      return false;
+    }
+
+    /**
+     * In the child, where only calls are allowed that are safe after a fork.
+     */
+    [[noreturn]] void Refuse(
+      const int pipe,
+      const char* const what
+    )
+    {
+      const SRefusal refusal{what, errno};
+      (void)!::write(pipe, &refusal, sizeof(refusal));
+      ::_exit(127);
+    }
+  } // namespace
+#endif
+
   std::expected<std::unique_ptr<Child>, std::string> Child::Spawn(
     const std::string& program,
     const std::vector<std::string>& args,
     const std::string& workingFolder,
-    const std::string& logFile
+    const std::string& logFile,
+    const bool // it ends with this program in any case (kMayOutlive)
   )
   {
 #if SCFA_PLATFORM_ANDROID // an app starts no programs (Launch)
@@ -350,34 +415,54 @@ namespace platform::process
     if (::getrlimit(RLIMIT_NOFILE, &limit) == 0 && limit.rlim_cur != RLIM_INFINITY) {
       highest = static_cast<int>(std::min<rlim_t>(limit.rlim_cur, 65536));
     }
-    const pid_t parent = ::getpid();
-    const pid_t pid = ::fork();
+    int said[2] = {-1, -1};
+    const bool piped = MakePipe(said);
+    [[maybe_unused]] const pid_t parent = ::getpid(); // Linux's child asks for it
+    const pid_t pid = piped ? ::fork() : -1;
     if (pid < 0) {
       const int error = errno;
       (void)::close(log);
+      if (piped) {
+        (void)::close(said[0]);
+        (void)::close(said[1]);
+      }
       return std::unexpected("couldn't start " + program + " (" + std::strerror(error) + ")");
     }
     if (pid == 0) {
 #if SCFA_PLATFORM_LINUX // prctl(PR_SET_PDEATHSIG) is Linux's alone
-      (void)::prctl(PR_SET_PDEATHSIG, SIGTERM);
+      if (::prctl(PR_SET_PDEATHSIG, SIGTERM) != 0) {
+        Refuse(said[1], "the system can't end it with this program");
+      }
       if (::getppid() != parent) {
         ::_exit(127); // the parent ended before the request took
       }
-#else
-      (void)parent;
 #endif
-      (void)::dup2(log, 1);
-      (void)::dup2(log, 2);
+      if (::dup2(log, 1) < 0 || ::dup2(log, 2) < 0) {
+        Refuse(said[1], "its output can't go to the log");
+      }
       for (int fd = 3; fd < highest; ++fd) {
-        (void)::close(fd);
+        if (fd != said[1]) {
+          (void)::close(fd);
+        }
       }
       if (!workingFolder.empty() && ::chdir(workingFolder.c_str()) != 0) {
-        ::_exit(127);
+        Refuse(said[1], "its folder can't be opened");
       }
       ::execve(program.c_str(), argv.data(), environ);
-      ::_exit(127);
+      Refuse(said[1], "it can't be run");
     }
     (void)::close(log);
+    (void)::close(said[1]);
+    SRefusal refusal;
+    ssize_t told = 0;
+    while ((told = ::read(said[0], &refusal, sizeof(refusal))) < 0 && errno == EINTR) {}
+    (void)::close(said[0]);
+    if (told == static_cast<ssize_t>(sizeof(refusal))) {
+      while (::waitpid(pid, nullptr, 0) < 0 && errno == EINTR) {}
+      return std::unexpected(
+        "couldn't start " + program + " (" + refusal.what + ": " + std::strerror(refusal.error) + ")"
+      );
+    }
     std::unique_ptr<Child> child(new Child());
     child->mNative = std::make_unique<SNative>();
     child->mNative->pid = pid;

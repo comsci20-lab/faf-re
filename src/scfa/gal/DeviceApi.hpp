@@ -18,11 +18,15 @@ namespace scfa::gal
     Unset = 0,
     Direct3D9 = 1,
     Direct3D10 = 2,
-    // Added in our engine implementation: the Direct3D 11 backend
-    // (`DeviceD3D11`, selected with /d3d11).
+    /**
+     * Added in our engine implementation: the Direct3D 11 backend
+     * (`DeviceD3D11`, selected with /d3d11).
+     */
     Direct3D11 = 3,
-    // Additions made in our engine implementation: the Direct3D 12
-    // (`DeviceD3D12`, /d3d12) and Vulkan (`DeviceVulkan`, /vulkan) backends.
+    /**
+     * Additions made in our engine implementation: the Direct3D 12
+     * (`DeviceD3D12`, /d3d12) and Vulkan (`DeviceVulkan`, /vulkan) backends.
+     */
     Direct3D12 = 4,
     Vulkan = 5,
   };

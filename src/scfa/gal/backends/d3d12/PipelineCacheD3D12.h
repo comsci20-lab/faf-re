@@ -34,26 +34,36 @@ namespace scfa::gal::d3d12
       return mLibrary != nullptr;
     }
 
-    /** A stored pipeline for `key` whose description is `desc`, or null. */
+    /**
+     * A stored pipeline for `key` whose description is `desc`, or null.
+     */
     [[nodiscard]] Microsoft::WRL::ComPtr<ID3D12PipelineState>
     Load(std::uint64_t key, const D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc);
 
     void Store(std::uint64_t key, ID3D12PipelineState* pipeline);
 
-    /** Once a frame: writes the unsaved pipelines once none was added for `kQuietSeconds`. */
+    /**
+     * Once a frame: writes the unsaved pipelines once none was added for `kQuietSeconds`.
+     */
     void OnFrame();
 
   private:
     static constexpr std::uint32_t kSaveEvery = 64;
     static constexpr std::uint64_t kQuietSeconds = 5;
 
-    /** Serializes the library and writes the file; a failure waits in the file for `TakeFailedSave`. */
+    /**
+     * Serializes the library and writes the file; a failure waits in the file for `TakeFailedSave`.
+     */
     void Save() noexcept;
 
-    /** Under `lock` of mMutex, which it ends: starts the thread of one save. */
+    /**
+     * Under `lock` of mMutex, which it ends: starts the thread of one save.
+     */
     void SaveBehind(std::unique_lock<std::mutex>& lock) noexcept;
 
-    /** Under mMutex: the pipelines of a save that failed count as unsaved again. */
+    /**
+     * Under mMutex: the pipelines of a save that failed count as unsaved again.
+     */
     void TakeFailedSave();
 
     Microsoft::WRL::ComPtr<ID3D12PipelineLibrary> mLibrary;

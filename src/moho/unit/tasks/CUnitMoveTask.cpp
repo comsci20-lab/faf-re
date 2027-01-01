@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <typeinfo>
 
+#include "legacy/math/X87Math.h"
 #include "scfa/core/containers/ArchiveSerialization.h"
 #include "scfa/core/containers/ReadArchive.h"
 #include "scfa/core/containers/WriteArchive.h"
@@ -501,9 +502,9 @@ namespace moho
         // mode, i.e. round-to-nearest, not truncate). Y is carried through
         // untouched.
         const moho::math::Vector3f targetPosition = command->mTarget.GetTargetPosGun(false);
-        destination.x = static_cast<float>(std::lrintf(targetPosition.x));
+        destination.x = static_cast<float>(fa::RoundToInt(targetPosition.x));
         destination.y = targetPosition.y;
-        destination.z = static_cast<float>(std::lrintf(targetPosition.z));
+        destination.z = static_cast<float>(fa::RoundToInt(targetPosition.z));
       } else if (ShouldRecentreOnGoalCell(*mUnit, moveGoal)) {
         // Re-centre on the goal cell this task was constructed with, so a flier
         // settles on the middle of the cell it was sent to.

@@ -34,8 +34,10 @@ namespace platform::tools
     std::vector<ToolWindow*> gToolWindows;
     bool gHookInstalled = false;
 
-    // A font with more than ImGui's built-in Latin glyphs, for log lines and Lua sources in other
-    // scripts: the first of the system's that exists. ImGui 1.92 makes glyphs as they are drawn.
+    /**
+     * A font with more than ImGui's built-in Latin glyphs, for log lines and Lua sources in other
+     * scripts: the first of the system's that exists. ImGui 1.92 makes glyphs as they are drawn.
+     */
     void AddSystemFont(
       ImGuiIO& io
     )
@@ -61,17 +63,25 @@ namespace platform::tools
       }
       (void)io.Fonts->AddFontDefault();
     }
-    // A frame at most this often while the window gets input, and for content changes alone.
+    /**
+     * A frame at most this often while the window gets input, and for content changes alone.
+     */
     constexpr Uint64 kInputFrameMs = 16u;
     constexpr Uint64 kContentFrameMs = 100u;
-    // How long after an event the window keeps the input rate: ImGui's tooltip delay (0.4 s by
-    // default) and hover states need frames with no event of their own.
+    /**
+     * How long after an event the window keeps the input rate: ImGui's tooltip delay (0.4 s by
+     * default) and hover states need frames with no event of their own.
+     */
     constexpr Uint64 kInputSettleMs = 1000u;
-    // ImGui applies a scroll request or a new layout one frame after the one that asked.
+    /**
+     * ImGui applies a scroll request or a new layout one frame after the one that asked.
+     */
     constexpr int kContentFrames = 2;
 
-    // Whether SDL minimizes this window as soon as another one takes the keyboard: full screen in a display mode of its
-    // own. Not on Wayland, and on X11 not under a Wayland desktop, where a mode is only made to look like one.
+    /**
+     * Whether SDL minimizes this window as soon as another one takes the keyboard: full screen in a display mode of its
+     * own. Not on Wayland, and on X11 not under a Wayland desktop, where a mode is only made to look like one.
+     */
     [[nodiscard]] bool MinimizesOnFocusLoss(
       SDL_Window* const window
     )
@@ -86,10 +96,12 @@ namespace platform::tools
       return driver != "wayland" && (driver != "x11" || SDL_getenv("WAYLAND_DISPLAY") == nullptr);
     }
 
-    // The SDL backend's capture choice for the current context, rebuilt from public state because it
-    // offers a setter and no getter: it captures only on the drivers it also marks
-    // PlatformHasViewports, EnabledAfterDrag on X11 and Enabled elsewhere. Read from this context's
-    // own IO, so each context gets its own choice back.
+    /**
+     * The SDL backend's capture choice for the current context, rebuilt from public state because it
+     * offers a setter and no getter: it captures only on the drivers it also marks
+     * PlatformHasViewports, EnabledAfterDrag on X11 and Enabled elsewhere. Read from this context's
+     * own IO, so each context gets its own choice back.
+     */
     [[nodiscard]] ImGui_ImplSDL3_MouseCaptureMode OriginalMouseCaptureMode()
     {
       if ((ImGui::GetIO().BackendFlags & ImGuiBackendFlags_PlatformHasViewports) == 0) {
@@ -133,8 +145,12 @@ namespace platform::tools
       return true;
     }
 
+    /**
+     * `before`: how many events waited for the tool's next frame before ImGui got this one.
+     */
     void Follow(
-      const SDL_MouseButtonEvent& button
+      const SDL_MouseButtonEvent& button,
+      const int before
     )
     {
       if (button.button >= SDL_BUTTON_LEFT && button.button <= SDL_BUTTON_RIGHT) {
@@ -143,8 +159,14 @@ namespace platform::tools
           // The backend tests for a drag at one point. A lone up with no drag can never start
           // one. Let the next physical click take capture at once in that case.
           constexpr std::array buttons{ImGuiMouseButton_Left, ImGuiMouseButton_Middle, ImGuiMouseButton_Right};
-          const int queued = ImGui::GetCurrentContext()->InputEventsQueue.Size;
-          if (queued > 1 || ImGui::IsMouseDragging(buttons[button.button - SDL_BUTTON_LEFT], 1.0f)) {
+          const auto& waiting = ImGui::GetCurrentContext()->InputEventsQueue;
+          const int queued = waiting.Size;
+          // The button that ImGui lets go need not be SDL's: on a Mac a left click with Control is a right one.
+          int released = buttons[button.button - SDL_BUTTON_LEFT];
+          if (queued > before && waiting.back().Type == ImGuiInputEventType_MouseButton) {
+            released = waiting.back().MouseButton.Button;
+          }
+          if (queued > 1 || ImGui::IsMouseDragging(released, 1.0f)) {
             throughRelease = queued;
           }
         }
@@ -181,8 +203,10 @@ namespace platform::tools
 
   namespace
   {
-    // A real release still belongs to the physical key. Only cancellation of a
-    // delivered script press needs to lift a sided key in addition to its mask.
+    /**
+     * A real release still belongs to the physical key. Only cancellation of a
+     * delivered script press needs to lift a sided key in addition to its mask.
+     */
     struct ToolModifier
     {
       SDL_Keycode key;
@@ -239,13 +263,14 @@ namespace platform::tools
       }
       ImGuiContext* const previous = ImGui::GetCurrentContext();
       ImGui::SetCurrentContext(tool->mContext);
+      const int before = tool->mContext->InputEventsQueue.Size;
       // The release of the key that closes the window too: until ImGui hears of it, the key is held for it.
       const bool processed = ImGui_ImplSDL3_ProcessEvent(&event);
       if (
         processed && tool->mScriptedMouse &&
         (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP)
       ) {
-        tool->mScriptedMouse->Follow(event.button);
+        tool->mScriptedMouse->Follow(event.button, before);
       }
       const bool isKey = event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP;
       namespace steps = platform::window::test::steps;
@@ -475,11 +500,13 @@ namespace platform::tools
     }
   }
 
-  // The window closes as the key comes up, not as it goes down. The keyboard then goes to the game, and SDL forgets the
-  // keys that are held when it does: a key still down would repeat there as one just pressed, open the window again,
-  // and so on for as long as it is held. For the same reason a key that repeats here, held since it opened the window,
-  // does not close it. Only Windows tells SDL's first event of such a key from a press (WindowSdlWindows.cpp);
-  // elsewhere one held for just one repeat does close it.
+  /**
+   * The window closes as the key comes up, not as it goes down. The keyboard then goes to the game, and SDL forgets the
+   * keys that are held when it does: a key still down would repeat there as one just pressed, open the window again,
+   * and so on for as long as it is held. For the same reason a key that repeats here, held since it opened the window,
+   * does not close it. Only Windows tells SDL's first event of such a key from a press (WindowSdlWindows.cpp);
+   * elsewhere one held for just one repeat does close it.
+   */
   bool ToolWindow::FollowClosingKey(
     const SDL_KeyboardEvent& key
   )

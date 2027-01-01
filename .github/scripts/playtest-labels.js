@@ -8,7 +8,9 @@
 const { KNOWN, syncLabels } = require('./pr-labels.js');
 
 // The question, then the label of each answer; null: none.
-/** @type {Record<string, Record<string, string | null>>} */
+/**
+ * @type {Record<string, Record<string, string | null>>}
+ */
 const ANSWERS = {
   'What kind of problem is it?': {
     Desync: 'parity: desync',
@@ -39,7 +41,9 @@ function wantedLabels(body) {
   return want;
 }
 
-/** @param {Run<IssueContext>} run */
+/**
+ * @param {Run<IssueContext>} run
+ */
 async function run({ github, context, core }) {
   const { repo } = context;
   const number = context.payload.issue.number;
@@ -73,7 +77,9 @@ async function test() {
    * @param {string} build
    */
   const report = (kind, build) => `### What kind of problem is it?\n\n${kind}\n\n### What happened?\n\nVisual\n\n### Which build is it?\n\n${build}\n\n### Other files\n\n_No response_`;
-  /** @param {string | null} body */
+  /**
+   * @param {string | null} body
+   */
   const labels = (body) => { const want = wantedLabels(body); return want && [...want]; };
   assert.deepStrictEqual(labels(report('Desync', '64-bit (x64)')), ['parity: desync', 'arch: x64']);
   assert.deepStrictEqual(labels(report('Crash or freeze', '32-bit (x86)').replaceAll('\n', '\r\n')), ['crash', 'arch: x86']);
@@ -83,9 +89,13 @@ async function test() {
   assert.strictEqual(labels(null), null);
 
   // A whole run: the kind was changed from a crash to a desync, and a maintainer had removed the build's label.
-  /** @param {string} body */
+  /**
+   * @param {string} body
+   */
   const changesOf = async (body) => {
-    /** @type {string[]} */
+    /**
+     * @type {string[]}
+     */
     const changes = [];
     const issues = {
       get: async () => ({ data: { body } }),
@@ -94,9 +104,13 @@ async function test() {
         { event: 'labeled', label: { name: 'crash' }, actor: { type: 'Bot' } },
         { event: 'unlabeled', label: { name: 'arch: x64' }, actor: { type: 'User', login: 'someone' } },
       ],
-      /** @param {{ issue_number: number, labels: string[] }} ask */
+      /**
+       * @param {{ issue_number: number, labels: string[] }} ask
+       */
       addLabels: async ({ issue_number: number, labels: names }) => changes.push(`${number} + ${names}`),
-      /** @param {{ issue_number: number, name: string }} ask */
+      /**
+       * @param {{ issue_number: number, name: string }} ask
+       */
       removeLabel: async ({ issue_number: number, name }) => changes.push(`${number} - ${name}`),
     };
     const context = { repo: { owner: 'o', repo: 'r' }, payload: { issue: { number: 7, body: 'old' } } };

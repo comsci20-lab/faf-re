@@ -18,7 +18,9 @@
 
 namespace
 {
-  /// Runs `count` items on the collectors' pool and returns how often each ran.
+  /**
+   * Runs `count` items on the collectors' pool and returns how often each ran.
+   */
   std::vector<int> RunOnCollectors(
     const std::size_t count
   )
@@ -121,7 +123,9 @@ namespace
     EXPECT_EQ(chunks.Claim(8u, 1u), std::optional<std::size_t>(0u));
   }
 
-  /// A pool of collectors whose workers wait `delay` microseconds before each piece they take.
+  /**
+   * A pool of collectors whose workers wait `delay` microseconds before each piece they take.
+   */
   class LateWorkers : public testing::Test
   {
   protected:

@@ -40,11 +40,15 @@ namespace
     return {box.Axis[axisIndex][0], box.Axis[axisIndex][1], box.Axis[axisIndex][2]};
   }
 
-  /// The axes projected at once, and what a comparison of their projections gives.
+  /**
+   * The axes projected at once, and what a comparison of their projections gives.
+   */
   using fa::AxisLanes;
   constexpr int kAxesAtOnce = static_cast<int>(sizeof(AxisLanes) / sizeof(float));
 
-  /// One component of the next kAxesAtOnce axes. A template, so that only the width in use is compiled.
+  /**
+   * One component of the next kAxesAtOnce axes. A template, so that only the width in use is compiled.
+   */
   template <class Lanes>
   [[nodiscard]] Lanes GatherLanes(
     const moho::math::Vector3f* const axes,

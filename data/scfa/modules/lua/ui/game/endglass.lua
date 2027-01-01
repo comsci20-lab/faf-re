@@ -108,15 +108,30 @@ local function Fill(data)
         (r.energyin.reclaimRate or 0) + r.storage.storedEnergy - r.storage.maxEnergy) }
 end
 
+--- What stands beside a player: their result in the match, and whether they lost it. Without a result (a match that
+--- was stopped, an old recording) whoever is out of the game has lost, and the others won if anybody did.
+function StatusOf(result, out, victory)
+    if result == 'victory' then
+        return LangUI.T('Victory'), false
+    elseif result == 'draw' then
+        return LangUI.T('Draw'), false
+    elseif result == 'defeat' or out then
+        return LangUI.T('Defeated'), true
+    end
+    return victory ~= nil and LangUI.T('Victory') or '', false
+end
+
 -- The players to show (FAF's: not civilian, shown in the score), with their score data.
-local function Players(scoreData)
+local function Players(scoreData, victory)
     local list = {}
+    local ResultOf = import('/lua/ui/game/gameresult.lua').ScfaResultOf
     for index, army in GetArmiesTable().armiesTable do
         if not army.civilian and army.showScore and scoreData.current[index] then
             local data = scoreData.current[index]
             pcall(Fill, data)
+            local status, lost = StatusOf(ResultOf(index), army.outOfGame, victory)
             table.insert(list, { index = index, name = data.name or army.nickname, faction = army.faction,
-                color = army.color, team = army.team, out = army.outOfGame, data = data })
+                color = army.color, team = army.team, status = status, lost = lost, data = data })
         end
     end
     return list
@@ -162,7 +177,7 @@ function Open(victory, scoreData, onExit, onClassic, replay)
     Close()
     local started = GetSystemTimeSeconds()
     local report = import('/scfa/modules/lua/ui/game/matchreport.lua')
-    local players = replay and replay.players or Players(scoreData)
+    local players = replay and replay.players or Players(scoreData, victory)
     local units = Widgets.FrameUnits and { Widgets.FrameUnits() } or { 1536, 864 }
     if table.getn(players) == 0 or units[1] < 936 or units[2] < 576 then
         return nil
@@ -314,10 +329,9 @@ function Open(victory, scoreData, onExit, onClassic, replay)
             rc.Solid(list, X + 8, y + 6, 3, 38, 4, kTeams[player.team or 1] or kTeams[1])
             rc.Sign(list, player.faction, player.color, X + 24, y + 13, 24, 7)
             local mine = player.index == me
-            rc.Text(list, X + 60, y + 31, tostring(player.name), 17, mine and 'ffff9d2e' or player.out and 'ff8d9a9d' or
+            rc.Text(list, X + 60, y + 31, tostring(player.name), 17, mine and 'ffff9d2e' or player.lost and 'ff8d9a9d' or
                 'ffeef4f5', mine)
-            rc.Text(list, X + 400, y + 31, player.out and LangUI.T('Defeated') or (victory ~= nil and LangUI.T('Victory') or ''), 12.5,
-                player.out and 'ffff7a6c' or 'ff7fe08a', true, 'end')
+            rc.Text(list, X + 400, y + 31, player.status, 12.5, player.lost and 'ffff7a6c' or 'ff7fe08a', true, 'end')
             for c = 1, 6 do
                 rc.Text(list, X + 420 + cw * (c - 0.5), y + 31, Short(Value(player, c)), 17,
                     screen.sort == c and 'ffffffff' or Argb(T.text), true, 'middle')
@@ -527,7 +541,7 @@ function Open(victory, scoreData, onExit, onClassic, replay)
             local index = player.index
             Sign(list, player, gx + gw + 14, e.y - 8, 15, 8)
             local name = string.gsub(tostring(player.name), ' %[.*', '')
-            canvas.Text(list, gx + gw + 34, e.y + 5, name, 13.5, player.out and 'ff8d9a9d' or 'ffeef4f5', screen.hov == index)
+            canvas.Text(list, gx + gw + 34, e.y + 5, name, 13.5, player.lost and 'ff8d9a9d' or 'ffeef4f5', screen.hov == index)
             canvas.Area(list, gx + gw + 6, e.y - 10, 182, 19, 20, function(event)
                 if event.Type == 'ButtonPress' and event.Modifiers.Left then
                     screen.hov = screen.hov ~= index and index or nil
@@ -754,9 +768,8 @@ function Open(victory, scoreData, onExit, onClassic, replay)
             return o
         end)
         Sign(list, player, X + 12, Y + 13, 17, 8)
-        canvas.Text(list, X + 36, Y + 27, tostring(player.name), 14.5, player.out and 'ff8d9a9d' or 'ffeef4f5', true)
-        local status = player.out and LangUI.T('Defeated') or (victory ~= nil and LangUI.T('Victory') or '')
-        canvas.Text(list, X + Wd - 12, Y + 27, status, 12, player.out and Argb(T.soft) or 'ff7fe08a', true, 'end')
+        canvas.Text(list, X + 36, Y + 27, tostring(player.name), 14.5, player.lost and 'ff8d9a9d' or 'ffeef4f5', true)
+        canvas.Text(list, X + Wd - 12, Y + 27, player.status, 12, player.lost and Argb(T.soft) or 'ff7fe08a', true, 'end')
         for g = 2, 5 do
             local i = g - 1
             local cx = X + 12 + step * (i - 0.5)
@@ -810,7 +823,7 @@ function Open(victory, scoreData, onExit, onClassic, replay)
             local cx = X + 20 + step * (p - 0.5)
             canvas.Text(list, cx, tops[p] - 10, Short(Total(group, player.index)), 12.5, 'ffffffff', true, 'middle')
             Sign(list, player, cx - 8, base + 8, 16, 8)
-            canvas.Text(list, cx, base + 38, 'P' .. player.index, 12, player.out and 'ff8d9a9d' or Argb(T.text), true,
+            canvas.Text(list, cx, base + 38, 'P' .. player.index, 12, player.lost and 'ff8d9a9d' or Argb(T.text), true,
                 'middle')
         end
     end

@@ -10,7 +10,9 @@
 // Binding model (GpuDriven.h) as Direct3D 12 sees it: one root signature per
 // GpuSampler - a root CBV at b0, a table of six SRVs (t0..t3 buffers, t4..t5
 // textures), a table of two UAVs (u0..u1) and the sampler as a static sampler
-// at s0 - shared by draw and compute programs.
+// at s0 - shared by draw and compute programs. Compute programs that write
+// targets (GpuProgramDesc::writesTargets) have another one per GpuSampler, whose
+// UAV table has four: u0..u1 and the targets at u2..u3.
 
 #include <cstdint>
 #include <map>
@@ -51,7 +53,9 @@ namespace scfa::gal
     {
       return mByteWidth;
     }
-    /** A streamed buffer's mapping (GpuBufferDesc::cpuStreamed), null for the rest. */
+    /**
+     * A streamed buffer's mapping (GpuBufferDesc::cpuStreamed), null for the rest.
+     */
     [[nodiscard]] std::uint8_t* Mapped() const noexcept
     {
       return mMapped;
@@ -77,9 +81,10 @@ namespace scfa::gal
     std::vector<std::uint8_t> mPixelCode;
     std::vector<std::uint8_t> mComputeCode;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> mCompute;
-    /** Draw pipelines by (render-target format, depth format). */
-    /// By render-target format, depth format and - for inheritDepthStencil programs - the
-    /// engine's depth-stencil state at the draw (DepthStencilDesc::PackedKey, else 0).
+    /**
+     * Draw pipelines by render-target format, depth format and - for inheritDepthStencil programs - the engine's
+     * depth-stencil state at the draw (DepthStencilDesc::PackedKey, else 0).
+     */
     std::map<std::tuple<DXGI_FORMAT, DXGI_FORMAT, std::uint64_t>, Microsoft::WRL::ComPtr<ID3D12PipelineState>>
       mPipelines;
   };

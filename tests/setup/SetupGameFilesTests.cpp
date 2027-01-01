@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <mutex>
 #include <set>
 #include <string>
@@ -52,7 +53,9 @@ namespace
     return {};
   }
 
-  /** FAF's sign-in, API and content server, as far as setup uses them. */
+  /**
+   * FAF's sign-in, API and content server, as far as setup uses them.
+   */
   class FakeFaf
   {
   public:
@@ -224,7 +227,9 @@ namespace
       Write(TokenFile(), *sealed);
     }
 
-    /** A system whose FAF data folder and Forged Alliance folder are the test's own. */
+    /**
+     * A system whose FAF data folder and Forged Alliance folder are the test's own.
+     */
     [[nodiscard]] System GameSystem()
     {
       System s;
@@ -253,7 +258,9 @@ TEST_F(
   EXPECT_EQ(SavedToken(), "refresh-1");
 }
 
-// The sign-in an older build kept in faf-re/online moves to scfa-re/online, so the player stays signed in.
+/**
+ * The sign-in an older build kept in faf-re/online moves to scfa-re/online, so the player stays signed in.
+ */
 TEST_F(
   SetupGameFilesTest,
   GameDataFolderMovesTheOldFolder
@@ -265,7 +272,9 @@ TEST_F(
   EXPECT_FALSE(Exists(mData / "faf-re" / "online"));
 }
 
-// Each server's second addresses are the same server: one sign-in for both, and nothing of the other server's.
+/**
+ * Each server's second addresses are the same server: one sign-in for both, and nothing of the other server's.
+ */
 TEST_F(
   SetupGameFilesTest,
   AServersOtherAddressesShareItsSignIn
@@ -317,7 +326,9 @@ TEST_F(
   EXPECT_STREQ(scfa::update::FafServerNamed("elsewhere").name, "main");
 }
 
-// The lobby names the usual content server to everybody; the game downloads from the chosen server's address.
+/**
+ * The lobby names the usual content server to everybody; the game downloads from the chosen server's address.
+ */
 TEST_F(
   SetupGameFilesTest,
   ContentLinksGoToTheChosenServersAddress
@@ -344,7 +355,9 @@ TEST_F(
   }
 }
 
-// The lobby and replay links FAF's user service gives name its usual addresses; they are reached at the entry's own.
+/**
+ * The lobby and replay links FAF's user service gives name its usual addresses; they are reached at the entry's own.
+ */
 TEST(
   FafServers,
   ServiceLinksGoToTheChosenAddresses
@@ -371,7 +384,9 @@ TEST(
   }
 }
 
-// scfa-re-setup on a server's other addresses renews the sign-in the game kept at the usual ones, in the same file.
+/**
+ * scfa-re-setup on a server's other addresses renews the sign-in the game kept at the usual ones, in the same file.
+ */
 TEST_F(
   SetupGameFilesTest,
   SignInAtTheOtherAddressesRenewsTheSameToken
@@ -387,7 +402,9 @@ TEST_F(
   EXPECT_EQ(SavedToken(), "refresh-1");
 }
 
-// What the game can get again moves to an app's cache, once and whole; the sign-in beside it stays.
+/**
+ * What the game can get again moves to an app's cache, once and whole; the sign-in beside it stays.
+ */
 TEST_F(
   SetupGameFilesTest,
   CacheFolderTakesOverWhatCanBeHadAgain
@@ -415,7 +432,9 @@ TEST_F(
   EXPECT_EQ(scfa::update::CacheFolderIn({}, data), data) << "no cache: all in one folder, as on a computer";
 }
 
-// A saved sign-in renews without a code, and the new refresh token replaces the spent one.
+/**
+ * A saved sign-in renews without a code, and the new refresh token replaces the spent one.
+ */
 TEST_F(
   SetupGameFilesTest,
   SignInRenewsSavedToken
@@ -430,7 +449,9 @@ TEST_F(
   EXPECT_EQ(SavedToken(), "refresh-1");
 }
 
-// A refused saved sign-in falls back to a device code.
+/**
+ * A refused saved sign-in falls back to a device code.
+ */
 TEST_F(
   SetupGameFilesTest,
   SignInFallsBackToDeviceCode
@@ -484,7 +505,9 @@ TEST_F(
   EXPECT_TRUE(faf.downloads.empty());
 }
 
-// A download permission that runs out half way: a fresh list, and the files done stay done.
+/**
+ * A download permission that runs out half way: a fresh list, and the files done stay done.
+ */
 TEST_F(
   SetupGameFilesTest,
   GameFilesFreshListWhenPermissionRunsOut
@@ -530,8 +553,10 @@ TEST_F(
   EXPECT_FALSE(Exists(mFaf / "bin" / "init_faf.lua.part"));
 }
 
-// A download that stops part way (every try of one file failed) leaves some files new and others missing: the folder
-// still counts as unready, and the next run finishes it, downloading only what isn't there yet.
+/**
+ * A download that stops part way (every try of one file failed) leaves some files new and others missing: the folder
+ * still counts as unready, and the next run finishes it, downloading only what isn't there yet.
+ */
 TEST_F(
   SetupGameFilesTest,
   AnUnfinishedDownloadIsFinishedNextRun
@@ -559,7 +584,9 @@ TEST_F(
   EXPECT_FALSE(Exists(s.fafData / kUnfinishedName));
 }
 
-// FAF's own lines survive; the folder the checks found and the version are set.
+/**
+ * FAF's own lines survive; the folder the checks found and the version are set.
+ */
 TEST_F(
   SetupGameFilesTest,
   WriteFaPathKeepsFafLines

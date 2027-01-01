@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -33,7 +34,9 @@ namespace
     return {std::istreambuf_iterator<char>(in), {}};
   }
 
-  /** The shipped reference games, with the line ends the repository has them in. */
+  /**
+   * The shipped reference games, with the line ends the repository has them in.
+   */
   [[nodiscard]] const std::string& ShippedText()
   {
     static const std::string text = [] {
@@ -51,7 +54,9 @@ namespace
     return static_cast<double>(random()) / 4294967296.0;
   }
 
-  /** A made-up reference file: `games` games whose beats rise with their units, with noise, spikes and still spells. */
+  /**
+   * A made-up reference file: `games` games whose beats rise with their units, with noise, spikes and still spells.
+   */
   [[nodiscard]] std::string MadeUpText(
     const unsigned seed,
     const int games
@@ -92,7 +97,9 @@ namespace
     return text;
   }
 
-  /** A PC's curve: `level` ms at 5,000 units, its own bend, `steps` measured, collections `gc` times the usual. */
+  /**
+   * A PC's curve: `level` ms at 5,000 units, its own bend, `steps` measured, collections `gc` times the usual.
+   */
   [[nodiscard]] SProbeCurve MadeUpCurve(
     std::mt19937& random,
     const double level,
@@ -112,7 +119,9 @@ namespace
     return curve;
   }
 
-  /** Everything that must be the same; the p99 beat and the game time per real time are estimates. */
+  /**
+   * Everything that must be the same; the p99 beat and the game time per real time are estimates.
+   */
   void ExpectSame(
     const SSimSpeedPrediction& full,
     const SSimSpeedPrediction& compact
@@ -144,6 +153,48 @@ namespace
     ExpectSame(full.game, compact.game);
   }
 
+  /**
+   * The same to the last bit, the p99 beat and the game time per real time included.
+   */
+  void ExpectAllTheSame(
+    const SSimSpeedGamePrediction& full,
+    const SSimSpeedGamePrediction& exact
+  )
+  {
+    ExpectSame(full, exact);
+    EXPECT_FALSE(exact.estimates);
+    for (std::size_t i = 0; i < full.players.size(); ++i) {
+      EXPECT_EQ(full.players[i].p99Ms, exact.players[i].p99Ms);
+      EXPECT_EQ(full.players[i].throughput, exact.players[i].throughput);
+    }
+    EXPECT_EQ(full.game.p99Ms, exact.game.p99Ms);
+    EXPECT_EQ(full.game.throughput, exact.game.throughput);
+  }
+
+  /**
+   * Writes `source` as the reference file's checksum into a compact file, and then its own checksum.
+   */
+  void PutRight(
+    std::string& bytes,
+    const std::uint32_t source
+  )
+  {
+    const auto put = [&bytes](const std::size_t at, const std::uint32_t value) {
+      for (std::size_t i = 0; i < 4; ++i) {
+        bytes[at + i] = static_cast<char>(value >> (8 * i));
+      }
+    };
+    put(16, source); // after the magic, the version and the checksum
+    std::uint32_t crc = ~0u;
+    for (std::size_t i = 16; i < bytes.size(); ++i) {
+      crc ^= static_cast<unsigned char>(bytes[i]);
+      for (int k = 0; k < 8; ++k) {
+        crc = (crc & 1u) != 0u ? 0xEDB88320u ^ (crc >> 1) : crc >> 1;
+      }
+    }
+    put(12, ~crc);
+  }
+
   struct SLobbies
   {
     int count = 0;
@@ -152,7 +203,9 @@ namespace
     double gc = 1.0; // the collections' cost, times the usual
   };
 
-  /** How far the estimated figures were off, over all players and lobbies compared. */
+  /**
+   * How far the estimated figures were off, over all players and lobbies compared.
+   */
   struct SEstimateErrors
   {
     std::vector<double> p99; // share of the true figure
@@ -170,7 +223,9 @@ namespace
     }
   };
 
-  /** Lobbies of PCs around and past the point where games begin to slow, from the compact file `bytes` of `text`. */
+  /**
+   * Lobbies of PCs around and past the point where games begin to slow, from the compact file `bytes` of `text`.
+   */
   void CompareLobbies(
     const std::string& text,
     const std::string& bytes,
@@ -429,63 +484,348 @@ TEST(
 
 TEST(
   SimSpeedCompact,
-  APredictionThatCannotGoOnFallsBack
+  WhateverTheCompactFileSaysTheExactAnswerIsTheReferenceGames
 )
 {
-  // A compact file of fourteen games with the source sum of the first ten: it is accepted, and then a prediction asks
-  // for the beats of a game the reference file doesn't have.
-  const std::string all = MadeUpText(31, 14);
-  std::size_t end = 0;
-  for (int game = 0; game <= 10; ++game) {
-    end = all.find("\nreplay ", end) + 1;
+  // The compact file of games that differ from the reference file's only in the order of their beats, or a damaged one,
+  // each with its checksums put right. Such a file can be accepted. The first answer from it may be wrong; the exact
+  // one that follows never is, and the file is given up when the two differ.
+  const std::string text = MadeUpText(31, 14);
+  std::string turned;
+  for (std::size_t at = 0; at < text.size();) {
+    const std::size_t end = text.find('\n', at) + 1;
+    std::string line = text.substr(at, end - at);
+    if (line[0] == 'r' && line[1] == ' ') {
+      for (std::size_t i = 2, j = line.size() - 3; i < j; i += 2, j -= 2) {
+        std::swap(line[i], line[j]);
+        std::swap(line[i + 1], line[j + 1]);
+      }
+    }
+    turned += line;
+    at = end;
   }
-  const std::string text = all.substr(0, end);
   std::vector<SSimSpeedReference> games;
   ASSERT_TRUE(SIMSPEED_ParseReferences(text, games));
-  ASSERT_EQ(games.size(), 10u);
-
-  const auto put = [](std::string& bytes, const std::size_t at, const std::uint32_t value) {
-    for (std::size_t i = 0; i < 4; ++i) {
-      bytes[at + i] = static_cast<char>(value >> (8 * i));
+  std::mt19937 random(4);
+  int refused = 0;
+  int wrong = 0;
+  int right = 0;
+  for (int i = 0; i < 400; ++i) {
+    SCOPED_TRACE(i);
+    std::string bytes = SIMSPEED_MakeCompact(i < 20 ? turned : text);
+    for (int n = i < 20 ? 0 : 1 + static_cast<int>(random() % 3); n > 0; --n) {
+      bytes[20 + random() % (bytes.size() - 20)] = static_cast<char>(random());
     }
-  };
-  std::string bytes = SIMSPEED_MakeCompact(all);
-  put(bytes, 16, SIMSPEED_SourceSum(text)); // after the magic, the version and the checksum
-  std::uint32_t crc = ~0u;
-  for (std::size_t i = 16; i < bytes.size(); ++i) {
-    crc ^= static_cast<unsigned char>(bytes[i]);
-    for (int k = 0; k < 8; ++k) {
-      crc = (crc & 1u) != 0u ? 0xEDB88320u ^ (crc >> 1) : crc >> 1;
+    PutRight(bytes, SIMSPEED_SourceSum(text));
+    SimSpeedReferences references([&text] {
+      return text;
+    }, [&bytes] {
+      return bytes;
+    });
+    EXPECT_EQ(references.Count(true), 14u);
+    if (!references.CompactProblem().empty()) {
+      ++refused;
+      continue;
     }
+    std::vector<SProbeCurve> curves;
+    std::vector<const SProbeCurve*> pcs;
+    for (int p = 0; p < 3; ++p) {
+      curves.push_back(MadeUpCurve(random, 50.0 + 100.0 * Unit(random), 5));
+    }
+    for (const SProbeCurve& curve : curves) {
+      pcs.push_back(&curve);
+    }
+    SSimSpeedGame ask;
+    ask.players = 1 + i % 16;
+    ask.mapSize = 256 << (i % 4);
+    const SSimSpeedGamePrediction quick = references.Predict(true, pcs, ask);
+    const std::optional<SSimSpeedGamePrediction> exact = references.Exact(quick, pcs, ask, nullptr);
+    ASSERT_TRUE(exact.has_value());
+    ExpectAllTheSame(SIMSPEED_Predict(games, pcs, ask), *exact);
+    (references.CompactProblem().empty() ? right : wrong) += 1;
   }
-  put(bytes, 12, ~crc);
+  EXPECT_GT(refused, 0);
+  EXPECT_GT(wrong, 0);
+  EXPECT_GT(right, 0);
+}
 
+TEST(
+  SimSpeedCompact,
+  ACompactFileOfOtherGamesIsRefused
+)
+{
+  const std::string text = MadeUpText(31, 14);
+  const std::size_t second = text.find("\nreplay 2 ") + 1;
+  const std::string fewer = text.substr(0, second);
+  std::string bytes = SIMSPEED_MakeCompact(text);
+  PutRight(bytes, SIMSPEED_SourceSum(fewer));
+  SimSpeedReferences references([&fewer] {
+    return fewer;
+  }, [&bytes] {
+    return bytes;
+  });
+  EXPECT_EQ(references.Count(true), 1u);
+  EXPECT_NE(references.CompactProblem(), "");
+
+  SSimSpeedCompact compact;
+  ASSERT_TRUE(SIMSPEED_ReadCompact(bytes, compact));
+  const SimSpeedOriginals originals(text);
+  EXPECT_TRUE(originals.SameGames(compact));
+  const auto differs = [&](const auto change) {
+    SSimSpeedCompact other = compact;
+    change(other);
+    return !originals.SameGames(other);
+  };
+  EXPECT_TRUE(differs([](SSimSpeedCompact& c) {
+    c.heads[3].id += "0";
+  }));
+  EXPECT_TRUE(differs([](SSimSpeedCompact& c) {
+    ++c.heads[3].players;
+  }));
+  EXPECT_TRUE(differs([](SSimSpeedCompact& c) {
+    c.heads[3].ai = !c.heads[3].ai;
+  }));
+  EXPECT_TRUE(differs([](SSimSpeedCompact& c) {
+    c.heads[13].mapSize *= 2.0;
+  }));
+  EXPECT_TRUE(differs([](SSimSpeedCompact& c) {
+    --c.games[0].beats;
+  }));
+}
+
+TEST(
+  SimSpeedCompact,
+  TheExactFiguresFollowTheQuickAnswer
+)
+{
+  const std::string text = MadeUpText(41, 14);
+  const std::string bytes = SIMSPEED_MakeCompact(text);
+  std::vector<SSimSpeedReference> games;
+  ASSERT_TRUE(SIMSPEED_ParseReferences(text, games));
   SimSpeedReferences references([&text] {
     return text;
   }, [&bytes] {
     return bytes;
   });
-  EXPECT_EQ(references.Count(true), 14u);
+  std::mt19937 random(8);
+  for (int i = 0; i < 20; ++i) {
+    SCOPED_TRACE(i);
+    std::vector<SProbeCurve> curves;
+    std::vector<const SProbeCurve*> pcs{nullptr};
+    for (int p = 0; p <= i % 5; ++p) {
+      curves.push_back(MadeUpCurve(random, 20.0 + 150.0 * Unit(random), 5));
+    }
+    for (const SProbeCurve& curve : curves) {
+      pcs.push_back(&curve);
+    }
+    SSimSpeedGame ask;
+    ask.players = 1 + i % 16;
+    ask.requested = i % 3 == 0 ? 4 : 0;
+    const SSimSpeedGamePrediction quick = references.Predict(true, pcs, ask);
+    EXPECT_TRUE(quick.estimates);
+    int asked = 0;
+    EXPECT_FALSE(references.Exact(quick, pcs, ask, [&asked] {
+      return ++asked == 3;
+    }));
+    const std::optional<SSimSpeedGamePrediction> exact = references.Exact(quick, pcs, ask, nullptr);
+    ASSERT_TRUE(exact.has_value());
+    ExpectAllTheSame(SIMSPEED_Predict(games, pcs, ask), *exact);
+  }
   EXPECT_EQ(references.CompactProblem(), "");
-  std::mt19937 random(4);
-  int fell = 0;
-  for (int i = 0; i < 40; ++i) {
-    const SProbeCurve curve = MadeUpCurve(random, 50.0 + 5.0 * i, 5);
+}
+
+TEST(
+  SimSpeedCompact,
+  AnswersForAnyCurveTheLobbyAccepts
+)
+{
+  // PROBE_ParseCurve's whole range: 2 to 32 steps, 0 ms to 100 s, falling times, 0 to a million units, and collection
+  // lines that go below 0.
+  for (unsigned seed = 51; seed <= 53; ++seed) {
+    const std::string text = MadeUpText(seed, 14);
+    std::vector<SSimSpeedReference> games;
+    ASSERT_TRUE(SIMSPEED_ParseReferences(text, games));
+    SSimSpeedCompact compact;
+    ASSERT_TRUE(SIMSPEED_ReadCompact(SIMSPEED_MakeCompact(text), compact));
+    SimSpeedOriginals originals(text);
+    std::mt19937 random(seed);
+    for (int i = 0; i < 120; ++i) {
+      SCOPED_TRACE("file " + std::to_string(seed) + " lobby " + std::to_string(i));
+      std::vector<SProbeCurve> curves(1 + random() % 6);
+      std::vector<const SProbeCurve*> pcs;
+      for (SProbeCurve& curve : curves) {
+        const int kind = static_cast<int>(random() % 4);
+        const double widest = kind == 0 ? 1.0e6 / 32.0 : kind == 1 ? 3.0 : 1000.0;
+        int units = kind == 2 ? 0 : static_cast<int>(random() % 1000);
+        for (int step = 2 + static_cast<int>(random() % 31); step > 0; --step) {
+          double ms = std::pow(10.0, -4.0 + 9.0 * Unit(random));
+          if (kind != 3) {
+            ms = random() % 7 == 0 ? 0.0 : 200.0 * Unit(random);
+          }
+          curve.steps.push_back({units, ms, ms, ms});
+          units += 1 + static_cast<int>(widest * Unit(random));
+        }
+        curve.gcBaseMs = (random() % 3 == 0 ? 1.0e5 : 100.0) * (2.0 * Unit(random) - 1.0);
+        curve.gcMsPerByte = (random() % 5 == 0 ? 1.0 : 1.0e-5) * (2.0 * Unit(random) - 1.0);
+        SProbeCurve read; // the lobby would take it
+        ASSERT_TRUE(PROBE_ParseCurve(PROBE_FormatCurve(curve), read));
+      }
+      for (const SProbeCurve& curve : curves) {
+        pcs.push_back(&curve);
+      }
+      SSimSpeedGame ask;
+      ask.players = 1 + static_cast<int>(random() % 16);
+      ask.mapSize = 256 << (random() % 4);
+      ask.requested = static_cast<int>(random() % 21) - 10;
+      ExpectSame(SIMSPEED_Predict(games, pcs, ask), SIMSPEED_PredictCompact(compact, originals, pcs, ask));
+    }
+  }
+}
+
+TEST(
+  SimSpeedCompact,
+  TwoPcsAHairApartBothCount
+)
+{
+  // Two curves that are the same line in real numbers, one with a step more. At every bend the first takes at least as
+  // long, yet rounding puts the second above it at some units in between. A game that stays at such units, with the
+  // speed's line between the two times, is slowed down by the second PC alone.
+  std::mt19937 random(3);
+  int found = 0;
+  for (int i = 0; i < 400000 && found < 25; ++i) {
+    const int units = 520 + static_cast<int>(random() % 900);
+    const int between = 520 + static_cast<int>(random() % 900);
+    const double low = 20.0 + 60.0 * Unit(random);
+    SProbeCurve one;
+    one.steps = {{510, low, 0.0, 0.0}, {1510, 150.0 + 100.0 * Unit(random), 0.0, 0.0}, {3010, 400.0, 0.0, 0.0}};
+    // To the line: 100 ms and 1e-9 dB, give or take a few steps of a double.
+    const double off = 1.0 + 1.0e-9 * 0.2302585092994046 + (static_cast<int>(random() % 17) - 8) * 0x1p-53;
+    const double scale = 100.0 * off / SimSpeedCurve(one)(units);
+    for (SProbeCurveStep& step : one.steps) {
+      step.meanMs *= scale;
+    }
+    const SimSpeedCurve first(one);
+    SProbeCurve two = one;
+    two.steps.insert(two.steps.begin() + 1, {between, first(between), 0.0, 0.0});
+    const SimSpeedCurve second(two);
+    const bool above = first(0.0) >= second(0.0) && first(510.0) >= second(510.0) &&
+      first(between) >= second(between) && first(1510.0) >= second(1510.0) && first(3010.0) >= second(3010.0) &&
+      first(1.0e6) >= second(1.0e6);
+    if (!above || SIMSPEED_SpeedOf(first(units)) != 0 || SIMSPEED_SpeedOf(second(units)) != -1) {
+      continue;
+    }
+    ++found;
+    std::string text =
+      "scfa-simspeed-reference 1\nreplay 1 2 0 512 1000 400 400\nu " + std::to_string(units) + "\nh 0\nr ";
+    for (int t = 0; t < 400; ++t) {
+      text += "Q$";
+    }
+    text += "\n";
+    std::vector<SSimSpeedReference> games;
+    ASSERT_TRUE(SIMSPEED_ParseReferences(text, games));
+    SSimSpeedCompact compact;
+    ASSERT_TRUE(SIMSPEED_ReadCompact(SIMSPEED_MakeCompact(text), compact));
+    SimSpeedOriginals originals(text);
+    const std::vector<const SProbeCurve*> pcs{&one, &two};
+    const SSimSpeedGamePrediction full = SIMSPEED_Predict(games, pcs, {});
+    EXPECT_EQ(full.game.speed, -1);
+    ExpectSame(full, SIMSPEED_PredictCompact(compact, originals, pcs, {}));
+    ExpectSame(
+      SIMSPEED_Predict(games, {&two, &one}, {}), SIMSPEED_PredictCompact(compact, originals, {&two, &one}, {})
+    );
+  }
+  EXPECT_GT(found, 0);
+}
+
+TEST(
+  SimSpeedCompact,
+  OnOneStretchTwoPcsAHairApartBothCount
+)
+{
+  // Two PCs as slow as the typical PC times one factor, one with a step more and quicker with many units. Their ratio
+  // to the typical PC is one number in real numbers, so there is no width that would keep both: only the margin does.
+  constexpr std::pair<int, double> kUsual[] = {
+    {2, 0.6}, {500, 3.6}, {1500, 7.0}, {3000, 12.0}, {5000, 27.0}, {8000, 33.0}
+  };
+  std::mt19937 random(5);
+  int found = 0;
+  for (int i = 0; i < 400000 && found < 25; ++i) {
+    const int units = 520 + static_cast<int>(random() % 900);
+    const int between = 520 + static_cast<int>(random() % 900);
+    const double off = 1.0 + 1.0e-9 * 0.2302585092994046 + (static_cast<int>(random() % 17) - 8) * 0x1p-53;
+    SProbeCurve one;
+    for (const auto& [at, ms] : kUsual) {
+      one.steps.push_back({at, ms, 0.0, 0.0});
+    }
+    const double scale = 100.0 * off / SimSpeedCurve(one)(units);
+    for (SProbeCurveStep& step : one.steps) {
+      step.meanMs *= scale;
+    }
+    const SimSpeedCurve first(one);
+    SProbeCurve two = one;
+    two.steps.back().meanMs *= 0.95;
+    two.steps.insert(two.steps.begin() + 2, {between, first(between), 0.0, 0.0});
+    const SimSpeedCurve second(two);
+    if (SIMSPEED_SpeedOf(first(units)) != 0 || SIMSPEED_SpeedOf(second(units)) != -1) {
+      continue;
+    }
+    ++found;
+    std::string text =
+      "scfa-simspeed-reference 1\nreplay 1 2 0 512 1000 400 400\nu " + std::to_string(units) + "\nh 0\nr ";
+    for (int t = 0; t < 400; ++t) {
+      text += "Q$";
+    }
+    text += "\n";
+    std::vector<SSimSpeedReference> games;
+    ASSERT_TRUE(SIMSPEED_ParseReferences(text, games));
+    SSimSpeedCompact compact;
+    ASSERT_TRUE(SIMSPEED_ReadCompact(SIMSPEED_MakeCompact(text), compact));
+    SimSpeedOriginals originals(text);
+    for (const std::vector<const SProbeCurve*>& pcs :
+         {std::vector<const SProbeCurve*>{&one, &two}, std::vector<const SProbeCurve*>{&two, &one}}) {
+      const SSimSpeedGamePrediction full = SIMSPEED_Predict(games, pcs, {});
+      EXPECT_EQ(full.game.speed, -1);
+      ExpectSame(full, SIMSPEED_PredictCompact(compact, originals, pcs, {}));
+    }
+  }
+  EXPECT_EQ(found, 25);
+}
+
+TEST(
+  SimSpeedCompact,
+  NearlyEqualPcsAnswerAsTheReferenceGamesDo
+)
+{
+  // Copies of one PC that differ by nothing, by a step of a double, or by up to 1e-5, in their beats and collections.
+  const std::string text = MadeUpText(61, 14);
+  std::vector<SSimSpeedReference> games;
+  ASSERT_TRUE(SIMSPEED_ParseReferences(text, games));
+  SSimSpeedCompact compact;
+  ASSERT_TRUE(SIMSPEED_ReadCompact(SIMSPEED_MakeCompact(text), compact));
+  SimSpeedOriginals originals(text);
+  std::mt19937 random(6);
+  constexpr double kOff[] = {0.0, 0x1p-52, 1e-15, 1e-13, 1e-10, 1e-8, 1e-7, 1e-6, 3e-6, 1e-5};
+  for (int i = 0; i < 60; ++i) {
+    SCOPED_TRACE(i);
+    std::vector<SProbeCurve> curves(4, MadeUpCurve(random, 60.0 + 80.0 * Unit(random), 5, 5.0));
+    std::vector<const SProbeCurve*> pcs;
+    for (SProbeCurve& curve : curves) {
+      const auto near = [&random, &kOff](const double value) {
+        return value * (1.0 + (random() % 2 == 0 ? 1.0 : -1.0) * kOff[random() % std::size(kOff)]);
+      };
+      const double all = near(1.0);
+      for (SProbeCurveStep& step : curve.steps) {
+        step.meanMs = i % 2 == 0 ? step.meanMs * all : near(step.meanMs);
+      }
+      curve.gcBaseMs = near(curve.gcBaseMs) * (i % 3 == 0 ? -1.0 : 1.0);
+      curve.gcMsPerByte = near(curve.gcMsPerByte);
+      pcs.push_back(&curve);
+    }
     SSimSpeedGame ask;
     ask.players = 1 + i % 16;
     ask.mapSize = 256 << (i % 4);
-    const bool before = references.CompactProblem().empty();
-    const SSimSpeedGamePrediction got = references.Predict(true, {&curve}, ask);
-    if (references.CompactProblem().empty()) {
-      continue;
-    }
-    fell += before ? 1 : 0;
-    const SSimSpeedGamePrediction full = SIMSPEED_Predict(games, {&curve}, ask);
-    ExpectSame(full, got);
-    EXPECT_EQ(full.game.p99Ms, got.game.p99Ms); // the reference games' own answer, this time and from then on
+    ExpectSame(SIMSPEED_Predict(games, pcs, ask), SIMSPEED_PredictCompact(compact, originals, pcs, ask));
   }
-  EXPECT_EQ(fell, 1);
-  EXPECT_EQ(references.Count(true), 10u);
 }
 
 TEST(

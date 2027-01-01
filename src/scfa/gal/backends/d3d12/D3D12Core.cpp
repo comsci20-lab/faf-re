@@ -10,6 +10,7 @@
 #include <mutex>
 #include <string>
 
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/gal/PlacedResources.h"
 #include "scfa/gal/backends/common/BackendErrors.h"
 
@@ -157,6 +158,7 @@ namespace scfa::gal::d3d12
   ) noexcept
   {
     try {
+      const scfa::MayBeRefused without(scfa::RefusableRequest::ReleaseList);
       std::vector<ComPtr<ID3D12Resource>> released;
       Retire(completedSerial, released);
     } catch (...) {
@@ -385,7 +387,9 @@ namespace scfa::gal::d3d12
     }
   }
 
-  /** Gives a shared buffer's range back when the last draw that may read it has finished. */
+  /**
+   * Gives a shared buffer's range back when the last draw that may read it has finished.
+   */
   class SharedBufferAllocator::RangeOwner final : public IUnknown
   {
   public:
@@ -545,9 +549,13 @@ namespace scfa::gal::d3d12
     std::atomic<std::uint64_t> heapBytes{0};
     std::atomic<std::uint64_t> usedBytes{0};
 
-    /** Takes `size` bytes at `alignment` from a heap, making one when none has room. */
+    /**
+     * Takes `size` bytes at `alignment` from a heap, making one when none has room.
+     */
     [[nodiscard]] Heap* Take(std::uint64_t size, std::uint64_t alignment, std::uint64_t& outOffset);
-    /** The heap when it is empty and one more than is kept, for the caller to let go of without the lock. */
+    /**
+     * The heap when it is empty and one more than is kept, for the caller to let go of without the lock.
+     */
     [[nodiscard]] std::unique_ptr<Heap> Give(Heap* heap, std::uint64_t offset, std::uint64_t size);
   };
 
@@ -651,7 +659,9 @@ namespace scfa::gal::d3d12
     return nullptr;
   }
 
-  /** Gives a placed resource's range back when the resource, which holds it as private data, goes. */
+  /**
+   * Gives a placed resource's range back when the resource, which holds it as private data, goes.
+   */
   class PlacedHeapAllocator::RangeOwner final : public IUnknown
   {
   public:

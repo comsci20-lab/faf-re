@@ -27,9 +27,11 @@
 
 namespace
 {
-  // CarrierRetrieve sets bit 0x100 in Unit::mUnitVarDat.mUnitStates while the
-  // task is active (sibling Launch task uses bit 0x200). The dtor (elsewhere)
-  // pairs with this set.
+  /**
+   * CarrierRetrieve sets bit 0x100 in Unit::mUnitVarDat.mUnitStates while the
+   * task is active (sibling Launch task uses bit 0x200). The dtor (elsewhere)
+   * pairs with this set.
+   */
   constexpr std::uint64_t kUnitStateMaskCarrierRetrieve = 0x0000000000000100ull;
 
 } // namespace

@@ -14,7 +14,8 @@
    "folder": "changelog",
    "about": "Every release: what is new, changed, faster, fixed and removed.",
    "pages": [
-    {"file": "changelog/README.md", "title": "Changelog", "kind": "reference", "about": "Every release: what is new, changed, faster, fixed and removed, each entry with its commit."}
+    {"file": "changelog/README.md", "title": "Changelog", "kind": "reference", "about": "Every release: what is new, changed, faster, fixed and removed, each entry with its commit."},
+    {"file": "changelog/COMPARED_WITH_FAF.md", "title": "What scfa-re changes compared with FAF's game", "kind": "report", "about": "Everything that differs from FAF's own exe, the biggest changes first, written to be posted as an announcement."}
    ]
   },
   {
@@ -37,6 +38,7 @@
    "pages": [
     {"file": "playing/MACOS.md", "title": "Forged Alliance (scfa-re) on a Mac", "kind": "guide", "about": "The Mac app: installing it, what it downloads, building it yourself."},
     {"file": "playing/DISPLAY.md", "title": "Display, full screen and graphics card", "kind": "guide", "about": "Where the window goes, the full-screen modes, and which graphics card draws the game."},
+    {"file": "playing/ARRANGE_INTERFACE.md", "title": "Arranging the interface", "kind": "guide", "about": "Giving each part of the match's interface a place and a size of its own."},
     {"file": "playing/KEYBOARD.md", "title": "Keyboard", "kind": "guide", "about": "The default keys on a laptop or a small keyboard without number pad and function row, and the rule for a new default key."},
     {"file": "playing/PERFORMANCE_PANEL.md", "title": "Performance panel", "kind": "guide", "about": "How fast the game runs, what it uses of the computer and what holds it back; what each number means, and its reading as JSON."},
     {"file": "playing/BENCHMARK.md", "title": "Benchmark", "kind": "guide", "about": "Measuring the frame rate in two battles that are always the same, and what the result says."},
@@ -120,13 +122,27 @@
     {"file": "development/DEVELOPING.md", "title": "From nothing to your first pull request, fast", "kind": "guide", "about": "From an empty machine to a first pull request, with the smallest command that proves each step."},
     {"file": "development/BUILDING.md", "title": "How to build right", "kind": "guide", "about": "Which build command to use, which settings may change and which may not."},
     {"file": "development/ARCHITECTURE.md", "title": "Architecture", "kind": "design", "about": "How the engine is put together, in diagrams, with links into the detail pages."},
+    {"file": "development/architecture-guard/README.md", "title": "Architecture guard: draw the border once", "kind": "design", "about": "Say in one small file what a part of the engine may use, and every include that crosses the border is named before the game is compiled: a look at it, how to join, its speed and its limits."},
+    {"file": "development/architecture-guard/RULES.md", "title": "The rules and the words of a declaration", "kind": "reference", "about": "Every word of a declaration, and every refusal with its cause and its cure."},
+    {"file": "development/architecture-guard/EXAMPLE.md", "title": "A worked declaration: one batch of unit motion", "kind": "reference", "about": "All files of a small example module, what each includes, and the declaration that they keep to."},
+    {"file": "development/architecture-guard/GROWTH.md", "title": "How the checker grows", "kind": "design", "about": "How to add a rule, a language, a kind of check or an output to the checker, each with a whole small example."},
     {"file": "development/SCRIPTED_INPUT.md", "title": "Scripted input", "kind": "design", "about": "How to drive a client, detect a refused action and verify its effect."},
+    {"file": "development/ROOM_AND_WINDOWS.md", "title": "The room and the launcher's windows: one design", "kind": "plan", "about": "A proposal for the room before a game and for every window of the launcher: which part gets which space at each display size, the five kinds of window with their movements, where each button stands, presets."},
     {"file": "development/COMMANDS.md", "title": "The launch commands: decisions and reasons", "kind": "design", "about": "The launch commands: what was decided about each, why, and what a change needs."},
     {"file": "development/SCRIPTS.md", "title": "Scripts beside the command", "kind": "reference", "about": "The scripts that are no command of scfa: what each does, who starts it, and why it stays."},
     {"file": "development/TOOLCHAINS.md", "title": "Toolchains", "kind": "reference", "about": "Where every tool's version is set, for each system."},
     {"file": "development/PR_REPLAY_CHECK.md", "title": "PR replay check", "kind": "guide", "about": "The replays to play before a pull request that can change the simulation, and how to read the result."},
     {"file": "development/RETAIL_REPLAY_PARITY.md", "title": "Retail replay parity", "kind": "report", "about": "How replays are checked bit for bit against the original game, and the latest results."},
     {"file": "development/X87_MATH.md", "title": "x87 math", "kind": "design", "about": "How the simulation gets an Intel x87 unit's exact results on every processor, and how that is proved."}
+   ]
+  },
+  {
+   "title": "Platforms",
+   "folder": "platforms",
+   "about": "Where the system, the processor, the compiler or a library could change a result of the simulation, and the one way to write each such place.",
+   "pages": [
+    {"file": "platforms/README.md", "title": "What differs between platforms", "kind": "reference", "about": "Each difference by class, with its owner in the code, the right result, its test, and the gaps."},
+    {"file": "platforms/faster-paths.md", "title": "The faster paths of the 64-bit builds", "kind": "reference", "about": "What only a 64-bit build does, by the switch that turns it off, with its files and tests."}
    ]
   },
   {
@@ -144,6 +160,7 @@
    "pages": [
     {"file": "measurements/PERFORMANCE.md", "title": "Performance", "kind": "report", "about": "How fast the engine simulates and draws against the original game, and what each speed-up gave."},
     {"file": "measurements/PERFORMANCE_AUDIT.md", "title": "Performance audit of the render stack", "kind": "report", "about": "What each render feature cost on three renderers, November 2026."},
+    {"file": "measurements/SIM_SPEED_FORECAST.md", "title": "Will this game slow down? The maths of the lobby's forecast", "kind": "report", "about": "The article behind the sim speed shown in the lobby, in English and Russian: the model, its tests and its limits."},
     {"file": "measurements/RESEARCH_PERF_BOTTLENECKS.md", "title": "Simulation bottlenecks", "kind": "report", "about": "Where a simulation tick's time goes, and what the speed-up experiments found."},
     {"file": "measurements/NETWORK_MEASUREMENTS.md", "title": "Network: four ways to connect, a model of each, and bench measurements", "kind": "report", "about": "The four ways to connect players compared on simulated networks, with a model that predicts each figure."},
     {"file": "measurements/NETWORK_COMPARISON.md", "title": "Four ways to connect: the same games, the same networks", "kind": "report", "about": "Whole 4-player games played four ways on the same simulated networks."},

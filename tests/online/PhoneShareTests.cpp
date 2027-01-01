@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -91,7 +92,9 @@ namespace
     std::string head;
     std::string body;
 
-    /** A header's value; empty without it. */
+    /**
+     * A header's value; empty without it.
+     */
     std::string Header(
       const std::string& name
     ) const
@@ -105,11 +108,15 @@ namespace
     }
   };
 
-  /** A connection to the share on 127.0.0.1, which takes one request after another. */
+  /**
+   * A connection to the share on 127.0.0.1, which takes one request after another.
+   */
   class Connection
   {
   public:
-    /** From `from`, another address of this computer's, when it names one. */
+    /**
+     * From `from`, another address of this computer's, when it names one.
+     */
     explicit Connection(
       const std::uint16_t port,
       const std::string& from = {}
@@ -145,7 +152,27 @@ namespace
       return mSocket != net::kInvalidSocket && net::SendAll(mSocket, request.data(), request.size());
     }
 
-    /** Whether the share closed the connection within `wait`. */
+    /**
+     * Takes `size` bytes of what comes and drops them.
+     */
+    bool Take(
+      std::size_t size
+    )
+    {
+      std::vector<char> bytes(64u << 10);
+      while (size > 0) {
+        const auto got = ::recv(mSocket, bytes.data(), static_cast<int>(std::min(size, bytes.size())), 0);
+        if (got <= 0) {
+          return false;
+        }
+        size -= static_cast<std::size_t>(got);
+      }
+      return true;
+    }
+
+    /**
+     * Whether the share closed the connection within `wait`.
+     */
     bool Closed(
       const std::chrono::milliseconds wait
     )
@@ -157,7 +184,9 @@ namespace
       return ::recv(mSocket, &byte, 1, 0) <= 0;
     }
 
-    /** The next answer, as long as its Content-Length says; status 0 when the share closed the connection instead. */
+    /**
+     * The next answer, as long as its Content-Length says; status 0 when the share closed the connection instead.
+     */
     Reply Read()
     {
       Reply reply;
@@ -185,13 +214,17 @@ namespace
       return read;
     }
 
-    /** Whether the share closes it, with nothing more to read: it waits for that. */
+    /**
+     * Whether the share closes it, with nothing more to read: it waits for that.
+     */
     bool Closed()
     {
       return mReceived.empty() && !More() && !mTimedOut;
     }
 
-    /** Whether the last read ended without bytes and without the connection's end. */
+    /**
+     * Whether the last read ended without bytes and without the connection's end.
+     */
     bool TimedOut() const
     {
       return mTimedOut;
@@ -214,7 +247,9 @@ namespace
     bool mTimedOut = false;
   };
 
-  /** Sends `request` as it is on a connection of its own, which the share closes after its answer. */
+  /**
+   * Sends `request` as it is on a connection of its own, which the share closes after its answer.
+   */
   Reply Ask(
     const std::uint16_t port,
     const std::string& request
@@ -255,7 +290,9 @@ namespace
     return Ask(port, "POST " + target + " HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\n\r\n");
   }
 
-  /** A share of two files, one of them empty, on 127.0.0.1 and a free port, with the PIN 123456. */
+  /**
+   * A share of two files, one of them empty, on 127.0.0.1 and a free port, with the PIN 123456.
+   */
   class Share : public ::testing::Test
   {
   protected:
@@ -290,7 +327,9 @@ namespace
       ASSERT_NE(port, 0);
     }
 
-    /** prepare-download with the right PIN: the session for the downloads. */
+    /**
+     * prepare-download with the right PIN: the session for the downloads.
+     */
     std::string Session()
     {
       const Reply reply = Post(port, "/api/localsend/v2/prepare-download?pin=123456");
@@ -661,7 +700,9 @@ TEST_F(
   EXPECT_EQ(state.total, content.size());
 }
 
-// Another device on the network that asks without the PIN isn't the phone the launcher names.
+/**
+ * Another device on the network that asks without the PIN isn't the phone the launcher names.
+ */
 TEST_F(
   Share,
   OnlyAPhoneWithThePinIsNamed
@@ -678,7 +719,9 @@ TEST_F(
   EXPECT_FALSE(Session().empty());
 }
 
-// A device that keeps asking without the PIN doesn't hold the share open past its idle time.
+/**
+ * A device that keeps asking without the PIN doesn't hold the share open past its idle time.
+ */
 TEST_F(
   Share,
   RequestsWithoutThePinDontKeepItOpen
@@ -781,7 +824,9 @@ TEST_F(
   EXPECT_EQ(state.filesSent, 2);
 }
 
-// A connection held open would hold off the idle stop, so only the phone gets one: a file takes its session.
+/**
+ * A connection held open would hold off the idle stop, so only the phone gets one: a file takes its session.
+ */
 TEST_F(
   Share,
   EveryOtherAnswerEndsTheConnection
@@ -911,7 +956,9 @@ TEST_F(
   EXPECT_EQ(hostless.body.find("intent://"), std::string::npos);
 }
 
-// Every address of 127.0.0.0/8 is this computer's: another one stands for another device on the network.
+/**
+ * Every address of 127.0.0.0/8 is this computer's: another one stands for another device on the network.
+ */
 TEST_F(
   Share,
   FiveWrongPinsShutOutTheirAddressAlone
@@ -1115,7 +1162,9 @@ TEST_F(
   EXPECT_GE(state.apkSent, apkBytes.size());
 }
 
-// The app's address counts wrong PINs as the page and the game files do: it is no way to try on.
+/**
+ * The app's address counts wrong PINs as the page and the game files do: it is no way to try on.
+ */
 TEST_F(
   Share,
   WrongPinsAtTheApkShutOutTheirAddress
@@ -1133,8 +1182,10 @@ TEST_F(
   EXPECT_FALSE(share.State().apkDownloaded);
 }
 
-// The launcher starts a new share for the game files, with a new PIN. The phone's browser may still ask for the APK
-// with the old one, as often as it likes: the app gets its files all the same.
+/**
+ * The launcher starts a new share for the game files, with a new PIN. The phone's browser may still ask for the APK
+ * with the old one, as often as it likes: the app gets its files all the same.
+ */
 TEST_F(
   Share,
   AnOldPinAskedAgainDoesntShutThePhoneOut
@@ -1151,7 +1202,9 @@ TEST_F(
 
 namespace
 {
-  /** A share that holds each connection's thread as it ends, until the test is over. */
+  /**
+   * A share that holds each connection's thread as it ends, until the test is over.
+   */
   class ShareThatHoldsEndedConnections : public Share
   {
   protected:
@@ -1173,7 +1226,9 @@ namespace
       Share::TearDown();
     }
 
-    /** Opens a connection, sends `request` and reads the answer to its end; the connection stays open here. */
+    /**
+     * Opens a connection, sends `request` and reads the answer to its end; the connection stays open here.
+     */
     void AskOnANewConnection(
       const std::string& request,
       const int status
@@ -1186,7 +1241,9 @@ namespace
       ASSERT_EQ(last.status, status) << "connection " << connections.size();
     }
 
-    /** With one place left: the second one gets an answer only when the first has given its place up. */
+    /**
+     * With one place left: the second one gets an answer only when the first has given its place up.
+     */
     void AskTwice(
       const std::string& request,
       const int status
@@ -1198,7 +1255,9 @@ namespace
 
     std::vector<std::unique_ptr<Connection>> connections;
     Reply last;
-    /** Whether a connection is held once it is closed, or before, with its last answer out. */
+    /**
+     * Whether a connection is held once it is closed, or before, with its last answer out.
+     */
     std::atomic<bool> holdClosed{false};
     std::atomic<bool> over{false};
   };
@@ -1264,8 +1323,10 @@ TEST_F(
   EXPECT_EQ(Connection(port, "127.0.0.1").Read().status, 503);
 }
 
-// A phone that doesn't read its last answers gives their places up and opens more: the threads they hold have a limit
-// of their own.
+/**
+ * A phone that doesn't read its last answers gives their places up and opens more: the threads they hold have a limit
+ * of their own.
+ */
 TEST_F(
   ShareThatHoldsEndedConnections,
   AnsweredConnectionsHoldAtMost64Threads
@@ -1279,8 +1340,10 @@ TEST_F(
   EXPECT_EQ(Connection(port, "127.0.0.1").Read().status, 503);
 }
 
-// A phone whose Wi-Fi dropped twice within the share's timeouts: sixteen lost connections, and the app's eight new
-// ones.
+/**
+ * A phone whose Wi-Fi dropped twice within the share's timeouts: sixteen lost connections, and the app's eight new
+ * ones.
+ */
 TEST_F(
   Share,
   APhoneBackFromTwoDropsGetsAllItsConnections
@@ -1529,8 +1592,10 @@ TEST_F(
   EXPECT_TRUE(share.State().apkDownloaded);
 }
 
-// A connection that breaks off inside the first piece: the phone goes on from the byte that it got, not from the end of
-// a piece (https://github.com/Draiget/scfa-re/issues/1065).
+/**
+ * A connection that breaks off inside the first piece: the phone goes on from the byte that it got, not from the end of
+ * a piece (https://github.com/Draiget/scfa-re/issues/1065).
+ */
 TEST_F(
   Share,
   ApkResumedInsideAPieceMarksCompleted
@@ -1993,9 +2058,11 @@ TEST_F(
   const std::string session = Session();
   const std::string post = " HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\n\r\n";
   {
-    // The other phone has begun and reads nothing yet, so the app stays on its way.
+    // The other phone takes the first pieces and then stops, so the app stays on its way. The share counts whole pieces
+    // of 1 MB: with nothing read, the first one ends only where the system's buffers hold so much.
     Connection other(port, "127.0.0.2");
     ASSERT_TRUE(other.Send(GetRequest("/apk?pin=123456")));
+    ASSERT_TRUE(other.Take(2u << 20));
     for (int i = 0; i < 200 && share.State().apkSent == 0; ++i) {
       std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
@@ -2059,6 +2126,25 @@ TEST_F(
   EXPECT_FALSE(share.State().running);
   EXPECT_TRUE(share.State().finished);
 }
+
+#if SCFA_PLATFORM_POSIX // SIGPIPE, which Windows does not have
+/**
+ * macOS refuses SO_NOSIGPIPE for a socket whose other side has closed already: a send there must fail all the same, and
+ * not end the program.
+ */
+TEST(
+  LinkSocket,
+  ASendToAConnectionThatClosedFirstFails
+)
+{
+  int ends[2] = {-1, -1};
+  ASSERT_EQ(::socketpair(AF_UNIX, SOCK_STREAM, 0, ends), 0);
+  net::CloseSocket(ends[1]);
+  net::NoSigPipe(ends[0]);
+  EXPECT_FALSE(net::SendAll(ends[0], "a", 1));
+  net::CloseSocket(ends[0]);
+}
+#endif
 
 TEST_F(
   Share,

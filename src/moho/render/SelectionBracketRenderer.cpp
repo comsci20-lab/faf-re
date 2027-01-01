@@ -52,11 +52,15 @@ namespace
    */
   constexpr float kSelectionThicknessEpsilon = 1.0e-5f;
 
-  /** , the shared bracket atlas every selected entity is drawn with. */
+  /**
+   * , the shared bracket atlas every selected entity is drawn with.
+   */
   constexpr const char* kSelectionBracketTexturePath =
     "/textures/ui/common/game/selection/selection_brackets_player.dds";
 
-  /** , the prim-batcher effect + technique the pass runs under. */
+  /**
+   * , the prim-batcher effect + technique the pass runs under.
+   */
   constexpr const char* kSelectionBracketTechnique = "TAlphaBlendLinearSample";
   constexpr const char* kSelectionBracketEffectFile = "primbatcher";
 
@@ -84,7 +88,9 @@ namespace
     {4u, 0.0f, 0.5f},
   };
 
-  /** Half the bracket atlas, i.e. the UV span of one corner tile. */
+  /**
+   * Half the bracket atlas, i.e. the UV span of one corner tile.
+   */
   constexpr float kSelectionBracketAtlasHalf = 0.5f;
 
   /**
@@ -175,7 +181,9 @@ namespace
     sInstances.resize(kept);
   }
 
-  /** Added in our engine implementation (`ren_GpuSelectBrackets`): both sets' brackets with one instanced draw. */
+  /**
+   * Added in our engine implementation (`ren_GpuSelectBrackets`): both sets' brackets with one instanced draw.
+   */
   bool DrawSelectionSetBracketsOnGpu(
     moho::CWldSession& session,
     moho::CD3DPrimBatcher& batcher,

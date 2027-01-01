@@ -31,12 +31,16 @@
 
 namespace
 {
-  // Fuel is treated as "full" slightly below 1.0 so a tick of consumption
-  // while docked cannot push the task back out of its completion test.
+  /**
+   * Fuel is treated as "full" slightly below 1.0 so a tick of consumption
+   * while docked cannot push the task back out of its completion test.
+   */
   constexpr float kRefuelCompleteFuelRatio = 0.99f;
-  // Cosine of the largest heading error tolerated before the platform is
-  // allowed to grab the unit; a landing unit must be nearly aligned with the
-  // attach facing (land units skip the test entirely).
+  /**
+   * Cosine of the largest heading error tolerated before the platform is
+   * allowed to grab the unit; a landing unit must be nearly aligned with the
+   * attach facing (land units skip the test entirely).
+   */
   constexpr float kAttachFacingAlignment = 0.95f;
 
   [[nodiscard]] moho::ETaskState NextTaskState(
@@ -60,7 +64,9 @@ namespace
     return unit.mVarDat.mHealth == unit.mVarDat.mMaxHealth;
   }
 
-  /** Local +Z ("forward") of an orientation, in world space. */
+  /**
+   * Local +Z ("forward") of an orientation, in world space.
+   */
   [[nodiscard]] moho::math::Vector3f OrientationForwardAxis(
     const moho::math::Quaternionf& orientation
   ) noexcept

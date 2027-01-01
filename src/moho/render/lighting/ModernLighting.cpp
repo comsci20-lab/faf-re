@@ -143,8 +143,10 @@ namespace moho::lighting
     Built gMesh;
     Built gTerrain;
 
-    // The parameters of one effect. Never destroyed: the effect unlinks its shader-vars when it goes, which may be
-    // after static destruction would have run.
+    /**
+     * The parameters of one effect. Never destroyed: the effect unlinks its shader-vars when it goes, which may be
+     * after static destruction would have run.
+     */
     struct EffectVars
     {
       ShaderVar light{};
@@ -192,8 +194,10 @@ namespace moho::lighting
       return *state;
     }
 
-    // The sky's light on level ground from the map's default environment cube, read once per cube (the file the
-    // terrain's "<default>" environment names): the ground's effect has no cube of its own.
+    /**
+     * The sky's light on level ground from the map's default environment cube, read once per cube (the file the
+     * terrain's "<default>" environment names): the ground's effect has no cube of its own.
+     */
     struct SkyCache
     {
       std::string path;
@@ -305,8 +309,10 @@ namespace moho::lighting
       return rebuilt;
     }
 
-    // The light on trees and rocks (ScfaModernProp), worked out once a frame: the shader lights a forest many layers
-    // deep.
+    /**
+     * The light on trees and rocks (ScfaModernProp), worked out once a frame: the shader lights a forest many layers
+     * deep.
+     */
     void BindPropLight(
       State& state,
       const float (&light)[4],

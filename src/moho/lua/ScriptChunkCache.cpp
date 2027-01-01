@@ -20,6 +20,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/utils/Global.h"
 #include "scfa/core/utils/LocalCache.h"
 #include "scfa/core/utils/Logging.h"
@@ -31,7 +32,7 @@
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/sim/CVFSImpl.h"
-#include "platform/X87Precision.h"
+#include "platform/SimulationThread.h"
 
 namespace moho
 {
@@ -67,11 +68,15 @@ namespace moho
 
 namespace
 {
-  // Bump when the file's layout changes; the compiler itself is keyed by the executable.
+  /**
+   * Bump when the file's layout changes; the compiler itself is keyed by the executable.
+   */
   constexpr char kMagic[8] = {'F', 'A', 'F', 'L', 'U', 'A', 'C', '2'};
   constexpr std::uint64_t kMaxFileBytes = 512ULL << 20U;
 
-  /// Milliseconds on a steady clock, for the flush's idle wait.
+  /**
+   * Milliseconds on a steady clock, for the flush's idle wait.
+   */
   [[nodiscard]] std::uint64_t SteadyMs() noexcept
   {
     return static_cast<std::uint64_t>(
@@ -79,7 +84,9 @@ namespace
     );
   }
 
-  /// A chunk's name and source, hashed two ways, and the source's length.
+  /**
+   * A chunk's name and source, hashed two ways, and the source's length.
+   */
   struct SChunkKey
   {
     std::uint64_t first = 0;
@@ -107,8 +114,10 @@ namespace
     return (value << bits) | (value >> (64 - bits));
   }
 
-  /// Eight bytes at a time, two lanes with their own multipliers: not for an adversary, only to tell
-  /// sources apart (the file is ours, and a match also needs the same length).
+  /**
+   * Eight bytes at a time, two lanes with their own multipliers: not for an adversary, only to tell
+   * sources apart (the file is ours, and a match also needs the same length).
+   */
   class ChunkHasher
   {
   public:
@@ -160,7 +169,9 @@ namespace
 
   constexpr std::size_t kHeaderBytes = sizeof(kMagic) + sizeof(std::uint64_t) + sizeof(SChunkKey);
 
-  /// The file after its header.
+  /**
+   * The file after its header.
+   */
   template <class Bytes>
   [[nodiscard]] std::string_view Payload(
     const Bytes& file
@@ -178,8 +189,10 @@ namespace
     return hasher.Key();
   }
 
-  /// A chunk no batch used in this many writes is not written again: its script changed or went
-  /// away, or belongs to a mod set (or a part of the user interface) not loaded since.
+  /**
+   * A chunk no batch used in this many writes is not written again: its script changed or went
+   * away, or belongs to a mod set (or a part of the user interface) not loaded since.
+   */
   constexpr std::uint8_t kMaxIdleWrites = 8;
 
   struct SCachedChunk
@@ -189,7 +202,9 @@ namespace
     std::uint8_t idleWrites = 0; // writes since a batch last used it
   };
 
-  /// A chunk as the next write keeps it.
+  /**
+   * A chunk as the next write keeps it.
+   */
   struct SKeptChunk
   {
     SChunkKey key;
@@ -197,8 +212,10 @@ namespace
     std::uint8_t idleWrites = 0;
   };
 
-  /// The chunks of the batch in progress (only one thread loads a session at a time; the lock is for
-  /// any other thread that opens a batch of its own).
+  /**
+   * The chunks of the batch in progress (only one thread loads a session at a time; the lock is for
+   * any other thread that opens a batch of its own).
+   */
   class ScriptChunks
   {
   public:
@@ -211,8 +228,10 @@ namespace
     void Begin()
     {
       const std::lock_guard<std::mutex> lock(mMutex);
-      if (mBatches++ == 0) {
+      if (mBatches++ == 0 && !OrNoFile([this] {
         Read();
+      })) {
+        LeaveFile();
       }
     }
 
@@ -222,14 +241,17 @@ namespace
       if (--mBatches != 0) {
         return;
       }
-      if (mCompiledAny) {
-        Write(Path(), Kept());
+      if (mCompiledAny && !mFileLeft) {
+        OrNoFile([this] {
+          Write(Path(), Kept());
+        });
       }
       mChunks.clear();
       mCompiled.clear();
       mFile.clear();
       mFile.shrink_to_fit();
       mCompiledAny = false;
+      mFileLeft = false;
     }
 
     /**
@@ -246,23 +268,35 @@ namespace
       std::vector<SKeptChunk> kept;
       {
         const std::lock_guard<std::mutex> lock(mMutex);
-        if (mBatches == 0 || !mCompiledAny || (!now && SteadyMs() - mLastCompiled < 3000U)) {
+        if (mBatches == 0 || !mCompiledAny || mFileLeft || (!now && SteadyMs() - mLastCompiled < 3000U)) {
           return;
         }
-        kept = Kept();
+        if (!OrNoFile([&] {
+          kept = Kept();
+        })) {
+          return; // the next save, or the one at the end, tries again
+        }
         mCompiledAny = false;
       }
       if (mWriter.joinable()) {
         mWriter.join();
       }
       if (now) {
-        Write(Path(), kept);
+        OrNoFile([&] {
+          Write(Path(), kept);
+        });
       } else {
+        bool started = false;
         try {
-          mWriter = std::thread([path = Path(), kept = std::move(kept)] {
-            Write(path, kept);
+          started = OrNoFile([&] {
+            mWriter = std::thread([path = Path(), kept = std::move(kept)] {
+              OrNoFile([&] {
+                Write(path, kept);
+              });
+            });
           });
-        } catch (const std::system_error&) { // no thread now: the next save, or the one at the end, writes them
+        } catch (const std::system_error&) {} // no thread now
+        if (!started) {                       // the next save, or the one at the end, writes them
           const std::lock_guard<std::mutex> lock(mMutex);
           mCompiledAny = true;
         }
@@ -292,8 +326,10 @@ namespace
       return mChunks.contains(key);
     }
 
-    /// `used`: kept by the batch's loader, not ahead of it by a helper (which may compile a chunk the
-    /// loader then asks for with other text, such as a hooked script).
+    /**
+     * `used`: kept by the batch's loader, not ahead of it by a helper (which may compile a chunk the
+     * loader then asks for with other text, such as a hooked script).
+     */
     void Keep(
       const SChunkKey& key,
       std::string code,
@@ -317,14 +353,28 @@ namespace
     }
 
   private:
+    /**
+     * Added in our engine implementation (issue #1415): the file could not be read for want of memory. The scripts are
+     * compiled, and this batch does not write its own over the ones that the file holds.
+     */
+    void LeaveFile()
+    {
+      mFileLeft = true;
+      mChunks.clear();
+      mFile.clear();
+      mFile.shrink_to_fit();
+    }
+
     [[nodiscard]] std::string Path() const
     {
       const std::string& directory = scfa::LocalCacheDirectory();
       return directory.empty() ? std::string() : directory + mFileName;
     }
 
-    // magic, executable identity, checksum of the rest, then per chunk: key (first, second, bytes), the code's length,
-    // the writes since it was last used, then the code. A file whose checksum does not match is not used at all.
+    /**
+     * magic, executable identity, checksum of the rest, then per chunk: key (first, second, bytes), the code's length,
+     * the writes since it was last used, then the code. A file whose checksum does not match is not used at all.
+     */
     void Read()
     {
       const std::string path = Path();
@@ -340,8 +390,14 @@ namespace
       LARGE_INTEGER size{};
       bool ok = ::GetFileSizeEx(file, &size) && size.QuadPart >= static_cast<LONGLONG>(kHeaderBytes) &&
         static_cast<std::uint64_t>(size.QuadPart) < kMaxFileBytes;
+      if (
+        ok && !scfa::ResizeRefusable(scfa::RefusableRequest::CacheFile, mFile, static_cast<std::size_t>(size.QuadPart))
+      ) {
+        ::CloseHandle(file);
+        LeaveFile();
+        return;
+      }
       if (ok) {
-        mFile.resize(static_cast<std::size_t>(size.QuadPart));
         DWORD read = 0;
         ok = ::ReadFile(file, mFile.data(), static_cast<DWORD>(mFile.size()), &read, nullptr) && read == mFile.size();
       }
@@ -382,8 +438,10 @@ namespace
 
     static constexpr std::size_t kEntryHeader = sizeof(SChunkKey) + sizeof(std::uint64_t) + sizeof(std::uint8_t);
 
-    /// What the next write keeps: what a batch used since the file was read, and what the file held
-    /// that has not gone kMaxIdleWrites writes unused.
+    /**
+     * What the next write keeps: what a batch used since the file was read, and what the file held
+     * that has not gone kMaxIdleWrites writes unused.
+     */
     [[nodiscard]] std::vector<SKeptChunk> Kept() const
     {
       std::vector<SKeptChunk> kept;
@@ -395,6 +453,26 @@ namespace
         }
       }
       return kept;
+    }
+
+    /**
+     * Added in our engine implementation (issue #1415): runs `work`, which reads or writes the file. Without memory
+     * for it there is no such file, and the scripts are compiled.
+     *
+     * @return Whether it had the memory.
+     */
+    template <class Work>
+    static bool OrNoFile(
+      Work&& work
+    )
+    {
+      const scfa::MayBeRefused without(scfa::RefusableRequest::CacheFile);
+      try {
+        work();
+        return true;
+      } catch (const std::bad_alloc&) {
+        return false;
+      }
     }
 
     static void Write(
@@ -445,21 +523,26 @@ namespace
     const char* mFileName;
     std::uint64_t mLastCompiled = 0;
     bool mCompiledAny = false;
+    bool mFileLeft = false; // LeaveFile's, until the batch ends
     std::vector<char> mFile;
     std::deque<std::string> mCompiled;
     std::unordered_map<SChunkKey, SCachedChunk, SChunkKeyHash> mChunks;
   };
 
-  /// Never destroyed: a batch may still be ending on a loader thread at exit.
-  /// The session load's chunks (the loader thread's batches and the precompile helpers).
+  /**
+   * Never destroyed: a batch may still be ending on a loader thread at exit.
+   * The session load's chunks (the loader thread's batches and the precompile helpers).
+   */
   [[nodiscard]] ScriptChunks& Chunks()
   {
     static ScriptChunks* const sChunks = new ScriptChunks("script-chunks.bin");
     return *sChunks;
   }
 
-  /// Added in our engine implementation (res_UiScriptChunkCache): the user interface's chunks, which the main thread's
-  /// batch keeps; a file of its own, so neither batch's write drops the other's chunks.
+  /**
+   * Added in our engine implementation (res_UiScriptChunkCache): the user interface's chunks, which the main thread's
+   * batch keeps; a file of its own, so neither batch's write drops the other's chunks.
+   */
   [[nodiscard]] ScriptChunks& UiChunks()
   {
     static ScriptChunks* const sUiChunks = new ScriptChunks("ui-script-chunks.bin");
@@ -594,7 +677,9 @@ namespace
       mTexts.clear();
     }
 
-    /** The text that a helper read from `diskPath`; null when none has yet, or when it was taken before. */
+    /**
+     * The text that a helper read from `diskPath`; null when none has yet, or when it was taken before.
+     */
     [[nodiscard]] std::shared_ptr<const std::string> TakeText(
       const std::string_view diskPath
     )
@@ -608,7 +693,17 @@ namespace
     void Run()
     {
       scfa::SetThreadName(0xFFFFFFFFu, "Script precompile");
-      platform::SetX87PrecisionControl(_PC_24); // as the loader thread, so number literals read alike
+      const scfa::MayBeRefused without(scfa::RefusableRequest::WorkAhead);
+      platform::SetUpSimulationThread(); // so number literals read alike
+      try {
+        CompileQueue();
+      } catch (const std::bad_alloc&) {
+        // The loader compiles what is left itself.
+      }
+    }
+
+    void CompileQueue()
+    {
       const moho::CZipFileReadScope archiveReads;
       LuaPlus::LuaState compiler(LuaPlus::LuaState::LIB_BASE);
       lua::NameLuaVm(compiler.m_state, "Script precompile"); // diagnostics label only
@@ -684,7 +779,9 @@ namespace
     bool mStopping = false;
   };
 
-  /// Never destroyed, as Chunks().
+  /**
+   * Never destroyed, as Chunks().
+   */
   [[nodiscard]] Precompiler& Precompile()
   {
     static Precompiler* const sPrecompiler = new Precompiler();

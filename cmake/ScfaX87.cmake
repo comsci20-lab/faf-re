@@ -22,6 +22,12 @@ target_compile_options(scfa_x87_soft PRIVATE "SHELL:-include platform/PlatformDe
 target_link_libraries(scfa_x87_soft PUBLIC scfa_codegen)
 if(SCFA_ARCH_X87 AND NOT SCFA_SOFT_X87)
   target_sources(scfa_sim PRIVATE "${PROJECT_SOURCE_DIR}/src/legacy/math/X87Math64.S")
+  if(SCFA_ARCH_X64)
+    # sim_FmaMath: on a processor with a fused multiply-add X87Math.cpp takes the software's fast paths
+    # (legacy/math/x87/X87SoftFma.cpp), and the software's model for what they leave undecided.
+    target_link_libraries(scfa_sim PUBLIC scfa_x87_soft)
+    target_compile_definitions(scfa_sim_settings INTERFACE SCFA_X87_KERNELS=1)
+  endif()
 else()
   target_link_libraries(scfa_sim PUBLIC scfa_x87_soft)
   # It defines the routines' msvc8_x87_* names, which X87Math64.S has otherwise.
@@ -96,6 +102,22 @@ foreach(_target scfa_x87_fast_tests scfa_x87_helper_sweep)
     "${PROJECT_SOURCE_DIR}/src/legacy/math/X87Math.cpp" "${PROJECT_SOURCE_DIR}/src/legacy/math/Libm.cpp")
   target_compile_definitions(${_target} PRIVATE SCFA_SOFT_X87=1)
 endforeach()
+
+# sim_FmaMath, x86-64: the routines of legacy/math/X87Fma.h.
+# - scfa_x87_fma_tests, in every build: the hard cases with Intel's outputs, and a sample of every set against the model.
+# - scfa_x87_fma_check, a tool: every case of every set against Intel's digests, or against this processor's x87 unit.
+if(SCFA_ARCH_X64)
+  add_executable(scfa_x87_fma_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/x87_soft/X87FmaTests.cpp")
+  target_link_libraries(scfa_x87_fma_tests PRIVATE scfa_x87_cases gtest_main)
+  target_include_directories(scfa_x87_fma_tests PRIVATE "${CMAKE_BINARY_DIR}/x87-generated")
+  add_test(NAME x87_fma COMMAND scfa_x87_fma_tests)
+  set_tests_properties(x87_fma PROPERTIES LABELS "Sim")
+  set_target_properties(scfa_x87_fma_tests PROPERTIES FOLDER "Tests/Sim")
+  add_executable(scfa_x87_fma_check EXCLUDE_FROM_ALL
+    "${PROJECT_SOURCE_DIR}/tools/x87-oracle/X87FmaCheck.cpp"
+    "${PROJECT_SOURCE_DIR}/src/legacy/math/X87Math64.S")
+  target_link_libraries(scfa_x87_fma_check PRIVATE scfa_x87_cases)
+endif()
 
 # On any CPU: every input against the digests an Intel CPU gave.
 add_executable(scfa_x87_soft_digest EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tools/x87-oracle/X87SoftDigest.cpp")

@@ -8,7 +8,9 @@
 
 namespace platform::shell
 {
-  /** Who wants the program to end. */
+  /**
+   * Who wants the program to end.
+   */
   enum class QuitBy : std::uint8_t
   {
     Window,  ///< the player closes the window: its button, Alt+F4, Cmd+W, the taskbar, a window manager

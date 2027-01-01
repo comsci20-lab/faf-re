@@ -59,6 +59,7 @@
 #include "online/LanFiles.h"
 #include "online/Zip.h"
 #include "platform/Http.h"
+#include "platform/LocalTime.h"
 #include "platform/PlatformDefines.h"
 #include "platform/Process.h"
 #if SCFA_PLATFORM_WINDOWS
@@ -95,7 +96,9 @@ namespace
     return text;
   }
 
-  /** Where FAF's replays download from: the replay host, which sends the request on to the file (no sign-in). */
+  /**
+   * Where FAF's replays download from: the replay host, which sends the request on to the file (no sign-in).
+   */
   std::string ReplayBase()
   {
     const char* const test = std::getenv(SCFA_ENV("ONLINE_REPLAY")); // a test hook, unset for players
@@ -112,7 +115,9 @@ namespace
     return moho::ONLINE_CacheFolder() / "replays";
   }
 
-  /** A file's last change in seconds since 1970. */
+  /**
+   * A file's last change in seconds since 1970.
+   */
   double FileSeconds(
     const std::filesystem::file_time_type written
   )
@@ -266,7 +271,9 @@ namespace
   };
 
   std::mutex gJobsLock;
-  // Stopped before the end by `LIBRARY_Shutdown`.
+  /**
+   * Stopped before the end by `LIBRARY_Shutdown`.
+   */
   std::map<int, std::shared_ptr<Job>> gJobs;
   int gNextJob = 1;
   std::set<std::string> gPartsInUse; ///< the part files jobs download into now (under gJobsLock)
@@ -299,7 +306,9 @@ namespace
     return job->id;
   }
 
-  /** A link's file name, for a download the launcher gave no name. */
+  /**
+   * A link's file name, for a download the launcher gave no name.
+   */
   std::string LinkFileName(
     const std::string& url
   )
@@ -309,7 +318,9 @@ namespace
     return slash == std::string::npos ? path : path.substr(slash + 1);
   }
 
-  /** A waiting download's why and seconds until it goes again, into the table on top of the stack. */
+  /**
+   * A waiting download's why and seconds until it goes again, into the table on top of the stack.
+   */
   void PushWaiting(
     lua_State* const L,
     Job& job
@@ -408,7 +419,9 @@ namespace
     return {};
   }
 
-  /** An API GET with the player's token: the answer's body, or why there is none. */
+  /**
+   * An API GET with the player's token: the answer's body, or why there is none.
+   */
   std::expected<std::string, std::string> ApiGet(
     const std::string& url
   )
@@ -435,7 +448,9 @@ namespace
     return body;
   }
 
-  /** number FafLibrary_UtcNow(): seconds since 1970 (UTC), for calendars that count from it. */
+  /**
+   * number FafLibrary_UtcNow(): seconds since 1970 (UTC), for calendars that count from it.
+   */
   int UtcNowBody(
     lua_State* const L
   )
@@ -444,7 +459,9 @@ namespace
     return 1;
   }
 
-  /** text FafLibrary_UtcDate(daysAgo): the UTC date that many days back as FAF's API compares times. */
+  /**
+   * text FafLibrary_UtcDate(daysAgo): the UTC date that many days back as FAF's API compares times.
+   */
   int UtcDateBody(
     lua_State* const L
   )
@@ -495,15 +512,9 @@ namespace
       lua_pushstring(L, "");
       return 1;
     }
-    std::tm local{};
-#if SCFA_PLATFORM_WINDOWS
-    const bool converted = localtime_s(&local, &when) == 0;
-#else
-    const bool converted = localtime_r(&when, &local) != nullptr;
-#endif
     char text[32] = {};
-    if (converted) {
-      std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M", &local);
+    if (const std::optional<std::tm> local = platform::LocalTime(when)) {
+      std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M", &*local);
     }
     lua_pushstring(L, text);
     return 1;
@@ -512,8 +523,10 @@ namespace
   // ---------------------------------------------------------------------------------------------------------------
   // Replays on this computer.
 
-  // Emit each row while the directory entry still holds the size and timestamp returned by
-  // enumeration. Reopening every path for both fields is expensive on large Windows libraries.
+  /**
+   * Emit each row while the directory entry still holds the size and timestamp returned by
+   * enumeration. Reopening every path for both fields is expensive on large Windows libraries.
+   */
   void ListFolder(
     lua_State* const L,
     const std::filesystem::path& folder,
@@ -812,7 +825,9 @@ namespace
   // ---------------------------------------------------------------------------------------------------------------
   // The vaults.
 
-  /** A number the table has under `key`, or none (absent, or not a number). */
+  /**
+   * A number the table has under `key`, or none (absent, or not a number).
+   */
   std::optional<int> TableInt(
     lua_State* const L,
     const int table,
@@ -829,7 +844,9 @@ namespace
     return value;
   }
 
-  /** How many players a name typed in part may stand for; more, and the search asks for more of the name. */
+  /**
+   * How many players a name typed in part may stand for; more, and the search asks for more of the name.
+   */
   constexpr int kMaxNameMatches = 100;
 
   /**
@@ -946,7 +963,9 @@ namespace
     return 1;
   }
 
-  /** id = FafLibrary_DownloadReplay(gameId): the game's replay into the launcher's replay folder. */
+  /**
+   * id = FafLibrary_DownloadReplay(gameId): the game's replay into the launcher's replay folder.
+   */
   int DownloadReplayBody(
     lua_State* const L
   )
@@ -1016,7 +1035,9 @@ namespace
     return {};
   }
 
-  /** The vault folder of FAF's game files (maps, mods): the client's, else the one that the init file mounts itself. */
+  /**
+   * The vault folder of FAF's game files (maps, mods): the client's, else the one that the init file mounts itself.
+   */
   std::filesystem::path VaultFolder()
   {
     const std::filesystem::path client = ClientVaultFolder();
@@ -1028,7 +1049,9 @@ namespace
     return VaultFolder() / "mods";
   }
 
-  /** The player's mods, and those the game fetched for a replay (FetchedFiles.h). */
+  /**
+   * The player's mods, and those the game fetched for a replay (FetchedFiles.h).
+   */
   moho::fetched::Folders ModFolders()
   {
     const std::filesystem::path cache = moho::ONLINE_CacheFolder();
@@ -1036,7 +1059,9 @@ namespace
     return {own, cache == moho::ONLINE_DataFolder() ? own : cache / "mods"};
   }
 
-  /** Where mods may download from: the FAF server's content server (the FAF clients' rule), or a test stack's. */
+  /**
+   * Where mods may download from: the FAF server's content server (the FAF clients' rule), or a test stack's.
+   */
   bool AllowedModUrl(
     const std::string& url
   )
@@ -1048,14 +1073,18 @@ namespace
     return test != nullptr && test[0] != '\0' && url.rfind(test, 0) == 0;
   }
 
-  /** FAF's website for its news: the chosen server's, or SCFA_ONLINE_NEWS (a test hook, unset for players). */
+  /**
+   * FAF's website for its news: the chosen server's, or SCFA_ONLINE_NEWS (a test hook, unset for players).
+   */
   std::string NewsBase()
   {
     const char* const test = std::getenv(SCFA_ENV("ONLINE_NEWS"));
     return test != nullptr && test[0] != '\0' ? std::string(test) : moho::ONLINE_WebsiteBase();
   }
 
-  /** A picture the launcher may download and keep: from FAF's content server, or a news post's from FAF's website. */
+  /**
+   * A picture the launcher may download and keep: from FAF's content server, or a news post's from FAF's website.
+   */
   bool AllowedPictureUrl(
     const std::string& url
   )
@@ -1168,7 +1197,8 @@ namespace
     return !text.empty() && text.size() < 20 && text.find_first_not_of("0123456789") == std::string::npos;
   }
 
-  /** An authorised write to FAF's API: the answer's body ("" for 204), or why it failed (FAF's own words when given).
+  /**
+   * An authorised write to FAF's API: the answer's body ("" for 204), or why it failed (FAF's own words when given).
    */
   std::expected<std::string, std::string> ApiSend(
     const std::string& method,
@@ -1213,7 +1243,9 @@ namespace
     return std::unexpected(why);
   }
 
-  /** The job of a review write: its answer as the job's data (an empty object for 204). */
+  /**
+   * The job of a review write: its answer as the job's data (an empty object for 204).
+   */
   int ReviewJob(
     lua_State* const L,
     std::string method,
@@ -1303,7 +1335,9 @@ namespace
     return ReviewJob(L, "PATCH", moho::ONLINE_ApiBase() + "/data/" + kind->review + "/" + review, body);
   }
 
-  /** id, why = FafLibrary_DeleteReview{kind=, review=}: the player's review taken off FAF. */
+  /**
+   * id, why = FafLibrary_DeleteReview{kind=, review=}: the player's review taken off FAF.
+   */
   int DeleteReviewBody(
     lua_State* const L
   )
@@ -1400,19 +1434,25 @@ namespace
     return moho::ONLINE_CacheFolder() / "bugreports";
   }
 
-  /** Where this program writes its crash reports. */
+  /**
+   * Where this program writes its crash reports.
+   */
   std::filesystem::path CrashFolder()
   {
     return std::filesystem::path(scfa::diag::CrashLatestReportPath()).parent_path();
   }
 
-  /** /notelemetry: nothing leaves this computer, so a report is only saved. */
+  /**
+   * /notelemetry: nothing leaves this computer, so a report is only saved.
+   */
   bool BugReportsGo()
   {
     return !moho::CFG_GetArgOption("/notelemetry", 0, nullptr) && !moho::telemetry_DumpEndpoint.empty();
   }
 
-  /** The build, command line and system, as a crash report writes them. */
+  /**
+   * The build, command line and system, as a crash report writes them.
+   */
   std::string EnvironmentText(
     const std::filesystem::path& folder
   )
@@ -1434,7 +1474,9 @@ namespace
     return text;
   }
 
-  /** The graphics API, card and driver in use. */
+  /**
+   * The graphics API, card and driver in use.
+   */
   std::string RendererText()
   {
     scfa::gal::DeviceRuntimeInfo info;
@@ -1445,7 +1487,9 @@ namespace
       ", " + info.swapChain.c_str();
   }
 
-  /** The newest reports kept in the folder; older ones go. */
+  /**
+   * The newest reports kept in the folder; older ones go.
+   */
   void PruneBugReports(
     const std::filesystem::path& folder
   )
@@ -1596,7 +1640,9 @@ namespace
     return 1;
   }
 
-  /** ok = FafLibrary_ShowBugReports(): the folder of the reports that weren't sent, in the system's file manager. */
+  /**
+   * ok = FafLibrary_ShowBugReports(): the folder of the reports that weren't sent, in the system's file manager.
+   */
   int ShowBugReportsBody(
     lua_State* const L
   )
@@ -1631,7 +1677,9 @@ namespace
     return 1;
   }
 
-  /** A JSON document anyone may read (no sign-in) as a job's data: `what` names the source in a failure. */
+  /**
+   * A JSON document anyone may read (no sign-in) as a job's data: `what` names the source in a failure.
+   */
   int PublicJsonJob(
     lua_State* const L,
     std::string url,
@@ -1668,7 +1716,9 @@ namespace
     return 1;
   }
 
-  /** An address from the environment (tests point it at a stand-in), else the given one. */
+  /**
+   * An address from the environment (tests point it at a stand-in), else the given one.
+   */
   std::string UrlOr(
     const char* const variable,
     const char* const fallback
@@ -1706,7 +1756,9 @@ namespace
     return PublicJsonJob(L, url, "FAF's events catalogue");
   }
 
-  /** A mod_info.lua's `uid = "..."`, or empty. */
+  /**
+   * A mod_info.lua's `uid = "..."`, or empty.
+   */
   std::string ModInfoUid(
     const std::string& text
   )
@@ -1731,7 +1783,9 @@ namespace
     return {};
   }
 
-  /** A folder name a mod may have: no path parts, no dots alone. */
+  /**
+   * A folder name a mod may have: no path parts, no dots alone.
+   */
   bool SafeFolderName(
     const std::string& name
   )
@@ -1849,7 +1903,9 @@ namespace
     lua_call(L, 0, 0); // it only empties a table (this Lua has no lua_pcall: errors throw)
   }
 
-  /** The mod with that uid that an earlier replay left in the app's cache, or nothing. */
+  /**
+   * The mod with that uid that an earlier replay left in the app's cache, or nothing.
+   */
   std::filesystem::path FetchedMod(
     const std::string& uid
   )
@@ -1870,7 +1926,9 @@ namespace
     return {};
   }
 
-  /** has = FafLibrary_HasFetchedMod(uid): whether FafLibrary_UseFetchedMods finds that mod, so it needn't download. */
+  /**
+   * has = FafLibrary_HasFetchedMod(uid): whether FafLibrary_UseFetchedMods finds that mod, so it needn't download.
+   */
   int HasFetchedModBody(
     lua_State* const L
   )
@@ -1887,7 +1945,9 @@ namespace
   class ReplayMods final : public moho::ISessionListener
   {
   public:
-    /** From before the replay loads until it is over (Detach). On the main thread, which owns the mounts. */
+    /**
+     * From before the replay loads until it is over (Detach). On the main thread, which owns the mounts.
+     */
     void Use(
       const std::vector<std::filesystem::path>& mods
     )
@@ -1907,7 +1967,8 @@ namespace
     ) override
     {}
 
-    /** The replay is over or didn't load, ahead of the front end's Lua. The game before it goes this way as it loads.
+    /**
+     * The replay is over or didn't load, ahead of the front end's Lua. The game before it goes this way as it loads.
      */
     void DetachFromSessionListenerLane(
       moho::CWldSession*
@@ -2044,7 +2105,9 @@ namespace
     return VaultFolder() / "maps";
   }
 
-  /** The player's maps, and those the game made or fetched for a replay or a match (FetchedFiles.h). */
+  /**
+   * The player's maps, and those the game made or fetched for a replay or a match (FetchedFiles.h).
+   */
   moho::fetched::Folders MapFolders()
   {
     const std::filesystem::path cache = moho::ONLINE_CacheFolder();
@@ -2052,8 +2115,10 @@ namespace
     return {own, cache == moho::ONLINE_DataFolder() ? own : cache / "maps"};
   }
 
-  /** The map archive's files, or why it had none, installed (fetched::Install; an older copy replaced): its folder, or
-   * why not. */
+  /**
+   * The map archive's files, or why it had none, installed (fetched::Install; an older copy replaced): its folder, or
+   * why not.
+   */
   std::expected<std::filesystem::path, std::string> InstallMapFiles(
     const std::expected<std::vector<ZipEntry>, std::string>& entries,
     const moho::fetched::Folders& folders,
@@ -2130,7 +2195,9 @@ namespace
     }, name.empty() ? LinkFileName(url) : name);
   }
 
-  /** A map's file on the chosen server's content server (MapContentUrl); empty for a generated map or no name. */
+  /**
+   * A map's file on the chosen server's content server (MapContentUrl); empty for a generated map or no name.
+   */
   std::string ContentMapUrl(
     const std::string& folder,
     const char* const subfolder,
@@ -2170,7 +2237,9 @@ namespace
     return 1;
   }
 
-  /** The folder in `into` with that name in any case, or nothing. */
+  /**
+   * The folder in `into` with that name in any case, or nothing.
+   */
   std::filesystem::path FolderNamed(
     const std::filesystem::path& into,
     const std::string& name
@@ -2243,7 +2312,9 @@ namespace
     return installed;
   }
 
-  /** A "map" or "mod" job: `fetch` from the host's computer, usable at once like one from FAF. */
+  /**
+   * A "map" or "mod" job: `fetch` from the host's computer, usable at once like one from FAF.
+   */
   int StartLanFetch(
     const moho::LanFetch& fetch
   )
@@ -2297,7 +2368,9 @@ namespace
   // same.
 
 #if !SCFA_PLATFORM_ANDROID // Android keeps its verified generators in the app's private cache
-  /** The generator of `version`: one FAF's client or an earlier run left (`present`), else where a download goes. */
+  /**
+   * The generator of `version`: one FAF's client or an earlier run left (`present`), else where a download goes.
+   */
   std::filesystem::path GeneratorFile(
     const std::string& version,
     bool& present
@@ -2317,13 +2390,17 @@ namespace
     return (roots.empty() ? moho::ONLINE_DataFolder() : roots.front()) / "map_generator" / name;
   }
 
-  /** The Java this game downloads for the generator when the system has none: the launcher's data folder, java/. */
+  /**
+   * The Java this game downloads for the generator when the system has none: the launcher's data folder, java/.
+   */
   std::filesystem::path OwnJavaFolder()
   {
     return moho::ONLINE_DataFolder() / "java";
   }
 
-  /** The version of the Java program `java` (`java -version`), 0 when it doesn't start or say, or `stop` is set. */
+  /**
+   * The version of the Java program `java` (`java -version`), 0 when it doesn't start or say, or `stop` is set.
+   */
   int ProbeJava(
     const std::filesystem::path& java,
     const std::atomic<bool>& stop
@@ -2351,7 +2428,9 @@ namespace
     return moho::mapgen::JavaVersionOf(output);
   }
 
-  /** The Java version the generator archive `jar` is built for (its main class's), 0 when it can't be read. */
+  /**
+   * The Java version the generator archive `jar` is built for (its main class's), 0 when it can't be read.
+   */
   int GeneratorNeedsJava(
     const std::filesystem::path& jar
   )
@@ -2552,7 +2631,9 @@ namespace
 
 #endif
 
-  /** A "map" job making the generated map in the maps folder. */
+  /**
+   * A "map" job making the generated map in the maps folder.
+   */
   std::expected<int, std::string> StartMapGeneration(
     const std::string& requested
   )
@@ -2744,7 +2825,9 @@ namespace
     return 1;
   }
 
-  /** id = FafLibrary_GenerateMap{name=}: a map job for the named generator version, or nil and why. */
+  /**
+   * id = FafLibrary_GenerateMap{name=}: a map job for the named generator version, or nil and why.
+   */
   int GenerateMapBody(
     lua_State* const L
   )
@@ -2759,7 +2842,9 @@ namespace
     return 1;
   }
 
-  /** ok, why = FafLibrary_RemoveMap(folder): a vault map out of the file system and off the disk. */
+  /**
+   * ok, why = FafLibrary_RemoveMap(folder): a vault map out of the file system and off the disk.
+   */
   int RemoveMapBody(
     lua_State* const L
   )
@@ -2855,8 +2940,10 @@ namespace
     return entries;
   }
 
-  /** A request to FAF's API with the player's token (`contentType` and `body` when it sends one); the answer or why
-   * not. */
+  /**
+   * A request to FAF's API with the player's token (`contentType` and `body` when it sends one); the answer or why
+   * not.
+   */
   std::expected<std::string, std::string> ApiCall(
     const std::string& method,
     const std::string& url,
@@ -3068,7 +3155,9 @@ namespace
     return 1;
   }
 
-  /** text FafLibrary_ModsFolder(): the vault's mods folder on disk. */
+  /**
+   * text FafLibrary_ModsFolder(): the vault's mods folder on disk.
+   */
   int ModsFolderBody(
     lua_State* const L
   )
@@ -3093,7 +3182,9 @@ namespace
     return moho::ONLINE_CacheFolder() / "thumbnails";
   }
 
-  /** A picture's file name: a hash of its address, with the address's own extension (.png when it has none). */
+  /**
+   * A picture's file name: a hash of its address, with the address's own extension (.png when it has none).
+   */
   std::string ThumbnailName(
     const std::string& url
   )
@@ -3114,7 +3205,9 @@ namespace
     return text + extension;
   }
 
-  /** Mounts the pictures' folder (again, when pictures came since): true when the game can read every one. */
+  /**
+   * Mounts the pictures' folder (again, when pictures came since): true when the game can read every one.
+   */
   bool MountThumbnails()
   {
     if (gThumbnailsMounted && gThumbnailsNew.empty()) {
@@ -3213,7 +3306,9 @@ namespace
     return ContentMapUrl(folder, "previews/small/", ".png");
   }
 
-  /** path, id = FafLibrary_MapPreview(folder): FafLibrary_Thumbnail of the map's preview on the content server. */
+  /**
+   * path, id = FafLibrary_MapPreview(folder): FafLibrary_Thumbnail of the map's preview on the content server.
+   */
   int MapPreviewBody(
     lua_State* const L
   )
@@ -3221,7 +3316,9 @@ namespace
     return PushThumbnail(L, MapPreviewUrl(lua_isstring(L, 1) ? lua_tostring(L, 1) : ""));
   }
 
-  /** bool FafLibrary_MountThumbnails(): the pictures downloaded since the last call readable by the game. */
+  /**
+   * bool FafLibrary_MountThumbnails(): the pictures downloaded since the last call readable by the game.
+   */
   int MountThumbnailsBody(
     lua_State* const L
   )
@@ -3280,7 +3377,9 @@ namespace
     return 1;
   }
 
-  /** A JSON value as a Lua value on the stack: objects as tables, arrays from 1, null as nil. */
+  /**
+   * A JSON value as a Lua value on the stack: objects as tables, arrays from 1, null as nil.
+   */
   void PushJson(
     lua_State* const L,
     const JsonNode& node,
@@ -3327,7 +3426,9 @@ namespace
     }
   }
 
-  /** id = FafLibrary_SearchMods{name=, author=, type=, recommended=, sort=, page=, pageSize=}. */
+  /**
+   * id = FafLibrary_SearchMods{name=, author=, type=, recommended=, sort=, page=, pageSize=}.
+   */
   int SearchModsBody(
     lua_State* const L
   )
@@ -3547,7 +3648,9 @@ namespace
     return 0;
   }
 
-  /** A map's, mod's or replay's download, until it is unpacked; the searches are none. */
+  /**
+   * A map's, mod's or replay's download, until it is unpacked; the searches are none.
+   */
   [[nodiscard]] bool IsDownloadUnderWay(
     const Job& job
   )
@@ -3555,7 +3658,9 @@ namespace
     return (job.kind == "map" || job.kind == "mod" || job.kind == "replay") && !job.done.load();
   }
 
-  /** table FafLibrary_Downloads(): the map, mod and replay downloads under way, oldest first. */
+  /**
+   * table FafLibrary_Downloads(): the map, mod and replay downloads under way, oldest first.
+   */
   int DownloadsBody(
     lua_State* const L
   )

@@ -5,18 +5,21 @@
 
 #include "online/Zip.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
-#include <memory>
-#include <new>
+#include <utility>
 
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "zlib.h"
 
 namespace scfa::online
 {
   namespace
   {
-    /** No mod or map comes near this; a bigger archive is damaged or hostile. */
+    /**
+     * No mod or map comes near this; a bigger archive is damaged or hostile.
+     */
 
     std::uint32_t Get32(
       const std::string& data,
@@ -39,19 +42,21 @@ namespace scfa::online
     }
 
     /**
-     * Whether `size` bytes of memory can be had. This library is built without exceptions, where a string that can't
-     * grow ends the process, so a big one is tried first.
+     * Room for an entry's `size` bytes; false when the system has none. Only this archive is refused then.
      */
-    bool Fits(
+    bool MakeRoom(
+      ZipEntry& entry,
       const std::size_t size
     )
     {
-      if (size < (1u << 24)) {
-        return true;
+      auto room = AskForRefusable(RefusableRequest::ArchiveContent, [size] {
+        return std::string(size, '\0');
+      });
+      if (!room) {
+        return false;
       }
-      char* const volatile memory = new (std::nothrow) char[size]; // volatile: else the compiler may leave the try out
-      const std::unique_ptr<char[]> held(memory);
-      return held != nullptr;
+      entry.data = std::move(*room);
+      return true;
     }
   } // namespace
 
@@ -124,26 +129,30 @@ namespace scfa::online
       if (taken > zip.size()) {
         return std::unexpected("the archive's entry " + entry.name + " is broken: other entries have its bytes too");
       }
+      // Deflate packs at most 1032 to 1, so more than that is a wrong size.
+      if (method == 8 && size > (std::uint64_t{packed} + 1) * 1032) {
+        return std::unexpected("the archive's entry " + entry.name + " is broken");
+      }
+      if ((method == 0 || method == 8) && !MakeRoom(entry, size)) {
+        return std::unexpected("the archive's entry " + entry.name + " needs more memory than there is");
+      }
       if (method == 0) {
-        entry.data = zip.substr(static_cast<std::size_t>(data), packed);
+        std::copy_n(zip.data() + data, packed, entry.data.data());
       } else if (method == 8) {
-        // Deflate packs at most 1032 to 1, so more than that is a wrong size.
-        if (size > (std::uint64_t{packed} + 1) * 1032) {
-          return std::unexpected("the archive's entry " + entry.name + " is broken");
-        }
-        if (!Fits(size)) {
-          return std::unexpected("the archive's entry " + entry.name + " needs more memory than there is");
-        }
-        entry.data.resize(size);
         z_stream stream{};
         stream.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(zip.data() + data));
         stream.avail_in = packed;
         stream.next_out = reinterpret_cast<Bytef*>(entry.data.data());
         stream.avail_out = size;
-        const bool inflated = inflateInit2(&stream, -MAX_WBITS) == Z_OK && inflate(&stream, Z_FINISH) == Z_STREAM_END &&
-          stream.total_out == size;
+        int result = inflateInit2(&stream, -MAX_WBITS);
+        if (result == Z_OK) {
+          result = inflate(&stream, Z_FINISH);
+        }
         inflateEnd(&stream);
-        if (!inflated) {
+        if (result == Z_MEM_ERROR) {
+          return std::unexpected("the archive's entry " + entry.name + " needs more memory than there is");
+        }
+        if (result != Z_STREAM_END || stream.total_out != size) {
           return std::unexpected("the archive's entry " + entry.name + " doesn't unpack");
         }
       } else {

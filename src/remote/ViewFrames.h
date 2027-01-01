@@ -49,7 +49,9 @@ namespace scfa::remote
     CViewFrames(const wire::SContentTables& tables, const wire::SFrameCodec& codec);
     ~CViewFrames() override;
 
-    /** Renumbers the frames' ids per view from the next beat on (remote/ViewIdMap.h). */
+    /**
+     * Renumbers the frames' ids per view from the next beat on (remote/ViewIdMap.h).
+     */
     void EnableIdMaps() noexcept
     {
       mIdMapsOn = true;
@@ -58,14 +60,18 @@ namespace scfa::remote
     {
       return mIdMapsOn;
     }
-    /** `army`'s id map (with `EnableIdMaps`, once a beat has been built): its team's, with teams. */
+    /**
+     * `army`'s id map (with `EnableIdMaps`, once a beat has been built): its team's, with teams.
+     */
     [[nodiscard]] const CViewIdMap& IdMap(
       std::int32_t army
     ) const
     {
       return *mIdMaps[TeamSlotOf(static_cast<std::size_t>(army))];
     }
-    /** The views built so far (0 before the first beat). */
+    /**
+     * The views built so far (0 before the first beat).
+     */
     [[nodiscard]] std::size_t ViewCount() const noexcept
     {
       return mIdMaps.size();
@@ -108,7 +114,9 @@ namespace scfa::remote
       mFrameSimRate = simRate;
       mFrameServerMs = serverMs;
     }
-    /** Plan WP8.1, before the first beat: the units' poses are tracked each beat for the views' pose lanes. */
+    /**
+     * Plan WP8.1, before the first beat: the units' poses are tracked each beat for the views' pose lanes.
+     */
     void EnablePoses()
     {
       mPosesOn = true;
@@ -142,9 +150,13 @@ namespace scfa::remote
       std::span<const SCameraReport> cameras,
       std::vector<float>& out
     ) const;
-    /** `CSharedUnitStats::SetReadEvery`'s default: a unit's stats at most 0.3 s late (server `--stats-every`). */
+    /**
+     * `CSharedUnitStats::SetReadEvery`'s default: a unit's stats at most 0.3 s late (server `--stats-every`).
+     */
     static constexpr std::uint32_t kStatsEveryBeats = 4;
-    /** `--stats-every <beats>` (server and headless view bench): 1 reads every unit's stats every beat. */
+    /**
+     * `--stats-every <beats>` (server and headless view bench): 1 reads every unit's stats every beat.
+     */
     void SetStatsEveryBeats(
       const std::uint32_t beats
     ) noexcept
@@ -159,7 +171,9 @@ namespace scfa::remote
     {
       return mEdits;
     }
-    /** The sim of the last beat built (null before it); for checks that run on the sim thread. */
+    /**
+     * The sim of the last beat built (null before it); for checks that run on the sim thread.
+     */
     [[nodiscard]] moho::Sim* LastSim() const noexcept
     {
       return mLastSim;
@@ -178,7 +192,9 @@ namespace scfa::remote
       return view < mClientTables.size() ? mClientTables[view].get() : nullptr;
     }
 
-    /** The last beat's frame for `army`. */
+    /**
+     * The last beat's frame for `army`.
+     */
     [[nodiscard]] const wire::SViewFrame& Frame(
       std::int32_t army
     ) const
@@ -222,24 +238,32 @@ namespace scfa::remote
     {
       return mJobs != nullptr;
     }
-    /** Waits for the last beat's view work. Returns the seconds waited. */
+    /**
+     * Waits for the last beat's view work. Returns the seconds waited.
+     */
     double FinishViews();
-    /** The records in `army`'s last frame (with `EnableHeldFrames`). */
+    /**
+     * The records in `army`'s last frame (with `EnableHeldFrames`).
+     */
     [[nodiscard]] std::size_t HeldCount(
       const std::int32_t army
     ) const
     {
       return mHeld[static_cast<std::size_t>(army)].count;
     }
-    /** `--view-dump`: from now on, every 2000 beats, what each player's client holds, by sim id with a hash of each
-     * record. */
+    /**
+     * `--view-dump`: from now on, every 2000 beats, what each player's client holds, by sim id with a hash of each
+     * record.
+     */
     void SetViewDump(
       std::FILE* const file
     ) noexcept
     {
       mViewDump = file;
     }
-    /** `--view-dump-every <n>` and `--view-dump-until <beat>`: every `every` beats instead, up to beat `until`. */
+    /**
+     * `--view-dump-every <n>` and `--view-dump-until <beat>`: every `every` beats instead, up to beat `until`.
+     */
     void SetViewDumpBeats(
       const std::uint32_t every,
       const std::uint32_t until
@@ -274,12 +298,18 @@ namespace scfa::remote
      * `orLeftThisBeat`: or held it until that frame removed it.
      */
     [[nodiscard]] bool ViewHoldsEntityNow(std::size_t army, std::uint32_t id, bool orLeftThisBeat = false) const;
-    /** `simId` as `view`'s client knows it, for an id written outside its frames (plan WP6.10). */
+    /**
+     * `simId` as `view`'s client knows it, for an id written outside its frames (plan WP6.10).
+     */
     [[nodiscard]] std::uint32_t ViewEntityId(std::size_t view, std::uint32_t simId);
-    /** Differences the check found (should stay 0). */
+    /**
+     * Differences the check found (should stay 0).
+     */
     [[nodiscard]] std::uint64_t HeldMismatches() const noexcept;
 
-    /** Records `army`'s client holds that its last frame withheld. */
+    /**
+     * Records `army`'s client holds that its last frame withheld.
+     */
     [[nodiscard]] std::uint32_t Withheld(
       std::int32_t army
     ) const
@@ -317,21 +347,27 @@ namespace scfa::remote
     {
       (void)index;
     }
-    /** With a pipeline, on one of its threads: `army`'s frame is ready. Must not read the sim. */
+    /**
+     * With a pipeline, on one of its threads: `army`'s frame is ready. Must not read the sim.
+     */
     virtual void OnViewReady(
       const std::size_t army
     )
     {
       (void)army;
     }
-    /** With a pipeline, on the sim thread: every view's `OnViewReady` of the last beat is over. */
+    /**
+     * With a pipeline, on the sim thread: every view's `OnViewReady` of the last beat is over.
+     */
     virtual void OnViewsFinished() {}
 
     void OnBeatStarting() override
     {
       (void)FinishViews();
     }
-    /** The beat `OnViewPackets` last handled. */
+    /**
+     * The beat `OnViewPackets` last handled.
+     */
     [[nodiscard]] std::uint32_t ViewBeat() const noexcept
     {
       return mViewBeat;
@@ -350,7 +386,9 @@ namespace scfa::remote
     {
       return mStandIns;
     }
-    /** The contacts `army`'s client got under a new id in its last frame (`CViewIdMap::NoteContact`), by sim id. */
+    /**
+     * The contacts `army`'s client got under a new id in its last frame (`CViewIdMap::NoteContact`), by sim id.
+     */
     [[nodiscard]] std::span<const std::uint32_t> RecognisedContacts(
       const std::size_t army
     ) const noexcept
@@ -359,24 +397,32 @@ namespace scfa::remote
       return slot < mHeld.size() ? std::span<const std::uint32_t>(mHeld[slot].recognised)
                                  : std::span<const std::uint32_t>();
     }
-    /** Plan WP5.14: the commands `army`'s view keeps the ids of (its army's command sources, with teams its team's). */
+    /**
+     * Plan WP5.14: the commands `army`'s view keeps the ids of (its army's command sources, with teams its team's).
+     */
     [[nodiscard]] CViewIdMap::OwnCommandTest OwnCommandsOf(
       const std::size_t army
     ) const
     {
       return OwnCommands(army);
     }
-    /** How long the sim thread waited for the last beat's view work (in `OnViewsFinished`). */
+    /**
+     * How long the sim thread waited for the last beat's view work (in `OnViewsFinished`).
+     */
     [[nodiscard]] double ViewWaitSeconds() const noexcept
     {
       return mViewWaitSeconds;
     }
 
   private:
-    /** One view's frame kept between beats, and what its last beat changed. */
+    /**
+     * One view's frame kept between beats, and what its last beat changed.
+     */
     struct SHeldView
     {
-      // What the client holds is the world's record, unless the view's differs (`ownSlot`).
+      /**
+       * What the client holds is the world's record, unless the view's differs (`ownSlot`).
+       */
       scfa::core::ChunkedVector<wire::SEntityRecord> own; // in the view's ids
       std::vector<std::uint32_t> ownSlot;                 // per slot: index into `own`, or `kNoOwn`
       std::vector<std::uint32_t> ownFree;                 // elements of `own` no slot uses
@@ -404,43 +450,75 @@ namespace scfa::remote
       std::uint64_t mismatches = 0;
     };
 
-    /** This beat's `mEntityIndex` from last beat's and the change set; false if that isn't the sim's entities. */
+    /**
+     * This beat's `mEntityIndex` from last beat's and the change set; false if that isn't the sim's entities.
+     */
     [[nodiscard]] bool AdvanceEntityIndex(const moho::EntityDB& database);
-    /** This beat's `mEntityIndex` from the sim's entity map. */
+    /**
+     * This beat's `mEntityIndex` from the sim's entity map.
+     */
     void WalkEntityIndex(const moho::EntityDB& database);
-    /** Whether the view of `viewBit` keeps `id`'s record: yes for an id with no entity (an orphan). */
+    /**
+     * Whether the view of `viewBit` keeps `id`'s record: yes for an id with no entity (an orphan).
+     */
     [[nodiscard]] bool KeptByView(std::uint32_t id, std::uint32_t viewBit) const;
-    /** The view's frame from its packet, keeping what did not change (`EnableHeldFrames`). Reads the sim. */
+    /**
+     * The view's frame from its packet, keeping what did not change (`EnableHeldFrames`). Reads the sim.
+     */
     void ApplyHeldFrame(moho::Sim& sim, std::size_t army, const moho::SSyncData& packet);
-    /** The rest of that, from what the view keeps. Doesn't read the sim, without the check. */
+    /**
+     * The rest of that, from what the view keeps. Doesn't read the sim, without the check.
+     */
     void FinishHeldFrame(std::size_t army, const moho::SSyncData& packet);
-    /** `held`'s last frame as what changed, for `wire::EncodeFrameChanges`. */
+    /**
+     * `held`'s last frame as what changed, for `wire::EncodeFrameChanges`.
+     */
     [[nodiscard]] wire::SFrameChanges HeldChanges(const SHeldView& held) const noexcept;
-    /** The sim thread's part of `ClientTables`, before a beat's lanes: who shares them, who has a copy. */
+    /**
+     * The sim thread's part of `ClientTables`, before a beat's lanes: who shares them, who has a copy.
+     */
     void ShareClientTables();
-    /** The part of a view's beat `FinishHeldFrame` is, and the ids that retire. */
+    /**
+     * The part of a view's beat `FinishHeldFrame` is, and the ids that retire.
+     */
     void FinishFrame(std::size_t army);
-    /** Writes `--view-dump`'s sample. */
+    /**
+     * Writes `--view-dump`'s sample.
+     */
     void DumpViews();
-    /** How far back `SlotHoldsEntity` looks: now, or also a record its last frame removed, or one removed lately. */
+    /**
+     * How far back `SlotHoldsEntity` looks: now, or also a record its last frame removed, or one removed lately.
+     */
     enum class EHeld : std::uint8_t
     {
       Now,
       ThisBeat,
       Lately
     };
-    /** Whether a slot's client holds a record now, or held one as `since` says. */
+    /**
+     * Whether a slot's client holds a record now, or held one as `since` says.
+     */
     [[nodiscard]] bool SlotHoldsEntity(std::size_t slot, std::uint32_t id, EHeld since) const;
-    /** A view's own-command test: the commands of its army, or with teams its whole team's. */
+    /**
+     * A view's own-command test: the commands of its army, or with teams its whole team's.
+     */
     [[nodiscard]] CViewIdMap::OwnCommandTest OwnCommands(std::size_t slot) const;
-    /** Compares the held frame with the whole frame built from the same world. */
+    /**
+     * Compares the held frame with the whole frame built from the same world.
+     */
     void CheckHeldFrame(moho::Sim& sim, std::size_t army, const CViewIdMap::OwnCommandTest& isOwnCommand);
-    /** The retirements of a beat before ids are translated, on `map`. */
+    /**
+     * The retirements of a beat before ids are translated, on `map`.
+     */
     void AdvanceIdMap(std::size_t army, CViewIdMap& map);
-    /** References to entities `frame` does not hold become the sim's "none" (plan WP5.12). */
+    /**
+     * References to entities `frame` does not hold become the sim's "none" (plan WP5.12).
+     */
     static void ClearUnheldReferences(wire::SViewFrame& frame);
 
-    /** Notes in `map` what each contact of a whole frame is known as, and leaves out what unknown ones would tell. */
+    /**
+     * Notes in `map` what each contact of a whole frame is known as, and leaves out what unknown ones would tell.
+     */
     void HideUnknownContacts(std::size_t slot, wire::SViewFrame& frame, CViewIdMap& map) const;
 
     const wire::SContentTables& mTables;
@@ -466,7 +544,9 @@ namespace scfa::remote
     std::vector<bool> mHavePrevious; // per view: mPreviousFrames holds a frame (written on the sim thread only)
     std::vector<bool> mBuilt;        // per view: mFrames holds a built frame (likewise)
     std::vector<std::uint32_t> mWithheld;
-    /** One of the sim's entities this beat: its id and the views that keep it (`ViewsThatSee`). */
+    /**
+     * One of the sim's entities this beat: its id and the views that keep it (`ViewsThatSee`).
+     */
     struct SEntityKeep
     {
       std::uint32_t id;
@@ -478,14 +558,18 @@ namespace scfa::remote
     std::vector<moho::Entity*> mEntityPointers; // the same entities
     std::vector<SEntityKeep> mLastEntityIndex;  // and last beat
     std::vector<moho::Entity*> mLastEntityPointers;
-    /** An entry of `mEntityIndex` whose answer is worked out this beat. */
+    /**
+     * An entry of `mEntityIndex` whose answer is worked out this beat.
+     */
     struct SEntityRead
     {
       std::uint32_t entry;
       std::uint32_t changed; // its index in `Entities()`, whose facts were read this beat, or `kNotChanged`
     };
     static constexpr std::uint32_t kNotChanged = 0xFFFFFFFFu;
-    /** A sim id some view's answer changed for since last beat. No entity: every view keeps its record. */
+    /**
+     * A sim id some view's answer changed for since last beat. No entity: every view keeps its record.
+     */
     struct SKeepChange
     {
       std::uint32_t id;

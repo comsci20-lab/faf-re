@@ -43,7 +43,9 @@ namespace moho
       scfa::core::FastVectorN<CollisionResult, 10> mHits;
     };
 
-    /// The mask the unit's own gather would skip with now (0: none), as Unit::UpdateBlipsInRange computes it.
+    /**
+     * The mask the unit's own gather would skip with now (0: none), as Unit::UpdateBlipsInRange computes it.
+     */
     [[nodiscard]] std::uint64_t SkipArmiesOf(
       const Unit& unit
     ) noexcept

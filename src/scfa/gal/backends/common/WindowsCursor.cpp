@@ -32,7 +32,9 @@ namespace scfa::gal
     constexpr std::size_t kMaxCachedIcons = 128U;
 
 #if SCFA_PLATFORM_WINDOWS
-    /** The scale of the display the game's window is on, as dots per inch. */
+    /**
+     * The scale of the display the game's window is on, as dots per inch.
+     */
     unsigned int WindowDpi()
     {
       Device* const device = Device::GetInstance();
