@@ -107,6 +107,7 @@ namespace moho
   extern int32_t net_NativeNetRedundancy;
   extern int32_t net_NativeNetEncrypt;
   extern int32_t net_NativeNetConsent;
+  extern int32_t net_NativeNetPortMapping;
   extern int32_t net_NativeNetAlive;
   extern int32_t net_DuplicateGapMs;
   extern int32_t net_DuplicateLossySeconds;

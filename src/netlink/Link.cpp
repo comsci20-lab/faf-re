@@ -176,6 +176,8 @@ namespace scfa::netlink
      */
     std::mutex cbMutex;
     std::vector<Candidate> candidates;
+    LinkOptions::Lease lease;
+    bool triedMapping = false;
     bool gatheringDone = false;
     int juiceState = JUICE_STATE_DISCONNECTED;
     bool juiceStateChanged = false;
@@ -1080,6 +1082,8 @@ namespace scfa::netlink
       mAgent = nullptr;
       mConnected = false;
     }
+    mIn->lease = {};
+    mIn->triedMapping = false;
     if (agent != nullptr) {
       juice_destroy(agent); // joins libjuice's thread; never called from it
     }
@@ -1561,6 +1565,46 @@ namespace scfa::netlink
               gatheringDone = true;
               break;
             }
+          }
+        }
+        // Start once, alongside STUN/TURN. Never hold the ICE callback lock during router I/O.
+        if (!mIn->triedMapping && mOptions.mapPort && AllowedLocked(CandidateType::ServerReflexive)) {
+          std::vector<Candidate> hosts;
+          {
+            std::lock_guard cb(mIn->cbMutex);
+            hosts = mIn->candidates;
+          }
+          for (const Candidate& host : hosts) {
+            if (host.type != CandidateType::Host || host.port <= 0 || host.port > 65535) {
+              continue;
+            }
+            mIn->lease = mOptions.mapPort(host);
+            if (mIn->lease) {
+              mIn->triedMapping = true;
+              break;
+            }
+          }
+        }
+        if (gatheringDone && mIn->lease) {
+          Candidate mapped;
+          const bool ready = mIn->lease(mapped);
+          if (!ready && mGatherDeadline && now < *mGatherDeadline - kGatherTimeout + 800ms) {
+            gatheringDone = false;
+          } else if (ready && mapped.port > 0 && mapped.port <= 65535 && !mapped.ip.empty()) {
+            mapped.type = CandidateType::ServerReflexive;
+            mapped.foundation = "99999";
+            mapped.priority = 1694498815; // IPv4 srflx, component 1
+            std::lock_guard cb(mIn->cbMutex);
+            const auto& all = mIn->candidates;
+            if (std::none_of(all.begin(), all.end(), [&](const Candidate& c) {
+                  return c.ip == mapped.ip && c.port == mapped.port;
+                })) {
+              mIn->candidates.push_back(std::move(mapped));
+              Log(p, "advertising temporary router mapping alongside ICE candidates");
+            }
+          } else {
+            Log(p, ready ? "router mapping unavailable" : "router mapping late, continuing with ICE candidates");
+            mIn->lease = {};
           }
         }
         if (gatheringDone) {

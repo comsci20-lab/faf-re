@@ -449,6 +449,7 @@ scfa_library(libplum RELEASE 0.6.0
   TEXT all libplum/LICENSE
   FOR "port mapping on the router (UPnP-IGD, NAT-PMP, PCP) for a game that the player hosts"
   PATCH libplum_scfa_permanent_lease
+  PATCH libplum_scfa_temporary_only
   URL https://github.com/paullouisageneau/libplum/archive/refs/tags/v<release>.tar.gz
   FOLDER libplum-<release>
   FILE libplum-<release>.tar.gz

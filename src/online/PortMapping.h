@@ -60,7 +60,7 @@ namespace scfa::online
     /**
      * Asks the router to forward UDP `port` (the same port outside); nullptr in a build that can't.
      */
-    [[nodiscard]] static std::unique_ptr<PortMapping> Start(std::uint16_t port);
+    [[nodiscard]] static std::unique_ptr<PortMapping> Start(std::uint16_t port, bool temporaryOnly = false);
     /**
      * Removes the forward.
      */

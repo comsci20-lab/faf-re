@@ -172,6 +172,10 @@ namespace scfa::netlink
      * is told no and never learns this player's Steam account.
      */
     bool steamFromPeer = false;
+    // The native launcher can lease this ICE socket's port. The poll function owns
+    // the lease, returns false while pending and leaves port zero on failure.
+    using Lease = std::function<bool(Candidate&)>;
+    std::function<Lease(const Candidate&)> mapPort;
   };
 
   /**

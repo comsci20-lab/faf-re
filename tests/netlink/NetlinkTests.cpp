@@ -1288,6 +1288,66 @@ TEST(
 {
   EncryptedLaneTest(gBind);
 }
+TEST(Existing_Netlink, TemporaryRouterCandidate)
+{
+  using namespace std::chrono_literals;
+  for (const int mode : {0, 1, 2, 3}) {
+    LinkOptions options;
+    options.offerer = true;
+    options.localId = 1;
+    options.remoteId = 2;
+    options.bindAddress = "127.0.0.1";
+    options.forceRelay = mode == 3;
+    int requests = 0;
+    std::weak_ptr<int> active;
+    options.mapPort = [&](const Candidate& host) -> LinkOptions::Lease {
+      ++requests;
+      EXPECT_GT(host.port, 0);
+      auto lease = std::make_shared<int>(0);
+      active = lease;
+      return [lease, mode](Candidate& out) {
+        if (mode == 2 || ++*lease == 1) {
+          return false;
+        }
+        if (mode == 0) {
+          out.ip = "203.0.113.22";
+          out.port = 45123;
+        }
+        return true;
+      };
+    };
+    std::optional<CandidatesMessage> sent;
+    LinkCallbacks callbacks;
+    callbacks.onSignal = [&](const CandidatesMessage& msg) { sent = msg; };
+    Link link(options, callbacks);
+    link.Start();
+    const auto until = std::chrono::steady_clock::now() + 2s;
+    while (!sent && std::chrono::steady_clock::now() < until) {
+      link.Tick();
+      std::this_thread::sleep_for(10ms);
+    }
+    ASSERT_TRUE(sent);
+    EXPECT_EQ(requests, mode == 3 ? 0 : 1);
+    int mapped = 0;
+    int hosts = 0;
+    for (const auto& c : sent->candidates) {
+      if (c.type == CandidateType::Host) {
+        ++hosts;
+      }
+      if (c.ip == "203.0.113.22") {
+        ++mapped;
+        EXPECT_EQ(c.port, 45123);
+        EXPECT_EQ(c.type, CandidateType::ServerReflexive);
+      }
+    }
+    EXPECT_EQ(mapped, mode == 0 ? 1 : 0);
+    EXPECT_EQ(hosts > 0, mode != 3);
+    EXPECT_EQ(!active.expired(), mode == 0);
+    link.Close();
+    EXPECT_TRUE(active.expired());
+  }
+}
+
 TEST(
   Existing_Netlink,
   PreferDirectWhileRelayIsAvailable

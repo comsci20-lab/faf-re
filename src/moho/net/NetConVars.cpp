@@ -146,6 +146,7 @@ namespace moho
    * (Link.h consentFromRequests); 0 counts only answers, as libjuice is released. Read when a link starts.
    */
   int32_t net_NativeNetConsent = 1;
+  int32_t net_NativeNetPortMapping = 1;
   /**
    * Issue #529: in native mode, 1 lets any datagram from the peer keep a link alive for the echo watchdog as an echo
    * answer does (Link.h aliveFromData); 0 counts only echo answers, as FAF's Java ICE adapter does. Read when a link
@@ -450,6 +451,12 @@ namespace moho
       "In native mode, repeat each game datagram to peers running our build up to this many times until acked (default "
       "2); 0 sends them plainly.",
       &net_NativeNetRedundancy
+    );
+
+    TConVar<int32_t> gTConVar_net_NativeNetPortMapping(
+      "net_NativeNetPortMapping",
+      "Request temporary UDP mappings for native peer links (1, default). Set 0 before joining to disable.",
+      &net_NativeNetPortMapping
     );
 
     TConVar<int32_t> gTConVar_net_NativeNetConsent(

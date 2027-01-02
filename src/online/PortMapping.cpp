@@ -215,7 +215,8 @@ namespace scfa::online
   }
 
   std::unique_ptr<PortMapping> PortMapping::Start(
-    const std::uint16_t port
+    const std::uint16_t port,
+    const bool temporaryOnly
   )
   {
     std::unique_ptr<PortMapping> made(new PortMapping());
@@ -245,6 +246,7 @@ namespace scfa::online
     plum_mapping_t mapping{};
     mapping.protocol = PLUM_IP_PROTOCOL_UDP;
     mapping.internal_port = port;
+    mapping.temporary_only = temporaryOnly ? 1 : 0;
     mapping.external_port = port; // a wish: the router may hand out another, which the result then says
     mapping.user_ptr = reinterpret_cast<void*>(made->mToken);
     made->mId = plum_create_mapping(&mapping, &PlumCallback);
@@ -280,10 +282,12 @@ namespace scfa::online
   }
 
   std::unique_ptr<PortMapping> PortMapping::Start(
-    const std::uint16_t port
+    const std::uint16_t port,
+    const bool temporaryOnly
   )
   {
     (void)port;
+    (void)temporaryOnly;
     return nullptr;
   }
 

@@ -1,0 +1,70 @@
+--- a/include/plum/plum.h
++++ b/include/plum/plum.h
+@@ -97,6 +97,7 @@
+ 	uint16_t external_port;
+ 	char external_host[PLUM_MAX_HOST_LEN];
+ 	void *user_ptr;
++	int temporary_only;
+ } plum_mapping_t;
+ 
+ // Callback will be called on SUCCESS, FAILURE, and DESTROYED
+--- a/src/client.h
++++ b/src/client.h
+@@ -27,6 +27,7 @@
+ 	addr_record_t external_addr;
+ 	plum_mapping_callback_t callback;
+ 	void *user_ptr;
++	int temporary_only;
+ 	plum_state_t state;
+ 	timestamp_t refresh_timestamp;
+ 	void *impl_record;
+--- a/src/client.c
++++ b/src/client.c
+@@ -46,6 +46,7 @@
+ 	cm->protocol = mapping->protocol;
+ 	cm->internal_port = mapping->internal_port;
+ 	cm->user_ptr = mapping->user_ptr;
++	cm->temporary_only = mapping->temporary_only;
+ 
+ 	if (*mapping->external_host == '\0' ||
+ 	    addr_set(AF_UNSPEC, mapping->external_host, mapping->external_port, &cm->suggested_addr) <
+--- a/src/upnp.c
++++ b/src/upnp.c
+@@ -139,7 +139,7 @@
+ 			external_port = random_port();
+ 	}
+ 
+-	int lifetime = 7200; // seconds
++	int lifetime = mapping->temporary_only ? 300 : 7200; // seconds
+ 
+ 	int query_count = 0;
+ 	do {
+@@ -167,6 +167,8 @@
+ 				break;
+ 			case 725: // The NAT implementation only supports permanent lease times on port mapping
+ 				// scfa-re (issue #802): ask again for a permanent lease (0); `duration` here only shortened the wait.
++				if (mapping->temporary_only)
++					return PROTOCOL_ERR_PROTOCOL_FAILED;
+ 				lifetime = 0;
+ 				break;
+ 			case 729: // Attempted port mapping is not allowed due to conflict with other mechanisms
+--- a/src/pcp.c
++++ b/src/pcp.c
+@@ -148,7 +148,7 @@
+ 		int err;
+ 		if (impl->use_natpmp) {
+ 			// RFC 6886: The RECOMMENDED Port Mapping Lifetime is 7200 seconds (two hours).
+-			const uint32_t lifetime = 7200; // seconds
++			const uint32_t lifetime = mapping->temporary_only ? 300 : 7200; // seconds
+ 
+ 			PLUM_LOG_DEBUG("Mapping with NAT-PMP...");
+ 			err = natpmp_impl_map(impl, mapping, output, lifetime, &state->gateway,
+@@ -163,7 +163,7 @@
+ 			// lifetime of IP address assignments on that network if the remaining lifetime is not
+ 			// available, or 24 hours. RFC 6886: The RECOMMENDED Port Mapping Lifetime is 7200
+ 			// seconds (two hours).
+-			const uint32_t lifetime = 7200; // seconds
++			const uint32_t lifetime = mapping->temporary_only ? 300 : 7200; // seconds
+ 
+ 			PLUM_LOG_DEBUG("Mapping with PCP...");
+ 			err = pcp_impl_map(impl, mapping, output, lifetime, &state->gateway, map_end_timestamp);
