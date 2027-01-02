@@ -12007,6 +12007,18 @@
   },
   {
    "names": [
+    "net_NativeNetPortMapping"
+   ],
+   "kind": "console variable",
+   "area": "Network",
+   "section": "Network transport",
+   "default": "1",
+   "startup": "`/con`",
+   "applies": "next link",
+   "text": "Native peer links ask the router for a temporary UDP mapping on the ICE socket and offer the public address alongside normal candidates. Set 0 to disable. Relay-only links skip mapping."
+  },
+  {
+   "names": [
     "net_NativeNetConsent"
    ],
    "kind": "console variable",
