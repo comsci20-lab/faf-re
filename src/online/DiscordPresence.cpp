@@ -9,6 +9,7 @@
 #include "platform/LocalSocket.h"
 #include "platform/PlatformDefines.h"
 #include "platform/Process.h"
+#include "scfa/core/utils/Utf8.h"
 
 #include <algorithm>
 #include <chrono>
@@ -63,11 +64,7 @@ namespace scfa::online
     {
       constexpr std::size_t kMax = 128;
       if (text.size() > kMax) {
-        std::size_t end = kMax;
-        while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) {
-          --end;
-        }
-        text.resize(end);
+        text.resize(Utf8Prefix(text, kMax).size());
       }
       return text.size() >= 2 ? text : std::string();
     }

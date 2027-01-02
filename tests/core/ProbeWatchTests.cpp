@@ -3,10 +3,10 @@
 // The debugging probes and memory watches (src/scfa/core/diagnostics/ProbeWatch.cpp, armed in the game by /w, /p,
 // scfa_watch, scfa_probe and FADeepProbe requests from Lua): the spec parsers turn down what they can't arm, a watch on
 // a variable reports the write to it, a probe (an int3 written into code) reports each call and arms its watch, and the
-// crash report's section lists them. Windows only: watches use the debug registers, as in the game. A probe cannot be
-// taken off again, so the probed functions here are called by their own test alone.
+// crash report's section lists them. Windows on x86 and x64 only: watches use the debug registers, as in the game. A
+// probe cannot be taken off again, so the probed functions here are called by their own test alone.
 
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS && SCFA_ARCH_X87
 
 #include "scfa/core/diagnostics/CrashHooks.h"
 #include "scfa/core/diagnostics/CrashReport.h"

@@ -3,9 +3,9 @@
 #pragma once
 
 // Added in our engine implementation (`ren_TaaMotion`): the units that moved since the last frame, as the temporal
-// anti-aliasing's shader reads them (TemporalAAShader.h, `Units` and `UnitTiles`). Each is the box round its mesh with
-// what takes a point in it to where that point was a frame ago; the view is divided into squares, and each square lists
-// the units that may show in it, so a pixel asks only those.
+// anti-aliasing's shader reads them (TemporalUpscalerShader.h, `Units` and `UnitTiles`). Each is the box round its mesh
+// with what takes a point in it to where that point was a frame ago; the view is divided into squares, and each square
+// lists the units that may show in it, so a pixel asks only those.
 //
 // Numbers only, no device and no mesh: the caller hands the boxes in. Places are kept relative to the camera, because
 // a unit moves by thousandths of a world unit a frame and a float is no finer at a map's far corner.

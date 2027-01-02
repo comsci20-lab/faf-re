@@ -142,6 +142,7 @@ namespace scfa::gal
     void BeginScene() override;
     void EndScene() override;
     void Present() override;
+    std::shared_ptr<RenderTarget> FitHead(std::uint32_t head) override;
     void SetCursor(const CursorContext* context) override;
     void InitCursor() override;
     int ShowCursor(bool show) override;
@@ -183,10 +184,15 @@ namespace scfa::gal
     std::shared_ptr<GpuBuffer> CreateGpuBuffer(const GpuBufferDesc& desc) override;
     void UpdateGpuBuffer(GpuBuffer& buffer, std::uint32_t firstElement, std::uint32_t count, const void* data) override;
     std::shared_ptr<GpuProgram> CreateGpuProgram(const GpuProgramDesc& desc) override;
-    std::shared_ptr<RenderTarget>
-    CreateWritableTarget(std::uint32_t width, std::uint32_t height, GpuTargetFormat format) override;
+    std::shared_ptr<RenderTarget> CreateWritableTarget(
+      std::uint32_t width,
+      std::uint32_t height,
+      GpuTargetFormat format,
+      std::uint32_t levels
+    ) override;
     void DrawGpuProgram(const GpuDrawCall& call) override;
     void DispatchGpuProgram(const GpuDispatch& dispatch) override;
+    void DispatchManyTextures(const GpuTextureDispatch& dispatch) override;
     void BeginProfileRegion(std::uint32_t region) override;
     void EndProfileRegion(std::uint32_t region) override;
     bool ReadGpuBuffer(GpuBuffer& buffer, std::uint32_t firstElement, std::uint32_t count, void* out) override;
@@ -424,6 +430,10 @@ namespace scfa::gal
      */
     [[nodiscard]] bool DrawsIntoImageOfItsOwn(std::size_t headIndex) const;
     /**
+     * The swap chain's images of a fitted head, as a target; null while it has none to show.
+     */
+    [[nodiscard]] std::shared_ptr<RenderTarget> WindowImages(std::size_t headIndex);
+    /**
      * Whether mFit draws the head's image into the swap chain's, which has another size: no copy then.
      */
     [[nodiscard]] bool IsFitted(std::size_t headIndex) const;
@@ -441,13 +451,15 @@ namespace scfa::gal
      */
     [[nodiscard]] bool SuboptimalSwapChainIsStale(const SwapChain& swapChain);
     /**
-     * A device-local colour image with a view, usable as a target, a texture and a copy source or destination.
+     * A device-local colour image with a view, usable as a target, a texture and a copy source or destination; with
+     * more mip levels than one, each has a view of its own too.
      */
     RenderTargetVulkan::Buffer CreateColorTargetImage(
       VkFormat format,
       std::uint32_t width,
       std::uint32_t height,
-      VkImageUsageFlags use = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
+      VkImageUsageFlags use = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+      std::uint32_t levels = 1U
     );
     /**
      * The heads' targets. `sizes`: the size asked for each head; none at the start, when it is its window's.
@@ -640,6 +652,7 @@ namespace scfa::gal
     void LogMemoryIfDue();
     // ---- GPU-driven programs (GpuDrivenVulkan.cpp) ------------------------------
     void CreateGpuDrivenObjects();
+    void CreateManyTexturesLayout();
     void ReleaseGpuDrivenObjects() noexcept;
     /**
      * Writes one descriptor set (b0 uploaded, t0..t5, u0..u1, s0) for a GPU-driven call, and notes its buffers as
@@ -693,7 +706,8 @@ namespace scfa::gal
     VkQueue mQueue = VK_NULL_HANDLE;
     vulkan::SubmissionTracker mSubmissions;
     bool mAnisotropy = false;
-    bool mBlockCompression = false; // BC textures; without, BC1 to BC3 decode on the CPU (CreateTexture)
+    bool mImagesWithoutFormat = false; // shaders read and write storage images without naming their format
+    bool mBlockCompression = false;    // BC textures; without, BC1 to BC3 decode on the CPU (CreateTexture)
     bool mWireframeSupported = false;
     bool mTessellationSupported = false; // Added in our engine implementation: tessellated passes draw only with it
     bool mDepthBiasClamp = false;        // the depthBiasClamp feature: pipelines keep the rasterizer state's clamp
@@ -971,6 +985,8 @@ namespace scfa::gal
      * For programs that write targets: their images are set 1, the rest is as in mGpuPipelineLayout.
      */
     VkDescriptorSetLayout mGpuTargetSetLayout = VK_NULL_HANDLE;
+    VkDescriptorSetLayout mGpuManySetLayout = VK_NULL_HANDLE; // GpuProgramDesc::manyTextures
+    VkPipelineLayout mGpuManyPipelineLayout = VK_NULL_HANDLE;
     VkPipelineLayout mGpuTargetPipelineLayout = VK_NULL_HANDLE;
     VkSampler mGpuSamplers[3]{};          // by GpuSampler
     vulkan::TrackedBuffer mGpuNullBuffer; // unbound t0..t3 and u0..u1

@@ -42,6 +42,15 @@ scfa_setting(math-errno compile "libc++'s spelling of the same functions stays a
   MACOS -fmath-errno
   ANDROID -fmath-errno)
 
+# Where errno counts, clang calls the library's sqrt for a negative number. Microsoft's gives the NaN of a PC on ARM64
+# too, where the engine holds each NaN with the processor's sign and turns it as it leaves (src/platform/NanSign.h).
+scfa_setting(sqrt-nan compile "the root of a negative number is the NaN that the processor makes" FOR engine
+  WINDOWS "-- the library gives the NaN of the processor there"
+  WINDOWS+ARM64 /clang:-fno-math-errno
+  LINUX "-- the library gives the NaN of the processor there"
+  MACOS "-- the library gives the NaN of the processor there"
+  ANDROID "-- the library gives the NaN of the processor there")
+
 scfa_setting(aliasing compile "memory that is read as another type is read, not assumed" FOR engine
   WINDOWS /clang:-fno-strict-aliasing
   LINUX -fno-strict-aliasing

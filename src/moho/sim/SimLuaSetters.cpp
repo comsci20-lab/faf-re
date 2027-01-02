@@ -1,7 +1,13 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include <algorithm>
+#include <cstdint>
+
 #include "legacy/math/X87Math.h"
+#include "moho/sim/COGrid.h"
+#include "moho/sim/FootprintFits.h"
 #include "moho/sim/SimLuaPrivate.h"
+#include "moho/sim/STIMap.h"
 
 namespace
 {
@@ -89,6 +95,21 @@ namespace
     const auto value = fa::TruncateToInt(lua_tonumber(state->m_state, StackIndex));
     return static_cast<std::uint8_t>(value & 0xFF);
   }
+
+  /**
+   * Added in our engine implementation (sim_MoveSearchTable): the types of `cells` changed, so the table of where
+   * footprints fit forgets what lies there.
+   */
+  void ForgetTerrainTypes(
+    const Sim& sim,
+    const std::uint32_t before,
+    const scfa::Rect2i& cells
+  )
+  {
+    if (sim.mOGrid != nullptr) {
+      sim.mOGrid->mFootprintFits.ForgetTypes(*sim.mMapData, before, cells);
+    }
+  }
 } // namespace
 
 /**
@@ -161,60 +182,12 @@ int moho::cfunc_SetTerrainTypeL(
   }
   const std::uint8_t terrainType = static_cast<std::uint8_t>(fa::TruncateToInt(lua_tonumber(rawState, typeCodeIndex)));
 
+  const std::uint32_t typesBefore = map->mTerrainTypeRevision;
   map->SetTerrainType(x, z, terrainType);
+  const auto cellX = static_cast<std::int32_t>(std::min(x, 0xFFFFu));
+  const auto cellZ = static_cast<std::int32_t>(std::min(z, 0xFFFFu));
+  ForgetTerrainTypes(*sim, typesBefore, scfa::Rect2i{cellX, cellZ, cellX + 1, cellZ + 1});
   return 0;
-}
-
-/**
- * Writes one terrain-type rectangle into `grid` after clamping `(x, z, x + width, z + height)` against map bounds,
- * preserving the original nested row/column fill order.
- */
-static std::int32_t FillTerrainTypeRectClamped(
-  const std::int32_t x,
-  const std::int32_t z,
-  const std::uint8_t terrainType,
-  moho::TerrainTypeGrid* const grid,
-  const std::int32_t width,
-  const std::int32_t height
-) noexcept
-{
-  std::int32_t endX = x + width;
-  std::int32_t endZ = z + height;
-
-  std::int32_t startX = x;
-  if (startX < 0) {
-    startX = 0;
-  }
-
-  std::int32_t startZ = z;
-  if (startZ < 0) {
-    startZ = 0;
-  }
-
-  if (endX >= grid->width) {
-    endX = grid->width;
-  }
-  if (endZ >= grid->height) {
-    endZ = grid->height;
-  }
-
-  std::int32_t result = startX;
-  if (endX > startX && startZ < endZ) {
-    do {
-      if (result < endX) {
-        do {
-          ++result;
-          grid->data
-            [static_cast<std::size_t>(startZ) * static_cast<std::size_t>(grid->width) +
-             static_cast<std::size_t>(result - 1)] = terrainType;
-        } while (result < endX);
-        result = startX;
-      }
-      ++startZ;
-    } while (startZ < endZ);
-  }
-
-  return result;
 }
 
 /**
@@ -280,11 +253,15 @@ int moho::cfunc_SetTerrainTypeRectL(
   }
   const std::uint8_t terrainType = static_cast<std::uint8_t>(fa::TruncateToInt(lua_tonumber(rawState, typeCodeIndex)));
 
-  TerrainTypeGrid* const terrainTypeGrid = &map->mTerrainType;
-  (void)FillTerrainTypeRectClamped(
-    rect.x0, rect.z0, terrainType, terrainTypeGrid, rect.x1 - rect.x0, rect.z1 - rect.z0
-  );
-
+  const std::uint32_t typesBefore = map->mTerrainTypeRevision;
+  map->SetTerrainTypeRect(rect, terrainType);
+  const scfa::Rect2i written{
+    std::max(rect.x0, 0),
+    std::max(rect.z0, 0),
+    std::min(rect.x1, map->mTerrainType.width),
+    std::min(rect.z1, map->mTerrainType.height)
+  };
+  ForgetTerrainTypes(*sim, typesBefore, written);
   return 0;
 }
 

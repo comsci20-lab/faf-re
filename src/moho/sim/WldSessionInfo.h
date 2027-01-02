@@ -72,6 +72,12 @@ namespace moho
     bool mReplayWanted = false;
 
     /**
+     * Added in our engine implementation: the session loads none of the player's interface mods, as the battle behind
+     * the menus, which nobody plays. The launch data's `scfaWithoutInterfaceMods`.
+     */
+    bool mWithoutInterfaceMods = false;
+
+    /**
      * Releases owned client-manager bootstrap object, then tears down launch
      * info and map-name lanes via normal member destruction.
      */
@@ -265,6 +271,12 @@ namespace moho
     CWldMap* mWldMap;
     LuaPlus::LuaState* mState;
     RRuleGameRules* mGameRules;
+
+    /**
+     * Added in our engine implementation: `SWldSessionInfo::mWithoutInterfaceMods` of the launch that loads it. Set
+     * before the load starts and never after, as another thread runs the session's first scripts.
+     */
+    bool mWithoutInterfaceMods = false;
 
     /**
      * Initializes list links, lower-cases map name, copies game-mods, and clears runtime owners.

@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "scfa/core/utils/Logging.h"
+#include "moho/console/CConCommand.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/particles/BeamRenderHelpers.h"
 #include "moho/particles/PackedParticles.h"
@@ -26,6 +27,7 @@
 #include "moho/render/lights/LightFeeds.h"
 #include "moho/render/lights/LightTexture.h"
 #include "moho/render/lights/LightTextureCache.h"
+#include "moho/render/lights/SharedBeams.h"
 #include "moho/resource/CParticleTexture.h"
 
 /**
@@ -36,6 +38,14 @@
  */
 namespace moho::lights
 {
+  static float ren_DynLightsBeamWhite = 0.35f;
+  static TConVar<float> gTConVar_ren_DynLightsBeamWhite(
+    "ren_DynLightsBeamWhite",
+    "Dynamic Lights: how much white the light of a beam keeps, 0 (the beam's pure colour) to 1 (white light); 0.35 by "
+    "default. Build beams and lasers have a white core.",
+    &ren_DynLightsBeamWhite
+  );
+
   namespace
   {
     constexpr float kHoldTicks = 3.0f; // a tracked light fades out this long after its last refresh
@@ -277,6 +287,7 @@ namespace moho::lights
       // light is like
       SWorldBeam beam;
       Emission light;
+      float share = 0.0f; // of its light, among the beams that end near it (SharesOfBeams); 0 before the first step
       /**
        * trails only: where the head has been, newest last, so the light can cover the trail behind the head and not
        * just its last segment
@@ -383,6 +394,32 @@ namespace moho::lights
         ),
         list.end()
       );
+    }
+
+    /**
+     * Beams of this step that end near each other share their light (SharedBeams.h).
+     */
+    void ShareBeamLight(
+      std::vector<Followed>& list,
+      const int beat
+    )
+    {
+      static thread_local std::vector<BeamEnd> ends;
+      static thread_local std::vector<float> shares;
+      ends.clear();
+      for (const Followed& f : list) {
+        if (f.seen == beat) {
+          ends.push_back({{f.b[0], f.b[1], f.b[2]}, f.light.radius, f.light.intensity});
+        }
+      }
+      SharesOfBeams(ends, shares);
+      std::size_t next = 0;
+      for (Followed& f : list) {
+        if (f.seen == beat) {
+          const float share = shares[next++];
+          f.share = f.share > 0.0f ? f.share + (share - f.share) * kShareStep : share;
+        }
+      }
     }
   } // namespace
 
@@ -774,8 +811,10 @@ namespace moho::lights
       float brightness = 0.0f;
       LightChroma(tintCopy, vertex, chroma, brightness);
       const float alpha = model::Clamp(0.5f * (beam.mStartColor.w + beam.mEndColor.w), 0.3f, 1.0f);
+      // the light's colour has its white taken out: a beam with a white core lit everything round it in plain blue
+      const float white = model::Clamp(ren_DynLightsBeamWhite, 0.0f, 1.0f);
       for (int c = 0; c < 3; ++c) {
-        e.rgb[c] = chroma[c];
+        e.rgb[c] = chroma[c] + (1.0f - chroma[c]) * white;
       }
       // a beam is a bright thing: its strength comes from the beam model and its own colour, not from the poly-trail
       // model
@@ -791,6 +830,7 @@ namespace moho::lights
       }
     }
     ForgetOld(gFollowedBeams, beatTick);
+    ShareBeamLight(gFollowedBeams, beatTick);
 
     // ---- Lua lights: tracked by their handle
     for (const SWorldLight& light : batch.mLights) {
@@ -835,6 +875,7 @@ namespace moho::lights
         continue;
       }
       Emission e = f.light;
+      e.gain = f.share;
       e.pos[0] = corners[0].worldPosition.x;
       e.pos[1] = corners[0].worldPosition.y;
       e.pos[2] = corners[0].worldPosition.z;

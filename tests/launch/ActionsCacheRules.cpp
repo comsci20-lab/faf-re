@@ -771,32 +771,121 @@ namespace
   }
 
   /**
-   * `sources` and every file of ours that they include, one through the other, without those of the other systems.
+   * What a source says of other files: those it includes, and those of the repository that it opens while it runs.
    */
-  std::set<std::string> WithIncludes(
-    const Texts& checkout,
-    std::vector<std::string> sources
+  struct Mentioned
+  {
+    std::vector<std::string> included;
+    std::vector<std::string> opened; ///< from the root, of a name put together at run time the folder alone
+    bool unread = false;             ///< it uses SCFA_SOURCE_DIR in a way that this rule cannot follow
+  };
+
+  Mentioned MentionedIn(
+    const std::string& text
   )
   {
-    static const std::regex elsewhere(R"re(/(posix|linux|macos|android)/|(Posix|Linux|Macos|Android)\w*\.\w+$)re");
     static const std::regex include(R"re(^\s*#\s*include\s*["<]([^">]+)[">])re");
-    std::set<std::string> files;
+    // SCFA_SOURCE_DIR "/a/b", std::string(SCFA_SOURCE_DIR) + "/a", std::filesystem::path(SCFA_SOURCE_DIR) / "a" / "b",
+    // and the same behind kSource, the one name that two test programs give it, or the folder of the Lua tests.
+    static const std::regex root(
+      R"re(\b(SCFA_SOURCE_DIR|SCFA_TEST_LUA_DIR|kSource)\b\)?((?:\s*[/+]?\s*"[^"\n]*")*))re"
+    );
+    static const std::regex literal(R"re("([^"\n]*)")re");
+    Mentioned all;
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);) {
+      std::smatch found;
+      if (line.contains("include") && std::regex_search(line, found, include)) {
+        all.included.push_back(found[1]);
+      }
+    }
+    if (!text.contains("SCFA_SOURCE_DIR") && !text.contains("SCFA_TEST_LUA_DIR") && !text.contains("kSource")) {
+      return all;
+    }
+    for (std::sregex_iterator it(text.begin(), text.end(), root), end; it != end; ++it) {
+      const std::string names = (*it)[2];
+      if (names.empty()) { // a path in a variable, or this macro under a name that is not followed
+        const bool isNamed = it->position() > 10 && text.substr(it->position() - 10, 10) == "kSource = ";
+        all.unread = all.unread || ((*it)[1] == "SCFA_SOURCE_DIR" && !isNamed);
+        continue;
+      }
+      std::filesystem::path path = (*it)[1] == "SCFA_TEST_LUA_DIR" ? "tests/lua" : "";
+      for (std::sregex_iterator name(names.begin(), names.end(), literal); name != end; ++name) {
+        const std::string part = (*name)[1];
+        path /= part.substr(std::min(part.find_first_not_of('/'), part.size()));
+      }
+      std::string file = path.lexically_normal().generic_string();
+      file.erase(file.find_last_not_of('/') + 1);
+      all.opened.push_back(std::move(file));
+    }
+    return all;
+  }
+
+  /**
+   * What MentionedIn says of a file of the disk, each gone through once however many programs have it. Null for a file
+   * that is not there.
+   */
+  const Mentioned* MentionedBy(
+    const Texts& checkout,
+    const std::string& path
+  )
+  {
+    static std::map<std::string, Mentioned> known;
+    static std::map<std::string, Mentioned> given; // its text can differ in the next checkout
+    const std::string* const text = SourceText(checkout, path);
+    if (text == nullptr) {
+      return nullptr;
+    }
+    if (checkout.contains(path)) {
+      return &(given[path] = MentionedIn(*text));
+    }
+    const auto [at, isNew] = known.try_emplace(path);
+    if (isNew) {
+      at->second = MentionedIn(*text);
+    }
+    return &at->second;
+  }
+
+  /**
+   * The files of a program.
+   */
+  struct Files
+  {
+    std::set<std::string> compiled;
+    std::map<std::string, std::string> opened; ///< each with the file that opens it
+    std::set<std::string> unread;              ///< Mentioned::unread
+  };
+
+  /**
+   * `sources` and every file of ours that they include, one through the other, without those that `skipped` fits, and
+   * what they open.
+   */
+  Files WithIncludes(
+    const Texts& checkout,
+    std::vector<std::string> sources,
+    const std::regex& skipped
+  )
+  {
+    Files all;
+    std::set<std::string>& files = all.compiled;
     while (!sources.empty()) {
       const std::string path = sources.back();
       sources.pop_back();
-      const std::string* const text =
-        files.contains(path) || std::regex_search(path, elsewhere) ? nullptr : SourceText(checkout, path);
-      if (text == nullptr) {
+      const Mentioned* const says =
+        files.contains(path) || std::regex_search(path, skipped) ? nullptr : MentionedBy(checkout, path);
+      if (says == nullptr) {
         continue;
       }
       files.insert(path);
-      std::istringstream lines(*text);
-      for (std::string line; std::getline(lines, line);) {
-        std::smatch found;
-        if (!line.contains("include") || !std::regex_search(line, found, include)) {
-          continue;
+      if (!path.starts_with("tests/launch/")) { // the job `rules` runs these for every change: check-files.yml
+        for (const std::string& file : says->opened) {
+          all.opened.emplace(file, path);
         }
-        const std::string name = found[1];
+        if (says->unread) {
+          all.unread.insert(path);
+        }
+      }
+      for (const std::string& name : says->included) {
         for (const std::string& folder :
              {std::filesystem::path(path).parent_path().generic_string(),
               std::string("src"),
@@ -810,7 +899,7 @@ namespace
         }
       }
     }
-    return files;
+    return all;
   }
 
   /**
@@ -830,13 +919,15 @@ namespace
 
   /**
    * Some workflows build a few programs and name the files that start them. A test that includes one more file then
-   * still passes, and a change of that file starts nothing (issue #1438).
+   * still passes, and a change of that file starts nothing (issue #1438). So does one that a test opens while it runs
+   * (issue #1500), and that one is looked for in every workflow that has a list of paths and runs the test.
    *
    * The programs' files come from the CMake files, and what they include from the sources themselves. Of what a program
-   * links besides, only the engine's parts are followed (cmake/ScfaEngineParts.cmake).
-   * macos-vulkan.yml is not here: other checks run the same tests for each change.
+   * links besides, only the engine's parts are followed (cmake/ScfaEngineParts.cmake). What a test opens is the text
+   * behind SCFA_SOURCE_DIR in its sources, and each path that the build gives it by a definition.
+   * Of macos-vulkan.yml only the opened files: other checks run the same tests for each change of a compiled one.
    */
-  Breaches CompiledAndNotNamed(
+  Breaches ReadByATestAndNotNamed(
     const Texts& checkout
   )
   {
@@ -848,6 +939,7 @@ namespace
     constexpr const char* kOnlyBuilt = "scfa_difffuzz";
     Variables variables;
     std::map<std::string, std::vector<std::pair<std::string, std::string>>> programs;
+    std::map<std::string, std::map<std::string, std::string>> given; // by program, a path and the build file with it
     std::vector<Command> engineParts;
     Texts buildFiles = checkout;
     buildFiles.insert(OtherBuildFiles().begin(), OtherBuildFiles().end());
@@ -858,6 +950,30 @@ namespace
       for (const Command& command : ReadCMake(file, text)) {
         if (command.name == "scfa_engine_parts") {
           engineParts.push_back(command);
+          continue;
+        }
+        if (command.name == "target_compile_definitions") { // SCFA_WATER_HD_FX="${PROJECT_SOURCE_DIR}/data/..."
+          for (const rules::Word& word : command.words) {
+            static const std::regex path(R"re(^\w+=[\\"]*\$\{(?:PROJECT|CMAKE)_SOURCE_DIR\}/([^"\\]+)[\\"]*$)re");
+            std::smatch found;
+            if (std::regex_match(word.text, found, path)) {
+              given[command.At(0)].emplace(found[1], file);
+            }
+          }
+          continue;
+        }
+        if (command.name == "file" && command.At(0) == "GLOB") { // the Linux builds name most tests' files this way
+          static const std::regex tests(R"re(\}/(tests/[\w/-]+)/(\w*)\*\.cpp$)re");
+          const std::string pattern = command.At(2);
+          std::smatch found;
+          if (std::regex_search(pattern, found, tests)) {
+            for (const auto& entry : std::filesystem::directory_iterator(kSource / found[1].str())) {
+              const std::string name = entry.path().filename().string();
+              if (name.starts_with(found[2].str()) && name.ends_with(".cpp")) {
+                variables[command.At(1)].emplace_back(file, "${PROJECT_SOURCE_DIR}/" + found[1].str() + "/" + name);
+              }
+            }
+          }
           continue;
         }
         const bool program = command.name == "add_executable" || command.name == "target_sources";
@@ -888,6 +1004,7 @@ namespace
     }
     static const std::regex source(R"re(.*\.(cpp|cc|c|mm|m))re");
     static const std::regex target(R"re(--target ([^\n|&)]+))re");
+    static const std::regex elsewhere(R"re(/(posix|linux|macos|android)/|(Posix|Linux|Macos|Android)\w*\.\w+$)re");
     static const std::regex check(R"re(scfa(\.cmd)? check ([\w-]+))re"); // which has the targets in a file of its own
     Breaches breaches;
     for (const char* const name :
@@ -922,8 +1039,8 @@ namespace
             }
           }
         }
-        const std::set<std::string> files =
-          program == kOnlyBuilt ? std::set(sources.begin(), sources.end()) : WithIncludes(checkout, sources);
+        const std::set<std::string> files = program == kOnlyBuilt ? std::set(sources.begin(), sources.end())
+                                                                  : WithIncludes(checkout, sources, elsewhere).compiled;
         if (files.empty()) {
           breaches.push_back(
             {workflow, 0, "this rule no longer finds the sources of " + program, kUnseen, "Mend this rule."}
@@ -941,6 +1058,101 @@ namespace
         breaches.push_back(
           {workflow, 0, "its filter leaves out " + file + " of " + program, kUnseen, "Add it under `paths:`."}
         );
+      }
+    }
+
+    // ---- What a test opens, in each workflow with a list that runs it ----
+    std::set<std::string> untold; // said once, whichever workflows run the test
+    for (const auto& [workflow, text] : checkout) {
+      const std::vector<std::vector<std::string>> filters =
+        workflow.starts_with(".github/workflows/") ? Filters(text).first : std::vector<std::vector<std::string>>{};
+      if (filters.empty()) {
+        continue;
+      }
+      std::string steps; // without the remarks, which name programs too
+      std::istringstream lines(text.substr(std::min(text.find("\njobs:"), text.size())));
+      for (std::string line; std::getline(lines, line);) {
+        const std::size_t remark = line.find("# ");
+        steps += line.substr(0, remark) + "\n";
+      }
+      for (std::sregex_iterator it(text.begin(), text.end(), check), end; it != end; ++it) {
+        const auto found = buildFiles.find("cmake/launch/checks/" + (*it)[2].str() + ".cmake");
+        steps += found == buildFiles.end() ? "" : found->second;
+      }
+      static const std::regex name(R"re(\bscfa_\w*tests\b)re");
+      static const std::regex wholeTest(R"re(\bscfa(\.cmd)? test (memory|shipped|races|coverage|release|dev)\b)re");
+      std::set<std::string> run;
+      for (std::sregex_iterator it(steps.begin(), steps.end(), name), end; it != end; ++it) {
+        run.insert(it->str());
+      }
+      if (run.contains("scfa_tests") || std::regex_search(steps, wholeTest)) { // cmake/ScfaTests.cmake: all of them
+        for (const auto& [program, words] : programs) {
+          if (std::regex_match(program, name)) {
+            run.insert(program);
+          }
+        }
+      }
+      static const std::regex engine("^(src|dependencies)/"); // it is not given the macro
+      const bool windows = steps.contains("runs-on: windows");
+      const auto isBuilt = [&](const std::string& file) { // the tests of Windows have files of their own
+        return windows || !file.starts_with("tests/") || file.starts_with("tests/setup/");
+      };
+      // Both repeat on another system tests that linux-client.yml runs for each change of these files.
+      const bool isRepeated = workflow.ends_with("/macos-vulkan.yml") || workflow.ends_with("/android-sim.yml");
+      std::vector<std::string> sources;
+      std::map<std::string, std::string> opened;
+      for (const std::string& program : run) {
+        for (const auto& [file, word] : programs[program]) {
+          for (const std::string& path : isBuilt(file) ? PathsOf(word, file, variables) : std::vector<std::string>{}) {
+            if (std::regex_match(path, source)) {
+              sources.push_back(path);
+            }
+          }
+        }
+        for (const auto& [path, file] : given[program]) {
+          if (isBuilt(file) && !file.starts_with("tests/launch/") && !isRepeated) {
+            opened.emplace(path, file + " for " + program);
+          }
+        }
+      }
+      const Files files = WithIncludes(checkout, sources, engine);
+      opened.insert(files.opened.begin(), files.opened.end());
+      for (const std::string& file : files.unread) {
+        if (untold.insert(file).second) {
+          breaches.push_back(
+            {file,
+             0,
+             "it uses SCFA_SOURCE_DIR without a path behind it",
+             "nobody can tell which file the test opens, so no workflow is known to start for it",
+             "Write the path as text right behind it."}
+          );
+        }
+      }
+      for (const auto& [path, who] : opened) {
+        const bool folder = std::filesystem::is_directory(kSource / path);
+        if (!folder && !checkout.contains(path) && !std::filesystem::is_regular_file(kSource / path)) {
+          if (untold.insert(path).second) {
+            breaches.push_back(
+              {who.substr(0, who.find(' ')),
+               0,
+               "it opens " + path + ", which is not there",
+               "the test reads nothing, or fails where somebody runs it",
+               "Name the file by the path that it has now."}
+            );
+          }
+          continue;
+        }
+        if (!std::ranges::all_of(filters, [&](const std::vector<std::string>& filter) {
+          return Covers(filter, folder ? path + "/x" : path);
+        })) {
+          breaches.push_back(
+            {workflow,
+             0,
+             "its filter leaves out " + path + (folder ? "/**" : "") + ", which a test opens: " + who,
+             kUnseen,
+             "Add it under `paths:`."}
+          );
+        }
       }
     }
     return breaches;
@@ -1184,15 +1396,15 @@ TEST(
 
 TEST(
   ActionsCacheRules,
-  WhatATestCompilesIsInItsFilter
+  WhatATestReadsIsInItsFilter
 )
 {
-  ExpectKept(CompiledAndNotNamed);
+  ExpectKept(ReadByATestAndNotNamed);
 }
 
 TEST(
   ActionsCacheRules,
-  WhatATestCompilesIsInItsFilter_FindsEach
+  WhatATestReadsIsInItsFilter_FindsEach
 )
 {
   constexpr const char* kWindows = ".github/workflows/windows-commands.yml";
@@ -1202,11 +1414,11 @@ TEST(
   const std::string line = std::string("      - \"") + kAhead + "\"\n";
   const auto expect = [](const Texts& planted, const std::string& part) {
     SCOPED_TRACE(part);
-    ExpectFound(CompiledAndNotNamed, planted, kWindows, part);
+    ExpectFound(ReadByATestAndNotNamed, planted, kWindows, part);
   };
   // Both programs with the header are named, and a file that none of them has is not asked for.
   expect(Planted(Checkout(), kWindows, line, ""), std::string("leaves out ") + kAhead + " of scfa_draw_thread_tests");
-  for (const Breach& breach : CompiledAndNotNamed(Planted(Checkout(), kWindows, line, ""))) {
+  for (const Breach& breach : ReadByATestAndNotNamed(Planted(Checkout(), kWindows, line, ""))) {
     EXPECT_TRUE(breach.what.contains(kAhead)) << breach.what;
   }
   // A file that is included by one that is included, one behind a variable, and one more source of a program.
@@ -1227,17 +1439,41 @@ TEST(
   );
   // A part of the engine, by its folder and by its name.
   ExpectFound(
-    CompiledAndNotNamed,
+    ReadByATestAndNotNamed,
     Planted(Checkout(), kGraphics, "      - \"src/scfa/gal/**\"\n", ""),
     kGraphics,
     "leaves out src/scfa/gal/D3DErrorToString.cpp of scfa_gal_tests"
   );
   ExpectFound(
-    CompiledAndNotNamed,
+    ReadByATestAndNotNamed,
     Planted(Checkout(), kGraphics, "      - \"src/scfa/view/ScreenSpaces.*\"\n", ""),
     kGraphics,
     "leaves out src/scfa/view/ScreenSpaces.cpp of scfa_gal_tests"
   );
+  // What a test opens: by a path in its source, by one that the build gives it, and in each workflow that runs it.
+  constexpr const char* kLinux = ".github/workflows/linux-client.yml";
+  constexpr const char* kAsan = ".github/workflows/asan.yml";
+  constexpr const char* kPanel = "tests/render/PerformanceReadingTests.cpp";
+  const auto opens = [&](const char* workflow, const std::string& row, const std::string& part) {
+    SCOPED_TRACE(row);
+    const Texts planted = Planted(Checkout(), workflow, row, "x/");
+    ExpectFound(ReadByATestAndNotNamed, planted, workflow, "leaves out " + part);
+  };
+  const std::string page = "docs/playing/PERFORMANCE_PANEL.md";
+  opens(kLinux, page, page + ", which a test opens: " + kPanel);
+  opens(kAsan, page, page + ", which a test opens: " + kPanel);
+  opens(kLinux, "docs/playing/KEYBOARD.md", "docs/playing/KEYBOARD.md, which a test opens: tests/lua/");
+  opens(kLinux, "tools/release/linux/package.sh", "tools/release/linux/package.sh");
+  opens(kLinux, "data/scfa/effects/water_hd.fx", "data/scfa/effects/water_hd.fx");
+  opens(kLinux, "data/scfa/simspeed/", "data/scfa/simspeed/**, which a test opens: cmake/ScfaPosix.cmake");
+  const auto reads = [&](const std::string& from, const std::string& to, const std::string& part) {
+    SCOPED_TRACE(to);
+    Texts planted = Checkout();
+    Read(planted, kPanel);
+    ExpectFound(ReadByATestAndNotNamed, Planted(planted, kPanel, from, to), kPanel, part);
+  };
+  reads("PERFORMANCE_PANEL.md\"", "PANEL.md\"", "opens docs/playing/PANEL.md, which is not there");
+  reads("SCFA_SOURCE_DIR \"/docs/playing/PERFORMANCE_PANEL.md\"", "Page(SCFA_SOURCE_DIR)", "without a path behind it");
   // What it can no longer read is no silent success.
   expect(
     Planted(Checkout(), kTests, "add_executable(scfa_draw_thread_tests", "add_library(scfa_draw_thread_tests"),

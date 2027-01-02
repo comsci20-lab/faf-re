@@ -89,7 +89,12 @@ namespace moho::uiart
    * `layers` drawn at `width` x `height` pixels (each document scaled to that size), the first at the bottom.
    */
   [[nodiscard]] std::expected<Image, std::string>
-  DrawSvgLayers(int width, int height, std::span<const SvgLayer> layers);
+  DrawSvgLayers(int width, int height, std::span<const SvgLayer> layers, float pixels = 1.0f);
+
+  /**
+   * `size` texels, of them one on each side the texture's border, with what is inside drawn `pixels` times as large.
+   */
+  [[nodiscard]] int TexelsOnScreen(int size, float pixels) noexcept;
 
   /**
    * PNG bytes (8-bit RGBA, deflated) of `image`.

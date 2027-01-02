@@ -1,81 +1,143 @@
 {
   "version": "next",
-  "date": "2027-01-01",
-  "previous": "2026.12.007",
-  "commit": "22f15770aa8c2b387aaaf37415205404cf461467",
+  "date": "2027-01-02",
+  "previous": "2027.01.001",
+  "commit": "e956fcd05a820452f66aefb3a1714191c6a97f9a",
   "areas": [
-    {
-      "name": "Speed",
-      "entries": [
-        {
-          "type": "faster",
-          "text": "Large battles run a little faster.",
-          "commits": [
-            "bc8bab472"
-          ]
-        },
-        {
-          "type": "faster",
-          "text": "Games with AI players that use many scripts simulate a little faster.",
-          "commits": [
-            "dfdbc6bbf"
-          ]
-        },
-        {
-          "type": "faster",
-          "text": "Giving a patrol order to a large group of units no longer causes a long pause.",
-          "commits": [
-            "26a6f1764"
-          ]
-        },
-        {
-          "type": "faster",
-          "text": "On a Linux server or PC with every core busy, the short pause a few times a minute that came with cleaning up script memory is smaller.",
-          "commits": [
-            "72d3c7c1c"
-          ]
-        },
-        {
-          "type": "faster",
-          "text": "Fights with much smoke and fire run a little faster where the graphics card is the limit.",
-          "commits": [
-            "3cfb61a13"
-          ]
-        },
-        {
-          "type": "faster",
-          "text": "Giving an order to a very large group of units causes a shorter pause.",
-          "commits": [
-            "ec56a7780"
-          ]
-        }
-      ]
-    },
     {
       "name": "Interface",
       "entries": [
         {
-          "type": "fixed",
-          "text": "The launcher's music plays on through the background battle, Skirmish and the lobbies, dialogs match the chosen theme, and closing a lobby returns to the launcher.",
+          "type": "new",
+          "text": "Graphics options now have one row per effect: HDR bloom sits under HDR lighting, and ray tracing is set per effect.",
           "commits": [
-            "7934a3281"
-          ],
-          "pulls": [
-            1421
+            "7294bb43a"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "The choices in Options are in the player's language everywhere, not half in English.",
+          "commits": [
+            "8b8282371"
           ]
         },
         {
           "type": "fixed",
-          "text": "Loss, resends and Reconnect are always those of the right player, also when the lobby had to change a name.",
+          "text": "In the options of a running game, \"Sharper near shadows\" no longer shows On and Off the wrong way round.",
           "commits": [
-            "81fa900d9"
+            "0dae2e63c"
           ]
         },
         {
           "type": "fixed",
-          "text": "The battle behind the menu no longer shows chat lines of its computer players.",
+          "text": "Long words no longer stick out of the launcher's and the lobby's buttons, such as Reconnect in Russian.",
           "commits": [
-            "c94e39dcb"
+            "6c88172dc"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "The chat shows friends, their games and a card for each player; FAF replays can be sorted by rating.",
+          "commits": [
+            "7e952c8fa"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "The game room shows players, chat, map and options at once, and can look like the original game's lobby.",
+          "commits": [
+            "f29e8059f"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "Options > Video has Display mode and Resolution as two options, in place of Primary Adapter.",
+          "commits": [
+            "de047772b"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "On phones, no button or text of the game lies under the camera hole any more.",
+          "commits": [
+            "96d5461de"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A long name in the performance and network panels is cut between letters, not through the middle of one.",
+          "commits": [
+            "b687bdcaf"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The menus no longer end in a black window when a mod or a leftover setting breaks the battle behind them.",
+          "commits": [
+            "a4d26dd0d"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The lobby shows the default value of every map option, also of those nobody has changed.",
+          "commits": [
+            "9afe500cf"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The in-game chat window resizes in one piece, and the \"move to marker\" icon no longer covers \"to allies\".",
+          "commits": [
+            "767bf5e97"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Chat no longer covers the unit panels, and folding the score panel away no longer leaves faction icons behind.",
+          "commits": [
+            "2982f21b0"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "With an enlarged interface, small units are easier to hit with a click.",
+          "commits": [
+            "7c7fde270"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The unit panel's texts (veterancy, missiles, costs) are as large as in the original again with the Remastered UI look.",
+          "commits": [
+            "b25258228"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Opening the options no longer darkens the rest of the screen.",
+          "commits": [
+            "e6a94dd50"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The Lag Test button of the classic lobby no longer floats over the new lobby's player list.",
+          "commits": [
+            "8af67faed"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "In the Russian lobby the network column reads clearly and the team's number is no longer cut off.",
+          "commits": [
+            "b10fdfb53"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "The Remastered UI look and its fonts are on by default; turn them off in Options > Interface. Games started by FAF's client keep FAF's look unless you turn it on.",
+          "commits": [
+            "1a035e644"
           ]
         }
       ]
@@ -84,81 +146,17 @@
       "name": "Launcher",
       "entries": [
         {
-          "type": "new",
-          "text": "A room on our servers opens its lobby at once, and the launch takes everyone from it straight into the game.",
+          "type": "fixed",
+          "text": "Loading a lobby preset turns its mods on everywhere, so the mod list is right and the mods keep the settings saved in the preset.",
           "commits": [
-            "8b3724600"
+            "efc328ee0"
           ]
         },
         {
           "type": "fixed",
-          "text": "The menu background movie plays again when the background battle is turned off and while game files are being checked or downloaded.",
+          "text": "Joining a game that has already started ends at once with the reason, instead of after the check of the game files.",
           "commits": [
-            "a7039d5b7"
-          ],
-          "pulls": [
-            1482
-          ]
-        }
-      ]
-    },
-    {
-      "name": "Replays",
-      "entries": [
-        {
-          "type": "fixed",
-          "text": "Save Replay keeps your last match when you leave the next game while its map still loads.",
-          "commits": [
-            "0ba130d22"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "Replays that are saved at the same moment no longer overwrite each other.",
-          "commits": [
-            "18746aa65"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "A replay opened while the computer's speed test runs plays with its own game version.",
-          "commits": [
-            "83f1a9659"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "A replay or save interrupted while it gets its name no longer leaves an empty file in the list.",
-          "commits": [
-            "051b21d68"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "A saved multiplayer game loads correctly after a replay whose map was missing.",
-          "commits": [
-            "04d269eb7"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "A full disk no longer stops a match; the match goes on without its replay.",
-          "commits": [
-            "9032f0a23"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "Restart Session records a replay again after a match whose replay file couldn't be written.",
-          "commits": [
-            "58cf4fc8b"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "Save Replay can no longer save another game's replay under the name of the match you played.",
-          "commits": [
-            "c585befdb"
+            "7d04228d3"
           ]
         }
       ]
@@ -168,49 +166,80 @@
       "entries": [
         {
           "type": "fixed",
-          "text": "With two monitors on Vulkan, the second picture no longer freezes after changes of the resolution.",
+          "text": "Build beams and explosions no longer turn the water round them into a disc of plain bright colour.",
           "commits": [
-            "4e480955e"
+            "342831c9f",
+            "aba97c7ed"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Units and buildings next to many build beams keep their own colours instead of turning plain blue.",
+          "commits": [
+            "bf04231a5"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "Units that come out of the water are wet and drip until they dry (Ultra preset, Options > Video).",
+          "commits": [
+            "9518f02f4",
+            "8f3f42777"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "Rain, snow, storms and fog now come and go over about 25 seconds, and the sun glides to the hour you pick.",
+          "commits": [
+            "a300d1967"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "The sun now shines in the sky with a glow round it, and the moon by night (Ultra preset, Options > Video).",
+          "commits": [
+            "4079194df",
+            "88045576b"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "On Ultra the sea is dark blue where it is deep and turquoise near the shore, no longer a pale grey-blue.",
+          "commits": [
+            "7ad657183"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "HDR lighting has softer shadows and less contrast, and the Ultra preset no longer brightens maps so much.",
+          "commits": [
+            "b3cc76a8a"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Interface text no longer shows thin slivers beside letters and digits, seen mostly with Supreme Score Board.",
+          "commits": [
+            "f8e2a9b9e"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "With day and night on, the sun rises and sets at the horizon, and clouds no longer part round it.",
+          "commits": [
+            "e040c5e5c"
           ]
         }
       ]
     },
     {
-      "name": "Network",
+      "name": "Linux, macOS and Android",
       "entries": [
         {
           "type": "new",
-          "text": "A room's lobby can run on one server and its game on another; the game moves you there by itself.",
+          "text": "On Android the game can stand beside another app and fills the screen again after the phone is unfolded.",
           "commits": [
-            "f41bba00b"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "The game sends less needless data, most of all to players of the original game, as packets aren't sent again too soon.",
-          "commits": [
-            "8386d101b"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "The ping to a game server is shown as unknown until it is measured, not as 100 ms.",
-          "commits": [
-            "ba9e311dc"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "When a player can't join a room, the game's log now says which network messages were lost and why.",
-          "commits": [
-            "ed4c05c60"
-          ]
-        },
-        {
-          "type": "fixed",
-          "text": "A hosted game's server can no longer keep running unseen after the game has crashed.",
-          "commits": [
-            "22f15770a"
+            "9aa5d1c3e"
           ]
         }
       ]
@@ -220,7 +249,7 @@
       "entries": [
         {
           "type": "new",
-          "text": "**2 new Lua functions** for mods and interface scripts: `ScfaAudio_KeepLauncherMusicOnExit`, `ScfaAudio_SetLauncherMusic`. [What each one does](https://github.com/Draiget/scfa-re/blob/master/docs/reference/lua-added.md).",
+          "text": "**1 new Lua function** for mods and interface scripts: `FafOnline_Roster`. [What each one does](https://github.com/Draiget/scfa-re/blob/master/docs/reference/lua-added.md).",
           "made": "lua"
         }
       ]
@@ -229,30 +258,39 @@
       "name": "Other changes",
       "entries": [
         {
-          "type": "fixed",
-          "text": "When the game ends because the computer has no memory left, its crash report is complete.",
+          "type": "new",
+          "text": "There is a download for Linux on ARM64 computers, with a setup of its own.",
           "commits": [
-            "0ac660d89"
+            "8a19877d3"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "After an update, graphics settings you never changed now move to the new version's, as in a new install.",
+          "commits": [
+            "91885d324"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "There is a download for Windows on ARM64: run setup with --arm64, or take the -windows-arm64 zip.",
+          "commits": [
+            "057f2af31"
           ]
         }
       ]
     }
   ],
   "no_entry": [
-    "477de4d5a",
-    "b4018be8d",
-    "a5885d2d4",
-    "a58a88a6f",
-    "f7f2e3b50",
-    "cfdc27938",
-    "24980c3ec",
-    "67e985157",
-    "50facc321",
-    "6b81dcb5b",
-    "b953218bd",
-    "3e2970805",
-    "8d73eb794",
-    "f103fa999",
-    "85e39cc93"
+    "d645fb1d7",
+    "2360ab648",
+    "e24c395ef",
+    "357214aa5",
+    "2eda4f34d",
+    "01481aaeb",
+    "548457f1a",
+    "cb712a351",
+    "079fa2902",
+    "e956fcd05"
   ]
 }

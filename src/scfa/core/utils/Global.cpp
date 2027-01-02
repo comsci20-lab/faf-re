@@ -2,6 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Global.h"
 #include "platform/EnvNames.h"
+#include "scfa/core/memory/LargePageAdvice.h"
+#include "scfa/core/memory/LargePageRegion.h"
 #include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/profiling/Profiler.h"
 #include "lua/LuaArena.h"
@@ -10,7 +12,7 @@
 #if SCFA_PLATFORM_POSIX
 #include "platform/posix/SystemPosix.h"
 #include <cstdlib>
-#include <sys/mman.h> // mmap; on Linux madvise(MADV_HUGEPAGE) too
+#include <sys/mman.h> // mmap
 #endif
 #if defined(SCFA_BLOCKS_FROM_MALLOC)
 #include <cstdlib>
@@ -424,11 +426,39 @@ namespace
 
   [[nodiscard]] std::size_t SystemHeapSize(void* ptr) noexcept;
 
+  /**
+   * Added in our engine implementation: blocks beyond the small pool's sizes, in 2 MB pages. gLargeBlocksOn is set
+   * once, with the small pool's range, before the first block, and stays off when that pool is off.
+   */
+  constinit std::atomic<bool> gLargeBlocksOn{false};
+  [[nodiscard]] bool LargeBlocksOn() noexcept;
+  constexpr std::size_t kLeastLargeBlockBytes = 4096u + 1u;
+
+  /**
+   * Never destroyed: static objects free their blocks until the process ends.
+   */
+  union LargeBlocks
+  {
+    scfa::LargePageRegion region;
+    constexpr LargeBlocks() noexcept
+      : region{}
+    {}
+    ~LargeBlocks() {}
+  };
+  constinit LargeBlocks gLargeBlocks;
+
   [[nodiscard]] void* SystemHeapAlloc(
     const std::size_t size
   ) noexcept
   {
     const std::size_t bytes = (size != 0u) ? size : 1u;
+    if (bytes >= kLeastLargeBlockBytes && LargeBlocksOn()) {
+      void* const large = gLargeBlocks.region.Allocate(bytes);
+      if (large != nullptr) {
+        gSystemHeapBytesInUse.fetch_add(gLargeBlocks.region.SizeOf(large), std::memory_order_relaxed);
+        return large;
+      }
+    }
 #if defined(SCFA_BLOCKS_FROM_MALLOC)
     void* const block = std::malloc(bytes);
 #else
@@ -445,6 +475,10 @@ namespace
   ) noexcept
   {
     gSystemHeapBytesInUse.fetch_sub(SystemHeapSize(ptr), std::memory_order_relaxed);
+    if (gLargeBlocks.region.Owns(ptr)) {
+      gLargeBlocks.region.Free(ptr);
+      return;
+    }
 #if defined(SCFA_BLOCKS_FROM_MALLOC)
     std::free(ptr);
 #else
@@ -456,6 +490,9 @@ namespace
     void* const ptr
   ) noexcept
   {
+    if (gLargeBlocks.region.Owns(ptr)) {
+      return gLargeBlocks.region.SizeOf(ptr);
+    }
 #if defined(SCFA_BLOCKS_FROM_MALLOC)
     return ::_msize(ptr);
 #else
@@ -582,9 +619,12 @@ namespace
     constinit thread_local ThreadLists tLists{};
 
     /**
-     * `/smallpool 0` on the command line (read here, before anything else runs) or SCFA_SMALLPOOL=0.
+     * `<option> 0` on the command line (read here, before anything else runs) or 0 in the environment's `variable`.
      */
-    [[nodiscard]] bool TurnedOff() noexcept
+    [[nodiscard]] bool TurnedOff(
+      const char* const variable,
+      const wchar_t* const option
+    ) noexcept
     {
 #if defined(__SANITIZE_ADDRESS__) || SCFA_THREAD_SANITIZER
       return true;
@@ -594,16 +634,16 @@ namespace
 #endif
 #endif
       char value[4] = {};
-      const DWORD written = ::GetEnvironmentVariableA(SCFA_ENV("SMALLPOOL"), value, static_cast<DWORD>(sizeof(value)));
+      const DWORD written = ::GetEnvironmentVariableA(variable, value, static_cast<DWORD>(sizeof(value)));
       if (written == 1u && value[0] == '0') {
         return true;
       }
       const wchar_t* const commandLine = ::GetCommandLineW();
-      const wchar_t* const flag = (commandLine != nullptr) ? std::wcsstr(commandLine, L"/smallpool") : nullptr;
+      const wchar_t* const flag = (commandLine != nullptr) ? std::wcsstr(commandLine, option) : nullptr;
       if (flag == nullptr) {
         return false;
       }
-      const wchar_t* cursor = flag + std::wcslen(L"/smallpool");
+      const wchar_t* cursor = flag + std::wcslen(option);
       while (*cursor == L' ' || *cursor == L'\t' || *cursor == L'=') {
         ++cursor;
       }
@@ -633,9 +673,13 @@ namespace
       PVOID*
     ) noexcept
     {
-      if (TurnedOff()) {
+      if (TurnedOff(SCFA_ENV("SMALLPOOL"), L"/smallpool")) {
         return TRUE;
       }
+      gLargeBlocksOn.store(
+        scfa::LargePageRegion::SystemHasPages() && !TurnedOff(SCFA_ENV("LARGEBLOCKS"), L"/largeblocks"),
+        std::memory_order_relaxed
+      );
       // Top-down keeps the range above 4 GB, like everything else in SCFA_HIGHMEM mode.
       const std::size_t alignment = HugePagesWanted() ? kHugePageBytes : 1u;
       void* const base =
@@ -696,9 +740,9 @@ namespace
             (kReserveBytes - gCommittedBytes < stepBytes) ? kReserveBytes - gCommittedBytes : stepBytes;
           void* const commitStart = reinterpret_cast<void*>(gBase + gCommittedBytes);
           if (::VirtualAlloc(commitStart, commitBytes, MEM_COMMIT, PAGE_READWRITE) != nullptr) {
-#if SCFA_PLATFORM_LINUX // madvise(MADV_HUGEPAGE) is Linux's transparent huge page advice
+#if SCFA_PLATFORM_LINUX // transparent huge pages are a Linux feature
             if (HugePagesWanted()) {
-              (void)::madvise(commitStart, commitBytes, MADV_HUGEPAGE);
+              scfa::AskForLargePages(commitStart, commitBytes);
             }
 #endif
             gCommittedBytes += commitBytes;
@@ -894,6 +938,11 @@ namespace
       }
     }
   } // namespace small_pool
+
+  bool LargeBlocksOn() noexcept
+  {
+    return scfa::LargePageRegion::kSupported && small_pool::Enabled() && gLargeBlocksOn.load(std::memory_order_relaxed);
+  }
 
   /**
    * `scfa::GetHeapInfo` for the system-heap path. Every figure is the engine's own live bytes; `inSmallBlocks` is 0,
@@ -1846,6 +1895,11 @@ void scfa::LogHighMemoryReservation()
     static_cast<unsigned int>(small_pool::kMaxPooledBytes)
   );
   scfa::Logf(
+    "mem: larger blocks in 2 MB pages %s (Linux, where the system gives such pages without a wait; /largeblocks 0 or "
+    "SCFA_LARGEBLOCKS=0 turns it off)",
+    LargeBlocksOn() ? "on" : "off"
+  );
+  scfa::Logf(
     "mem: tree node slabs %s (32 nodes per tree; /treeslabs 0 or SCFA_TREESLABS=0 turns them off)",
     fa::TreeSlabsEnabled() ? "on" : "off"
   );
@@ -2405,14 +2459,28 @@ namespace
   }
 
   /**
-   * A block at an address of `alignment`, from the system's heap; FreeAligned gives it back. A build with
-   * ThreadSanitizer keeps its own operators and calls neither.
+   * A block at an address of `alignment`, from the engine's ranges or the system's heap; FreeAligned gives it back.
+   * A build with ThreadSanitizer keeps its own operators and calls neither.
    */
   [[nodiscard, maybe_unused]] void* AskAligned(
     const std::size_t size,
     const std::align_val_t alignment
   )
   {
+#if SCFA_ARCH_64BIT // the ranges in 2 MB pages
+    // A whole number of lines starts on a line in both ranges. Units and the nodes of some trees come this way.
+    constexpr std::size_t kLine = scfa::LargePageRegion::kBlockAlignment;
+    if (
+      static_cast<std::size_t>(alignment) <= kLine && size - 1u < static_cast<std::size_t>(-1) - kLine &&
+      LargeBlocksOn()
+    ) {
+      void* const block = malloc_0((size + kLine - 1u) / kLine * kLine);
+      if (block != nullptr && reinterpret_cast<std::uintptr_t>(block) % kLine == 0u) {
+        return block;
+      }
+      free_0(block); // neither range had room
+    }
+#endif
     return AskUntilRefused(size, [size, alignment]() -> void* {
 #if SCFA_PLATFORM_WINDOWS
       return ::_aligned_malloc(size, static_cast<std::size_t>(alignment));
@@ -2428,6 +2496,12 @@ namespace
     void* const block
   ) noexcept
   {
+#if SCFA_ARCH_64BIT // the ranges in 2 MB pages
+    if (small_pool::Owns(block) || gLargeBlocks.region.Owns(block)) {
+      free_0(block);
+      return;
+    }
+#endif
 #if SCFA_PLATFORM_WINDOWS
     ::_aligned_free(block);
 #else

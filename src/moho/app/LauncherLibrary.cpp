@@ -11,6 +11,7 @@
 #include <atomic>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -256,6 +257,7 @@ namespace
     std::string step;     ///< a generated map's job: "java", "generator" (their downloads) or "making"
     std::chrono::steady_clock::time_point waitUntil;
     VaultPage page;
+    int matching = 0; ///< a search in the order of the average rating: all the games that fit, also those not read
     std::vector<VaultReplay> replays;
     std::vector<VaultMod> mods;
     JsonNode answer; ///< a plain API read's answer
@@ -850,6 +852,106 @@ namespace
   constexpr int kMaxNameMatches = 100;
 
   /**
+   * The newest games that fit a search, kept for its order by average rating: the pages of the list and the other
+   * direction come from here, as reading them takes up to kRatingScanPages requests.
+   */
+  struct RatingScan
+  {
+    std::string key; ///< what was asked for, without the order and the page
+    std::chrono::steady_clock::time_point at;
+    std::vector<VaultReplay> rows; ///< newest first
+    int matching = 0;              ///< all the games that fit, also those not read
+  };
+
+  constexpr int kRatingScanPages = 10; // of 100 games each, the most that the API gives in one answer
+  constexpr std::chrono::minutes kRatingScanKept{5};
+  std::mutex gRatingScanLock;
+  RatingScan gRatingScan;
+
+  /**
+   * One page of the newest games that fit `query`, in the order of their players' average rating. FAF's API can't put
+   * games in that order, so they are read here first, one answer after the other; job.received of job.total are read.
+   * `fresh`: also when they were read a moment ago.
+   */
+  std::expected<void, std::string> SearchByRating(
+    Job& job,
+    const std::string& apiBase,
+    ReplayQuery query,
+    const bool fresh
+  )
+  {
+    const bool highestFirst = query.sort != "averageRating";
+    const int wantedPage = std::max(1, query.page);
+    const int pageSize = std::clamp(query.pageSize, 1, 100);
+    query.sort = "-startTime";
+    query.page = 1;
+    query.pageSize = 100;
+    query.totals = false;
+    const std::string key = ReplaySearchUrl(apiBase, query);
+    std::optional<RatingScan> scan;
+    {
+      std::lock_guard<std::mutex> guard(gRatingScanLock);
+      if (!fresh && gRatingScan.key == key && std::chrono::steady_clock::now() - gRatingScan.at < kRatingScanKept) {
+        scan = gRatingScan;
+      }
+    }
+    if (!scan) {
+      scan.emplace();
+      scan->key = key;
+      int pages = 1;
+      bool whole = true;
+      for (int page = 1; page <= pages; ++page) {
+        if (job.stop) {
+          return std::unexpected(std::string("stopped"));
+        }
+        query.page = page;
+        query.totals = page == 1;
+        VaultPage counts;
+        const auto read = [&]() -> std::expected<std::vector<VaultReplay>, std::string> {
+          const auto body = ApiGet(ReplaySearchUrl(apiBase, query));
+          if (!body) {
+            return std::unexpected(body.error());
+          }
+          return ReadReplayPage(*body, &counts);
+        };
+        auto rows = read();
+        if (!rows && page > 1 && !job.stop) {
+          rows = read(); // one lost answer out of ten is no reason to lose the other nine
+        }
+        if (!rows && page > 1 && !job.stop) {
+          whole = false; // the order of what came, which the page names as the newest so many
+          break;
+        }
+        if (!rows) {
+          return std::unexpected(rows.error());
+        }
+        if (page == 1) {
+          pages = std::clamp(counts.totalPages, 1, kRatingScanPages);
+          scan->matching = counts.totalRecords;
+          job.total = static_cast<std::uint64_t>(std::min(counts.totalRecords, kRatingScanPages * query.pageSize));
+        }
+        AddReplayPage(scan->rows, std::move(*rows));
+        job.received = scan->rows.size();
+      }
+      if (whole) {
+        scan->at = std::chrono::steady_clock::now();
+        std::lock_guard<std::mutex> guard(gRatingScanLock);
+        gRatingScan = *scan;
+      }
+    }
+    SortByAverageRating(scan->rows, highestFirst);
+    const int count = static_cast<int>(scan->rows.size());
+    const int first = std::min(count, (wantedPage - 1) * pageSize);
+    const int last = std::min(count, first + pageSize);
+    std::lock_guard<std::mutex> guard(job.lock);
+    job.page.totalRecords = count;
+    job.page.totalPages = (count + pageSize - 1) / pageSize;
+    job.matching = std::max(scan->matching, count);
+    job.replays.assign(scan->rows.begin() + first, scan->rows.begin() + last);
+    return {};
+  }
+
+  /**
    * id = FafLibrary_SearchReplays{player=, exact=, map=, mapAuthor=, title=, host=, id=, mod=, leaderboard=, faction=,
    * victory=, rated=, rankedMap=, minRating=, maxRating=, minMinutes=, maxMinutes=, minReview=, mapMinPlayers=.
    */
@@ -859,6 +961,7 @@ namespace
   {
     ReplayQuery query;
     bool exact = true;
+    bool fresh = false;
     if (lua_istable(L, 1)) {
       query.player = TableString(L, 1, "player");
       lua_pushstring(L, "exact");
@@ -876,6 +979,7 @@ namespace
       query.id = TableString(L, 1, "id");
       query.ratedOnly = TableBool(L, 1, "rated");
       query.rankedMapOnly = TableBool(L, 1, "rankedMap");
+      fresh = TableBool(L, 1, "fresh");
       query.minRating = TableInt(L, 1, "minRating");
       query.maxRating = TableInt(L, 1, "maxRating");
       query.minMinutes = TableInt(L, 1, "minMinutes");
@@ -888,7 +992,8 @@ namespace
       query.after = TableString(L, 1, "after");
       query.before = TableString(L, 1, "before");
       if (const double days = TableNumber(L, 1, "days", 0); days > 0 && query.after.empty()) {
-        query.after = IsoTime(static_cast<double>(std::time(nullptr)) - days * 86400.0);
+        // From a whole hour: the next page and the other direction ask for the same games (RatingScan's key).
+        query.after = IsoTime(std::floor(static_cast<double>(std::time(nullptr)) / 3600.0) * 3600.0 - days * 86400.0);
       }
       if (const std::string sort = TableString(L, 1, "sort"); !sort.empty()) {
         query.sort = sort;
@@ -898,7 +1003,7 @@ namespace
     }
     const std::string apiBase = moho::ONLINE_ApiBase();
     const std::string part = exact ? std::string() : RsqlSafe(query.player);
-    lua_pushnumber(L, static_cast<lua_Number>(StartJob("replays", [apiBase, part, query](Job& job) mutable {
+    lua_pushnumber(L, static_cast<lua_Number>(StartJob("replays", [apiBase, part, query, fresh](Job& job) mutable {
       // A slow answer: what makes a search slow, said where the player sees it.
       const auto failed = [&job](const std::string& why) {
         job.Fail(
@@ -943,6 +1048,15 @@ namespace
         note = rows->size() == 1
           ? "Games of " + logins
           : "Games of " + std::to_string(rows->size()) + " players: " + logins + (rows->size() > 5 ? ", ..." : "");
+      }
+      if (scfa::online::IsRatingSort(query.sort)) {
+        if (const auto found = SearchByRating(job, apiBase, query, fresh); !found) {
+          failed(found.error());
+          return;
+        }
+        std::lock_guard<std::mutex> guard(job.lock);
+        job.message = note;
+        return;
       }
       const auto body = ApiGet(ReplaySearchUrl(apiBase, query));
       if (!body) {
@@ -3570,7 +3684,8 @@ namespace
 
   /**
    * table|nil FafLibrary_Job(id): {kind, state ("working", "done", "failed"), message, received, total, path, items,
-   * totalPages, totalRecords}. A finished job is answered once, then forgotten; nil for one that isn't known.
+   * totalPages, totalRecords, matching (RatingScan)}. A finished job is answered once, then forgotten; nil for one that
+   * isn't known.
    */
   int JobBody(
     lua_State* const L
@@ -3618,6 +3733,9 @@ namespace
       SetField(L, "totalPages", static_cast<double>(job->page.totalPages));
       SetField(L, "totalRecords", static_cast<double>(job->page.totalRecords));
       if (job->kind == "replays") {
+        if (job->matching > 0) {
+          SetField(L, "matching", static_cast<double>(job->matching));
+        }
         PushReplayRows(L, job->replays);
       } else if (job->kind == "mods") {
         PushModRows(L, job->mods);

@@ -67,8 +67,10 @@ namespace
           return Control()
         end
         function widgets.VirtualList(parent, columns, pick, opts)
-          return { columns = columns, pick = pick, menu = opts and opts.onContext, ResetScroll = Noop,
-                   SetItems = function(self, items) self.items = items end }
+          return { columns = columns, pick = pick, menu = opts and opts.onContext, ResetScroll = Noop, Paint = Noop,
+                   onSort = opts and opts.onSort,
+                   sort = { Set = function(self, column, down) self.column, self.down = column, down end },
+                   Selected = Noop, SetItems = function(self, items) self.items = items end }
         end
         function widgets.Heading() return edge end
         widgets.MapPicture, widgets.Tabs, widgets.PlayerTag = Noop, Control, Control
@@ -78,6 +80,7 @@ namespace
         function CopyToClipboard(url) copied = url return true end
         function OpenURL(url) opened = url end
         function LOG() end
+        function WARN() end
         view = Build({}, Control())
       )");
     }
@@ -244,6 +247,104 @@ namespace
     EXPECT_TRUE(Bool("return table.getn(view.teamRows) == 4 and teamArea.top == 4"));
     Run("view.vaultList.pick(second, false)");
     EXPECT_EQ(Num("return teamArea.top"), 1);
+  }
+
+  /**
+   * A click on a column's title asks FAF for the whole vault in that order; a second one turns it round.
+   */
+  TEST_F(
+    LuaLauncherReplays,
+    AClickOnAVaultTitleAsksForThatOrderAndASecondTurnsItRound
+  )
+  {
+    Run(R"(
+      asked, stopped, fresh = {}, {}, {}
+      function FafLibrary_LocalReplays() return {} end
+      function FafLibrary_SearchReplays(query)
+        table.insert(asked, query.sort)
+        table.insert(fresh, query.fresh or false)
+        return table.getn(asked)
+      end
+      function FafLibrary_StopJob(id) table.insert(stopped, id) end
+      answer = { state = 'done', items = {}, totalPages = 34, totalRecords = 1000, matching = 23456 }
+      function FafLibrary_Job(id) return answer end
+      ui.SetToCurrentProfile = function(key, value) kept = value end
+      view.tab = 'vault'
+      function Press(title) view.vaultList.onSort(title) view:Poll() end
+      Press('Avg rating')
+    )");
+    EXPECT_EQ(Str("return asked[1]"), "-averageRating") << "the highest first";
+    EXPECT_TRUE(Bool("return view.vaultList.sort.column == 'Avg rating' and view.vaultList.sort.down"));
+    EXPECT_EQ(
+      Str("return view.status"), "Average rating: the newest 1000 of 23456 games that match. Filters narrow them down."
+    );
+    Run("Press('Avg rating') Press('Title') Press('Title') Press('Rated') Press('Length') Press('Date')");
+    EXPECT_EQ(
+      Str("return table.concat(asked, ' ')"), "-averageRating averageRating name -name validity -replayTicks -startTime"
+    );
+    EXPECT_EQ(Str("return kept.sort"), "-startTime");
+    // Another search while the games are still read one answer after the other: the one under way ends.
+    Run(R"(
+      view.vaultPages = 34
+      answer = { state = 'working', received = 300, total = 1000 }
+      Press('Avg rating')
+      reading = view.status
+      view:SearchVault(2)
+      function FafLibrary_Job(id)
+        return id == 8 and { state = 'failed', message = 'stopped' } or { state = 'working', received = 0, total = 0 }
+      end
+      view:Poll()
+    )");
+    EXPECT_EQ(Str("return reading"), "Reading games to sort them by rating: 300 of 1000");
+    EXPECT_TRUE(Bool("return table.getn(stopped) == 1 and stopped[1] == 8"));
+    EXPECT_EQ(Num("return table.getn(asked)"), 9.0) << "the search that was asked for meanwhile";
+    EXPECT_EQ(Str("return view.status .. view.searchPage"), "Searching FAF's replay vault...2");
+  }
+
+  /**
+   * The order kept by earlier versions, with the way round in it, is read and written the same.
+   */
+  TEST_F(
+    LuaLauncherReplays,
+    TheKeptOrderKeepsItsWayRound
+  )
+  {
+    Run(R"(
+      ui.GetFromCurrentProfile = function() return { sort = kept } end
+      function Loaded(sort) kept = sort view:LoadFilters() return view:Order() end
+    )");
+    for (const char* const sort :
+         {"-startTime", "startTime", "-replayTicks", "replayTicks", "name", "-averageRating"}) {
+      EXPECT_EQ(Str(std::string("return Loaded('") + sort + "')"), sort);
+    }
+    EXPECT_EQ(Str("return Loaded('-somethingElse')"), "-startTime");
+  }
+
+  /**
+   * A player's games: the vault by that name, without the filters of the search before.
+   */
+  TEST_F(
+    LuaLauncherReplays,
+    APlayersGamesAreAskedForOnceWithoutOtherFilters
+  )
+  {
+    Run(R"(
+      asked = {}
+      function FafLibrary_LocalReplays() return {} end
+      function FafLibrary_SearchReplays(query) table.insert(asked, query) return 1 end
+      function FafLibrary_Job() return { state = 'working', received = 0, total = 0 } end
+      ui.SetToCurrentProfile = function() end
+      view.player = { edit = { SetText = function(self, text) name = text end, GetText = function() return name end },
+                      Refresh = function() end }
+      view.filters.faction, view.filters.sort = 'UEF', 'name'
+      view:ShowPlayer('Ann')
+    )");
+    EXPECT_EQ(Num("return table.getn(asked)"), 1.0);
+    EXPECT_TRUE(Bool(
+      "return asked[1].player == 'Ann' and asked[1].faction == '' and asked[1].sort == '-startTime'"
+      " and asked[1].days == 0"
+    ));
+    EXPECT_EQ(Str("return view.tab"), "vault");
   }
 
   TEST_F(

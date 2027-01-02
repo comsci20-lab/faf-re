@@ -117,6 +117,8 @@ namespace
     LoadLauncherLang();
     Run(R"LUA(
       function LOG() end
+      function GetSystemTimeSeconds() return 0 end
+      function SetFrontEndData() end
       function FafOnline_Status() return { loadedMod = 'faf' } end
       function FafOnline_Join() sent = true return accepted, 'refused' end
       function FafOnline_JoinServer() return true end
@@ -182,7 +184,7 @@ namespace
       function LobbyView:Refresh() paints = paints + 1 end
       local seats = { pairs = pairs }
       local api = { GUI = GetFrame, NumSlots = function() return 8 end, IsHost = function() return false end,
-        BindRatingHeader = function(label, text) assert(label and text == 'RATING') end,
+        BindRatingHeader = function(label, text) assert(label and text) end,
         IsSinglePlayer = function() return false end, GameInfo = function() return { PlayerOptions = seats } end }
       -- Our screen: one paint on entry and one on the first frame, which shows what a host's lobby set up after the
       -- screen was built; the next a full refresh interval later.
@@ -338,6 +340,7 @@ namespace
   )
   {
     Run(RoomScreen());
+    LoadModule("arrange", SCFA_LAUNCHER_LUA_DIR "/../room/arrange.lua");
     Run(R"LUA(
       function LOG() end
       local function Edge(value)
@@ -351,8 +354,9 @@ namespace
       function import(path)
         if path == '/scfa/modules/lua/ui/room/roomscreen.lua' then return roomScreen end
         if path == '/scfa/modules/lua/ui/room/roomactions.lua' then return roomActions end
+        if path == '/scfa/modules/lua/ui/room/arrange.lua' then return arrange end
         return setmetatable({
-          Colors = {}, Low = function() return low end, Scale = function(n) return n end,
+          Colors = {}, Touch = function() return false end, Low = function() return low end, Scale = function(n) return n end,
           GetFromCurrentProfile = function() return nil end, FrameUnits = function() return width, height end,
           InvScaleNumber = function(n) return n end,
           Dropdown = function(_, items) for _, item in items do table.insert(behindMore, item[1]) end end,
@@ -380,6 +384,7 @@ namespace
     Run(ReadLuaFile(std::string(SCFA_LAUNCHER_LUA_DIR) + "/../room/roomview.lua") + R"LUA(
       function LobbyView:BuildRows() end
       function LobbyView:BuildMap() self.mapCard = GetFrame() end
+      LobbyView.BuildMapCard = LobbyView.BuildMap
       function LobbyView:BuildMapList() end
       function LobbyView:Refresh() end
       function LobbyView:OpenSaves() table.insert(opened, 'saves') end

@@ -325,7 +325,8 @@ namespace moho
       settings.limitFps = FrameLimitFps();
       settings.floor = floor;
       settings.ceiling = ceiling;
-      settings.highest = ren_RenderScaleHighest;
+      settings.highest =
+        TemporalAA::Get().TakesNoLargerWorld() ? std::min(ren_RenderScaleHighest, 1.0f) : ren_RenderScaleHighest;
       gShare = gAdaptive.Frame(settings, pacing.frameMs, pacing.gpuWaitMs);
       gCeiling = ceiling;
       if (windowWidth != gStartWidth || windowHeight != gStartHeight) {

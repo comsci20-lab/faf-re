@@ -6,17 +6,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <string>
 
-#include "scfa/core/utils/Logging.h"
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
-#include "scfa/gal/GpuDriven.h"
-#include "scfa/gal/RenderProfiler.h"
-#include "scfa/gal/RenderTarget.hpp"
+#include "scfa/gal/OutputContext.hpp"
 #include "scfa/gal/RenderTargetContext.hpp"
 #include "scfa/gal/backends/common/RenderScale.h"
 #include "scfa/gal/effects/TextureFiltering.h"
+#include "scfa/gal/upscale/TemporalUpscalerShader.h"
 #include "moho/console/CConCommand.h"
 #include "moho/math/VMatrix4.h"
 #include "moho/render/Backdrop.h"
@@ -24,7 +21,6 @@
 #include "moho/render/DynamicResolution.h"
 #include "moho/render/RenderScale.h"
 #include "moho/render/ShadingRate.h"
-#include "moho/render/TemporalAAShader.h"
 
 namespace moho
 {
@@ -43,19 +39,31 @@ namespace moho
   float ren_RenderScale = 1.0f;
   int ren_TaaReject = 1;
   /**
-   * Added in our engine implementation: the size of the history. See TemporalAAShader.h.
+   * Added in our engine implementation: the size of the history. See TemporalUpscalerShader.h.
    */
   int ren_TaaPack = 1;
   int ren_TaaTiles = 1;
   int ren_TaaSharp = 1;
   int ren_TaaMotion = 1;
   /**
-   * Added in our engine implementation: the resolve writes the frame itself. See TemporalAAShader.h.
+   * Added in our engine implementation: the resolve writes the frame itself. See TemporalUpscalerShader.h.
    */
   int ren_TaaTextures = 1;
+  /**
+   * Added in our engine implementation: who makes the picture. See scfa/gal/upscale/Upscaler.h.
+   */
+  int ren_Upscaler = 0;
 
   namespace
   {
+    TConVar<int> gTConVar_ren_Upscaler(
+      "ren_Upscaler",
+      "ren_Taa: which program makes the picture from a world drawn smaller than the view and from the last frames. 0 "
+      "(the default) our own; 1 AMD's FSR 3.1, on graphics cards that can (the log says so), for a 3D resolution up to "
+      "100 %. FSR takes more graphics memory and time, and ren_ShadingRate has no effect with it.",
+      &ren_Upscaler
+    );
+
     TConVar<int> gTConVar_ren_TaaPack(
       "ren_TaaPack",
       "ren_Taa: 1 (the default) the last frames are kept at 16 bits a channel, half the graphics memory and half of "
@@ -126,21 +134,6 @@ namespace moho
       &ren_RenderScale
     );
 
-    struct TaaConstants
-    {
-      scfa::gal::Matrix inverseViewProjection;
-      scfa::gal::Matrix prevViewProjection;
-      float viewRect[4];
-      float params[4];
-      float lowRect[4];
-      float jitter[4];
-      float viewW[4];
-      float eye[4];
-      float depthRect[4];
-      float unitGrid[4];
-    };
-    static_assert(sizeof(TaaConstants) == 256, "TaaConstants matches the shader's cbuffer");
-
     /**
      * The radical inverse of `index` in `base`: the Halton sequence, 0 to 1.
      */
@@ -182,69 +175,49 @@ namespace moho
   bool TemporalAA::IsActive()
   {
     if (ren_Taa <= 0) {
-      mHistoryValid = false;
+      ForgetFrames();
       mPending = false;
       return false;
     }
     scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
-    if (device == nullptr) {
+    const scfa::gal::OutputContext* const head = device != nullptr ? device->GetHeadOutputContext(0U) : nullptr;
+    if (head == nullptr || head->surface == nullptr) {
       return false;
     }
-    const bool packed = ren_TaaPack != 0;
-    const bool sharp = ren_TaaSharp != 0;
-    if (device != mDevice || packed != mPacked || sharp != mSharp || ren_TaaTextures != mTexturesAsked) {
-      mDevice = device;
-      mPacked = packed;
-      mSharp = sharp;
-      mTexturesAsked = ren_TaaTextures;
-      mTextures = 0;
-      mSupported = false;
-      mCompute.reset();
-      mTilesCompute.reset();
-      mApartCompute.reset();
-      mApartTried = false;
-      mComposite.reset();
-      mHistory[0].reset();
-      mHistory[1].reset();
-      mHistoryDistance[0].reset();
-      mHistoryDistance[1].reset();
-      mHistoryCapacity = 0U;
-      mHistoryValid = false;
-      mFrameOut.reset();
-      mFrameWritten = false;
+    const scfa::gal::TemporalUpscaler::Form form{ren_TaaPack != 0, ren_TaaSharp != 0, ren_TaaTextures};
+    const scfa::gal::RenderTargetContext* const window = head->surface->GetContext();
+    const scfa::view::Extent size{static_cast<int>(window->width_), static_cast<int>(window->height_)};
+    if (mUpscaler.Prepare(*device, form, size, BackendReadsBoundDepth(*device))) {
       mUnitMotion.Reset();
-      constexpr std::uint32_t kNeeded = scfa::gal::kGpuFeatureVertexPulling | scfa::gal::kGpuFeatureCompute;
-      const std::uint32_t features = device->GetGpuDrivenFeatures();
-      if (BackendReadsBoundDepth(*device) && (features & kNeeded) == kNeeded) {
-        mTextures = TaaTexturesFor(mTexturesAsked, (features & scfa::gal::kGpuFeatureTextureWrites) != 0U);
-        mCompute = MakeCompute("", nullptr);
-        if (mCompute == nullptr && mTextures > 0) {
-          mTextures = 0;
-          mCompute = MakeCompute("", nullptr);
-        }
-        mTilesCompute = MakeCompute("Tiles", "TAA_TILES");
+    }
+    mUpscaler.Set({HistoryShare(), ren_TaaReject > 0, ren_TaaTiles != 0});
+    if (ren_Upscaler == 1) {
+      mFsr3.Prepare(*device, size);
+    }
+    return mUpscaler.Usable();
+  }
 
-        const std::string source = std::string(packed ? "#define TAA_PACKED 1\n" : "") +
-          (sharp ? "#define TAA_SHARP 1\n" : "") + kTemporalAAShaderSource;
-        scfa::gal::GpuProgramDesc composite{};
-        composite.name = packed ? "TemporalAACompositePacked" : "TemporalAAComposite";
-        composite.source = source.c_str();
-        composite.sourceBytes = source.size();
-        composite.vertexEntry = "TaaCompositeVS";
-        composite.pixelEntry = "TaaCompositePS";
-        composite.blend = scfa::gal::GpuBlend::Opaque;
-        composite.colorWriteMask = 0x0FU; // alpha is the glow amount
-        composite.depthTest = false;
-        composite.depthWrite = false;
-        composite.cullBackFaces = false;
-        mComposite = device->CreateGpuProgram(composite);
-      }
-      mSupported = mCompute != nullptr && mComposite != nullptr;
-      if (mSupported) {
-        scfa::Logf("TAA: on this renderer (ren_Taa), ren_TaaTextures %d", mTextures);
+  bool TemporalAA::TakesNoLargerWorld() const noexcept
+  {
+    return ren_Taa > 0 && ren_Upscaler == 1 && mFsr3.Usable();
+  }
+
+  bool TemporalAA::ChooseUpscaler(
+    const bool fsr3,
+    const scfa::view::Extent drawn,
+    const scfa::view::Extent view
+  )
+  {
+    const bool chosen = fsr3 && mFsr3.MakeRoom(drawn, view);
+    if (chosen != mWithFsr3) {
+      mWithFsr3 = chosen;
+      if (chosen) {
+        mUpscaler.Free();
+      } else {
+        mFsr3.Free();
       }
     }
-    return mSupported;
+    return chosen || mUpscaler.MakeRoom(view.width, view.height);
   }
 
   GeomCamera3* TemporalAA::Jitter(
@@ -268,7 +241,7 @@ namespace moho
       &camera != mHistoryCamera || map != mHistoryMap || tick < mHistoryTick ||
       dx * dx + dy * dy + dz * dz > jump * jump
     ) {
-      mHistoryValid = false;
+      ForgetFrames();
     }
     mHistoryCamera = &camera;
     mHistoryMap = map;
@@ -280,14 +253,17 @@ namespace moho
     const float fullHeight = std::max(camera.viewport.r[3].w, 1.0f);
     // Without the post passes or the history buffers the resolve can't run: an offset nothing takes back would
     // shake the picture by a fraction of a pixel every frame, so the world is drawn as it is.
-    if (
-      !allowScale || (larger && !MakeApartCompute()) ||
-      !EnsureHistory(static_cast<int>(fullWidth), static_cast<int>(fullHeight))
-    ) {
+    const scfa::view::Extent full{static_cast<int>(fullWidth), static_cast<int>(fullHeight)};
+    const auto asItIs = [this] {
       mPending = false;
-      mHistoryValid = false;
+      ForgetFrames();
       ShadingRate::Get().Drop();
       return &mJittered;
+    };
+    const bool fsr3 = ren_Upscaler == 1 && mFsr3.Usable() && !larger && camera.viewport.r[3].x == 0.0f &&
+      camera.viewport.r[3].y == 0.0f;
+    if (!allowScale || (larger && !mUpscaler.TakesDepthApart()) || (!fsr3 && !ChooseUpscaler(false, full, full))) {
+      return asItIs();
     }
     // ren_RenderScale: the world is drawn into the top-left share of the view; the resolve rebuilds the rest (only
     // with the history for the full view, so a resolve that couldn't run never leaves the world in a corner).
@@ -307,9 +283,15 @@ namespace moho
     };
     const float width = side(fullWidth);
     const float height = side(fullHeight);
+    if (fsr3 && !ChooseUpscaler(true, {static_cast<int>(width), static_cast<int>(height)}, full)) {
+      return asItIs();
+    }
     // Offsets of the Halton (2, 3) sequence, within the pixel; in clip space x grows right and y up.
     mFrameDrawn = mFrame;
-    const std::uint32_t step = (mFrame++ % (mSharp ? JitterPlaces(mScale) : 8U)) + 1U;
+    const std::uint32_t places = mWithFsr3 ? scfa::gal::Fsr3JitterPlaces(mScale)
+      : ren_TaaSharp != 0                  ? scfa::gal::JitterPlaces(mScale)
+                                           : 8U;
+    const std::uint32_t step = (mFrame++ % places) + 1U;
     mJitterPixels[0] = Halton(step, 2U) - 0.5f;
     mJitterPixels[1] = Halton(step, 3U) - 0.5f;
     const float jitterX = mJitterPixels[0] * 2.0f / width;
@@ -349,7 +331,7 @@ namespace moho
     } else {
       UpdateShadingRate();
     }
-    if (mSharp) {
+    if (ren_TaaSharp != 0) {
       scfa::gal::effects::gTextureDetail = scfa::gal::effects::TextureDetailOf(mScale);
     }
     return &mJittered;
@@ -359,19 +341,22 @@ namespace moho
     const MeshRenderer& meshes
   )
   {
-    if (mPending && mHistoryValid && ren_TaaMotion != 0) {
+    if (mPending && HasHistory() && ren_TaaMotion != 0) {
       mUnitMotion.Collect(meshes, mViewProjection, mEye, mFullRect[2], mFullRect[3]);
     }
   }
 
   void TemporalAA::UpdateShadingRate()
   {
-    if (!mHistoryValid || mHistoryWidth != mFullRect[2] || mHistoryHeight != mFullRect[3]) {
+    // FSR keeps none, and after a change to it our own has none either.
+    scfa::gal::GpuBuffer* const distance = mUpscaler.HistoryDistance(mFullRect[2], mFullRect[3]);
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+    if (distance == nullptr || device == nullptr) {
       ShadingRate::Get().Drop();
       return;
     }
     ShadingRateFrame frame{};
-    frame.historyDistance = mHistoryDistance[mCurrent].get();
+    frame.historyDistance = distance;
     frame.inverseViewProjection = &mInverseViewProjection;
     for (int row = 0; row < 4; ++row) {
       frame.viewW[row] = mViewProjection.r[row].w;
@@ -385,242 +370,41 @@ namespace moho
     frame.drawnHeight = mLowHeight;
     frame.number = mFrameDrawn;
     frame.historyShare = HistoryShare();
-    ShadingRate::Get().Update(*mDevice, frame);
-  }
-
-  bool TemporalAA::EnsureHistory(
-    const int width,
-    const int height
-  )
-  {
-    if (!mSupported || width < 8 || height < 8) {
-      return false;
-    }
-    const std::uint32_t needed = static_cast<std::uint32_t>(width) * static_cast<std::uint32_t>(height);
-    const auto allMade = [this] {
-      return mHistory[0] != nullptr && mHistory[1] != nullptr && mHistoryDistance[0] != nullptr &&
-        mHistoryDistance[1] != nullptr;
-    };
-    if (allMade() && needed <= mHistoryCapacity) {
-      return true;
-    }
-    for (int index = 0; index < 2; ++index) {
-      scfa::gal::GpuBufferDesc desc{};
-      desc.name = "TemporalAAHistory";
-      desc.stride = mPacked ? 2U * sizeof(std::uint32_t) : 4U * sizeof(float);
-      desc.capacity = needed;
-      desc.shaderWrite = true;
-      mHistory[index] = mDevice->CreateGpuBuffer(desc);
-      desc.name = "TemporalAAHistoryDistance";
-      desc.stride = sizeof(float);
-      mHistoryDistance[index] = mDevice->CreateGpuBuffer(desc);
-    }
-    mHistoryCapacity = allMade() ? needed : 0U;
-    mHistoryValid = false;
-    return mHistoryCapacity != 0U;
-  }
-
-  bool TemporalAA::EnsureFrameOut(
-    scfa::gal::RenderTarget& copy,
-    const bool whole
-  )
-  {
-    const scfa::gal::RenderTargetContext* const size = copy.GetContext();
-    const int width = whole ? static_cast<int>(size->width_) : 8;
-    const int height = whole ? static_cast<int>(size->height_) : 8;
-    if (mFrameOut != nullptr && (!whole || (mFrameOutSize[0] == width && mFrameOutSize[1] == height))) {
-      return true;
-    }
-    mFrameOut = mDevice->CreateWritableTarget(
-      static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height), scfa::gal::GpuTargetFormat::Rgba8
-    );
-    mFrameOutSize[0] = width;
-    mFrameOutSize[1] = height;
-    return mFrameOut != nullptr;
-  }
-
-  std::shared_ptr<scfa::gal::GpuProgram> TemporalAA::MakeCompute(
-    const char* const part,
-    const char* const define
-  ) const
-  {
-    std::string source;
-    const auto add = [&source](const char* const name) {
-      source.append("#define ").append(name).append(" 1\n");
-    };
-    if (define != nullptr) {
-      add(define);
-    }
-    if (mPacked) {
-      add("TAA_PACKED");
-    }
-    if (mSharp) {
-      add("TAA_SHARP");
-    }
-    if (mTextures > 0) {
-      add("TAA_FRAME_OUT");
-    }
-    source += kTemporalAAShaderSource;
-    const std::string name =
-      std::string("TemporalAA") + part + (mPacked ? "Packed" : "") + (mTextures > 0 ? "FrameOut" : "");
-    scfa::gal::GpuProgramDesc compute{};
-    compute.name = name.c_str();
-    compute.source = source.c_str();
-    compute.sourceBytes = source.size();
-    compute.computeEntry = "TaaCS";
-    compute.writesTargets = mTextures > 0;
-    return mDevice->CreateGpuProgram(compute);
-  }
-
-  bool TemporalAA::MakeApartCompute()
-  {
-    if (!mApartTried && mDevice != nullptr) {
-      mApartTried = true;
-      mApartCompute = MakeCompute("DepthApart", "TAA_DEPTH_APART");
-    }
-    return mApartCompute != nullptr;
+    ShadingRate::Get().Update(*device, frame);
   }
 
   bool TemporalAA::Resolve(
     scfa::gal::RenderTarget& copy,
     const ScaledWorldDepth& worldDepth,
-    const int x,
-    const int y,
-    const int width,
-    const int height,
+    const scfa::view::Area& view,
     const bool composite
   )
   {
     EndWorldTextures();
-    mFrameWritten = false;
     if (!mPending) {
       return false;
     }
     mPending = false;
-    if (!mSupported || width < 8 || height < 8) {
-      mHistoryValid = false;
+
+    scfa::gal::UpscaleInput input{.colour = copy};
+    input.drawn = {view.x, view.y, std::min(mLowWidth, view.width), std::min(mLowHeight, view.height)};
+    input.view = view;
+    input.depth = worldDepth.target;
+    input.depthDrawn = worldDepth.view;
+    const UnitMotion::Buffers units = mUnitMotion.Upload();
+    input.movers = {units.units, units.tiles, units.columns, UnitMotionGrid::kSquare};
+    std::copy(mJitterPixels, mJitterPixels + 2, input.jitter);
+    input.viewProjection = mViewProjection;
+    input.inverseViewProjection = mInverseViewProjection;
+    std::copy(mEye, mEye + 3, input.eye);
+    if (const ShadingRate& rates = ShadingRate::Get(); rates.SnowBlocksDrawn()) {
+      input.shadedBlocks = snowblocks::Packed(rates.SnowPlace());
+    }
+    input.draws = composite;
+    if (!Current().Upscale(input)) {
       return false;
     }
-    const bool writesFrame = mTextures > 0 && !composite;
-    if (!EnsureHistory(width, height) || (mTextures > 0 && !EnsureFrameOut(copy, writesFrame))) {
-      return false;
-    }
-    if (width != mHistoryWidth || height != mHistoryHeight) {
-      mHistoryWidth = width;
-      mHistoryHeight = height;
-      mHistoryValid = false;
-    }
-
-    TaaConstants constants{};
-    // The unmoved camera: a still point lands on the same pixel centre as last frame, so the history isn't
-    // resampled (and blurred) every frame by the offset.
-    constants.inverseViewProjection = mInverseViewProjection;
-    constants.prevViewProjection = mPrevViewProjection;
-    constants.eye[0] = mEye[0];
-    constants.eye[1] = mEye[1];
-    constants.eye[2] = mEye[2];
-    constants.eye[3] = writesFrame ? 1.0f : 0.0f;
-    constants.viewRect[0] = static_cast<float>(x);
-    constants.viewRect[1] = static_cast<float>(y);
-    constants.viewRect[2] = static_cast<float>(width);
-    constants.viewRect[3] = static_cast<float>(height);
-    constants.params[0] = HistoryShare();
-    constants.params[1] = mHistoryValid ? 1.0f : 0.0f;
-    const bool upscaled = mLowWidth < width || mLowHeight < height;
-    constants.params[2] = upscaled ? 1.0f : 0.0f;
-    if (const ShadingRate& rates = ShadingRate::Get(); !upscaled && rates.SnowBlocksDrawn()) {
-      constants.params[3] = snowblocks::Packed(rates.SnowPlace());
-    }
-    constants.lowRect[0] = static_cast<float>(x);
-    constants.lowRect[1] = static_cast<float>(y);
-    constants.lowRect[2] = static_cast<float>(std::min(mLowWidth, width));
-    constants.lowRect[3] = static_cast<float>(std::min(mLowHeight, height));
-    constants.jitter[0] = mJitterPixels[0];
-    constants.jitter[1] = mJitterPixels[1];
-    constants.jitter[2] = (ren_TaaReject > 0) ? 1.0f : 0.0f;
-    // Row vectors: clip w = x * m[0].w + y * m[1].w + z * m[2].w + m[3].w.
-    constants.viewW[0] = mViewProjection.r[0].w;
-    constants.viewW[1] = mViewProjection.r[1].w;
-    constants.viewW[2] = mViewProjection.r[2].w;
-    constants.viewW[3] = mViewProjection.r[3].w;
-
-    const bool apart = worldDepth.target != nullptr;
-    if (apart) {
-      constants.depthRect[0] = static_cast<float>(worldDepth.view.x);
-      constants.depthRect[1] = static_cast<float>(worldDepth.view.y);
-      constants.depthRect[2] = static_cast<float>(worldDepth.view.width);
-      constants.depthRect[3] = static_cast<float>(worldDepth.view.height);
-      if (!MakeApartCompute()) {
-        mHistoryValid = false;
-        return false;
-      }
-    }
-
-    UnitMotion::Buffers units = mUnitMotion.Upload();
-    if (units.units == nullptr || units.tiles == nullptr) {
-      // Any buffer does for what is then not read.
-      units = {mHistoryDistance[mCurrent].get(), mHistoryDistance[mCurrent].get(), 0};
-    }
-    constants.unitGrid[0] = static_cast<float>(UnitMotionGrid::kSquare);
-    constants.unitGrid[1] = static_cast<float>(units.columns);
-    constants.unitGrid[2] = units.columns > 0 ? 1.0f : 0.0f;
-
-    const int read = mCurrent;
-    const int write = 1 - mCurrent;
-    scfa::gal::GpuDispatch dispatch{};
-    dispatch.program = apart
-      ? mApartCompute.get()
-      : (ren_TaaTiles != 0 && !upscaled && mTilesCompute != nullptr ? mTilesCompute : mCompute).get();
-    dispatch.bindings.constants = &constants;
-    dispatch.bindings.constantBytes = sizeof(constants);
-    dispatch.bindings.readBuffers[0] = mHistory[read].get();
-    dispatch.bindings.readBuffers[1] = mHistoryDistance[read].get();
-    dispatch.bindings.readBuffers[2] = units.units;
-    dispatch.bindings.readBuffers[3] = units.tiles;
-    dispatch.bindings.writeBuffers[0] = mHistory[write].get();
-    dispatch.bindings.writeBuffers[1] = mHistoryDistance[write].get();
-    dispatch.bindings.writeTargets[0] = mFrameOut.get();
-    dispatch.bindings.targets[0] = &copy;
-    dispatch.bindings.readBoundDepth = !apart;
-    dispatch.bindings.depthTarget = worldDepth.target;
-    dispatch.groupsX = (static_cast<std::uint32_t>(width) + 7U) / 8U;
-    dispatch.groupsY = (static_cast<std::uint32_t>(height) + 7U) / 8U;
-    {
-      const scfa::gal::RenderProfileScope profile("TaaBlend");
-      mDevice->DispatchGpuProgram(dispatch);
-    }
-
-    mCurrent = write;
-    mHistoryValid = true;
-    mFrameWritten = writesFrame;
-    mPrevViewProjection = mViewProjection;
     mUnitMotion.EndFrame();
-    if (composite) {
-      DrawResult(x, y, width, height);
-    }
     return true;
-  }
-
-  void TemporalAA::DrawResult(
-    const int x,
-    const int y,
-    const int width,
-    const int height
-  )
-  {
-    const scfa::gal::RenderProfileScope profile("TaaCopy");
-    TaaConstants constants{};
-    constants.viewRect[0] = static_cast<float>(x);
-    constants.viewRect[1] = static_cast<float>(y);
-    constants.viewRect[2] = static_cast<float>(width);
-    constants.viewRect[3] = static_cast<float>(height);
-    scfa::gal::GpuDrawCall draw{};
-    draw.program = mComposite.get();
-    draw.bindings.constants = &constants;
-    draw.bindings.constantBytes = sizeof(constants);
-    draw.bindings.readBuffers[0] = mHistory[mCurrent].get();
-    draw.vertexCountPerInstance = 3U;
-    draw.instanceCount = 1U;
-    mDevice->DrawGpuProgram(draw);
   }
 } // namespace moho

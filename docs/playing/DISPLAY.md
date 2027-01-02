@@ -7,19 +7,20 @@ Where the game window goes, how it fills the screen, and which graphics card dra
 | Option | Values | Applies |
 |---|---|---|
 | **Display** (`display_monitor`) | Automatic (the display the window is on), or a display by number, name and size | at once; the game moves to that display, in the mode it has |
-| **Primary Adapter** (`primary_adapter`) | Windowed; **Borderless window** (full screen at the display's own resolution, no mode change); or a resolution (full screen, the [picture has that size and the display keeps its mode](#full-screen-at-another-resolution-than-the-displays); on Direct3D 9 the display switches to it, on [macOS](#macos-the-display-keeps-its-mode) only the 3D picture has that size) | at once |
+| **Display mode** (`display_mode`) | Windowed; **Borderless window**, which covers the display and stays in sight behind other programs (where the display [switches to a resolution](#full-screen-at-another-resolution-than-the-displays), it is minimized behind them as Full screen is, so that they have the display's own); **Full screen**, which covers it too and [makes room for another program](#full-screen-at-another-resolution-than-the-displays) | at once |
+| **Resolution** (`picture_resolution`) | The display's own, or another one for Borderless window and Full screen: the [picture has that size and the display keeps its mode](#full-screen-at-another-resolution-than-the-displays); on Direct3D 9 the display switches to it, on [macOS](#macos-the-display-keeps-its-mode) only the 3D picture has that size. In a window the picture has the window's own pixels, and the choice waits for the next full screen | at once |
 | **Graphics card** (`graphics_adapter`) | Automatic, or a card by name | after a restart |
 
-- **Alt+Enter** switches between a window and full screen on every renderer. Leaving full screen remembers its mode; going back takes it, or Borderless window the first time. While the menus are in a window by Windowed Menu & Lobby, it goes to the profile's own mode. The choice is saved in the profile.
-- **On desktop Linux** with one game window, the window manager's fullscreen toggle works like Alt+Enter. Tiling the game sets Primary Adapter to Windowed. Going fullscreen again restores the previous mode. A mode set on the command line changes only for the session.
-- **A new profile** starts in a borderless window at the display's own resolution. FAF and the original game start a new profile in 1024x768 full screen. A profile that already holds a mode keeps it. On macOS the old default counts as Borderless window (next entry). The original game's exe does not know the value Borderless window: started with a profile that holds it, it falls back to its own full-screen default.
-- **The old default on macOS**, the key `1024,768,60`, means Borderless window at the display's own size when the game runs on one head.
-  - It holds wherever the key comes from: the profile, the options screen, Alt+Enter, Windowed Menu & Lobby, or the console command `SC_PrimaryAdapter`.
-  - The heads are those that this start made. A second one is made only for a full-screen size with a second adapter in the profile, so a windowed or borderless start has one head. Nothing done later changes the count. With two heads the key stands for its size, as before.
-  - The profile keeps the key, and Apply keeps it too. The Primary Adapter list then shows it as `Borderless window (old default)`.
-  - Where the display offers 1024x768, that size has its own row, with the key `1024,768,0`.
+- **Alt+Enter** switches between a window and full screen on every renderer. Leaving full screen remembers its mode; going back takes it, or Full screen the first time, at the Resolution in the options. While the menus are in a window by Windowed Menu & Lobby, it goes to the profile's own mode. The choice is saved in the profile.
+- **On desktop Linux** with one game window, the window manager's fullscreen toggle works like Alt+Enter. Tiling the game sets Display mode to Windowed. Going fullscreen again restores the previous mode. A mode set on the command line changes only for the session.
+- **A new profile** starts in Full screen at the display's own resolution. FAF and the original game start a new profile in 1024x768 full screen.
+- **Older profiles, FAF's own game and older builds** know one key for both, `primary_adapter` ([`screenmode.lua`](../../data/scfa/modules/lua/ui/screenmode.lua), [`ScreenMode.h`](../../src/moho/app/ScreenMode.h)):
+  - Each save writes it beside the two: `windowed`, `borderless` for the display's own resolution, or the resolution (`1920,1080,144`). Those builds then start in Full screen where Borderless window has a resolution of its own. The original game's exe does not know `borderless` and falls back to its own default.
+  - Where it says something else than the two, one of those builds was the last to change it, and it counts: `borderless` is Borderless window at the display's own resolution, a resolution is Full screen at that one.
+  - `1024,768,60` alone is what FAF writes into each new profile, so it is nobody's choice: Full screen at the display's own resolution. 1024x768 chosen in the options is that size; its key is `1024,768,0`.
+- **Secondary Adapter** makes a second window only in Full screen, as the game starts.
 - **A new window** has a client area of 1920x1080 (`src/moho/app/DefaultSize.h`), or what fits on the display with its border and title, but never less than 1024x768. On a Retina display it is up to 1920x1080 points, so it is as large to the eye as on another display. A full screen is the display's own size, and 1920x1080 only where no display is known. `/fullscreen` still takes sizes down to 1024x768.
-- **The resolution list** on Direct3D 11, 12 and Vulkan is the chosen display's (or that of the display the window is on), as the window system reports it. It has each size once, without a refresh rate, as frames follow the display's own. The profile gets the highest rate of that size with it (`1920,1080,144`), which counts where the display [switches after all](#full-screen-at-another-resolution-than-the-displays); 1024x768 at 60 Hz is saved as `1024,768,0`, as `1024,768,60` is the default that FAF writes. Direct3D 9 and 10 keep their adapter's own list, because their exclusive full screen takes only a mode the adapter lists. Earlier builds listed only Windowed on Vulkan, so a player who chose Windowed could not go back to full screen.
+- **The resolution list** on Direct3D 11, 12 and Vulkan is the chosen display's (or that of the display the window is on), as the window system reports it. It has each size once, without a refresh rate, as frames follow the display's own. The profile gets the highest rate of that size with it (`1920,1080,144`), which counts where the display [switches after all](#full-screen-at-another-resolution-than-the-displays); Direct3D 9 and 10 keep their adapter's own list, because their exclusive full screen takes only a mode the adapter lists. Earlier builds listed only Windowed on Vulkan, so a player who chose Windowed could not go back to full screen.
 - **The display's rate** in the log is the one that the desktop runs at, as far as the system tells it. It is set in the system, not in the game: [Refresh rate](../graphics/REFRESH_RATE.md).
 - **Graphics card, Automatic** takes the faster card of a laptop with two GPUs:
   - Vulkan takes a discrete card before an integrated one. Earlier builds took the first card the system listed that could draw, which on such a laptop is often the integrated one.
@@ -30,13 +31,14 @@ Where the game window goes, how it fills the screen, and which graphics card dra
 
 ## Full screen at another resolution than the display's
 
-On Direct3D 11, 12 and Vulkan, on Windows and Linux, the resolution in Primary Adapter is that of the **picture**. The display keeps its mode, so other windows and displays stay as they are, and Alt+Tab takes no mode change ([#879](https://github.com/Draiget/scfa-re/issues/879)).
+On Direct3D 11, 12 and Vulkan, on Windows and Linux, the option Resolution is that of the **picture**. The display keeps its mode, so other windows and displays stay as they are, and Alt+Tab takes no mode change ([#879](https://github.com/Draiget/scfa-re/issues/879)).
 
-- The game draws everything at that resolution, the interface too, and fits it into the window that covers the display: as large as its shape allows, in the middle, with **black bars** where the shapes differ. A resolution above the display's is made smaller.
-- The picture is enlarged with a Catmull-Rom filter, which keeps text sharper than the linear one. It is still softer than the display's own resolution.
-- **The interface** is a part of the picture and grows with it. Interface size follows the display takes that off: at 150 % and with a picture that is enlarged 1.5 times, the interface's size is 100 %, and panels are as large as at the display's own resolution. A picture that is enlarged by more than the scale has larger ones.
+- The game draws the battle at that resolution and fits it into the window that covers the display: as large as its shape allows, in the middle, with **black bars** where the shapes differ. A resolution above the display's is made smaller.
+- The picture is enlarged with a Catmull-Rom filter, which keeps edges sharper than the linear one. It is still softer than the display's own resolution.
+- **The interface** is drawn after that in the display's own pixels: sharp, and as large at every resolution. **Interface size follows the display** names the size that this comes to on the display, such as "On (150%)"; in a window too small for it, the size that fits.
+- **The log** names every size and what decided it in one line: `display: window 3840x2160; picture 1920x1080 (the resolution chosen) at 0,0 3840x2160; world 75 % (chosen); interface at Auto 150 % (the display's scale)`. "World" is the 3D picture, as a share of the picture's sides.
 - **The mouse** counts the picture's pixels. On a bar it scrolls the map as at the nearest edge, and a click does nothing. Lock Fullscreen Cursor To Window keeps it on the picture.
-- **Alt+Tab** on Linux leaves window visibility to SDL and the window manager. On Windows the game minimizes with one display and stays visible with a second display or in Borderless window mode. A minimized lobby goes on: its countdown runs, and the other players hear from it.
+- **Alt+Tab** on Linux leaves window visibility to SDL and the window manager. On Windows the game minimizes in Full screen with one display, at any resolution, and stays visible with a second display or in Borderless window. A minimized lobby goes on: its countdown runs, and the other players hear from it.
 - **Screenshots** by the console command `dump_Frame` have the picture's pixels, without the bars.
 - **The refresh rate** is the display's own. A profile may hold a resolution with a higher rate, from the time when the display switched to it: the resolution stays, the rate no longer counts, and the display runs at the rate set in the system.
 
@@ -56,7 +58,7 @@ The game sets no resolution and no refresh rate on macOS. A mode there belongs t
 
 - Full screen on one display is a space of its own (two heads, `/dualhead`, stay borderless windows), at the display's size and rate. Cmd+Tab, Mission Control and the other spaces work as beside any program. When the player gives the display another size, or moves the space to another display, the picture follows. A mode or display chosen while the space opens or closes applies once it has.
 - The green button, Ctrl+Cmd+F and the Window menu work as Option+Enter: the game's mode follows the window (`src/moho/app/FrameFollow.h`). The window comes back at the size and place it had, or after a start in full screen at the saved ones. Earlier versions could save a window larger than the display after such a full screen; that size is cut to the display's. The frame keeps its border and size box in full screen, as the system refuses Ctrl+Cmd+F to a window without them.
-- A resolution in Primary Adapter or `/fullscreen` is the size of the **3D picture**. One factor for both sides keeps the display's shape: the picture has about as many pixels as the size chosen, at least half of each side of the display. `/fullscreen 1024 768` and the key `1024,768,0` give 1920x1080 on a 3840x2160 display.
+- The option Resolution or `/fullscreen` is the size of the **3D picture**. One factor for both sides keeps the display's shape: the picture has about as many pixels as the size chosen, at least half of each side of the display. `/fullscreen 1024 768` and the key `1024,768,0` give 1920x1080 on a 3840x2160 display.
 - **3D resolution** applies to that picture: 75 % of a 2560x1440 picture. On Adaptive with Highest 3D resolution on Automatic the smaller of the two is drawn.
 - **HDR lighting** is drawn at the picture's size, as with a 3D resolution below 100 %.
 - The interface is drawn at the display's size, sharp, and so smaller than on a display switched to a low resolution. Options > Interface > Interface size sets its size, by hand or after the display.
@@ -71,14 +73,14 @@ The game sets no resolution and no refresh rate on macOS. A mode there belongs t
 |---|---|
 | `/windowed <w> <h>` | a window of that client size (pixels) |
 | `/fullscreen <w> <h>` | full screen with a picture of that size; on macOS a 3D picture of that size on the whole display |
-| `/borderless` | full screen at the display's own resolution, no mode change |
+| `/borderless` | Borderless window at the display's own resolution |
 | `/monitor <n>` (or `/display <n>`) | display `n`, counted from 1 in the Display option's order: full screen goes there; a window without `/position` opens centred on it |
 | `/position <x> <y>` | a window's frame position in screen coordinates; for full screen, the display that holds the point (when `/monitor` is not given) |
 | `/adapter <n>` | the graphics card by its index in the renderer's own list; overrides the Graphics card option |
 
-A switch that sets the mode (`/windowed`, `/fullscreen`, `/borderless`) shows as "Command line override" in Primary Adapter; Alt+Enter still switches, for that session only.
+A switch that sets the mode (`/windowed`, `/fullscreen`, `/borderless`) shows as "Command line override" in Display mode and Resolution; Alt+Enter still switches, for that session only.
 
-Console: `SC_Display <n>` does what the Display option does; `SC_PrimaryAdapter borderless|windowed|<w>,<h>,<hz>` what Primary Adapter does. On macOS with one head, `SC_PrimaryAdapter 1024,768,0` asks for the 1024x768 picture, as the key `1024,768,60` means Borderless window there.
+Console: `SC_Display <n>` does what the Display option does; `SC_PrimaryAdapter <mode>` what Display mode and Resolution do, in one argument: `windowed`; `fullscreen` or `borderless` at the display's own resolution; `<w>,<h>,<hz>` or `borderless,<w>,<h>,<hz>` at another one.
 
 ## Where the settings are kept
 
@@ -87,7 +89,7 @@ The options are in `Game.prefs`: on Windows `%LOCALAPPDATA%\Gas Powered Games\Su
 ## How it works
 
 - Displays and their modes come from SDL3 (`platform::window::ListDisplays`, `ListDisplayModes`, `src/platform/sdl/WindowSdl.cpp`), and on macOS the rate of a display from its screen ([Refresh rate](../graphics/REFRESH_RATE.md)).
-- Full screen without a mode of its own (Borderless window, or a resolution on Direct3D 11, 12 and Vulkan) is the window system's borderless full screen (`SDL_SetWindowFullscreen` with no mode). It covers the display on Wayland as well, where a program can't place its windows. Direct3D 9 keeps its exclusive full screen, and two heads (Secondary Adapter) keep their borderless frames placed on each display.
+- Full screen without a mode of its own (at the display's own resolution, or at any on Direct3D 11, 12 and Vulkan) is the window system's borderless full screen (`SDL_SetWindowFullscreen` with no mode). It covers the display on Wayland as well, where a program can't place its windows. Direct3D 9 keeps its exclusive full screen, and two heads (Secondary Adapter) keep their borderless frames placed on each display.
 - When another program changes the display's mode, Windows leaves that borderless frame as large as it was. The game puts it over its display again once nothing has changed for 300 ms, and the head and the viewport follow (`WSupComFrame::FollowDisplay`). They follow the same way when a program puts the frame on another display. A minimized game does so when it is back.
 - The device draws a picture of another size than the window into an image of its own (`scfa::gal::Head::mFitted`) and fits it into the window's at the end of the frame (`scfa::gal::FitPass`).
 - The window system counts in the window's pixels. `moho::APP_ScreenSpaces` has the sizes of the frame and the ways between them (`scfa::view::ScreenSpaces`); each mouse event goes through it before the game sees it (`moho::APP_MouseToPicture`).
@@ -101,7 +103,7 @@ The options are in `Game.prefs`: on Windows `%LOCALAPPDATA%\Gas Powered Games\Su
 While Game Mode is on, macOS gives the game the CPU and the GPU before background tasks ([Apple: Use Game Mode](https://support.apple.com/en-us/105118)). It turns on by itself on a Mac with Apple silicon when both hold:
 
 - **The program is an app bundle that declares itself a game.** The build makes `scfa_client.app`. Its [`Info.plist`](../../tools/release/macos/Info.plist.in), the packaged app's too, sets a games category (`LSApplicationCategoryType`) and [`LSSupportsGameMode`](https://developer.apple.com/documentation/bundleresources/information-property-list/lssupportsgamemode), Apple's key for it.
-- **The game covers the display**: Borderless window or a full-screen resolution. In a window Game Mode stays off.
+- **The game covers the display**: Borderless window or Full screen. In a window Game Mode stays off.
 
 Measured on macOS 27.2.1 (Apple M4) with a small SDL3 program that opens its window as the game does, for 3 to 8 seconds each, reading `gamepolicyctl game-mode status` (part of Xcode) several times a second and the `gamepolicyd` lines of the system log (`Game mode status is now on`):
 

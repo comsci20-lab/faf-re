@@ -219,6 +219,19 @@ namespace moho
     );
   }
 
+  void REN_AddWorld(
+    scfa::view::ScreenChoices& choices,
+    scfa::view::ScreenAbilities& can,
+    const scfa::view::Extent picture
+  )
+  {
+    ApplyCommandLine();
+    choices.worldShare = REN_RenderScaleSetting();
+    choices.adaptive = ren_RenderScale == 0.0f && choices.worldShare >= 1.0f; // else it is not measured yet
+    can.defaultIsWhole = HdrKeepsDefaultFullSize(TemporalAA::Get().IsActive());
+    can.largestShare = scfa::gal::LargestRenderShareFor(picture.width, picture.height, GraphicsMemory());
+  }
+
   std::string REN_DefaultPictureText()
   {
     CD3DDevice* const device = D3D_GetDevice();
@@ -230,15 +243,14 @@ namespace moho
     if (width <= 0 || height <= 0) {
       return std::string();
     }
-    const scfa::gal::PictureSizeShare picture = REN_PictureShare(width, height);
-    const float share = scfa::gal::RenderScaleWithin(
-      HdrKeepsDefaultFullSize(TemporalAA::Get().IsActive())
-        ? picture.ofWindow
-        : scfa::gal::RequestedRenderScale(
-            -1.0f, picture, width, height, static_cast<float>(width), static_cast<float>(height)
-          ),
-      picture
-    );
+    scfa::view::ScreenChoices choices;
+    scfa::view::ScreenAbilities can;
+    REN_AddWorld(choices, can, {width, height});
+    choices.worldShare = -1.0f;
+    choices.adaptive = false;
+    can.switchesDisplay = false; // a size chosen for the 3D picture alone counts, and only that
+    REN_GetPictureSize(&choices.resolution.width, &choices.resolution.height);
+    const float share = scfa::view::ResolveScreen(choices, {}, can, {width, height}).worldShare;
     const auto side = [share](const int pixels) {
       return std::to_string(scfa::gal::RenderScaleExtent(static_cast<std::uint32_t>(pixels), share));
     };

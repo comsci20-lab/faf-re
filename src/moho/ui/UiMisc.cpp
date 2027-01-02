@@ -1238,8 +1238,8 @@ void moho::UI_NoteGameOver()
  */
 void moho::MAUI_OnApplicationResize(
   const std::int32_t frameIdx,
-  const std::int32_t width,
-  const std::int32_t height
+  const float width,
+  const float height
 )
 {
   (void)InvokeUiLuaCallback(

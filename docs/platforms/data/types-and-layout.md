@@ -24,7 +24,7 @@ A key gets the hash of a 32-bit long.
 | **Right** | the hash of 32 bits. |
 | **Use** | fa::hash\_value, which takes a std::int32\_t. |
 | **Never** | a hash of a long or of std::size\_t. |
-| **Test** | [`FaHashValue.AWholeNumberHasTheHashOf32Bits`](../../../tests/containers/LegacyHashMapTests.cpp). GitHub runs it on Linux x64, Windows x64, macOS ARM64 |
+| **Test** | [`FaHashValue.AWholeNumberHasTheHashOf32Bits`](../../../tests/containers/LegacyHashMapTests.cpp). GitHub runs it on Linux x64, Windows x64, Windows ARM64, macOS ARM64 |
 
 ### Long in a file
 
@@ -37,7 +37,7 @@ A long takes four bytes in a file.
 | **Right** | 4 bytes, as the original game's files. |
 | **Use** | ReadLong, ReadULong, WriteLong and WriteULong. |
 | **Never** | as many bytes as sizeof(long) says. |
-| **Test** | [`ScfaBinaryArchive.PrimitivesHaveTheirDocumentedBytes`](../../../tests/core/ArchiveTests.cpp), [`ScfaBinaryArchive.PrimitivesReadBack`](../../../tests/core/ArchiveTests.cpp). GitHub runs each on Linux x64, Windows x64, macOS ARM64 |
+| **Test** | [`ScfaBinaryArchive.PrimitivesHaveTheirDocumentedBytes`](../../../tests/core/ArchiveTests.cpp), [`ScfaBinaryArchive.PrimitivesReadBack`](../../../tests/core/ArchiveTests.cpp). GitHub runs each on Linux x64, Windows x64, Windows ARM64, macOS ARM64 |
 
 ### Names of systems and processors
 
@@ -51,7 +51,7 @@ One set of names says for which system and processor the engine is built.
 | **Right** | the names of this file. |
 | **Use** | SCFA\_PLATFORM\_WINDOWS, SCFA\_ARCH\_ARM64 and their neighbours. |
 | **Never** | \_WIN32, \_\_linux\_\_, \_\_APPLE\_\_ or \_\_aarch64\_\_ elsewhere. |
-| **Test** | [`PlatformMacros.TheCompilersMacrosAreRefused`](../../../tests/launch/SourceGateTests.cpp). GitHub runs it on Linux x64, Windows x64 |
+| **Test** | [`PlatformMacros.TheCompilersMacrosAreRefused`](../../../tests/launch/SourceGateTests.cpp). GitHub runs it on Linux x64, Windows x64, Windows ARM64 |
 
 ### Size of a scripts object
 
@@ -64,7 +64,7 @@ The memory of the scripts is counted in the sizes of the 32-bit game.
 | **Right** | the 32-bit sizes. |
 | **Use** | the luaM\_ functions, with both sizes. |
 | **Never** | an allocation of the scripts that is counted by its real size. |
-| **Test** | [`LuaGc.MemoryIsCountedInTheSizesOf32Bits`](../../../tests/lua/LuaGcTests.cpp). GitHub runs it on Linux x64, Android x64, Windows x64, macOS ARM64 |
+| **Test** | [`LuaGc.MemoryIsCountedInTheSizesOf32Bits`](../../../tests/lua/LuaGcTests.cpp). GitHub runs it on Linux x64, Android x64, Windows x64, Windows ARM64, macOS ARM64 |
 
 ## Gaps
 

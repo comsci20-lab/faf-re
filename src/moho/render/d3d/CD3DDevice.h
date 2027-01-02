@@ -18,6 +18,7 @@ namespace scfa::gal
 {
   class Device;
   class DeviceContext;
+  class RenderTarget;
   class TextureContext;
 } // namespace scfa::gal
 
@@ -588,6 +589,13 @@ namespace moho
    * Draws the frame Refresh marked, if any. Returns whether it did.
    */
   bool D3D_RunDirectPaint();
+
+  /**
+   * Added in our engine implementation (issue #1113): from here on head 0 is `image`, of which `size` pixels are drawn
+   * on: its target, and the size that GetHeadWidth and GetHeadHeight answer. Null: the head's own again. Only
+   * InterfaceInWindow calls it.
+   */
+  void D3D_ShowHeadInWindow(std::shared_ptr<scfa::gal::RenderTarget> image, math::Vector2i size);
 
   /**
    * Added in our engine implementation (issue #1413): a frame's start when a picture is to be drawn. Shows the one that

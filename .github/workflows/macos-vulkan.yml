@@ -3,9 +3,9 @@ name: Tests on macOS
 # The engine and SDL load the same Vulkan library, wherever the client is started
 # (https://github.com/Draiget/scfa-re/issues/838): only a Mac has the case, and no other workflow runs a test on one. The
 # program is the start of the window layer and the loader alone. Beside it run the tests of what every player's
-# simulation has to have alike: the arithmetic, the order and the bytes. A Mac has another linker, C library and C++
-# library than the other systems, and docs/platforms/README.md counts the tests that run on each. A pull request's code
-# runs here with a read-only token and no secrets.
+# simulation has to have alike: the arithmetic, the order and the bytes, and those of the links between players. A Mac has
+# another linker, C library and C++ library than the other systems, and docs/platforms/README.md counts the tests that run
+# on each. A pull request's code runs here with a read-only token and no secrets.
 on:
   pull_request:
     paths: &paths
@@ -16,6 +16,7 @@ on:
       - ".gitmodules"
       - "dependencies/**" # only a Mac configure downloads the Vulkan and MoltenVK dependencies among them
       - "docs/reference/SWITCHES.md" # the switch names every build generates a header from
+      - "docs/playing/KEYBOARD.md" # scfa_lua_tests holds its table of keys to the game's
       - "src/platform/**"
       - "src/scfa/core/**"
       - "src/legacy/**"
@@ -34,6 +35,7 @@ on:
       - "tests/x87_soft/**"
       - "tests/memory/**"
       - "tests/online/**"
+      - "tests/netlink/**"
       - "tests/shell/Mac*"
       - "tools/testwatch/**"
       - "tools/replays/**" # `scfa test <how> replays` builds it on a Mac, too
@@ -41,6 +43,7 @@ on:
       - "src/headless/SimProbeReplay.*"
       - "src/headless/KeyframeFile.*"
       - "src/online/**"
+      - "src/netlink/**"
       - "tests/platform/**"
       - "tests/launch/faf-client-linux.cmake"
       - "tools/release/linux/scfa-launch" # `scfa run` starts the game with it on a Mac, too
@@ -79,9 +82,9 @@ jobs:
       - run: cmake -P tools/replays/Build.cmake
       - run: build/replays-tool/scfa_replays prewarm buckets --corpus tools/parity-data/corpus/3841.tsv.gz
       - run: cmake --preset macos-arm64-test
-      - run: cmake --build --preset macos-arm64-test --target scfa_vulkan_library_tests scfa_mac_quit_tests scfa_test_end_tests scfa_sim_math_tests scfa_math_types_tests scfa_x87_soft_tests scfa_x87_fast_tests scfa_x87_visible_tests scfa_x87_thinlto_tests scfa_nan_sign_tests scfa_sim_block_lane_tests scfa_jobstream_tests scfa_collector_pool_tests scfa_container_tests scfa_win32_shim_tests scfa_core_tests scfa_lua_tests scfa_online_tests scfa-linux-toolchain-check
+      - run: cmake --build --preset macos-arm64-test --target scfa_vulkan_library_tests scfa_mac_quit_tests scfa_test_end_tests scfa_sim_math_tests scfa_math_types_tests scfa_x87_soft_tests scfa_x87_fast_tests scfa_x87_visible_tests scfa_x87_thinlto_tests scfa_nan_sign_tests scfa_sim_block_lane_tests scfa_jobstream_tests scfa_collector_pool_tests scfa_container_tests scfa_win32_shim_tests scfa_core_tests scfa_lua_tests scfa_online_tests scfa_netlink_tests scfa-linux-toolchain-check
       - run: ctest --test-dir build/macos-arm64-test --output-on-failure --no-tests=error -R ^vulkan_library
       - run: ctest --test-dir build/macos-arm64-test --output-on-failure --no-tests=error -R ^mac_quit
       - run: ctest --test-dir build/macos-arm64-test --output-on-failure --no-tests=error -R ^test_end
       - run: ctest --test-dir build/macos-arm64-test --output-on-failure --no-tests=error -R "^commit_reach$|^plan_paths$|^sanitizers_start$|^macos_launcher$|^faf_client_linux$"
-      - run: ctest --test-dir build/macos-arm64-test --output-on-failure --no-tests=error -R "^sim_math$|^math_types$|^x87_soft$|^x87_fast$|^x87_visible$|^x87_thinlto$|^nan_sign$|^sim_block_lane$|^jobstream$|^collector_pool$|^containers$|^win32_shim_handles$|^core$|^lua$|^online_|^linux_toolchain$"
+      - run: ctest --test-dir build/macos-arm64-test --output-on-failure --no-tests=error -R "^sim_math$|^math_types$|^x87_soft$|^x87_fast$|^x87_visible$|^x87_thinlto$|^nan_sign$|^sim_block_lane$|^jobstream$|^collector_pool$|^containers$|^win32_shim_handles$|^core$|^lua$|^online_|^netlink|^linux_toolchain$"

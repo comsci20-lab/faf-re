@@ -14,10 +14,13 @@
 // The backend sees passes through a PassBinder: BeginPass hands it the
 // program and the pass, and it snapshots the parameters and binds the state.
 
+#include <atomic>
 #include <condition_variable>
 #include <cstdint>
 #include <memory>
+#include <deque>
 #include <mutex>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -26,6 +29,7 @@
 #include "EffectParameters.h"
 #include "ModernHlsl.h"
 #include "ShaderCompiler.h"
+#include "SettledConstants.h"
 #include "ShaderJobQueue.h"
 #include <memory>
 #include "scfa/gal/Effect.hpp"
@@ -55,7 +59,8 @@ namespace scfa::gal::effects
      * code reads, from its reflection; all bits when that couldn't be read.
      */
     std::uint64_t textureSlots = ~std::uint64_t{0};
-    std::uint64_t key = 0; // identifies the code (cache key)
+    std::vector<ConstantVector> constants; // pixel shaders, DXIL only: those it reads (ren_SettledShaders)
+    std::uint64_t key = 0;                 // identifies the code (cache key)
     std::string entryName; // the HLSL entry point (SPIR-V keeps it as the module's entry)
     std::string messages;
   };
@@ -71,7 +76,7 @@ namespace scfa::gal::effects
     std::int32_t domain = -1;
   };
 
-  class EffectProgram
+  class EffectProgram : public std::enable_shared_from_this<EffectProgram>
   {
   public:
     /**
@@ -134,6 +139,13 @@ namespace scfa::gal::effects
      * compile may have failed), null otherwise. Never waits and starts nothing.
      */
     [[nodiscard]] const CompiledEntry* PreparedShader(std::uint32_t entry);
+
+    /**
+     * Added in our engine implementation (ren_SettledShaders): the pixel shader `entry`, which has been compiled, with
+     * the settled ones of the parameters' values written into it. Null until such a version is compiled on a shader
+     * worker, and when the parameters have other values now.
+     */
+    [[nodiscard]] const CompiledEntry* SettledPixel(std::uint32_t entry, std::uint64_t frame);
 
     /**
      * Compiles every entry now (SCFA_SHADER_PRECOMPILE=1).
@@ -205,6 +217,26 @@ namespace scfa::gal::effects
      */
     bool Prepare(std::uint32_t entry, PrepareMode mode);
 
+    /**
+     * A version of a pixel shader with settled constants. A worker fills it in, then says so.
+     */
+    struct SettledEntry
+    {
+      std::atomic<bool> done{false};
+      bool counted = false; // the choice knows
+      CompiledEntry entry;
+    };
+    struct SettledPixelState
+    {
+      SettledChoice choice;
+      std::deque<std::shared_ptr<SettledEntry>> versions;
+      std::uint64_t version = 0; // of the parameters, and the frame, `latest` was found for
+      std::uint64_t frame = ~std::uint64_t{0};
+      const CompiledEntry* latest = nullptr;
+    };
+    void CompileSettled(std::uint32_t entry, std::span<const SettledScalar> settled, CompiledEntry& result) const;
+
+    std::vector<std::unique_ptr<SettledPixelState>> mSettled; // by entry, made on first use
     std::string mName;
     ShaderTarget mTarget;
     EffectDescription mDescription;
@@ -236,6 +268,16 @@ namespace scfa::gal::effects
    * EffectProgram::PrepareInBackground).
    */
   extern bool gBackgroundShaders;
+
+  /**
+   * Added in our engine implementation: `ren_SettledShaders` (see SettledConstants.h).
+   */
+  extern int gSettledShaders;
+
+  /**
+   * Added in our engine implementation (ren_SettledShaders): runs `job` on a shader worker, after what is waited for.
+   */
+  void RunOnShaderWorker(ShaderJobQueue::Job job);
 
   /**
    * Added in our engine implementation (issue #913): ends the threads of PrepareInBackground, once the shader that each

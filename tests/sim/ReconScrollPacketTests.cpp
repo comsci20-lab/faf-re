@@ -12,6 +12,7 @@
 
 #include "scfa/core/containers/ReadArchive.h"
 #include "scfa/core/containers/WriteArchive.h"
+#include "../TemporaryFile.h"
 #include "moho/entity/SSTIEntityVariableData.h"
 #include "moho/sim/ReconBlip.h"
 #include "moho/sim/SimArchiveMode.h"
@@ -172,13 +173,8 @@ namespace
     const bool exact
   )
   {
+    const std::shared_ptr<std::FILE> file = scfa::test::TemporaryFile();
     const bool wasExact = moho::gSimExactArchive.exchange(exact);
-    std::shared_ptr<std::FILE> file(std::tmpfile(), [](std::FILE* const f) {
-      if (f != nullptr) {
-        std::fclose(f);
-      }
-    });
-    EXPECT_NE(file, nullptr);
     {
       std::unique_ptr<scfa::WriteArchive> archive(scfa::CreateBinaryWriteArchive(file));
       const_cast<moho::SPerArmyReconInfo&>(saved).MemberSerialize(archive.get(), 1);
@@ -297,12 +293,7 @@ TEST(
     byte = 0xA5u;
   }
 
-  std::shared_ptr<std::FILE> file(std::tmpfile(), [](std::FILE* const f) {
-    if (f != nullptr) {
-      std::fclose(f);
-    }
-  });
-  ASSERT_NE(file, nullptr);
+  const std::shared_ptr<std::FILE> file = scfa::test::TemporaryFile();
   {
     std::unique_ptr<scfa::WriteArchive> archive(scfa::CreateBinaryWriteArchive(file));
     moho::SaveReconBlipConstData(archive.get(), saved.data);

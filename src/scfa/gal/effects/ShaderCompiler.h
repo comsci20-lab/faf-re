@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "ModernHlsl.h"
+#include "SettledConstants.h"
 
 namespace scfa::gal::effects
 {
@@ -101,6 +102,14 @@ namespace scfa::gal::effects
      * shader reads, from its resource bindings; all bits when the reflection can't be read.
      */
     [[nodiscard]] std::uint64_t ReflectTextureSlots(const std::vector<std::uint8_t>& dxil) const;
+
+    /**
+     * Added in our engine implementation (ren_SettledShaders): the scalars and vectors a DXIL shader reads from the
+     * constant buffer at register b0, arrays, matrices and structs left out. `buffer` gets that buffer's name, empty
+     * for the globals.
+     */
+    [[nodiscard]] std::vector<ConstantVector>
+    ReflectConstants(const std::vector<std::uint8_t>& dxil, std::string& buffer) const;
 
     /**
      * A digest of the loaded compiler, for shader cache keys.

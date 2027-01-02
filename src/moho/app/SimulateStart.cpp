@@ -44,6 +44,7 @@
 #include "platform/EnvNames.h"
 #include "platform/PlatformDefines.h"
 #include "platform/Process.h"
+#include "platform/ProgramEnding.h"
 #include "platform/NumberText.h"
 #include "remote/client/ServerConnect.h"
 #include "remote/net/CarryTunnel.h"
@@ -91,11 +92,10 @@ namespace
 {
   using Clock = std::chrono::steady_clock;
 
-#if SCFA_PLATFORM_WINDOWS
-  constexpr const char* kProgramFile = sizeof(void*) == 8 ? "headless_live_x64.exe" : "headless_live.exe";
-#else
-  constexpr const char* kProgramFile = "headless_live"; // headless built with its live player (SCFA_HEADLESS_LIVE)
-#endif
+  /**
+   * headless built with its live player (SCFA_HEADLESS_LIVE)
+   */
+  constexpr const char* kProgramFile = "headless_live" SCFA_PROGRAM_ENDING;
 
   /**
    * A simulating program loads the game's data before it serves, and the other simulating programs' links come up

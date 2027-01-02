@@ -17,6 +17,7 @@ on:
     paths: &paths
       - ".github/actions/**"
       - "docs/reference/SWITCHES.md" # the switch names every build generates a header from
+      - "docs/playing/KEYBOARD.md" # scfa_lua_tests holds its table of keys to the game's
       - CMakeLists.txt
       - CMakePresets.json
       - cmake/**
@@ -61,7 +62,8 @@ jobs:
       # The preset's targets: headless, which for arm64 also checks its machine code (cmake/ScfaCheckX87Shape.cmake,
       # ScfaCheckNanSign.cmake), scfa_sim_math_tests, the four scfa_x87_*_tests, scfa_jobstream_tests,
       # scfa_nan_sign_tests, scfa_path_reached_nodes_tests, scfa_sim_block_lane_tests, scfa_task_stage_tests,
-      # scfa_sync_walk_chunks_tests, scfa_unit_tick_split_tests, scfa_unit_ticks_ahead_tests,
+      # scfa_sync_walk_chunks_tests, scfa_navigators_ahead_tests, scfa_steering_ahead_tests, scfa_target_gathers_tests,
+      # scfa_unit_tick_split_tests, scfa_unit_ticks_ahead_tests,
       # scfa_recon_tick_ahead_tests, scfa_lua_tests, scfa-sim-link and the toolchain check.
       - name: Build
         env:
@@ -93,6 +95,9 @@ jobs:
             build/android-x64-release/scfa_sim_block_lane_tests
             build/android-x64-release/scfa_task_stage_tests
             build/android-x64-release/scfa_sync_walk_chunks_tests
+            build/android-x64-release/scfa_navigators_ahead_tests
+            build/android-x64-release/scfa_steering_ahead_tests
+            build/android-x64-release/scfa_target_gathers_tests
             build/android-x64-release/scfa_unit_tick_split_tests
             build/android-x64-release/scfa_unit_ticks_ahead_tests
             build/android-x64-release/scfa_recon_tick_ahead_tests
@@ -114,6 +119,9 @@ jobs:
             build/android-arm64-release/scfa_sim_block_lane_tests
             build/android-arm64-release/scfa_task_stage_tests
             build/android-arm64-release/scfa_sync_walk_chunks_tests
+            build/android-arm64-release/scfa_navigators_ahead_tests
+            build/android-arm64-release/scfa_steering_ahead_tests
+            build/android-arm64-release/scfa_target_gathers_tests
             build/android-arm64-release/scfa_unit_tick_split_tests
             build/android-arm64-release/scfa_unit_ticks_ahead_tests
             build/android-arm64-release/scfa_recon_tick_ahead_tests
@@ -165,6 +173,9 @@ jobs:
             bin/scfa_task_stage_tests
             # Workers fill one packet together: the same weakly ordered CPU, many rounds over.
             bin/scfa_sync_walk_chunks_tests --gtest_repeat=20
+            bin/scfa_navigators_ahead_tests --gtest_repeat=5
+            bin/scfa_steering_ahead_tests --gtest_repeat=5
+            bin/scfa_target_gathers_tests --gtest_repeat=20
             bin/scfa_unit_tick_split_tests
             # Workers compute the units' ticks, the sim thread takes them over: the same.
             bin/scfa_unit_ticks_ahead_tests --gtest_repeat=20

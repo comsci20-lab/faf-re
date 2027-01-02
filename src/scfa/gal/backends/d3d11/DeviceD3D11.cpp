@@ -2224,6 +2224,17 @@ namespace scfa::gal
     scfa::Logf("D3D11 trace f%u: %s", mFrameIndex, line);
   }
 
+  std::shared_ptr<RenderTarget> DeviceD3D11::FitHead(
+    const std::uint32_t head
+  )
+  {
+    if (head >= mWindowImages.size() || mWindowImages[head] == nullptr) {
+      return nullptr;
+    }
+    mFit.DrawEarly(*this, head, *mHeadOutputContexts[head].surface, mWindowImages[head]);
+    return mWindowImages[head];
+  }
+
   void DeviceD3D11::Present()
   {
     if (mTracing) {
@@ -2244,7 +2255,7 @@ namespace scfa::gal
     }
     for (std::size_t headIndex = 0U; headIndex < mWindowImages.size(); ++headIndex) {
       if (mWindowImages[headIndex] != nullptr) {
-        mFit.Draw(*this, *mHeadOutputContexts[headIndex].surface, mWindowImages[headIndex]);
+        mFit.DrawLast(*this, headIndex, *mHeadOutputContexts[headIndex].surface, mWindowImages[headIndex]);
       }
     }
     DumpBackBufferIfDue();

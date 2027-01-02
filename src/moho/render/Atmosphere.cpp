@@ -50,6 +50,7 @@ namespace moho
   int ren_AtmosphereSunTiles = 1;
   int ren_AtmosphereLean = 1;
   int ren_AtmosphereSkipEmpty = 1;
+  int ren_AtmosphereRowPad = 5;
   float ren_AtmosphereDrift = 0.5f;
   float ren_AtmosphereLightGlow = 1.0f;
   float ren_AtmosphereHaze = 0.003f;
@@ -160,6 +161,13 @@ namespace moho
       "ren_Atmosphere: 1 (the default) draws nothing where the camera is too high for fog and haze to show; 0 works "
       "them out all the same. The picture is the same.",
       &ren_AtmosphereSkipEmpty
+    );
+    TConVar<int> gTConVar_ren_AtmosphereRowPad(
+      "ren_AtmosphereRowPad",
+      "ren_Atmosphere: the samples left free after each row of the fog's half-size buffer (5 the default). In a view "
+      "3840 pixels across, full rows start where the card reads several rows from the same part of its memory, one "
+      "after the other; 0 for full rows, as before. The picture is the same.",
+      &ren_AtmosphereRowPad
     );
     TConVar<float> gTConVar_ren_AtmosphereDrift(
       "ren_AtmosphereDrift",
@@ -556,7 +564,9 @@ namespace moho
 
     const auto samplesAcross = static_cast<std::uint32_t>(width + 1) / 2U;
     const auto samplesDown = static_cast<std::uint32_t>(height + 1) / 2U;
-    const std::uint32_t needed = samplesAcross * samplesDown;
+    const std::uint32_t rowSamples =
+      samplesAcross + static_cast<std::uint32_t>(std::clamp(ren_AtmosphereRowPad, 0, 256));
+    const std::uint32_t needed = rowSamples * samplesDown;
     const bool useVolume = ren_AtmosphereVolume > 0 && mFroxels != nullptr && mFroxelSum != nullptr &&
       mFroxelApply != nullptr && mVolume != nullptr && mVolumeSum != nullptr;
     // Automatic: a GTX 1060 unpacks 0.07 ms longer than it saves in reads.
@@ -582,7 +592,7 @@ namespace moho
     // The map environment (Environment.h): the map's or a script's fog, mist at dawn, and what falls thickening
     // the air.
     const Environment& environment = Environment::Get();
-    const float falling = Weather::Get().Falling();
+    const float overcast = Weather::Get().Overcast();
     const float fogHeight = environment.FogHeight(std::max(ren_AtmosphereFogHeight, 0.5f));
     const float base = water ? std::max(mLowGround, waterLevel) : mLowGround;
     const float multiplier = std::max(terrain->GetLightingMultiplier(), 0.0f);
@@ -608,8 +618,7 @@ namespace moho
     constants.viewRect[3] = static_cast<float>(height);
     constants.bufferSize[0] = static_cast<float>(samplesAcross);
     constants.bufferSize[1] = static_cast<float>(samplesDown);
-    constants.bufferSize[2] = 1.0f / static_cast<float>(samplesAcross);
-    constants.bufferSize[3] = 1.0f / static_cast<float>(samplesDown);
+    constants.bufferSize[2] = static_cast<float>(rowSamples);
     constants.eye[0] = camera.inverseView.r[3].x;
     constants.eye[1] = camera.inverseView.r[3].y;
     constants.eye[2] = camera.inverseView.r[3].z;
@@ -633,7 +642,7 @@ namespace moho
       constants.sunColor[k] *= environment.FogColour()[k];
       constants.ambient[k] *= environment.FogColour()[k];
     }
-    constants.fog[0] = ren_AtmosphereDensity * environment.FogDensity() * (1.0f + 0.8f * falling);
+    constants.fog[0] = ren_AtmosphereDensity * environment.FogDensity() * (1.0f + 0.8f * overcast);
     constants.fog[1] = base;
     constants.fog[2] = fogHeight;
     constants.fog[3] = base + fogHeight * 6.0f; // the density is under 1/400 of the base's above it
@@ -654,11 +663,11 @@ namespace moho
     // the farthest zoom to 44 percent of it (200 to 450 on a 20 km map).
     const float reach = std::max(farthest, 1.0f);
     const float overview = std::clamp((0.44f * reach - focus) / (0.24f * reach), 0.0f, 1.0f);
-    constants.haze[0] = std::max(ren_AtmosphereHaze, 0.0f) * environment.Haze() * (1.0f + 1.5f * falling);
+    constants.haze[0] = std::max(ren_AtmosphereHaze, 0.0f) * environment.Haze() * (1.0f + 1.5f * overcast);
     constants.haze[1] = horizon != nullptr ? 1.0f : 0.0f;
     constants.haze[2] = std::max(focus, 1.0f) * std::max(ren_AtmosphereHazeStart, 0.0f);
     constants.haze[3] =
-      std::min(std::clamp(ren_AtmosphereHazeMax, 0.0f, 1.0f) * (1.0f + 0.5f * falling), 1.0f) * overview;
+      std::min(std::clamp(ren_AtmosphereHazeMax, 0.0f, 1.0f) * (1.0f + 0.5f * overcast), 1.0f) * overview;
     constants.hazeColor[0] = constants.ambient[0];
     constants.hazeColor[1] = constants.ambient[1];
     constants.hazeColor[2] = constants.ambient[2];

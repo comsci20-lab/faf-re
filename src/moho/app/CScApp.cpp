@@ -111,6 +111,7 @@
 #include "moho/app/ServerRoomUi.h"
 #endif
 #include "moho/app/SimulateStart.h"
+#include "moho/app/ScreenMode.h"
 
 namespace scfa
 {
@@ -1073,28 +1074,15 @@ namespace
     return value.equals_no_case("disabled");
   }
 
-  [[nodiscard]] bool IsWindowedAdapterToken(
-    const fa::string& value
-  )
-  {
-    return value.equals_no_case("windowed");
-  }
-
   /**
-   * Added in our engine implementation (issue #566): the `primary_adapter` value for
-   * borderless full screen.
-   */
-  [[nodiscard]] bool IsBorderlessAdapterToken(
-    const fa::string& value
-  )
-  {
-    return value.equals_no_case("borderless");
-  }
-
-  /**
-   * Issue #566: the frame starts borderless full screen at its display's own mode (SetUpBorderlessHead).
+   * Issue #566: the frame starts in full screen at its display's own resolution (SetUpBorderlessHead).
    */
   bool sStartBorderless = false;
+
+  /**
+   * Issue #1113: that is Borderless window, which stays in sight when another program takes the keyboard.
+   */
+  bool sStartStaysInSight = false;
 
   /**
    * Issue #566: the display `/monitor N` or `/display N` names, from 1; 0 without one.
@@ -1116,11 +1104,12 @@ namespace
    * system knows a display.
    */
   [[nodiscard]] bool ChosenDisplayInfo(
-    platform::window::DisplayInfo* const outInfo
+    platform::window::DisplayInfo* const outInfo,
+    const int chosen = moho::APP_ChosenDisplay()
   )
   {
     const std::vector<platform::window::DisplayInfo> displays = platform::window::ListDisplays();
-    const int number = platform::window::ResolveDisplay(moho::APP_ChosenDisplay());
+    const int number = platform::window::ResolveDisplay(chosen);
     if (number < 1 || number > static_cast<int>(displays.size())) {
       return false;
     }
@@ -1129,16 +1118,17 @@ namespace
   }
 
   /**
-   * Added in our engine implementation (issue #566): borderless full screen (`primary_adapter` `borderless`,
-   * `/borderless`): a full-screen head at the chosen display's own size and refresh rate.
+   * Added in our engine implementation (issue #566): full screen at the chosen display's own size and refresh rate (the
+   * option Resolution, `/borderless`). `chosen` 0 is the main display.
    */
   void SetUpBorderlessHead(
-    scfa::gal::Head& head
+    scfa::gal::Head& head,
+    const int chosen = moho::APP_ChosenDisplay()
   )
   {
     head.mWindowed = true;
     platform::window::DisplayInfo display;
-    if (ChosenDisplayInfo(&display) && display.pixelWidth > 0 && display.pixelHeight > 0) {
+    if (ChosenDisplayInfo(&display, chosen) && display.pixelWidth > 0 && display.pixelHeight > 0) {
       head.mWidth = static_cast<std::uint32_t>(display.pixelWidth);
       head.mHeight = static_cast<std::uint32_t>(display.pixelHeight);
       head.framesPerSecond = platform::window::WholeHz(display.refreshHz);
@@ -1187,7 +1177,7 @@ namespace
   }
 
   /**
-   * @brief Full screen at a size the player chose (`primary_adapter`, `/fullscreen`).
+   * @brief Full screen at a size the player chose (the option Resolution, `/fullscreen`).
    *
    * The display switches to it, or keeps its mode and only the 3D picture has that size
    * (`platform::window::ChangesDisplayMode`).
@@ -2132,6 +2122,7 @@ namespace
    */
   [[noreturn]] void EndWithoutTheRest()
   {
+    moho::perfpanel::ApplyPlaceReset();
     moho::USER_SavePreferences();
     ::ClipCursor(nullptr);
     scfa::FlushBackgroundLog();
@@ -2214,6 +2205,8 @@ void CScApp::Destroy()
   moho::ren_Viewport = nullptr;
   moho::SND_Shutdown();
   moho::SCR_DestroyDebugWindow();
+  // Added in our engine implementation (ren_PerformancePanelReset): no frame comes any more that would do it.
+  moho::perfpanel::ApplyPlaceReset();
   moho::USER_SavePreferences();
 
   if (supcomFrame != nullptr) {
@@ -2422,8 +2415,8 @@ namespace
     // again after AddHead.
     scfa::gal::Head* primaryHead = &context.GetHead(0);
 #if SCFA_PLATFORM_ANDROID // an app's one window is the whole screen of one display
-    // Added in our engine implementation (the Android client): borderless full screen, whatever `primary_adapter`
-    // holds (a desktop's resolution, `windowed`): an app changes no display mode.
+    // Added in our engine implementation (the Android client): borderless full screen, whatever the options hold (a
+    // desktop's resolution, `windowed`): an app changes no display mode.
     SetUpBorderlessHead(*primaryHead);
     return;
 #endif
@@ -2470,64 +2463,52 @@ namespace
       // Added in our engine implementation (issue #566): borderless full screen from the command line,
       // as /fullscreen is.
       SetUpBorderlessHead(*primaryHead);
+      sStartStaysInSight = true;
       moho::sAdapterNotCLOverridden = 0;
     } else {
       secondarySetupMode = true;
 
       const fa::string secondaryAdapter = moho::OPTIONS_GetString("secondary_adapter");
-      const fa::string configuredPrimaryAdapter = moho::OPTIONS_GetString("primary_adapter");
-      // How many heads this start makes (moho::HeadsMadeAtStartup): the one count startup, SC_PrimaryAdapter and
-      // the options list all read as "one head" — the kept second adapter and the displays there decide it only here,
-      // where the heads are made; afterwards the live head count is that same number.
-      const bool secondAdapterKept = !IsDisabledAdapterToken(secondaryAdapter);
-      const bool secondDisplayThere = platform::window::ListDisplays().size() >= 2;
-      // Where the display keeps its mode with one head, the kept old default (`1024,768,60`) is borderless at
-      // the display's own size (moho::EffectivePrimaryAdapter, as in SC_PrimaryAdapter); the profile keeps
-      // holding the key. With two heads it stands as that size, as it always did.
-      fa::string effectivePrimaryAdapter = configuredPrimaryAdapter;
-      if (
-        moho::EffectivePrimaryAdapter(
-          configuredPrimaryAdapter.view(),
-          moho::OneHeadAtStartup(
-            moho::ClassifyPrimaryAdapter(configuredPrimaryAdapter.view()), secondAdapterKept, secondDisplayThere
-          ),
-          !platform::window::ChangesDisplayMode()
-        ) == moho::kBorderlessModeKey
-      ) {
-        effectivePrimaryAdapter.assign_owned(moho::kBorderlessModeKey);
-      }
-      // Added in our engine implementation: Windowed Menu & Lobby starts in a window. Not with a second monitor's
-      // head, which SC_PrimaryAdapter can't add back when the match starts.
+      const std::string saved = moho::APP_SavedScreenMode(); // Display mode and Resolution
+      const moho::ScreenMode mode = moho::ReadScreenMode(saved);
+      // The kept second adapter and the displays there decide the number of heads only here, where they are made.
       const bool secondHead =
         moho::HeadsMadeAtStartup(
-          moho::ClassifyPrimaryAdapter(effectivePrimaryAdapter.view()), secondAdapterKept, secondDisplayThere
+          mode, !IsDisabledAdapterToken(secondaryAdapter), platform::window::ListDisplays().size() >= 2
         ) > 1;
-      const bool startWindowedForMenu = effectivePrimaryAdapter != "overridden" &&
-        !IsWindowedAdapterToken(effectivePrimaryAdapter) && !secondHead &&
-        !moho::CFG_GetArgOption("/load", 0, nullptr) && !moho::CFG_GetArgOption("/replay", 0, nullptr) &&
-        moho::OPTIONS_GetInt("windowed_menu") == 1;
-      const fa::string primaryAdapter = startWindowedForMenu ? fa::string("windowed") : effectivePrimaryAdapter;
+      // Added in our engine implementation: Windowed Menu & Lobby starts in a window. Not with a second monitor's
+      // head, which SC_PrimaryAdapter can't add back when the match starts.
+      const bool startWindowedForMenu = !mode.windowed && !secondHead && !moho::CFG_GetArgOption("/load", 0, nullptr) &&
+        !moho::CFG_GetArgOption("/replay", 0, nullptr) && moho::OPTIONS_GetInt("windowed_menu") == 1;
       if (preferences != nullptr) {
         // Tells windowedmenu.lua whether the window is in the menu's window already, so it doesn't switch again.
         preferences->SetBoolean(fa::string("scfa_windowed_menu_active"), startWindowedForMenu);
       }
 
-      if (IsBorderlessAdapterToken(primaryAdapter)) {
-        // Added in our engine implementation (issue #566): one head; the second adapter needs a
-        // full-screen mode of its own.
-        SetUpBorderlessHead(*primaryHead);
-      } else if (secondHead && !IsWindowedAdapterToken(primaryAdapter)) {
+      moho::ResolutionTriple resolution{};
+      const bool hasResolution =
+        !mode.resolution.empty() && moho::CFG_ParseResolutionTriple(std::string(mode.resolution).c_str(), &resolution);
+      sStartStaysInSight = mode.staysInSight;
+      if (mode.windowed || startWindowedForMenu) {
+        primaryHead->mWindowed = false;
+        const moho::ScreenExtent size = SizeOfNewWindow(preferences);
+        primaryHead->mWidth = static_cast<std::uint32_t>(size.width);
+        primaryHead->mHeight = static_cast<std::uint32_t>(size.height);
+      } else if (secondHead) {
         context.AddHead(scfa::gal::Head{});
         primaryHead = &context.GetHead(0); // AddHead may move the heads
         scfa::gal::Head& secondaryHead = context.GetHead(1);
         primaryHead->mWindowed = true;
         secondaryHead.mWindowed = true;
 
-        moho::ResolutionTriple primaryResolution{};
-        if (moho::CFG_ParseResolutionTriple(primaryAdapter.c_str(), &primaryResolution)) {
-          primaryHead->mWidth = static_cast<std::uint32_t>(primaryResolution.width);
-          primaryHead->mHeight = static_cast<std::uint32_t>(primaryResolution.height);
-          primaryHead->framesPerSecond = static_cast<std::uint32_t>(primaryResolution.framesPerSecond);
+        if (hasResolution) {
+          primaryHead->mWidth = static_cast<std::uint32_t>(resolution.width);
+          primaryHead->mHeight = static_cast<std::uint32_t>(resolution.height);
+          primaryHead->framesPerSecond = static_cast<std::uint32_t>(resolution.framesPerSecond);
+        } else {
+          SetUpBorderlessHead(
+            *primaryHead, 0
+          ); // the first of two windows opens on the main display, whatever is chosen
         }
 
         moho::ResolutionTriple secondaryResolution{};
@@ -2536,21 +2517,10 @@ namespace
           secondaryHead.mHeight = static_cast<std::uint32_t>(secondaryResolution.height);
           secondaryHead.framesPerSecond = static_cast<std::uint32_t>(secondaryResolution.framesPerSecond);
         }
-      } else if (!IsWindowedAdapterToken(primaryAdapter)) {
-        moho::ResolutionTriple primaryResolution{};
-        if (moho::CFG_ParseResolutionTriple(primaryAdapter.c_str(), &primaryResolution)) {
-          SetUpFullscreenHead(
-            *primaryHead, primaryResolution.width, primaryResolution.height, primaryResolution.framesPerSecond
-          );
-        } else {
-          // No size to go by, as with the `overridden` a start with /borderless leaves in a new profile: the default.
-          SetUpBorderlessHead(*primaryHead);
-        }
+      } else if (hasResolution) {
+        SetUpFullscreenHead(*primaryHead, resolution.width, resolution.height, resolution.framesPerSecond);
       } else {
-        primaryHead->mWindowed = false;
-        const moho::ScreenExtent size = SizeOfNewWindow(preferences);
-        primaryHead->mWidth = static_cast<std::uint32_t>(size.width);
-        primaryHead->mHeight = static_cast<std::uint32_t>(size.height);
+        SetUpBorderlessHead(*primaryHead);
       }
     }
   }
@@ -2929,7 +2899,9 @@ bool CScApp::CreateAppFrame(
     if (primaryHead.mWindowed && !hasSecondHead) {
       const moho::ScreenExtent resolution{primarySize.x, primarySize.y};
       const bool ownMode = moho::APP_TakeResolution(
-        sStartBorderless ? moho::ScreenExtent{} : resolution, static_cast<int>(primaryHead.framesPerSecond)
+        sStartBorderless ? moho::ScreenExtent{} : resolution,
+        static_cast<int>(primaryHead.framesPerSecond),
+        !sStartStaysInSight
       );
       if (!ownMode && context.mDeviceType != scfa::gal::DeviceApi::Direct3D9) {
         const auto entered = platform::window::SetDesktopFullscreen(supcomFrame->GetPlatformWindow());

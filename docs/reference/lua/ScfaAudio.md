@@ -10,7 +10,7 @@
 void ScfaAudio_KeepLauncherMusicOnExit( keep )
 ```
 
-*Interface · since next release · [source](../../../src/moho/audio/CUserSoundManager.cpp)*
+*Interface · since 2027.01.001 · [source](../../../src/moho/audio/CUserSoundManager.cpp)*
 
 Keeps launcher menu music alive across the next StopAllSounds call.
 
@@ -28,7 +28,7 @@ Keeps launcher menu music alive across the next StopAllSounds call.
 bool ScfaAudio_SetLauncherMusic( on )
 ```
 
-*Interface · since next release · [source](../../../src/moho/audio/CUserSoundManager.cpp)*
+*Interface · since 2027.01.001 · [source](../../../src/moho/audio/CUserSoundManager.cpp)*
 
 Starts (idempotent) or stops the launcher menu music outside Lua VM lifetime.
 

@@ -37,6 +37,7 @@
 #include "legacy/containers/String.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/sim/CWldSession.h"
+#include "scfa/core/utils/Utf8.h"
 
 namespace scfa::editor
 {
@@ -238,7 +239,7 @@ namespace scfa::editor
           }
           CheckIssue issue;
           issue.marker = "test run";
-          issue.text = line.size() > 400 ? line.substr(0, 400) + "..." : line;
+          issue.text = line.size() > 400 ? std::string(scfa::Utf8Prefix(line, 400)) + "..." : line;
           if (!lowerFolder.empty() && lower.contains(lowerFolder)) {
             issue.level = CheckIssue::Level::Error;
           } else if (lower.contains(".lua") || lower.contains("traceback")) {
@@ -1316,7 +1317,7 @@ namespace scfa::editor
         if (const char* const step = mDocument.UndoStepName(); canUndo && step != nullptr) {
           undo = std::string("Undo ") + step;
           if (undo.size() > 27) {
-            undo = undo.substr(0, 26) + "...";
+            undo = std::string(scfa::Utf8Prefix(undo, 26)) + "...";
           }
         }
         if (button("##undo", ICON_UNDO, undo.c_str(), false, canUndo)) {

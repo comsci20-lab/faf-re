@@ -62,12 +62,19 @@ namespace scfa::online
     std::string sort = "-startTime"; ///< one of ReplaySorts(); anything else is newest first
     int page = 1;                    ///< from 1
     int pageSize = 30;               ///< 1 to 100 (the API caps at 100)
+    bool totals = true;              ///< the answer counts all the games it fits, which costs the API a second query
   };
 
   /**
    * The orders a replay search may ask for: -startTime, startTime, -replayTicks, replayTicks, ...
    */
   [[nodiscard]] const std::vector<std::string>& ReplaySorts();
+
+  /**
+   * Whether `sort` is an order by the players' average rating ("-averageRating", "averageRating"). FAF's API has none:
+   * the games are read newest first and put in order here (SortByAverageRating).
+   */
+  [[nodiscard]] bool IsRatingSort(const std::string& sort);
 
   /**
    * `/data/player?...`: up to `limit` players whose login has `text` anywhere in it, ids and logins only, by login.
@@ -128,6 +135,22 @@ namespace scfa::online
    */
   [[nodiscard]] std::expected<std::vector<VaultReplay>, std::string>
   ReadReplayPage(const std::string& body, VaultPage* page = nullptr);
+
+  /**
+   * The average rating of a game's rated players before it, as the launcher shows it; none when nobody was rated.
+   */
+  [[nodiscard]] std::optional<int> AverageRating(const VaultReplay& replay);
+
+  /**
+   * Adds the games of one more page to `rows`, without those already there: while the pages are read, new games move
+   * the last ones of a page onto the next.
+   */
+  void AddReplayPage(std::vector<VaultReplay>& rows, std::vector<VaultReplay> page);
+
+  /**
+   * Puts the games in order by AverageRating; games with the same one stay as they were, those with none go last.
+   */
+  void SortByAverageRating(std::vector<VaultReplay>& rows, bool highestFirst);
 
   /**
    * Where a replay downloads from: the replay host follows on to the file (no sign-in).

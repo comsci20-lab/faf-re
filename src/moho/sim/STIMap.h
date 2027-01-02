@@ -377,6 +377,11 @@ namespace moho
     void SetTerrainType(std::uint32_t x, std::uint32_t z, std::uint8_t type);
 
     /**
+     * Writes the terrain type of every cell of `rect` that lies on the map.
+     */
+    void SetTerrainTypeRect(const scfa::Rect2i& rect, std::uint8_t type);
+
+    /**
      * Loads `/lua/TerrainTypes.lua`, fills 256 terrain-type Lua entries, and
      * updates per-type blocking flags.
      */

@@ -11,8 +11,8 @@
 #            whether all its files are there, and whether it starts on the
 #            oldest system that it is for. It publishes nothing.
 # Arguments: game, for this computer or for the system that --target names:
-#            windows-x64, windows-x86, linux-x64, macos-arm64; app is the
-#            same as game --target android-arm64. Without a part it is the game.
+#            windows-x64, windows-x86, windows-arm64, linux-x64, linux-arm64,
+#            macos-arm64; app is the same as game --target android-arm64. Without a part it is the game.
 #            --processor <row>  only the package for these processors, a row of
 #                               cmake/settings/processors.cmake. Without it,
 #                               one for each row that is released

@@ -58,6 +58,7 @@
 #include "moho/render/RenderInfo.h"
 #include "moho/render/d3d/CD3DDeviceResources.h"
 #include "moho/render/d3d/CD3DEffectTechnique.h"
+#include "moho/render/d3d/CD3DRenderTarget.h"
 #include "moho/render/d3d/D3DSingletonCleanup.h"
 #include "moho/render/SParticleBuffer.h"
 #include "moho/render/WRenViewport.h"
@@ -84,6 +85,16 @@ namespace
   moho::StatItem* sEngineStatRenderTextBatchCount = nullptr;
   moho::StatItem* sEngineStatRenderFlatDecals = nullptr;
   moho::StatItem* sEngineStatRenderDecals = nullptr;
+
+  /**
+   * Head 0 while the interface is drawn in the window's pixels (InterfaceInWindow.h); no image otherwise.
+   */
+  struct HeadInWindow
+  {
+    std::shared_ptr<scfa::gal::RenderTarget> image;
+    moho::math::Vector2i size{0, 0};
+  };
+  HeadInWindow sHeadInWindow;
 
   float sDeltaFrame = 0.0f;
   float sWeightedFrameRate = 0.0f;
@@ -726,6 +737,9 @@ namespace moho
     if (!scfa::gal::Device::IsReady()) {
       return 0;
     }
+    if (sHeadInWindow.image != nullptr && headIndex == 0U) {
+      return sHeadInWindow.size.x;
+    }
 
     scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     scfa::gal::DeviceContext* const context = device->GetDeviceContext();
@@ -744,10 +758,21 @@ namespace moho
     if (!scfa::gal::Device::IsReady()) {
       return 0;
     }
+    if (sHeadInWindow.image != nullptr && headIndex == 0U) {
+      return sHeadInWindow.size.y;
+    }
 
     scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     scfa::gal::DeviceContext* const context = device->GetDeviceContext();
     return static_cast<int>(context->GetHead(headIndex).mHeight);
+  }
+
+  void D3D_ShowHeadInWindow(
+    std::shared_ptr<scfa::gal::RenderTarget> image,
+    const math::Vector2i size
+  )
+  {
+    sHeadInWindow = {std::move(image), size};
   }
 
   /**
@@ -959,6 +984,10 @@ namespace moho
     const int index
   )
   {
+    if (sHeadInWindow.image != nullptr && index == 0) {
+      outLock.reset(new CD3DRenderTarget(this, sHeadInWindow.image));
+      return outLock;
+    }
     const auto& source = mRenderTargetLocks[static_cast<std::size_t>(index)];
     return CopyRetainedHandle(source, outLock);
   }
@@ -1117,6 +1146,15 @@ namespace moho
     const int stencil
   )
   {
+    // Added in our engine implementation (issue #1113): the window's image has no depth target of its size.
+    if (sHeadInWindow.image != nullptr && index == 0) {
+      MSDF_FlushPendingText();
+      scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+      const scfa::gal::OutputContext window(sHeadInWindow.image, nullptr);
+      device->ClearTarget(&window);
+      device->Clear(clear, false, false, static_cast<std::uint32_t>(color), zValue, stencil);
+      return;
+    }
     std::shared_ptr<ID3DDepthStencil> writerLock2{};
     (void)GetWriterLock2(writerLock2, index);
 

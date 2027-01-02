@@ -37,6 +37,7 @@ usage: scfa-re-setup [options]
   --package FILE   install from a package already downloaded (its SHA256SUMS.txt is used when it
                    sits next to it)
   --x86            (Windows) install the 32-bit engine into FAF's bin folder instead
+  --arm64          (Windows) install the engine for ARM64 processors into bin_arm64 instead
   --faf-data DIR   FAF's data folder (default: C:\ProgramData\FAForever on Windows; on Linux
                    and macOS the client's data folder from ~/.faforever/client.prefs, else
                    ~/.faforever)
@@ -53,7 +54,7 @@ usage: scfa-re-setup [options]
   --dir DIR        install into DIR instead of the default (bin_x64 next to FAF's bin on
                    Windows, ~/.local/share/faf-re/engine on Linux)
   --no-shortcut    don't add a desktop or menu shortcut
-  --faf-client     (Windows x64) let FAF's own client start this engine, without asking
+  --faf-client     (Windows, not with --x86) let FAF's own client start this engine, without asking
   --no-faf-client  don't offer that; if the client starts this engine, it starts FAF's game again
   --uninstall      remove what an earlier run installed, and its shortcuts
   -y, --yes        don't ask; on Windows, don't wait for Enter at the end
@@ -121,6 +122,7 @@ Used by the game's updater, which starts setup and then quits:
     const std::pair<const char*, bool*> flags[] = {
       {"check", &o.check},
       {"x86", &o.x86},
+      {"arm64", &o.arm64},
       {"game-files", &o.gameFiles},
       {"no-game-files", &o.noGameFiles},
       {"no-shortcut", &o.noShortcut},

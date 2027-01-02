@@ -187,6 +187,72 @@ namespace
 
   TEST_F(
     LuaLobbyGlass,
+    AButtonStandsAroundItsWordsInEveryLanguage
+  )
+  {
+    // Layout values that count, and letters half as wide as they are high.
+    Run(R"(
+      platform = 'windows'
+      modules['/scfa/modules/lua/ui/launcher/look.lua'] = Load(lookSource)
+      local function Var(value)
+        local var = { value = value }
+        function var:Set(v) self.value = v end
+        return setmetatable(var, { __call = function(self)
+          return type(self.value) == 'function' and self.value() or type(self.value) == 'number' and self.value or 0
+        end })
+      end
+      local Plain = modules['/lua/maui/group.lua'].Group
+      local function Sized()
+        local control = Plain()
+        control.Width = Var(0)
+        return control
+      end
+      modules['/lua/maui/group.lua'].Group = Sized
+      modules['/lua/maui/bitmap.lua'].Bitmap = Sized
+      modules['/lua/maui/layouthelpers.lua'].SetWidth = function(control, width) control.Width:Set(width) end
+      modules['/lua/ui/uiutil.lua'].CreateText = function(parent, text, size)
+        local label = Plain()
+        label.text, label.size = text, size
+        function label:GetText() return self.text end
+        function label:SetFont(face, points) self.size = points end
+        function label:GetStringAdvance(words) return string.len(words) * self.size / 2 end
+        label.Width = Var(function() return label:GetStringAdvance(label.text) end)
+        return label
+      end
+      theme = Load(themeSource)
+      function Make(label, opts) return theme.Button(theme.Rect(nil, 'ff000000'), label, nil, 'secondary', opts) end
+    )");
+    // The width given is the least: a longer word widens the button, a short one gives it back.
+    EXPECT_EQ(Num("made = Make('Join', { width = 120 }) return made.Width()"), 120.0);
+    EXPECT_TRUE(Bool("made:SetLabel('Connect to the lobby again') return made.Width() >= made.text.Width() + 16"));
+    EXPECT_EQ(Num("made:SetLabel('Join') return made.Width()"), 120.0);
+    // One in a fixed place keeps its width and writes smaller, then in its own size again.
+    for (const char* const fixed : {"tight = true", "icon = 'chevronDown'"}) {
+      Run((std::string("made = Make('Any', { width = 120, ") + fixed + " }) own = made.text.size").c_str());
+      EXPECT_TRUE(Bool("made:SetLabel('Any number of them') return made.text.size < own")) << fixed;
+      EXPECT_EQ(Num("return made.Width()"), 120.0) << fixed;
+      EXPECT_TRUE(Bool("return made.text.Width() <= 120")) << fixed;
+      EXPECT_TRUE(Bool("made:SetLabel('Any') return made.text.size == own")) << fixed;
+    }
+    // Classic's metal button: its words are as large as on a button without a picture, and stand clear of its ends.
+    Run(R"(
+      plates = 0
+      modules['/scfa/modules/lua/ui/launcher/classic.lua'] = { Plate = function() plates = plates + 1 end }
+      function GetCommandLineArg(name) return name == '/launcherlook' and { 'classic' } or nil end
+      modules['/scfa/modules/lua/ui/launcher/look.lua'] = Load(lookSource)
+      theme = Load(themeSource)
+      made = Make('Any', { width = 120, tight = true })
+    )");
+    EXPECT_TRUE(Bool("return plates > 0"));
+    EXPECT_EQ(Num("return made.text.size"), 13.0);
+    EXPECT_EQ(Num("made:SetLabel('Any number of them at all') made:SetLabel('Any') return made.text.size"), 13.0);
+    EXPECT_TRUE(
+      Bool("made = Make('Connect to the lobby', { width = 120 }) return made.Width() == made.text.Width() + 28")
+    );
+  }
+
+  TEST_F(
+    LuaLobbyGlass,
     TheAndroidLooksLaunchIsLightOnTheGlass
   )
   {

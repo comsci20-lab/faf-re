@@ -358,6 +358,8 @@ namespace gc_update
   [[clang::no_destroy]] Vector<Participant> sParticipants;
   [[clang::no_destroy]] std::array<KeptList, sweep_boundaries::kListCount> sKept;
   std::size_t sStringCount = 0; // interned after the last collection
+  bool sAskAll = false;         // `MarkLoaded` made the marks: the next collection asks every object whether it goes
+  std::size_t sWalked = 0;      // containers it gave a mark
   [[clang::no_destroy]] Vector<Bits> sStringsByHeader;
   [[clang::no_destroy]] Vector<Bits> sStringSuspects;
   [[clang::no_destroy]] std::array<Vector<Bits>, sweep_boundaries::kListCount> sSuspects;
@@ -3566,6 +3568,8 @@ namespace gc_update
   {
     global_State* const g = now.g;
     now.full = reason;
+    sAskAll = false; // as everything is asked after such a mark anyway
+    sWalked = 0u;
     ++sFullMarks;
     now.pool.ParallelFor(sChunksWritten, 1u, [](const std::size_t begin, const std::size_t end) {
       for (std::size_t chunk = begin; chunk < end; ++chunk) {
@@ -3664,7 +3668,7 @@ namespace gc_update
     global_State* const g = now.g;
     now.written = sWrittenCount.load(std::memory_order_relaxed);
     for (KeptList& kept : sKept) {
-      kept.asked = kept.slots.size() - kept.finalized;
+      kept.asked = sAskAll ? 0u : kept.slots.size() - kept.finalized;
     }
     sRootWalk.Plan(g, true);
 
@@ -5214,6 +5218,7 @@ namespace gc_update
     });
     sRemoved.clear();
     Gather(sRemoved, &Participant::removedKept);
+    sAskAll = false; // `TakeBack` has told the lists
 
     const Bits mainBits = lua::PointerBits(now.g->mainthread);
     Gather(sFunctions, &Participant::functions);
@@ -5303,6 +5308,45 @@ namespace gc_update
     }
   }
 
+  /**
+   * Whether the marks of `g` can be kept beside it; then there are tables for them.
+   */
+  [[nodiscard]] bool CanFollow(
+    const global_State* const g
+  )
+  {
+    return sKeepWeakTablesOf.load(std::memory_order_relaxed) != g &&
+      g->tmudata == nullptr && // else inside a finalizer, with others waiting: the shipped mark's
+      (g->userGCFunction == nullptr || g->userGCFunction == &LuaPlusGCFunction) &&
+      g->reallocFunc == &luaHelper_ReallocFunction && // else a host's own allocator: blocks outside the range
+      AllocateTables();
+  }
+
+  void LimitSegments() noexcept
+  {
+    sSegmentLimit =
+      std::min({kMaxSegments, std::size_t{moho::gLuaGcUpdateListSegments}, MaxSideBytes() / kSegmentBytes});
+  }
+
+  /**
+   * `now` is a mark of `state`'s heap with these threads.
+   */
+  void Bind(
+    Collection& now,
+    lua_State* const state,
+    const GcWorkerPoolInfo& pool
+  )
+  {
+    now.g = state->l_G;
+    now.state = state;
+    now.pool = pool;
+    if (sParticipants.size() < pool.workerCount + 1u) {
+      Vector<Participant> grown(pool.workerCount + 1u);
+      std::move(sParticipants.begin(), sParticipants.end(), grown.begin());
+      sParticipants = std::move(grown);
+    }
+  }
+
   constinit thread_local char tThisThread = 0;         // only its address is used
   std::atomic<const char*> sSweepAfterThread{nullptr}; // the thread that runs the heap of `lua::gSweepAfterOf`
 
@@ -5332,14 +5376,9 @@ namespace gc_update
     const bool wanted = moho::lua_GcUpdate && (pool.IsParallel() || moho::lua_GcUpdateAlone) && HasRoom(g);
     sBackground.TakeForCollection();
     now.Lap("wait");
-    const bool possible = wanted && sKeepWeakTablesOf.load(std::memory_order_relaxed) != g &&
-      g->tmudata == nullptr && // else inside a finalizer, with others waiting: the shipped mark's
-      (g->userGCFunction == nullptr || g->userGCFunction == &LuaPlusGCFunction) &&
-      g->reallocFunc == &luaHelper_ReallocFunction && // else a host's own allocator: blocks outside the range
-      AllocateTables();
+    const bool possible = wanted && CanFollow(g);
     sFollows.store(possible, std::memory_order_relaxed);
-    sSegmentLimit =
-      std::min({kMaxSegments, std::size_t{moho::gLuaGcUpdateListSegments}, MaxSideBytes() / kSegmentBytes});
+    LimitSegments();
     // Two of one heap in a row: a state's first is often its only one (the states of a game's start), and with another
     // heap's in between every one would mark everything.
     const global_State* const kept = sHeap.load(std::memory_order_relaxed);
@@ -5369,17 +5408,10 @@ namespace gc_update
       return false;
     }
 
-    now.g = g;
-    now.state = state;
-    now.pool = pool;
+    Bind(now, state, pool);
     sHelped = pool.IsParallel();
     ++sCollections;
     sAlone += sHelped ? 0 : 1;
-    if (sParticipants.size() < pool.workerCount + 1u) {
-      Vector<Participant> grown(pool.workerCount + 1u);
-      std::move(sParticipants.begin(), sParticipants.end(), grown.begin());
-      sParticipants = std::move(grown);
-    }
 
     // Until this collection is through, the kept data is unknown: whatever throws leaves it so.
     const std::uint64_t epoch = sweep_shadow::sRootListEpoch.load(std::memory_order_relaxed);
@@ -6297,7 +6329,15 @@ namespace gc_update
     const std::size_t asked = kept.holes + kept.byHeader.size() + sSuspects[kListObjects].size();
     sAfter.g = g;
     sAfter.head = classified;
-    sAfter.least = kept.asked > asked ? (kept.asked - asked) * kSmallest : 0u;
+    std::size_t stay = kept.asked > asked ? kept.asked - asked : 0u;
+    if (const std::size_t walked = now.full != nullptr ? now.walked : std::exchange(sWalked, 0u); kept.asked == 0u) {
+      // Everything is asked, but each container with a mark stays: those walked, but for what lost its mark since, and
+      // the userdata and coroutines among them, which are on the other lists or, as the main one, on none.
+      const std::size_t others =
+        now.undecided + sKept[kListUserdata].slots.size() + sKept[kListThreads].slots.size() + 1u;
+      stay = walked > others ? walked - others : 0u;
+    }
+    sAfter.least = stay * kSmallest;
     sAfter.limited = false;
     sAfter.steps = 0;
     // With the check every other one ends here, so that the checks behind the sweep see what it left.
@@ -6311,6 +6351,91 @@ namespace gc_update
     if (!sBackground.StartSweep() || here) {
       FinishSweep(true);
     }
+  }
+
+  /**
+   * `lua_GcMarkAtLoad`: gives `state`'s heap the marks and lists that a collection would leave, outside of any. Nothing
+   * in it is cleared, set aside, closed or freed: what has no mark is left to the next collection, which brings these
+   * marks up to date and then asks every object. False when it can't; the next two collections then are as without it.
+   */
+  bool MarkLoaded(
+    lua_State* const state
+  )
+  {
+    global_State* const g = state->l_G;
+    if (!moho::IsSimThread() || lua::gSweepAfterOf.load(std::memory_order_acquire) != nullptr) {
+      return false;
+    }
+    const GcWorkerPoolInfo pool = parallel_mark::GetActiveGcPool();
+    if (!moho::lua_GcUpdate || !(pool.IsParallel() || moho::lua_GcUpdateAlone) || !HasRoom(g)) {
+      return false;
+    }
+    const long long start = lua::GcTimer::Now();
+    sBackground.TakeForCollection();
+    Invalidate();
+    if (!CanFollow(g)) {
+      sBackground.Rest();
+      return false;
+    }
+    Collection& now = sNow;
+    now = Collection{};
+    sFollows.store(true, std::memory_order_relaxed);
+    LimitSegments();
+    sHeap.store(g, std::memory_order_relaxed);
+    sHeapBlocks = g->nblocks;
+    sLast = g; // it counts as the first of two collections in a row
+    sInARow = 1u;
+    if (!CoverRange()) {
+      NoteNoRoom(g);
+      sBackground.RestWithoutHeap();
+      return false;
+    }
+    Bind(now, state, pool);
+    sHelped = pool.IsParallel();
+    sSweeping = false;
+    sMainBits = lua::PointerBits(g->mainthread);
+    sEpoch = sweep_shadow::sRootListEpoch.load(std::memory_order_relaxed);
+    try {
+      const scfa::MayBeRefused without(scfa::RefusableRequest::ScriptCollector);
+      Reset(now, "a load");
+      MarkFromRoots(now);
+      Gather(sWeak, &Participant::weak); // none is cleared yet: the next collection goes through all of them
+      Gather(sRemoved, &Participant::removed);
+      Gather(sFunctions, &Participant::functions);
+      Gather(sModes, &Participant::modes);
+      Gather(sStaticChildren, &Participant::staticChildren);
+      for (Participant& p : sParticipants) {
+        p.recent.clear();
+        p.shrink.clear(); // every thread is read again by the next one
+        now.walked += std::exchange(p.walked, 0u);
+      }
+      sweep_shadow::Forget(g);
+      if (sweep_boundaries::HeapBoundaries* const boundaries = sweep_boundaries::ClaimBoundaries(g)) {
+        for (int list = 0; list < sweep_boundaries::kListCount; ++list) {
+          NoteSurvivors(*boundaries, list);
+        }
+      }
+    } catch (const std::exception& error) {
+      ++sFailures;
+      scfa::Warnf("lua_GcMarkAtLoad: %s, the next collections mark everything", error.what());
+      DropLog();
+      if (dynamic_cast<const std::bad_alloc*>(&error) != nullptr) {
+        NoteNoRoom(g);
+        sBackground.RestWithoutHeap();
+      } else {
+        sBackground.Rest();
+      }
+      return false;
+    }
+    link_log::tLog.g = g; // from here on, this thread logs what is linked into rootgc
+    link_log::tLog.objects.clear();
+    sNoRoomFrom = 0;
+    sAskAll = true;
+    sWalked = now.walked;
+    sValid.store(true, std::memory_order_release);
+    sBackground.Start(true);
+    scfa::Logf("lua_GcMarkAtLoad: %zu objects, %.1f ms", sWalked, lua::GcTimer::TicksToMs(lua::GcTimer::Now() - start));
+    return true;
   }
 
   /**
@@ -6518,6 +6643,13 @@ namespace gc_update
     bool
   ) noexcept
   {}
+  [[nodiscard]] inline bool MarkLoaded(
+    lua_State* const
+  ) noexcept
+  {
+    return false;
+  }
+
   inline void StepEnded(
     const global_State*
   ) noexcept
@@ -6558,6 +6690,14 @@ void lua::SimStepEnded(
   if (state != nullptr && state->m_state != nullptr) {
     gc_update::StepEnded(state->m_state->l_G);
   }
+}
+
+bool lua::MarkLoadedHeap(
+  const LuaPlus::LuaState* const state
+)
+{
+  return moho::lua_GcMarkAtLoad && state != nullptr && state->m_state != nullptr &&
+    gc_update::MarkLoaded(state->m_state);
 }
 
 [[gnu::noinline]] void lua::object_links::UnlinkSigned(

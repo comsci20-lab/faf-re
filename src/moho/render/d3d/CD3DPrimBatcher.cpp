@@ -35,6 +35,7 @@
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/sim/STIMap.h"
 #include "moho/ui/CUIManager.h"
+#include "moho/ui/UiPlacement.h"
 #include "moho/ui/UiRuntimeTypes.h"
 
 namespace moho
@@ -264,6 +265,26 @@ namespace moho
   }
 
   /**
+   * Whether `view` only enlarges by `pixels` and moves by whole pixels, as for the interface and a panel that was
+   * moved.
+   */
+  [[nodiscard]] static bool ShowsUnits(
+    const VMatrix4& view,
+    const float pixels
+  ) noexcept
+  {
+    constexpr float kRounding = 0.01f; // of a shift that Lua counted in units
+    VMatrix4 units = UI_IdentityMatrix();
+    units.r[0].x = pixels;
+    units.r[1].y = pixels;
+    units.r[3].x = view.r[3].x;
+    units.r[3].y = view.r[3].y;
+    return std::memcmp(&view, &units, sizeof(units)) == 0 &&
+      std::fabs(view.r[3].x - std::round(view.r[3].x)) < kRounding &&
+      std::fabs(view.r[3].y - std::round(view.r[3].y)) < kRounding;
+  }
+
+  /**
    * Flushes queued primitives when needed, then updates the current view matrix
    * and marks the composite matrix lane as dirty.
    */
@@ -280,6 +301,8 @@ namespace moho
 
     runtime->mViewMatrix = matrix;
     runtime->mResetComposite = 1;
+    // Added in our engine implementation (issue #1113): the interface drawn larger or smaller than its units.
+    mPixelsPerUnit = UI_PixelsPerUnit() != 1.0f && ShowsUnits(matrix, UI_PixelsPerUnit()) ? UI_PixelsPerUnit() : 0.0f;
   }
 
   /**
@@ -552,6 +575,20 @@ namespace moho
       if (!ClipAxisAlignedQuad(clippedTl, clippedTr, clippedBr, clippedBl, runtime->mClipRect, true)) {
         return;
       }
+      quadTl = &clippedTl;
+      quadTr = &clippedTr;
+      quadBr = &clippedBr;
+      quadBl = &clippedBl;
+    }
+
+    // Added in our engine implementation (issue #1113): whole units are not whole pixels at 125 or 150 %, and a side
+    // between two pixels is blurred.
+    if (mPixelsPerUnit != 0.0f && IsAxisAlignedQuad(*quadTl, *quadTr, *quadBr, *quadBl)) {
+      clippedTl = *quadTl;
+      clippedTr = *quadTr;
+      clippedBr = *quadBr;
+      clippedBl = *quadBl;
+      SnapQuadToPixels(clippedTl, clippedTr, clippedBr, clippedBl, mPixelsPerUnit);
       quadTl = &clippedTl;
       quadTr = &clippedTr;
       quadBr = &clippedBr;
@@ -1385,7 +1422,15 @@ namespace moho
     };
 
     SetProjectionMatrix(projection);
-    SetViewMatrix(UI_IdentityMatrix());
+    // Added in our engine implementation (issue #1113): the interface counts in units, each this many pixels, from the
+    // corner of the safe area.
+    const UiPlacement place = UI_InterfacePlacement();
+    VMatrix4 units = UI_IdentityMatrix();
+    units.r[0].x = place.mScale;
+    units.r[1].y = place.mScale;
+    units.r[3].x = place.mX;
+    units.r[3].y = place.mY;
+    SetViewMatrix(units);
     this->mAlphaMultiplier = manager.mUIControlsAlpha;
   }
 } // namespace moho

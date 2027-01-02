@@ -23,6 +23,8 @@ on:
       - "tools/testwatch/**" # what watches each test
       - "tools/release/Release.cmake" # the glibc versions of the client binary it reports on
       - "tools/release/check/**" # and scfa_launch_tests, which compiles it
+      - "tools/release/linux/package.sh" # scfa_setup_tests compares the program's menu entry with this one's
+      - "tools/release/release-signing.pub.pem" # and checks a signature with the real key
       - "tools/replays/**" # and this one
       - "tools/frames/**"
       - "tools/code-compare/**"
@@ -35,6 +37,7 @@ on:
       - "tools/meeting-test/**" # scfa_meeting_test, two games that meet through simulated routers
       - "docs/reference/SWITCHES.md" # the switch names every build generates a header from
       - "docs/playing/KEYBOARD.md" # scfa_lua_tests holds its table of keys to the game's
+      - "docs/playing/PERFORMANCE_PANEL.md" # scfa_performance_reading_tests looks up each word of the panel in it
       - "docs/images/logo.png" # the launcher's logo, in scfa-ui.nx2 (cmake/ScfaUiArchive.cmake)
       - "cmake/**"
       - "dependencies/**"

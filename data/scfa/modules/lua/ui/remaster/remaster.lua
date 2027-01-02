@@ -1,25 +1,37 @@
--- Remastered UI look (Options > Interface, option key scfa_ui_remaster: false, 'replay' or true; false by default, so
--- games and replays keep FAF's classic look until the player chooses it, issue #712, except in the Android app, where
--- it is on): the in-game interface drawn as vectors in one design. Every faction gets the same machined-metal parts; a
--- faction changes only the colour of the light. Panels keep their size and place, so the layouts don't change: the game
--- asks for its own textures, and a bitmap that gets one shows the design's drawing in its place (chrome.lua). With the
--- option off nothing here changes what the game draws.
+-- Remastered UI look (Options > Interface, option key scfa_ui_remaster: false, 'replay', true or 'auto', the default,
+-- which is on except in a game or replay that FAF's client started: those keep FAF's classic look until the player
+-- chooses it, issue #712, fafstart.lua): the in-game interface drawn as vectors in one design. Every faction gets the
+-- same machined-metal parts; a faction changes only the colour of the light. Panels keep their size and place, so the
+-- layouts don't change: the game asks for its own textures, and a bitmap that gets one shows the design's drawing in its
+-- place (chrome.lua). With the option off nothing here changes what the game draws.
 
 local Prefs = import('/lua/user/prefs.lua')
 
--- The option's value (false, 'replay' or true), read once and then kept by OnChosen; nil until first read.
+-- The option's value (false, 'replay', true or 'auto'), read once and then kept by OnChosen; nil until first read.
 local chosen = nil
 
 -- Whether `value` turns the visuals on in this session.
 local function On(value)
+    if value == 'auto' then
+        return not import('/scfa/modules/lua/ui/fafstart.lua').FromFafClient()
+    end
     -- SessionIsReplay raises an error outside a game (the menus)
     return value == true or (value == 'replay' and SessionIsActive() and SessionIsReplay() == true)
 end
 
---- The option's value before the player chooses: on in the Android app, whose interface is built around the look; off
---- elsewhere.
+--- The option's value before the player chooses.
 function Default()
-    return import('/scfa/modules/lua/ui/launcher/look.lua').Platform() == 'android'
+    return 'auto'
+end
+
+--- Whether the value being edited has the look on everywhere, and not in replays alone.
+function OnEverywhere(value)
+    return value ~= 'replay' and On(value)
+end
+
+--- Whether the value being edited has the look off everywhere: Off, or Auto in a game that FAF's client started.
+function OffEverywhere(value)
+    return value == false or (value == 'auto' and not On(value))
 end
 
 --- Whether the updated visuals are on.

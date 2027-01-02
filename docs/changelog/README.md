@@ -18,7 +18,8 @@ The data behind each page is in [data/](data/), one JSON file per version: progr
 
 | Version | Date | New | Changed | Faster | Fixed | Removed | Highlights |
 |---|---|---:|---:|---:|---:|---:|---|
-| [**Not released yet**](next.md) | 2027-01-01 | 3 |  | 6 | 18 |  |  |
+| [**Not released yet**](next.md) | 2027-01-02 | 14 |  |  | 21 |  |  |
+| [**2027.01.001**](2027.01.001.md) | 2027-01-02 | 9 |  | 14 | 26 |  | Joining and creating FAF games works again after the menus have been open for a while, mass extractors' icons line up with their storages again, big battles run faster, the interface stays sharp at any resolution, and weather and time of day can be changed during a game. |
 | [**2026.12.007**](2026.12.007.md) | 2026-12-31 | 56 | 1 | 29 | 86 |  | Bigger battles run faster, you can return to a match after a crash, every part of the interface can be moved, 3D resolution goes from 33 % to 200 %, Steam friends can be invited, and the launcher and lobby are available in nine more languages. |
 | [**2026.12.006**](2026.12.006.md) | 2026-12-29 | 33 | 1 | 15 | 84 |  | One performance panel, weather picked by the lobby's host, lightning, shorter stutters and faster big games, bug reports from the launcher, maps and mods from the host of a LAN game, and FAF's own client can start this engine. |
 | [**2026.12.005**](2026.12.005.md) | 2026-12-25 | 161 | 2 | 104 | 227 |  | A Mac app, modern lighting with snow and grass, simpler video settings, a new look for the interface and lobby, co-op over LAN, carried players, smoother games on servers, and faster big games. |

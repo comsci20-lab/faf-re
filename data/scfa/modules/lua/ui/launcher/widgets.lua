@@ -316,7 +316,7 @@ end
 
 --- A map's picture in `frame` (a panel): the map's own preview when it's on this computer, else FAF's preview of it
 --- (mappreviews.lua; a bar runs along the frame while it downloads), else a map icon.
-function MapPicture(frame)
+function MapPicture(frame, iconUnits)
     local MapPreview = import('/lua/ui/controls/mappreview.lua').MapPreview
     local MapPreviews = import('/scfa/modules/lua/ui/launcher/mappreviews.lua')
     local picture = MapPreview(frame)
@@ -334,7 +334,7 @@ function MapPicture(frame)
             frame:SetMap(frame.map)
         end
     end
-    local placeholder = Theme.Icon(frame, 'maps', 28, C.subtle, 1.5)
+    local placeholder = Theme.Icon(frame, 'maps', iconUnits or 28, C.subtle, 1.5)
     LayoutHelpers.AtCenterIn(placeholder, frame)
     placeholder.Depth:Set(function() return frame.Depth() + 1 end)
     local bar -- the loading bar (below)
@@ -1634,8 +1634,8 @@ end
 --- A dimmed cover over the whole screen that takes every click, with a bracketed panel in its middle, no larger than the
 --- screen leaves it. opts.see: no dimming, and the screen around the panel keeps its clicks; opts.place(panel, rise):
 --- where the panel rests (see Anim.DialogIn); opts.bare: the panel draws nothing of its own, for a caller that draws its
---- frame (the remastered game menu); opts.dim: the cover's colour. A dialog with more to end than its controls sets
---- cover.Close, which Esc calls.
+--- frame (the remastered game menu); opts.dim: the cover's colour; opts.fill: the panel's. A dialog with more to end
+--- than its controls sets cover.Close, which Esc calls.
 function Modal(root, width, height, opts)
     opts = opts or {}
     local dim = opts.dim or 'e0020508'
@@ -1662,7 +1662,7 @@ function Modal(root, width, height, opts)
             return true
         end
     end
-    local panel = opts.bare and Group(cover) or Theme.Panel(cover, C.panel, C.lineStrong, 'pop')
+    local panel = opts.bare and Group(cover) or Theme.Panel(cover, opts.fill or C.panel, C.lineStrong, 'pop')
     FitModal(panel, width, height)
     LayoutHelpers.AtCenterIn(panel, root)
     panel.Depth:Set(function() return cover.Depth() + 1 end)
@@ -2259,14 +2259,18 @@ end
 --- onPick(item, double). A title is in English (Mark) and shows in the player's language (lang.lua); sorting goes by
 --- the English. A column with kind = 'player' draws a PlayerTag (flag, [clan], name) from text(item), which
 --- then gives { login, country, clan, color } (or nil); the launcher's lists show players that way everywhere. A column
---- with kind = 'badge' draws a Theme.Tag from text(item), which gives { text, color } (or nil for none).
+--- with kind = 'badge' draws a Theme.Tag from text(item), which gives { text, color } (or nil for none). One with
+--- kind = 'game' draws at its right edge what game a player is in, from { icon, color, map } (or nil for none): an icon
+--- and, with room for it, a small picture of the map. cut = true: a player's name is cut at the column's edge.
 --- One text column can supply mapThumbnail(item), a map folder to preview beside the text of visible rows only.
 --- opts.onContext(item, row, event) opens a menu after a right-click selects the row without activating it.
 ---
 --- A click on a column's title sorts by it (SortState): by the column's text, or by key(item) of a column with
 --- sort = key. A column with sort = false doesn't. opts.sort = false: no sorting (a list with sections, or of one
 --- column); opts.sort = name: remembered under that name; opts.order(items, column, down): the caller's own order, by the
---- title sorted by (nil: none), in place of the texts'. list.items stays in the caller's order, list.shown is the
+--- title sorted by (nil: none), in place of the texts'. opts.section(item): { text, open } for an item that is the
+--- heading of those after it, its row all heading (nil: an item like any other). opts.onSort(title): a click on a title is the caller's, which
+--- brings its items in order already (a page of a longer list) and says by what with list.sort:Set. list.items stays in the caller's order, list.shown is the
 --- order on screen. opts.onHover(item, row): the row under the mouse (nil: none). opts.rowHeight: the units of a row
 --- that is only read (Theme.RowHeight otherwise). A column's least: the units it needs to be of use (when they don't
 --- all fit, columns go from the right).
@@ -2287,6 +2291,9 @@ function VirtualList(parent, columns, onPick, opts)
     list.sortable = sortable
     list.columns = columns
     list.sort = SortState(type(opts.sort) == 'string' and opts.sort or nil)
+    if opts.onSort then
+        list.sort.Click = function(self, title) opts.onSort(title) end
+    end
     list.top = 1
     list.rows = {}
     list.selectedKey = false
@@ -2468,6 +2475,40 @@ function VirtualList(parent, columns, onPick, opts)
                 cell = PlayerTag(row, 13)
                 cell.Left:Set(leftEdges[c])
                 cell.roomRight = rightEdges[c] -- the player's picture shows only while the name stays in its column
+                if column.cut then
+                    cell:ClipName()
+                end
+            elseif column.kind == 'game' then
+                cell = Group(row)
+                cell:DisableHitTest()
+                cell.Left:Set(leftEdges[c])
+                cell.Right:Set(rightEdges[c])
+                cell.Width:Set(function() return cell.Right() - cell.Left() end)
+                LayoutHelpers.SetHeight(cell, 24)
+                cell.map = Theme.Panel(cell, C.field, C.line)
+                LayoutHelpers.SetDimensions(cell.map, 24, 24)
+                cell.map.Right:Set(cell.Right)
+                LayoutHelpers.AtVerticalCenterIn(cell.map, cell)
+                MapPicture(cell.map, 14)
+                cell.icon = Theme.Icon(cell, 'play', 14, C.good)
+                cell.icon.Right:Set(function() return cell.map.Left() - Scale(6) end)
+                LayoutHelpers.AtVerticalCenterIn(cell.icon, cell)
+                local pictured = true
+                cell.SetGame = function(self, state)
+                    local room = self.Width() >= Scale(50)
+                    if room ~= pictured then
+                        pictured = room
+                        self.icon.Right:Set(function()
+                            return room and self.map.Left() - Scale(6) or self.Right()
+                        end)
+                    end
+                    Theme.SetVisible(self, state ~= nil)
+                    if state then
+                        self.icon:SetIcon(state[1], state[2])
+                        Theme.SetVisible(self.map, room)
+                        self.map:SetMap(room and state.map or nil)
+                    end
+                end
             elseif column.kind == 'badge' then
                 cell = Theme.Tag(row, '', C.muted)
                 cell.Left:Set(leftEdges[c])
@@ -2497,6 +2538,17 @@ function VirtualList(parent, columns, onPick, opts)
             LayoutHelpers.AtVerticalCenterIn(cell, row)
             cell.Depth:Set(CellDepth)
             row.cells[c] = cell
+        end
+        if opts.section then
+            row.arrow = Theme.Icon(row, 'chevronDown', 12, C.subtle, 2.4)
+            row.arrow.Left:Set(leftEdges[1])
+            row.heading = Theme.Cell(row, 11, C.muted, true)
+            row.heading.Left:Set(function() return row.arrow.Right() + Scale(6) end)
+            row.heading.Right:Set(function() return row.Right() - Scale(6) end)
+            for _, piece in { row.arrow, row.heading } do
+                LayoutHelpers.AtVerticalCenterIn(piece, row)
+                piece.Depth:Set(CellDepth)
+            end
         end
         row.HandleEvent = function(self, event)
             if event.Type == 'WheelRotation' then
@@ -2533,7 +2585,7 @@ function VirtualList(parent, columns, onPick, opts)
                 if not clicks then return true end
                 list.selectedKey = item.key
                 list:Paint()
-                onPick(item, not context and clicks == 2, self)
+                onPick(item, not context and clicks == 2, self, context and true or false)
                 if context then context(item, self, event) end
                 return true
             end
@@ -2568,7 +2620,7 @@ function VirtualList(parent, columns, onPick, opts)
     --- paints the same list twice a second; `again` also does it for the same ones.
     local arranged, arrangedCount, arrangedBy = nil, 0, nil
     function list:Arrange(again)
-        local by = sortable and self.sort.column and (self.sort.column .. (self.sort.down and ' down' or ' up')) or nil
+        local by = sortable and not opts.onSort and self.sort.column and (self.sort.column .. (self.sort.down and ' down' or ' up')) or nil
         local count = table.getn(self.items)
         if not again and arranged == self.items and arrangedCount == count and arrangedBy == by then
             return
@@ -2641,6 +2693,16 @@ function VirtualList(parent, columns, onPick, opts)
     end
 
     local function BindRow(row, item, selected)
+        local section = item and opts.section and opts.section(item)
+        if row.heading then
+            Theme.SetVisible(row.arrow, section and true or false)
+            Theme.SetVisible(row.heading, section and true or false)
+            if section then
+                row.arrow:SetIcon(section.open and 'chevronDown' or 'chevronRight', C.subtle)
+                Theme.SetText(row.heading, Theme.Upper(section.text))
+                item = nil -- its columns are empty
+            end
+        end
         if row.mapFrame then
             local visible = item ~= nil and row.mapFrame.Right() <= row.cells[mapColumn].Right()
             Theme.SetVisible(row.mapFrame, visible)
@@ -2664,6 +2726,8 @@ function VirtualList(parent, columns, onPick, opts)
                     end
                     -- Not in a column left out for want of room.
                     Theme.SetVisible(cell, badge ~= nil and room > 0)
+                elseif column.kind == 'game' then
+                    row.cells[c]:SetGame(column[3](item))
                 elseif column.kind == 'icon' then
                     local spec = column[3](item)
                     local cell = row.cells[c]
@@ -2686,7 +2750,7 @@ function VirtualList(parent, columns, onPick, opts)
             end
         else
             for c, column in columns do
-                if column.kind == 'player' or column.kind == 'badge' or column.kind == 'icon' then
+                if column.kind == 'player' or column.kind == 'badge' or column.kind == 'icon' or column.kind == 'game' then
                     Theme.SetVisible(row.cells[c], false)
                 else
                     if column.thumbnail then

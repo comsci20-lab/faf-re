@@ -24,7 +24,7 @@ The locale of the program is the C locale.
 | **Right** | the C locale, in which every program starts. |
 | **Use** | platform::SetUpSimulationThread for a new thread that loads or computes for the simulation. |
 | **Never** | setlocale; strcoll, which follows it. |
-| **Test** | [`LuaBaseLibOsio.TheLocaleStaysThatOfC`](../../../tests/lua/LuaBaseLibTests.cpp), [`NumberText.AThreadOfTheSimulationHasTheCLocale`](../../../tests/platform/NumberTextTests.cpp). GitHub runs each on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, macOS ARM64 |
+| **Test** | [`LuaBaseLibOsio.TheLocaleStaysThatOfC`](../../../tests/lua/LuaBaseLibTests.cpp), [`NumberText.AThreadOfTheSimulationHasTheCLocale`](../../../tests/platform/NumberTextTests.cpp). GitHub runs each on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, Windows ARM64, macOS ARM64 |
 
 ### Nan in a text
 
@@ -37,7 +37,7 @@ A NaN reads and prints as on Windows.
 | **Right** | Windows' text and value. |
 | **Use** | platform::WriteNumber and ReadNumber for a script's numbers, NumberText and ReadFloat for the engine's own |
 | **Never** | snprintf with %g for a number of a script; atof, strtod, strtof or sscanf. |
-| **Test** | [`LuaNanSign.TextAndBytesOfANumberAreThoseOfAPc`](../../../tests/lua/LuaNanSignTests.cpp), [`NumberText.ANaNIsReadAsOnWindows`](../../../tests/platform/NumberTextTests.cpp), [`NumberText.ANumberIsWrittenAsOnWindows`](../../../tests/platform/NumberTextTests.cpp), [`NumberText.EveryFormGivesTheTextOfWindows`](../../../tests/platform/NumberTextTests.cpp). GitHub runs each on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, macOS ARM64 |
+| **Test** | [`LuaNanSign.TextAndBytesOfANumberAreThoseOfAPc`](../../../tests/lua/LuaNanSignTests.cpp), [`NumberText.ANaNIsReadAsOnWindows`](../../../tests/platform/NumberTextTests.cpp), [`NumberText.ANumberIsWrittenAsOnWindows`](../../../tests/platform/NumberTextTests.cpp), [`NumberText.EveryFormGivesTheTextOfWindows`](../../../tests/platform/NumberTextTests.cpp). GitHub runs each on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, Windows ARM64, macOS ARM64 |
 
 ### Octal zero in a text
 
@@ -50,7 +50,7 @@ The octal form of 0 that a script asks for is the same on every system.
 | **Right** | Windows' 0. |
 | **Use** | platform::WriteUnsigned for a form that a script gives |
 | **Never** | snprintf with such a form. |
-| **Test** | [`NumberText.EveryFormGivesTheTextOfWindows`](../../../tests/platform/NumberTextTests.cpp). GitHub runs it on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, macOS ARM64 |
+| **Test** | [`NumberText.EveryFormGivesTheTextOfWindows`](../../../tests/platform/NumberTextTests.cpp). GitHub runs it on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, Windows ARM64, macOS ARM64 |
 
 ### Whole number in a text
 
@@ -63,7 +63,7 @@ A whole number in a text has 32 bits, and one outside them becomes the nearest.
 | **Right** | Windows' 32 bits: 5000000000 is 2147483647, and "-1" without a sign is 4294967295. |
 | **Use** | platform::ReadInt, platform::ReadUnsigned |
 | **Never** | atoi, atol, strtol, strtoul, std::stoi or std::stoul; strtoll, atoll and std::from\_chars have one size everywhere. |
-| **Test** | [`NumberText.AWholeNumberHas32Bits`](../../../tests/platform/NumberTextTests.cpp). GitHub runs it on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, macOS ARM64 |
+| **Test** | [`NumberText.AWholeNumberHas32Bits`](../../../tests/platform/NumberTextTests.cpp). GitHub runs it on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, Windows ARM64, macOS ARM64 |
 
 ### Zeros before a text
 
@@ -76,7 +76,7 @@ A text that a script fills up with zeros has them on every system.
 | **Right** | Windows' zeros. |
 | **Use** | platform::WriteText and WriteCharacter for a form that a script gives |
 | **Never** | snprintf with such a form. |
-| **Test** | [`NumberText.EveryFormGivesTheTextOfWindows`](../../../tests/platform/NumberTextTests.cpp), [`LuaNanSign.ATextIsFilledUpWithZeros`](../../../tests/lua/LuaNanSignTests.cpp). GitHub runs each on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, macOS ARM64 |
+| **Test** | [`NumberText.EveryFormGivesTheTextOfWindows`](../../../tests/platform/NumberTextTests.cpp), [`LuaNanSign.ATextIsFilledUpWithZeros`](../../../tests/lua/LuaNanSignTests.cpp). GitHub runs each on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, Windows ARM64, macOS ARM64 |
 
 ## Gaps
 

@@ -82,11 +82,13 @@ namespace moho
       Serial,  // the sim thread calls `Entity::Sync`
       Nothing, // `Entity::Sync` would publish nothing; its other effects are done
       Records, // `Entity::Sync` would publish the two records below; its other effects are done
+      EntityOnly, // the same with the entity record alone (sim_SyncWalkWide)
     };
     EKind mKind = EKind::Serial;
     std::uint8_t mRequestRefreshUI = 0;
     bool mUnitHot = false;   // sim_SyncUnitDelta: the unit's record is a short one
     bool mEntityHot = false; // sim_SyncEntityDelta: with mUnitHot, its entity record is a short one too
+    bool mEntityHasIds = false; // sim_SyncWalkWide: the record lists attached entities, so the next one is whole again
     EntId mEntityId = 0;
     const SSTIUnitVariableData* mUnitData = nullptr;
     const SSTIEntityVariableData* mEntityData = nullptr;

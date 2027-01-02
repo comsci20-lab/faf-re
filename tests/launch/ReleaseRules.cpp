@@ -109,8 +109,12 @@ namespace
      "scfa_release_has",
      {"lib/arm64-v8a/libscfa_client.so", "lib/arm64-v8a/libdxcompiler.so", "assets/engine/scfa-lua.nx2"},
      "Gradle packs what it finds, and does not say what it did not find"},
-    {kWindows, "scfa_release_pack", "scfa_release_has_licences", {"${folder}/licenses", "windows"}, kLicences},
-    {kLinux, "scfa_release_pack", "scfa_release_has_licences", {"${folder}/licenses", "linux"}, kLicences},
+    {kWindows,
+     "scfa_release_pack",
+     "scfa_release_has_licences",
+     {"${folder}/licenses", "windows-${machine}"},
+     kLicences},
+    {kLinux, "scfa_release_pack", "scfa_release_has_licences", {"${folder}/licenses", "${package}"}, kLicences},
     {kAndroid, "scfa_release_pack", "scfa_release_has_licences", {"${folder}/assets/licenses", "android"}, kLicences},
     {kMac,
      "scfa_release_pack",
@@ -364,12 +368,11 @@ namespace
       "sets SCFA_THINLTO"
     );
     expect(R"("name": "release-linux-x64")", R"("name": "release-bsd-x64")", "release-bsd has no file");
-    ExpectFound(
-      PresetsThatAreNoRelease,
-      Planted(Checkout(), kPresets, R"("name": "release-linux-x64")", R"("name": "linux-x64")"),
-      kLinux,
-      "no preset"
-    );
+    Texts none = Checkout();
+    for (const std::string package : {"linux-x64", "linux-arm64"}) {
+      none = Planted(none, kPresets, "\"name\": \"release-" + package + "\"", "\"name\": \"" + package + "\"");
+    }
+    ExpectFound(PresetsThatAreNoRelease, none, kLinux, "no preset");
   }
 
   /**
@@ -415,7 +418,12 @@ namespace
       if (!name.starts_with("release-") || name == "release-base") {
         continue;
       }
-      const std::string system = name.substr(8, name.find('-', 8) - 8);
+      // These two have a job apart, as a release goes out without them when that fails.
+      const std::string package = name.substr(8);
+      std::string system = package.substr(0, package.find('-'));
+      if (package == "linux-arm64" || package == "windows-arm64") {
+        system += "_arm64";
+      }
       if (
         !workflow.contains("fromJSON(needs.plan.outputs." + system + ")") ||
         !workflow.contains(" " + system + ": ${{ steps.packages.outputs." + system + " }}")
@@ -451,7 +459,7 @@ namespace
       "      - uses: $/.github/actions/python\n        with:\n",
       "bring the pinned tools"
     );
-    for (const std::string system : {"windows", "linux", "android", "macos"}) {
+    for (const std::string system : {"windows", "windows_arm64", "linux", "linux_arm64", "android", "macos"}) {
       expect(
         kNightly,
         "fromJSON(needs.plan.outputs." + system + ")",
@@ -469,7 +477,7 @@ namespace
     const Texts& texts
   )
   {
-    static const std::regex head(R"(  ([a-z-]+):)");
+    static const std::regex head(R"(  ([a-z0-9-]+):)");
     std::map<std::string, std::string> jobs;
     std::string* job = nullptr;
     const std::string& workflow = texts.at(kNightly);
@@ -505,6 +513,8 @@ namespace
   const std::vector<Step> kSteps{
     {"build", "--version $env:TAG --fa-lua build/fa-lua-refreshed", "", kDirty},
     {"build-linux", "--version \"$TAG\" --fa-lua build/fa-lua-refreshed", "", kDirty},
+    {"build-linux-arm64", "steps: *linux", "", kDirty},
+    {"build-windows-arm64", "steps: *windows", "", kDirty},
     {"build-android", "--version \"$TAG\" --fa-lua build/fa-lua-refreshed", "", kDirty},
     {"build-macos", "--version \"$TAG\" --fa-lua build/fa-lua-refreshed", "", kDirty},
     {"plan",
@@ -526,7 +536,14 @@ namespace
     {"release", "needs.build-linux.result == 'success'", "    needs:", kWithout},
     {"release", "needs.check-linux.result == 'success'", "    needs:", kWithout},
     {"release", "needs.build-android.result == 'success'", "    needs:", kWithout},
-    {"release", " build, build-linux, check-linux, build-android, build-macos]", "    steps:", kWithout},
+    {"release",
+     " build, build-linux, check-linux, build-android, build-macos, check-linux-arm64, build-windows-arm64]",
+     "    steps:",
+     kWithout},
+    {"release",
+     "if: needs.check-linux-arm64.result != 'success'",
+     "release-tools",
+     "a package that does not start would go out"},
     {"release", "for z in \"scfa-engine-$TAG-x64.zip\" \"scfa-engine-$TAG-x86.zip\"; do unzip", "", kNewest},
     {"build-android", "secrets.SCFA_ANDROID_KEYSTORE_BASE64", "", kPhone},
     {"build-android", "apksigner\" sign", "apksigner\" verify", kPhone},
@@ -562,11 +579,16 @@ namespace
   const std::vector<NotInJob> kNotInJobs{
     {"build", "data/fa-lua", kDirty},
     {"build-linux", "data/fa-lua", kDirty},
+    {"build-linux-arm64", "data/fa-lua", kDirty},
     {"build-android", "data/fa-lua", kDirty},
     {"build-macos", "data/fa-lua", kDirty},
     {"build-macos", "continue-on-error", "the run has to show that the Mac app failed"},
     {"retry", "build-macos", "a second attempt after a failed Mac app would publish the release again"},
     {"release", "needs.build-macos.result", "a failed Mac app would stop the release for everybody else"},
+    {"build-linux-arm64", "continue-on-error", "the run has to show that the package for Linux on ARM64 failed"},
+    {"build-windows-arm64", "continue-on-error", "the run has to show that the package for Windows on ARM64 failed"},
+    {"retry", "windows-arm64", "a second attempt after a failed package for ARM64 would publish the release again"},
+    {"retry", "linux-arm64", "a second attempt after a failed package for ARM64 would publish the release again"},
   };
 
   /**
@@ -605,7 +627,7 @@ namespace
     static const std::regex path(
       R"re(\n +(?:path: |apk=")?(\S*(?:scfa-engine-|scfa-re-setup|scfa-release-sign)\S*)(?=\n))re"
     );
-    for (const char* const name : {"build", "build-linux", "build-android", "build-macos"}) {
+    for (const char* const name : {"build", "build-linux", "build-linux-arm64", "build-android", "build-macos"}) {
       const std::string& job = jobs[name];
       for (std::sregex_iterator at(job.begin(), job.end(), path), end; at != end; ++at) {
         if (!(*at)[1].str().starts_with("tmp/release/")) {
@@ -729,7 +751,7 @@ namespace
       std::string workflow = Checkout().at(kNightly);
       const std::string head = "\n  " + job + ":\n";
       const std::size_t begin = workflow.find(head, workflow.find("\njobs:"));
-      static const std::regex next(R"(\n  [a-z-]+:\n)");
+      static const std::regex next(R"(\n  [a-z0-9-]+:\n)");
       std::smatch match;
       const std::string rest = begin == std::string::npos ? "" : workflow.substr(begin + head.size() - 1);
       std::string own = std::regex_search(rest, match, next) ? match.prefix().str() : rest;

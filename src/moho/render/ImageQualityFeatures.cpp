@@ -3,7 +3,7 @@
 // Added in our engine implementation: the Options > Video entries of the image-quality features (anti-aliasing,
 // sharpening, colour grading, the wide glow, texture filtering and the render scale) in the render feature registry
 // (RenderFeatures.h), and of the scene effects upstream added as Lua blocks of options.lua: temporal anti-aliasing,
-// sun shafts and height fog, bounce light and water reflections by ray.
+// sun shafts and height fog, and bounce light by ray.
 //
 // They are registered from one function so that their order is fixed: each entry is listed after the one it names in
 // `after`. Every one keeps the option key it had as a Lua block of options.lua, with the same state keys (numbers), so
@@ -46,10 +46,11 @@ namespace moho::render
       {
         Feature feature;
         feature.key = "fxaa_on";
-        feature.title = "Post-process anti-aliasing";
-        feature.tip = "Smooths jagged edges of the 3D world. FXAA is fast and soft; SMAA is a lightweight form of "
-                      "subpixel morphological anti-aliasing (three passes) that keeps thin lines such as wires and "
-                      "antennas sharper. The interface and the strategic icons are not touched.";
+        feature.title = "Fast anti-aliasing (FXAA, SMAA)";
+        feature.tip =
+          "Smooths jagged edges in each frame by itself. FXAA is fast and soft; SMAA keeps thin lines such as wires "
+          "and antennas sharper. While temporal anti-aliasing (TAA) is on, that smooths the edges instead. The "
+          "interface and the strategic icons are not touched.";
         feature.console = "ren_Fxaa";
         feature.after = "antialiasing";
         feature.numericKeys = true;
@@ -95,7 +96,8 @@ namespace moho::render
         feature.key = "bloom_wide_level";
         feature.title = "Wide glow";
         feature.tip =
-          "A soft, wide halo around lights, explosions and shields, added to the bloom. Needs Bloom Render.";
+          "A soft, wide halo around lights, explosions and shields, added to the bloom. With HDR lighting on, "
+          "everything brighter than white glows too. Needs Bloom Render.";
         feature.console = "ren_BloomWide";
         feature.after = "grade_on";
         feature.numericKeys = true;
@@ -214,7 +216,7 @@ namespace moho::render
       {
         Feature feature;
         feature.key = "taa";
-        feature.title = "Temporal anti-aliasing";
+        feature.title = "Temporal anti-aliasing (TAA)";
         feature.tip =
           "Smooths edges and stops thin lines and far detail from crawling, by blending each frame with the "
           "last ones. Replaces FXAA while on.";
@@ -249,23 +251,8 @@ namespace moho::render
                       "land fades towards the sky near the horizon, but not in the map overview. Never thick enough to "
                       "hide units.";
         feature.console = "ren_Atmosphere";
-        feature.after = "dynamic_lights_optin";
+        feature.after = "dynlights_quality";
         feature.numericKeys = true;
-        feature.states = {{"<LOC _On>", "1", "1"}, {"<LOC _Off>", "0", "0"}};
-        feature.defaultLevel = 1;
-        SupportOn(feature, false, true, true, "needs Direct3D 12 or Vulkan");
-        RegisterFeature(feature);
-      }
-      {
-        Feature feature;
-        feature.key = "ray_water_optin";
-        feature.title = "Ray-traced water reflections";
-        feature.tip = "Lakes and the sea reflect the hills, ground and units around them by ray, not "
-                      "only the sky.";
-        feature.console = "ren_RayWaterReflections";
-        feature.after = "ray_traced_ao_optin";
-        feature.numericKeys = true;
-        feature.needsRayTracing = true;
         feature.states = {{"<LOC _On>", "1", "1"}, {"<LOC _Off>", "0", "0"}};
         feature.defaultLevel = 1;
         SupportOn(feature, false, true, true, "needs Direct3D 12 or Vulkan");
@@ -278,7 +265,7 @@ namespace moho::render
         feature.tip = "Light bounces once off the ground, cliffs and buildings onto what "
                       "stands next to them, in their own colour.";
         feature.console = "ren_RayBounce";
-        feature.after = "ray_water_optin";
+        feature.after = "ambient_occlusion";
         feature.numericKeys = true;
         feature.needsRayTracing = true;
         feature.states = {{"<LOC _On>", "1", "1"}, {"<LOC _Off>", "0", "0"}};

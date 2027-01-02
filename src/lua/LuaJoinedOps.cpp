@@ -8,14 +8,17 @@
 #include "scfa/core/utils/Logging.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <bit>
+#include <bitset>
 #include <cstdint>
 
 namespace moho
 {
   extern bool lua_JoinedOps;    // LuaObjectBaseLib.inl
   extern bool lua_TailDispatch; // LuaObjectBaseLib.inl
+  extern bool lua_LoopAhead;    // LuaObjectBaseLib.inl
 } // namespace moho
 
 namespace lua::joined_ops
@@ -159,6 +162,51 @@ namespace lua::joined_ops
         return kNone;
       }
     }
+#if SCFA_ARCH_64BIT // lua_LoopAhead
+    /**
+     * Notes what the body of the loop whose OP_TFORLOOP is at `pc` reads first from the loop's value. A glance along
+     * the code, whatever its jumps do: the names only say which memory to ask for.
+     */
+    void NoteLoop(
+      Proto& proto,
+      const int pc
+    ) noexcept
+    {
+      constexpr int kMostLooked = 48;
+      if (pc + 1 >= proto.sizecode || C(proto.code[pc]) != 1 || (proto.code[pc + 1] & 0x3Fu) != kJumpOpcode) {
+        return; // not two loop variables
+      }
+      const int jump = static_cast<int>((proto.code[pc + 1] >> 6u) & 0x3FFFFu) - 0x1FFFF;
+      const int body = pc + 2 + jump;
+      if (body < 0 || body >= pc) {
+        return;
+      }
+      std::array<int, 2> names{}; // constant + 1
+      std::bitset<256> holds;     // registers with the value
+      holds.set(static_cast<std::size_t>(A(proto.code[pc])) + 3u);
+      for (int at = body; at < std::min(pc, body + kMostLooked) && names[1] == 0; ++at) {
+        const Instruction i = Plain(proto.code[at]);
+        const auto opcode = i & 0x3Fu;
+        const bool copies = opcode == 0u && B(i) < 256 && holds[static_cast<std::size_t>(B(i))];
+        // v.name or v:name()
+        if ((opcode == 6u || opcode == 11u) && B(i) < 256 && holds[static_cast<std::size_t>(B(i))]) {
+          const int constant = C(i) - kFirstConstant;
+          if (
+            constant >= 0 && constant < std::min(proto.sizek, 255) && proto.k[constant].tt == LUA_TSTRING &&
+            names[0] != constant + 1
+          ) {
+            (names[0] == 0 ? names[0] : names[1]) = constant + 1;
+          }
+        }
+        if (opcode <= 6u || (opcode >= 10u && opcode <= 23u)) { // writes its register A
+          holds.set(static_cast<std::size_t>(A(i)), copies);
+        }
+      }
+      proto.code[pc] = (proto.code[pc] & ~kLoopNameBits) | (static_cast<Instruction>(names[0]) << kLoopNameShift);
+      proto.code[pc + 1] =
+        (proto.code[pc + 1] & ~kJumpNameBits) | (static_cast<Instruction>(names[1]) << kJumpNameShift);
+    }
+#endif
   } // namespace
 
   void Join(
@@ -184,6 +232,11 @@ namespace lua::joined_ops
         i = (i & ~0x3Fu) | static_cast<Instruction>(joined);
         ++count;
       }
+#if SCFA_ARCH_64BIT // lua_LoopAhead
+      else if (opcode == static_cast<int>(kLoopOpcode) && on && moho::lua_LoopAhead) {
+        NoteLoop(*proto, pc);
+      }
+#endif
     }
     static std::atomic<std::uint64_t> sJoined{0};
     const std::uint64_t before = sJoined.fetch_add(count, std::memory_order_relaxed);

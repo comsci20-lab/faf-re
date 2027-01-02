@@ -10,6 +10,7 @@
 #include "moho/sim/PlannedFactoryProxy.h"
 #include "moho/sim/UserArmy.h"
 #include "platform/NanSign.h"
+#include <algorithm>
 #include <utility>
 #include <chrono>
 #include <unordered_map>
@@ -500,6 +501,7 @@ int moho::cfunc_CUIWorldViewProjectMultipleL(
     return 0;
   }
   const GeomCamera3& view = camera->CameraGetView();
+  const moho::UiPlacement placement = moho::UI_PlacementOf(worldView);
 
   const auto readVector = [L](const int index) {
     moho::math::Vector3f vector{0.0f, 0.0f, 0.0f};
@@ -519,7 +521,8 @@ int moho::cfunc_CUIWorldViewProjectMultipleL(
   const int resultIndex = lua_gettop(L);
   lua_pushnil(L);
   while (lua_next(L, 2) != 0) {
-    const moho::math::Vector2f screen = view.Project(readVector(lua_gettop(L)));
+    const moho::math::Vector2f pixel = view.Project(readVector(lua_gettop(L)));
+    const moho::math::Vector2f screen = placement.ToLayout(pixel.x, pixel.y);
     lua_pushvalue(L, -2);
     lua_newtable(L);
     lua_pushnumber(L, screen.x);
@@ -1827,8 +1830,8 @@ int moho::cfunc_CUIWorldViewZoomScaleL(
     if (lua_type(state->m_state, 2) != LUA_TNUMBER) {
       LuaPlus::LuaStackObject::TypeError(&xArg, "number");
     }
-    float zoomAnchor[2] = {static_cast<float>(lua_tonumber(state->m_state, 2)), y};
-    camera->CameraSetPivot(moho::math::Vector2f(zoomAnchor[0], zoomAnchor[1]));
+    // Changed in our engine implementation (UiPlacement.h): Lua has the point in units.
+    camera->CameraSetPivot(UI_PlacementOf(worldView).ToScreen(static_cast<float>(lua_tonumber(state->m_state, 2)), y));
 
     moho::CameraImpl* const wheelCamera = worldView->GetCamera();
     LuaPlus::LuaStackObject wheelDeltaArg(state, 5);
@@ -1886,7 +1889,8 @@ int moho::cfunc_UnProjectL(
   const LuaPlus::LuaObject screenPointObject(LuaPlus::LuaStackObject(state, 2));
   const moho::math::Vector2f screenPoint = SCR_FromLuaCopy<moho::math::Vector2f>(screenPointObject);
 
-  const moho::math::Vector3f worldPoint = camera->CameraScreenToSurface(screenPoint);
+  const moho::math::Vector2f pixel = moho::UI_PlacementOf(worldView).ToScreen(screenPoint.x, screenPoint.y);
+  const moho::math::Vector3f worldPoint = camera->CameraScreenToSurface(pixel);
   LuaPlus::LuaObject worldPointObject = SCR_ToLua<moho::math::Vector3f>(state, worldPoint);
   worldPointObject.PushStack(state);
   return 1;
@@ -1944,7 +1948,10 @@ int moho::cfunc_CUIWorldViewProjectL(
   const float height = worldView->Layout(moho::CMauiControl::kLayoutHeight);
   const float width = worldView->Layout(moho::CMauiControl::kLayoutWidth);
 
-  const moho::math::Vector2f projectedPoint = camera->CameraGetView().Project(worldPoint, 0.0f, width, height, 0.0f);
+  const UiReach reach = UI_ReachOfView(*worldView); // the camera's picture goes on past the layout
+  const moho::math::Vector2f projectedPoint = camera->CameraGetView().Project(
+    worldPoint, 0.0f - reach.left, width + reach.right, height + reach.bottom, 0.0f - reach.top
+  );
   LuaPlus::LuaObject projectedPointObject = SCR_ToLua<moho::math::Vector2f>(state, projectedPoint);
   projectedPointObject.PushStack(state);
   return 1;
@@ -2623,10 +2630,19 @@ void moho::CUIWorldView::DoRender(
 )
 {
   if (drawMask == 1) {
-    const float left = Layout(kLayoutLeft);
-    const float top = Layout(kLayoutTop);
-    const float width = Layout(kLayoutWidth);
-    const float height = Layout(kLayoutHeight);
+    // Changed in our engine implementation (UiPlacement.h): the camera counts in the pixels the view covers.
+    const UiPlacement placement = UI_PlacementOf(this);
+    const moho::math::Vector2f corner = placement.ToScreen(Layout(kLayoutLeft), Layout(kLayoutTop));
+    float left = corner.x;
+    float top = corner.y;
+    float width = Layout(kLayoutWidth) * placement.mScale;
+    float height = Layout(kLayoutHeight) * placement.mScale;
+    if (const UiReach reach = UI_ReachOfView(*this); reach != UiReach{}) { // to the window's edge, a whole pixel
+      left = std::round(left - (reach.left * placement.mScale));
+      top = std::round(top - (reach.top * placement.mScale));
+      width = std::round(width + ((reach.left + reach.right) * placement.mScale));
+      height = std::round(height + ((reach.top + reach.bottom) * placement.mScale));
+    }
 
     if (mCachedViewLeft != left || mCachedViewTop != top || mCachedViewWidth != width || mCachedViewHeight != height) {
       mCachedViewLeft = left;
@@ -2658,7 +2674,15 @@ void moho::CUIWorldView::DoRender(
   // Any other pass draws the selection dragger this view posted, if it is still
   // alive: `ISelectionDragger::Render`.
   if (ISelectionDragger* const selectionDragger = mSelectionDragger.GetObjectPtr(); selectionDragger != nullptr) {
+    // Changed in our engine implementation: a drag's points are the picture's pixels, and the interface around it is in
+    // units.
+    const VMatrix4 units = primBatcher->mViewMatrix;
+    VMatrix4 pixels = VMatrix4::Identity();
+    pixels.r[0].x = UI_PicturePixelAsDrawn();
+    pixels.r[1].y = UI_PicturePixelAsDrawn();
+    primBatcher->SetViewMatrix(pixels);
     selectionDragger->Render(primBatcher);
+    primBatcher->SetViewMatrix(units);
   }
 }
 
@@ -2788,8 +2812,14 @@ void moho::CUIWorldView::UpdateSelection(
       }
       return nearest;
     };
-    bestCandidate = nearestWithin(ui_SelectTolerance, false);
-    if (!mIsMiniMap && sCursorPull.reach > ui_SelectTolerance) {
+    // Changed in our engine implementation: the distance is in the interface's units, as its pointer and its icons grow
+    // with the interface and the same distance in pixels is then a smaller part of them. A finger's is in pixels
+    // already.
+    const float tolerance = platform::window::touch::TakesFingers()
+      ? ui_SelectTolerance
+      : ui_SelectTolerance * std::max(1.0f, UI_PixelsPerUnit());
+    bestCandidate = nearestWithin(tolerance, false);
+    if (!mIsMiniMap && sCursorPull.reach > tolerance) {
       if (bestCandidate == nullptr) {
         bestCandidate = nearestWithin(sCursorPull.reach, true);
       } else if (
@@ -3156,9 +3186,13 @@ bool moho::UI_AttackOn(
  * see the declaration.
  */
 bool moho::CUIWorldView::HandleEvent(
-  const SMauiEventData& eventData
+  const SMauiEventData& inLayout
 )
 {
+  // Changed in our engine implementation (UiPlacement.h): Lua gets the point in units, all else here the pixel that
+  // the camera knows, and so do the drags that start below.
+  const SMauiEventData eventData = UI_EventOnScreen(this, inLayout);
+
   // --- cursor enter / exit ------------------------------------------------
   if (eventData.mEventType == MET_MouseEnter) {
     mCursorInside = 1u;
@@ -3190,12 +3224,13 @@ bool moho::CUIWorldView::HandleEvent(
 
   // The base control gets first refusal, and a locked view swallows everything
   // that survives it.
-  if (CMauiControl::HandleEvent(eventData)) {
+  if (CMauiControl::HandleEvent(inLayout)) {
     return true;
   }
   if (mInputLocks > 0) {
     return true;
   }
+  const UiEventPlacement inPixels(nullptr);
 
   mConvertToPatrolCursor = false;
 
@@ -3704,7 +3739,11 @@ int moho::cfunc_CUIWorldViewGetScreenPosL(
     return 1;
   }
 
-  const moho::math::Vector2f screenPoint2{screenPoint.x, screenPoint.y};
+  // Changed in our engine implementation (UiPlacement.h): from the view's corner, in units.
+  const UiReach reach = UI_ReachOfView(*worldView);
+  const moho::math::Vector2f screenPoint2 =
+    moho::math::Vector2f{screenPoint.x, screenPoint.y} / UI_PlacementOf(worldView).mScale -
+    moho::math::Vector2f{reach.left, reach.top};
   LuaPlus::LuaObject screenPointObject = SCR_ToLua<moho::math::Vector2f>(state, screenPoint2);
   screenPointObject.PushStack(state);
   return 1;

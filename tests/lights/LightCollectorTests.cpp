@@ -7,6 +7,7 @@
 // Build: cmake --build --preset clang-x64-release --target scfa_light_tests
 // Run:   build\clang-x64-release\tests\scfa_light_tests.exe   (exit code = failures)
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -17,6 +18,7 @@
 #include "../StockEffects.h"
 #include "moho/render/lights/LightCollector.h"
 #include "moho/render/lights/LightModel.h"
+#include "moho/render/lights/SharedBeams.h"
 
 namespace
 {
@@ -646,6 +648,58 @@ namespace
     c.Update(5.0f, 16, out);
     CHECK(out.empty());
   }
+
+  /**
+   * Beams that end at one place share their light; one that ends out of the others' reach keeps all of it.
+   */
+  void TestSharedBeams()
+  {
+    using moho::lights::BeamEnd;
+    std::vector<float> shares;
+    moho::lights::SharesOfBeams({}, shares);
+    CHECK(shares.empty());
+    std::vector<BeamEnd> ends(20, BeamEnd{{10.0f, 1.0f, 10.0f}, 5.0f, 1.0f});
+    ends.push_back({{40.0f, 1.0f, 10.0f}, 5.0f, 1.0f});
+    moho::lights::SharesOfBeams(ends, shares);
+    CHECK(shares.size() == ends.size());
+    float sum = 0.0f;
+    for (std::size_t i = 0; i < 20; ++i) {
+      sum += shares[i];
+    }
+    CHECK(std::abs(sum - std::sqrt(20.0f)) < 0.01f);
+    CHECK(shares[20] == 1.0f);
+    // as one beam wanders off, its share grows without a jump and reaches the whole at the edge of the light
+    float last = 0.0f;
+    for (int step = 0; step <= 50; ++step) {
+      const float away = 0.12f * static_cast<float>(step);
+      moho::lights::SharesOfBeams({{{0.0f, 0.0f, 0.0f}, 5.0f, 1.0f}, {{0.0f, 0.0f, away}, 5.0f, 1.0f}}, shares);
+      CHECK(shares[0] == shares[1]);
+      CHECK(step == 0 ? std::abs(shares[0] - std::sqrt(0.5f)) < 0.001f : shares[0] >= last && shares[0] - last < 0.02f);
+      last = shares[0];
+    }
+    CHECK(last == 1.0f);
+    // the order of the list does not matter, and ends apart along any axis are apart
+    moho::lights::SharesOfBeams(
+      {{{9.0f, 0.0f, 0.0f}, 5.0f, 1.0f},
+       {{0.0f, 9.0f, 0.0f}, 5.0f, 1.0f},
+       {{0.0f, 0.0f, 9.0f}, 5.0f, 1.0f},
+       {{9.0f, 1.0f, 0.0f}, 5.0f, 1.0f}},
+      shares
+    );
+    CHECK(shares[1] == 1.0f && shares[2] == 1.0f && shares[0] == shares[3] && shares[0] < 0.8f);
+    // twenty build beams on the place a laser hits take little from it; the laser dims them as one of them would
+    ends.assign(20, BeamEnd{{0.0f, 0.0f, 0.0f}, 5.0f, 1.0f});
+    ends.push_back({{0.0f, 0.0f, 0.0f}, 5.0f, 20.0f});
+    moho::lights::SharesOfBeams(ends, shares);
+    CHECK(std::abs(shares[20] - std::sqrt(0.5f)) < 0.01f);
+    CHECK(std::abs(shares[0] - 1.0f / std::sqrt(21.0f)) < 0.01f);
+    // hundreds in one place: each counts a bounded number of the others
+    ends.assign(1000, BeamEnd{{0.0f, 0.0f, 0.0f}, 5.0f, 1.0f});
+    moho::lights::SharesOfBeams(ends, shares);
+    CHECK(std::all_of(shares.begin(), shares.end() - 64, [](const float share) {
+      return share <= 0.13f && share >= 0.08f;
+    }));
+  }
 } // namespace
 
 int RunGridTests(int& checks);            // LightGridTests.cpp
@@ -692,6 +746,7 @@ int main(
   TestTrackedLights();
   TestTrackedMotionAtFrameRate();
   TestGain();
+  TestSharedBeams();
   TestManyLightsInPool();
   TestClear();
   gFailures += RunGridTests(gChecks);

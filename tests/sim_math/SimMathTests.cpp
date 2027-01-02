@@ -705,6 +705,8 @@ namespace
     return "windows-x64";
 #elif SCFA_PLATFORM_WINDOWS && SCFA_ARCH_X86
     return "windows-x86";
+#elif SCFA_PLATFORM_WINDOWS && SCFA_ARCH_ARM64
+    return "windows-arm64";
 #elif SCFA_PLATFORM_ANDROID && SCFA_ARCH_ARM64 // Android, which is Linux to the other macros
     return "android-arm64";
 #elif SCFA_PLATFORM_ANDROID && SCFA_ARCH_X64   // Android's own name, as above

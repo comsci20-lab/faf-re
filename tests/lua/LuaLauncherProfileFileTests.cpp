@@ -250,20 +250,27 @@ namespace
   {
     Run(R"(
       file = {name = 'Ann', device = phone, profile = {Name = 'Ann', NetName = 'theirs', skin = 'uef',
-        scfa_device_class = 'high',
-        options = {resolution = 'theirs', ui_scale = 1.75, zoom = 9, names = 'off', mod_option = true}}}
+        scfa_device_class = 'high', scfa_option_starts = {given = {fidelity = 'theirs'}},
+        options = {resolution = 'theirs', primary_adapter = 'windowed', ui_scale = 1.75, zoom = 9, names = 'off',
+          mod_option = true}}}
       current = {Name = 'Bo', NetName = 'mine', scfa_device_class = 'low',
-        options = {resolution = 'mine', ui_scale = 1, zoom = 1, touch_scheme = 'griff'}}
+        scfa_option_starts = {given = {fidelity = 'mine'}},
+        options = {resolution = 'mine', primary_adapter = 'borderless', ui_scale = 1, zoom = 1,
+          touch_scheme = 'griff'}}
       same = Imported(file, 'Ann 2', current, items, phone)
       other = Imported(file, 'Ann 2', current, items, {platform = 'windows', screen = '2316x1080'})
     )");
     EXPECT_EQ(Str("return same.Name .. same.NetName .. same.skin"), "Ann 2mineuef");
     EXPECT_EQ(Str("return same.options.resolution .. same.options.ui_scale"), "theirs1.75");
     EXPECT_EQ(Str("return other.options.resolution .. other.options.ui_scale"), "mine1");
+    EXPECT_EQ(Str("return same.options.primary_adapter .. other.options.primary_adapter"), "windowedborderless");
     EXPECT_EQ(Num("return other.options.zoom"), 9);
     EXPECT_TRUE(Bool("return other.options.names == 'off' and other.options.mod_option"));
     // The class goes with the options that were filled for it; what the file's device doesn't know stays.
     EXPECT_EQ(Str("return same.scfa_device_class .. other.scfa_device_class"), "highlow");
+    EXPECT_EQ(
+      Str("return same.scfa_option_starts.given.fidelity .. other.scfa_option_starts.given.fidelity"), "theirsmine"
+    );
     EXPECT_EQ(Str("return other.options.touch_scheme"), "griff");
   }
 

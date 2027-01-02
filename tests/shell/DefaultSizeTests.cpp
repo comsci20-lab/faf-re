@@ -9,6 +9,7 @@
 #include <gtest/gtest.h>
 
 #include "moho/app/DefaultSize.h"
+#include "moho/app/ScreenMode.h"
 #include "moho/app/FrameFollow.h"
 #include "moho/app/ModeRequest.h"
 #include "platform/PictureSizes.h"
@@ -339,203 +340,111 @@ namespace
     EXPECT_EQ(rates(platform::window::PictureSizes(modes, {1920, 1080, 75}, true)), (std::vector<int>{144, 75, 0, 60}))
       << "the profile's own key stays";
     // 1024x768 at 60 Hz has the key that FAF writes into every new profile.
-    EXPECT_EQ(rates(platform::window::WithSizeRowRate(sizes, 1024, 768, 0, {})), (std::vector<int>{144, 144, 0, 0}));
+    EXPECT_EQ(rates(platform::window::WithSizeRowRate(sizes, 1024, 768, 0)), (std::vector<int>{144, 144, 0, 0}));
     const std::vector<DisplayMode> faster =
       platform::window::PictureSizes({{1024, 768, 75}, {1024, 768, 60}}, {}, true);
-    EXPECT_EQ(rates(platform::window::WithSizeRowRate(faster, 1024, 768, 0, {})), std::vector<int>{75});
+    EXPECT_EQ(rates(platform::window::WithSizeRowRate(faster, 1024, 768, 0)), std::vector<int>{75});
+  }
+
+  constexpr bool Reads(
+    const std::string_view text,
+    const bool windowed,
+    const bool staysInSight,
+    const std::string_view resolution
+  )
+  {
+    const moho::ScreenMode mode = moho::ReadScreenMode(text);
+    return mode.windowed == windowed && mode.staysInSight == staysInSight && mode.resolution == resolution;
+  }
+
+  TEST(
+    ScreenMode,
+    OneTextSaysTheModeAndTheResolution
+  )
+  {
+    EXPECT_TRUE(Reads("windowed", true, false, ""));
+    EXPECT_TRUE(Reads("WINDOWED", true, false, ""));
+    EXPECT_TRUE(Reads("fullscreen", false, false, ""));
+    EXPECT_TRUE(Reads("1920,1080,144", false, false, "1920,1080,144"));
+    EXPECT_TRUE(Reads("1024,768,60", false, false, "1024,768,60")) << "asked for by name, it is that size";
+    EXPECT_TRUE(Reads("borderless", false, true, ""));
+    EXPECT_TRUE(Reads("Borderless", false, true, ""));
+    EXPECT_TRUE(Reads("borderless,1920,1080,0", false, true, "1920,1080,0"));
+    for (const std::string_view nothing :
+         {"", "overridden", " windowed", "abc", "fullscreen,1920,1080,60", ",", "-1,2,3"}) {
+      EXPECT_TRUE(Reads(nothing, false, false, "")) << nothing;
+    }
+    EXPECT_TRUE(Reads("borderless,", false, true, ""));
+    EXPECT_TRUE(Reads("borderless,abc", false, true, ""));
   }
 
   /**
-   * Each size is listed once (`PictureSizes`), so the held old default key and the display's own 1024x768
-   * shared one row under `1024,768,60` — where that key means borderless, the size itself was unchoosable.
-   * `WithSizeRowRate` gives the size its own row under `1024,768,0` and the held key a row beside it, only
-   * where the profile holds it.
+   * The same profiles as in LuaScreenModeTests.cpp: the options' Lua and the start read them alike.
    */
   TEST(
-    PictureSizes,
-    TheOldDefaultsSizeKeepsItsOwnRowBesideTheHeldKey
+    ScreenMode,
+    AProfileReadsAsItsTwoOptionsUnlessAnotherBuildChangedIt
   )
   {
-    using platform::window::DisplayMode;
-    const std::vector<DisplayMode> modes = {{3840, 2160, 60}, {1024, 768, 60}};
-
-    const std::vector<DisplayMode> held = platform::window::WithSizeRowRate(
-      platform::window::PictureSizes(modes, {1024, 768, 60}), 1024, 768, 0, {1024, 768, 60}
-    );
-    ASSERT_EQ(held.size(), 3U);
-    EXPECT_EQ(held[1].width, 1024);
-    EXPECT_EQ(held[1].refreshHz, 0); // the size's own key: `1024,768,0`
-    EXPECT_EQ(held[2].width, 1024);
-    EXPECT_EQ(held[2].refreshHz, 60); // the held old key beside it
-
-    const std::vector<DisplayMode> unheld =
-      platform::window::WithSizeRowRate(platform::window::PictureSizes(modes, {3840, 2160, 60}), 1024, 768, 0, {});
-    ASSERT_EQ(unheld.size(), 2U);
-    EXPECT_EQ(unheld[1].width, 1024);
-    EXPECT_EQ(unheld[1].refreshHz, 0); // no old-key row where the profile does not hold it
-
-    // A profile holding the size under another rate (`1024,768,75`) is no fault: production passes that held
-    // size as the chosen one and no old key beside it (the old key's row is only for the exact `1024,768,60`
-    // text, `StartupClientHelpers.cpp`), so its row stands under its own rate.
-    const std::vector<DisplayMode> otherRate =
-      platform::window::WithSizeRowRate(platform::window::PictureSizes(modes, {1024, 768, 75}), 1024, 768, 0, {});
-    ASSERT_EQ(otherRate.size(), 2U);
-    EXPECT_EQ(otherRate[1].refreshHz, 75);
-
-    // A size the display does not offer is not listed for its own sake, and a held key puts both rows in.
-    const std::vector<DisplayMode> absent =
-      platform::window::WithSizeRowRate(platform::window::PictureSizes({{3840, 2160, 60}}, {}), 1024, 768, 0, {});
-    ASSERT_EQ(absent.size(), 1U);
-    const std::vector<DisplayMode> inserted = platform::window::WithSizeRowRate(
-      platform::window::PictureSizes({{3840, 2160, 60}}, {}), 1024, 768, 0, {1024, 768, 60}
-    );
-    ASSERT_EQ(inserted.size(), 3U);
-    EXPECT_EQ(inserted[1].refreshHz, 0);
-    EXPECT_EQ(inserted[2].refreshHz, 60);
-  }
-
-  /**
-   * The one reading of a `primary_adapter` text where the display keeps its mode
-   * (`EffectivePrimaryAdapter`, DefaultSize.h): startup and `SC_PrimaryAdapter` both act on its answer.
-   * The key `1024,768,60` is borderless at the display's own size with one head there, and that size everywhere
-   * else: two heads keep their sizes, and where full screen switches the display the key is a real mode.
-   */
-  TEST(
-    LegacyPictureDefault,
-    TheKeyIsBorderlessWithOneHeadWhereTheDisplayKeepsItsMode
-  )
-  {
-    EXPECT_EQ(moho::EffectivePrimaryAdapter("1024,768,60", true, true), "borderless");
-    EXPECT_EQ(moho::EffectivePrimaryAdapter("1024,768,60", false, true), "1024,768,60");
-    EXPECT_EQ(moho::EffectivePrimaryAdapter("1024,768,60", true, false), "1024,768,60");
-    EXPECT_EQ(moho::EffectivePrimaryAdapter("1024,768,60", false, false), "1024,768,60");
-    // No other key: `1024,768,0` still asks for that picture size there, and every other size costs the same.
-    EXPECT_EQ(moho::EffectivePrimaryAdapter("1024,768,0", true, true), "1024,768,0");
-    EXPECT_EQ(moho::EffectivePrimaryAdapter("1024,768,75", true, true), "1024,768,75");
-    EXPECT_EQ(moho::EffectivePrimaryAdapter("1920,1080,60", true, true), "1920,1080,60");
-    EXPECT_EQ(moho::EffectivePrimaryAdapter("1280,800,60", true, true), "1280,800,60");
-    EXPECT_EQ(moho::EffectivePrimaryAdapter("windowed", true, true), "windowed");
-    EXPECT_EQ(moho::EffectivePrimaryAdapter("borderless", true, true), "borderless");
-    EXPECT_EQ(moho::EffectivePrimaryAdapter("overridden", true, true), "overridden");
-    EXPECT_EQ(moho::EffectivePrimaryAdapter("", true, true), "");
-    // Damaged text reads as itself, whole: a suffix past a NUL is part of the text, not dropped.
-    EXPECT_EQ(moho::EffectivePrimaryAdapter("1024,768,60junk", true, true), "1024,768,60junk");
-    EXPECT_EQ(moho::EffectivePrimaryAdapter(std::string_view{"1024,768,60\0junk", 16}, true, true).size(), 16U);
-    EXPECT_EQ(moho::EffectivePrimaryAdapter(" 1024,768,60", true, true), " 1024,768,60");
-    EXPECT_EQ(moho::EffectivePrimaryAdapter("1024,768,60 ", true, true), "1024,768,60 ");
-    EXPECT_EQ(moho::EffectivePrimaryAdapter("1024,768,060", true, true), "1024,768,060");
-    EXPECT_EQ(moho::EffectivePrimaryAdapter("1024,768", true, true), "1024,768");
-    EXPECT_EQ(moho::EffectivePrimaryAdapter("abc", true, true), "abc");
-  }
-
-  /**
-   * The label `SetupPrimaryAdapterSettings` (StartupClientHelpers.cpp) shows for a listed key, through the
-   * function it calls for it: the old default says what it does, with one head where the display keeps its mode.
-   */
-  TEST(
-    LegacyPictureDefault,
-    TheListedKeySaysItIsTheOldBorderlessDefault
-  )
-  {
-    EXPECT_EQ(moho::LegacyPictureDefaultLabel("1024,768,60", true, true), "Borderless window (old default)");
-    EXPECT_EQ(moho::LegacyPictureDefaultLabel("1024,768,60", false, true), "");
-    EXPECT_EQ(moho::LegacyPictureDefaultLabel("1024,768,60", true, false), "");
-    EXPECT_EQ(moho::LegacyPictureDefaultLabel("1024,768,60", false, false), "");
-    EXPECT_EQ(moho::LegacyPictureDefaultLabel("1024,768,0", true, true), "");
-    EXPECT_EQ(moho::LegacyPictureDefaultLabel("1024,768,75", true, true), "");
-    EXPECT_EQ(moho::LegacyPictureDefaultLabel("1920,1080,60", true, true), "");
-    EXPECT_EQ(moho::LegacyPictureDefaultLabel("borderless", true, true), "");
-    EXPECT_EQ(moho::LegacyPictureDefaultLabel("windowed", true, true), "");
-    EXPECT_EQ(moho::LegacyPictureDefaultLabel("", true, true), "");
-    EXPECT_EQ(moho::LegacyPictureDefaultLabel("1024,768,60junk", true, true), "");
-  }
-
-  /**
-   * The one "one head" count: how many heads a start makes from the kept texts (`HeadsMadeAtStartup`), which
-   * startup acts on in `EffectivePrimaryAdapter` and the live count repeats afterwards (`OneHeadMade` in
-   * `SC_PrimaryAdapter` and the options list). A second adapter kept makes a second head only for a
-   * full-screen size and with a second display there; `windowed` and `borderless` make one head either way.
-   */
-  TEST(
-    LegacyPictureDefault,
-    OneHeadIsTheHeadsThisStartMakes
-  )
-  {
-    using moho::ClassifyPrimaryAdapter;
-    using moho::HeadsMadeAtStartup;
-    using moho::OneHeadAtStartup;
-    using moho::PrimaryAdapterKind;
-    EXPECT_EQ(ClassifyPrimaryAdapter("windowed"), PrimaryAdapterKind::Windowed);
-    EXPECT_EQ(ClassifyPrimaryAdapter("WINDOWED"), PrimaryAdapterKind::Windowed);
-    EXPECT_EQ(ClassifyPrimaryAdapter("borderless"), PrimaryAdapterKind::Borderless);
-    EXPECT_EQ(ClassifyPrimaryAdapter("Borderless"), PrimaryAdapterKind::Borderless);
-    EXPECT_EQ(ClassifyPrimaryAdapter("1024,768,60"), PrimaryAdapterKind::Other);
-    EXPECT_EQ(ClassifyPrimaryAdapter("overridden"), PrimaryAdapterKind::Other);
-    EXPECT_EQ(ClassifyPrimaryAdapter(""), PrimaryAdapterKind::Other);
-    EXPECT_EQ(ClassifyPrimaryAdapter(" windowed"), PrimaryAdapterKind::Other);
-    EXPECT_EQ(ClassifyPrimaryAdapter("windowed "), PrimaryAdapterKind::Other);
-
     struct Case
     {
-      PrimaryAdapterKind kind;
-      bool secondAdapterKept;
-      bool secondDisplayThere;
-      int heads;
+      std::string_view primaryAdapter;
+      std::string_view displayMode;
+      std::string_view resolution;
+      std::string_view text;
+      std::string_view fullscreenResolution;
     };
-    const Case cases[] = {
-      // kind, second adapter kept, second display there, heads made
-      {PrimaryAdapterKind::Other, false, false, 1},
-      {PrimaryAdapterKind::Other, false, true, 1},
-      {PrimaryAdapterKind::Other, true, false, 1},
-      {PrimaryAdapterKind::Other, true, true, 2},
-      {PrimaryAdapterKind::Windowed, false, false, 1},
-      {PrimaryAdapterKind::Windowed, false, true, 1},
-      {PrimaryAdapterKind::Windowed, true, false, 1},
-      {PrimaryAdapterKind::Windowed, true, true, 1},
-      {PrimaryAdapterKind::Borderless, false, false, 1},
-      {PrimaryAdapterKind::Borderless, false, true, 1},
-      {PrimaryAdapterKind::Borderless, true, false, 1},
-      {PrimaryAdapterKind::Borderless, true, true, 1},
+    constexpr Case cases[] = {
+      // no profile yet, and one that a start with /windowed made
+      {"", "", "", "", ""},
+      {"overridden", "overridden", "overridden", "overridden", ""},
+      // an older profile
+      {"windowed", "", "", "windowed", ""},
+      {"borderless", "", "", "borderless", ""},
+      {"1920,1080,144", "", "", "1920,1080,144", "1920,1080,144"},
+      {"1024,768,60", "", "", "fullscreen", ""},
+      {"1024,768,0", "", "", "1024,768,0", "1024,768,0"},
+      // the options
+      {"windowed", "windowed", "display", "windowed", ""},
+      {"windowed", "windowed", "1920,1080,144", "windowed", "1920,1080,144"},
+      {"borderless", "borderless", "display", "borderless", ""},
+      {"borderless", "fullscreen", "display", "fullscreen", ""},
+      {"1920,1080,144", "fullscreen", "1920,1080,144", "1920,1080,144", "1920,1080,144"},
+      {"1920,1080,144", "borderless", "1920,1080,144", "borderless,1920,1080,144", "1920,1080,144"},
+      {"1024,768,60", "fullscreen", "1024,768,60", "1024,768,60", "1024,768,60"},
+      {"", "borderless", "1920,1080,144", "borderless,1920,1080,144", "1920,1080,144"},
+      // changed by FAF's game or an older build since
+      {"windowed", "fullscreen", "1920,1080,144", "windowed", ""},
+      {"1280,720,60", "windowed", "1920,1080,144", "1280,720,60", "1280,720,60"},
+      {"1280,720,60", "borderless", "display", "1280,720,60", "1280,720,60"},
+      {"borderless", "windowed", "display", "borderless", ""},
+      // damaged
+      {"1920,1080,144", "full", "1920,1080,144", "1920,1080,144", "1920,1080,144"},
+      {"borderless", "fullscreen", "large", "borderless", ""},
     };
-    for (const Case& testCase : cases) {
-      EXPECT_EQ(
-        HeadsMadeAtStartup(testCase.kind, testCase.secondAdapterKept, testCase.secondDisplayThere), testCase.heads
-      );
-      EXPECT_EQ(
-        OneHeadAtStartup(testCase.kind, testCase.secondAdapterKept, testCase.secondDisplayThere), testCase.heads == 1
-      );
-      EXPECT_EQ(moho::OneHeadMade(testCase.heads), testCase.heads == 1);
+    for (const Case& profile : cases) {
+      const moho::SavedScreenMode saved{profile.primaryAdapter, profile.displayMode, profile.resolution};
+      EXPECT_EQ(saved.Text(), profile.text) << profile.primaryAdapter << " / " << profile.displayMode;
+      EXPECT_EQ(saved.FullscreenResolution(), profile.fullscreenResolution)
+        << profile.primaryAdapter << " / " << profile.displayMode;
     }
-    // The old default key through the startup reading, per row: a size with two heads, borderless with one.
-    EXPECT_EQ(
-      moho::EffectivePrimaryAdapter("1024,768,60", OneHeadAtStartup(PrimaryAdapterKind::Other, true, false), true),
-      "borderless"
-    );
-    EXPECT_EQ(
-      moho::EffectivePrimaryAdapter("1024,768,60", OneHeadAtStartup(PrimaryAdapterKind::Other, true, true), true),
-      "1024,768,60"
-    );
-    EXPECT_EQ(
-      moho::EffectivePrimaryAdapter("1024,768,60", OneHeadAtStartup(PrimaryAdapterKind::Other, false, false), true),
-      "borderless"
-    );
-    EXPECT_EQ(
-      moho::EffectivePrimaryAdapter("1024,768,60", OneHeadAtStartup(PrimaryAdapterKind::Other, false, true), true),
-      "borderless"
-    );
-    // A windowed start with a second adapter kept runs on one head, so the list and Apply read the key as
-    // borderless there too — the same live count the table's Windowed rows make.
-    EXPECT_EQ(
-      moho::EffectivePrimaryAdapter(
-        moho::kLegacyPictureDefaultKey, OneHeadAtStartup(PrimaryAdapterKind::Windowed, true, true), true
-      ),
-      "borderless"
-    );
-    EXPECT_EQ(
-      moho::LegacyPictureDefaultLabel(
-        moho::kLegacyPictureDefaultKey, OneHeadAtStartup(PrimaryAdapterKind::Windowed, true, false), true
-      ),
-      "Borderless window (old default)"
-    );
+  }
+
+  TEST(
+    ScreenMode,
+    ASecondHeadGoesWithFullScreenOnly
+  )
+  {
+    for (const std::string_view mode : {"fullscreen", "1920,1080,60"}) {
+      const moho::ScreenMode asked = moho::ReadScreenMode(mode);
+      EXPECT_EQ(moho::HeadsMadeAtStartup(asked, true, true), 2) << mode;
+      EXPECT_EQ(moho::HeadsMadeAtStartup(asked, false, true), 1) << mode;
+      EXPECT_EQ(moho::HeadsMadeAtStartup(asked, true, false), 1) << mode;
+    }
+    for (const std::string_view mode : {"windowed", "borderless", "borderless,1920,1080,60"}) {
+      EXPECT_EQ(moho::HeadsMadeAtStartup(moho::ReadScreenMode(mode), true, true), 1) << mode;
+    }
+    EXPECT_TRUE(moho::OneHeadMade(1));
+    EXPECT_FALSE(moho::OneHeadMade(2));
   }
 } // namespace

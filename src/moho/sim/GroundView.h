@@ -334,20 +334,22 @@ namespace moho
 
     /**
      * Whether a unit can't place its footprint at `worldPosition`: off the map, terrain, or structures. `caps` that
-     * come out as `OC_ANY` are outside what the view answers; no blueprint's footprint has all eight bits.
+     * come out as `OC_ANY` are outside what the view answers; no blueprint's footprint has all eight bits. On the
+     * surface of the water a footprint that could dive isn't kept up by the depth for it (`afloat`).
      */
     [[nodiscard]] inline bool WontFitAt(
       const SGroundView& view,
       const SFootprint& footprint,
       const moho::math::Vector3f& worldPosition,
-      const bool wholeMap
+      const bool wholeMap,
+      const bool afloat
     )
     {
       if (!IsWithin(*view.heightField, view.playableRect, worldPosition, 0.0f, wholeMap)) {
         return true;
       }
       const SOCellPos cellPos = footprint.ToCellPos(worldPosition);
-      const EOccupancyCaps caps = MobileCheck(
+      EOccupancyCaps caps = MobileCheck(
         footprint,
         *view.heightField,
         view.terrainTypes,
@@ -359,6 +361,9 @@ namespace moho
         return true;
       }
       );
+      if (afloat) {
+        caps = static_cast<EOccupancyCaps>(std::to_underlying(caps) & ~std::to_underlying(EOccupancyCaps::OC_SUB));
+      }
       const bool oneCell = std::max(footprint.mSizeX, footprint.mSizeZ) == 1u;
       return std::to_underlying(
                CapsNotOccupied(*view.terrainOccupation, *view.waterOccupation, cellPos, footprint, caps, oneCell)

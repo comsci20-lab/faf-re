@@ -25,7 +25,7 @@ A socket sends, receives and tells that it can.
 | **Right** | the numbers and the order of events of Winsock. |
 | **Use** | platform::net. |
 | **Never** | a socket of the system in the code of the engine. |
-| **Test** | [`PlatformNet.UdpReadEventSignalsWhenADatagramArrives`](../../../tests/net/PlatformNetTests.cpp), [`PlatformNet.UdpWriteEventSignalsOnceUntilASendWouldBlock`](../../../tests/net/PlatformNetTests.cpp). GitHub runs each on Linux x64, Windows x64 |
+| **Test** | [`PlatformNet.UdpReadEventSignalsWhenADatagramArrives`](../../../tests/net/PlatformNetTests.cpp), [`PlatformNet.UdpWriteEventSignalsOnceUntilASendWouldBlock`](../../../tests/net/PlatformNetTests.cpp). GitHub runs each on Linux x64, Windows x64, Windows ARM64 |
 
 ### Web request
 
@@ -39,7 +39,7 @@ A request to a web server.
 | **Right** | the same request, over TLS where the program has it. The headless program and the server have none on Linux. |
 | **Use** | platform::http. |
 | **Never** | a wait for an answer on the thread of the frame or of the simulation. |
-| **Test** | [`ResumableDownload.AConnectionThatBreaksOffGoesOnFromWhereItStopped`](../../../tests/online/ResumableDownloadTests.cpp). GitHub runs it on Linux x64, Windows x64, macOS ARM64 |
+| **Test** | [`ResumableDownload.AConnectionThatBreaksOffGoesOnFromWhereItStopped`](../../../tests/online/ResumableDownloadTests.cpp). GitHub runs it on Linux x64, Windows x64, Windows ARM64, macOS ARM64 |
 
 ## Gaps
 

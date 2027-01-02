@@ -8,8 +8,8 @@
 namespace moho
 {
   /**
-   * `SC_PrimaryAdapter` console command. With exactly one argument that is not the literal `overridden` sentinel,
-   * re-applies the primary render adapter's window style, size, and cursor-clip state:.
+   * @brief `SC_PrimaryAdapter <mode>` console command: a window or full screen, and its resolution, in one argument
+   * (ReadScreenMode); `overridden` changes nothing.
    */
   void SC_PrimaryAdapter(const fa::vector<fa::string>& args);
 

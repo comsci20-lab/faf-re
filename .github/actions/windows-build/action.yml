@@ -40,7 +40,8 @@ runs:
     - shell: pwsh
       env:
         LLVM_VERSION: ${{ steps.tools.outputs.windows-llvm }}
-        LLVM_SHA256: ${{ steps.tools.outputs.windows-llvm-sha256 }}
+        LLVM_PROCESSOR: ${{ runner.arch == 'ARM64' && 'aarch64' || 'x86_64' }}
+        LLVM_SHA256: ${{ runner.arch == 'ARM64' && steps.tools.outputs.windows-llvm-arm64-sha256 || steps.tools.outputs.windows-llvm-sha256 }}
         OWN_FOLDER: ${{ inputs.own-folder }}
       run: |- # zizmor: ignore[github-env] # the version in it was found plain, so it writes no other variable
         $file = & "$env:GITHUB_ACTION_PATH/get-llvm.ps1"
@@ -54,12 +55,16 @@ runs:
         } else {
           $archive = (Resolve-Path $file).Path
           New-Item -ItemType Directory -Force C:\llvm-unpack | Out-Null
-          # It is packed with a window that CMake's own zstd does not take.
-          zstd -d --long=31 $archive -o C:\llvm.tar
+          $tar = $archive
+          if ($archive.EndsWith(".zst")) {
+            # It is packed with a window that CMake's own zstd does not take.
+            $tar = "C:\llvm.tar"
+            zstd -d --long=31 $archive -o $tar
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          cmake -E chdir C:\llvm-unpack cmake -E tar xf $tar
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake -E chdir C:\llvm-unpack cmake -E tar xf C:\llvm.tar
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Remove-Item C:\llvm.tar
+          if ($tar -ne $archive) { Remove-Item $tar }
           Move-Item (Get-ChildItem C:\llvm-unpack | Select-Object -First 1).FullName $folder
         }
         & "$folder\bin\clang-cl.exe" --version

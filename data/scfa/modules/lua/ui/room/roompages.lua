@@ -12,6 +12,7 @@ local Group = import('/lua/maui/group.lua').Group
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
+local OptionValue = import('/scfa/modules/lua/ui/lobby/optionvalue.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
@@ -60,12 +61,12 @@ local function ValueText(text, key)
 end
 
 --- A page over the lobby: a panel nearly the screen's size with a title, a close button and a body (returned). A low
---- window has all of it, with a narrower head.
-local function Page(root, title, subtitle)
+--- window has all of it, with a narrower head. `opts` as for Widgets.Modal.
+local function Page(root, title, subtitle, opts)
     local low = Theme.Low()
     local frameW, frameH = Widgets.FrameUnits()
     local margin = low and 16 or 60
-    local cover = Widgets.Modal(root, math.min(1100, frameW - margin), frameH - margin)
+    local cover = Widgets.Modal(root, math.min(1100, frameW - margin), frameH - margin, opts)
     local panel = cover.panel
     local head = Theme.Title(panel, title, low and 16 or 20, C.text)
     LayoutHelpers.AtLeftTopIn(head, panel, 28, low and 14 or 24)
@@ -176,15 +177,9 @@ local function OptionItems(view)
     local function Add(section, definitions)
         for _, option in definitions or {} do
             if not (option.mponly and api.IsSinglePlayer()) and option.values and table.getn(option.values) > 1 then
-                local current = info.GameOptions[option.key]
-                local text, isDefault = '', false
-                for index, value in option.values do
-                    local key = ValueKey(value)
-                    if key == current or tostring(key) == tostring(current) then
-                        text = ValueText(value.text or option.value_text, key)
-                        isDefault = index == option.default
-                    end
-                end
+                local index, isDefault = OptionValue.Current(option, info.GameOptions)
+                local value = index and option.values[index]
+                local text = index and ValueText(value.text or option.value_text, ValueKey(value)) or ''
                 table.insert(items, { section = section, key = option.key, label = Strip(option.label),
                     help = Strip(option.help), value = text, isDefault = isDefault, option = option })
             end
@@ -203,7 +198,7 @@ function OpenOptions(view)
     local api = view.api
     local host = api.IsHost()
     local page = Page(view.root, T('Game options'), host and T('Pick a value to change it for everyone') or
-        T('The host sets these'))
+        T('The host sets these'), { dim = '00000000', fill = Theme.Solid() })
     page.onlyChanged = false
     local body = page.body
     local low = Theme.Low()
@@ -301,8 +296,8 @@ function OpenOptions(view)
     --- Every option the host changed back to its default (one SetOption each, as FAF's lobby sends them).
     function page:Defaults()
         for _, item in OptionItems(view) do
-            if not item.isDefault and item.option.default and item.option.values[item.option.default] then
-                api.SetOption(item.key, ValueKey(item.option.values[item.option.default]))
+            if not item.isDefault then
+                api.SetOption(item.key, ValueKey(item.option.values[OptionValue.DefaultIndex(item.option)]))
             end
         end
         self:Refresh()

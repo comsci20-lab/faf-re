@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "moho/console/CConCommand.h"
+#include "moho/render/UnitWet.h"
 
 namespace moho
 {
@@ -286,6 +287,7 @@ namespace moho
   MeshInstance::~MeshInstance()
   {
     FarTrees::Get().Remove(*this);
+    UnitWet::Get().Remove(*this);
     // The rest is member destruction, `db` (its inlined `if (mDb)` unregister),
     // then the TDatListItem base's unlink.
   }

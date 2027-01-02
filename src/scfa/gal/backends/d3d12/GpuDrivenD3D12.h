@@ -12,10 +12,14 @@
 // textures), a table of two UAVs (u0..u1) and the sampler as a static sampler
 // at s0 - shared by draw and compute programs. Compute programs that write
 // targets (GpuProgramDesc::writesTargets) have another one per GpuSampler, whose
-// UAV table has four: u0..u1 and the targets at u2..u3.
+// UAV table has four: u0..u1 and the targets at u2..u3. Programs with many textures
+// (GpuProgramDesc::manyTextures) have one for all of them: root CBVs at b0..b1, a
+// table of twelve SRVs, one of nine UAVs, and both samplers of GpuTextureDispatch.
 
+#include <atomic>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -26,6 +30,7 @@
 
 #include "D3D12Core.h"
 #include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/effects/SettledConstants.h"
 
 namespace scfa::gal
 {
@@ -75,6 +80,11 @@ namespace scfa::gal
     GpuProgramD3D12() = default;
     ~GpuProgramD3D12() override;
 
+    /**
+     * Added in our engine implementation (ren_SettledShaders): keeps the source, and which constants the code reads.
+     */
+    void PrepareSettling(const GpuProgramDesc& desc, const std::vector<std::uint8_t>& code);
+
     GpuProgramDesc mDesc{}; // the render state (source pointers are not kept)
     std::string mName;
     std::vector<std::uint8_t> mVertexCode;
@@ -82,10 +92,31 @@ namespace scfa::gal
     std::vector<std::uint8_t> mComputeCode;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> mCompute;
     /**
+     * Added in our engine implementation (ren_SettledShaders): what makes a program's versions with settled constants,
+     * and those versions. A worker fills one in, then says so.
+     */
+    struct SettledVersion
+    {
+      std::atomic<bool> done{false};
+      bool counted = false;                                 // mSettled knows
+      std::vector<std::uint8_t> pixel;                      // a draw program's
+      Microsoft::WRL::ComPtr<ID3D12PipelineState> pipeline; // a compute program's
+    };
+    struct SettledDraw
+    {
+      std::atomic<bool> done{false};
+      Microsoft::WRL::ComPtr<ID3D12PipelineState> pipeline;
+    };
+    using DrawKey = std::tuple<DXGI_FORMAT, DXGI_FORMAT, std::uint64_t>;
+    std::shared_ptr<const std::string> mSource;
+    std::string mConstantBuffer;
+    effects::SettledChoice mSettled;
+    std::vector<std::shared_ptr<SettledVersion>> mSettledVersions;
+    std::map<std::pair<std::size_t, DrawKey>, std::shared_ptr<SettledDraw>> mSettledDraws;
+    /**
      * Draw pipelines by render-target format, depth format and - for inheritDepthStencil programs - the engine's
      * depth-stencil state at the draw (DepthStencilDesc::PackedKey, else 0).
      */
-    std::map<std::tuple<DXGI_FORMAT, DXGI_FORMAT, std::uint64_t>, Microsoft::WRL::ComPtr<ID3D12PipelineState>>
-      mPipelines;
+    std::map<DrawKey, Microsoft::WRL::ComPtr<ID3D12PipelineState>> mPipelines;
   };
 } // namespace scfa::gal

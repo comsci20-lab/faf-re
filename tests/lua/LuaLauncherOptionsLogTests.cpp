@@ -104,6 +104,46 @@ namespace
   }
 
   /**
+   * Off is always the left one of two cells, whatever the language calls it: a row stores 1 and 0, so On and Off are
+   * known by the English text that ScfaTranslateRows keeps.
+   */
+  TEST_F(
+    LuaLauncherOptionsLog,
+    OffStandsLeftOfOnInEveryLanguage
+  )
+  {
+    LoadLauncherLang();
+    Run(R"LUA(
+      function noop() end
+      function LOC(text) return text end
+      function import(path)
+          if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
+          return setmetatable({}, { __index = function() return noop end })
+      end
+    )LUA");
+    Run(ReadLuaFile(std::string(SCFA_LAUNCHER_LUA_DIR) + "/optionspage.lua"));
+    Run(R"LUA(
+      function First(one, other) return OrderedStates({ custom = { states = { one, other } } })[1].key end
+    )LUA");
+    EXPECT_EQ(Num("return First({ text = 'On', key = 1 }, { text = 'Off', key = 0 })"), 0.0);
+    EXPECT_EQ(Num("return First({ text = '<LOC _On>', key = 1 }, { text = '<LOC _Off>', key = 0 })"), 0.0);
+    EXPECT_EQ(
+      Num(
+        "return First({ text = 'Вкл.', scfaOwnText = 'On', key = 1 }, { text = 'Откл.', scfaOwnText = 'Off', key = 0 })"
+      ),
+      0.0
+    );
+    EXPECT_EQ(
+      Num("return First({ text = 'Скрыты', scfaOwnText = 'Hidden', key = 1 }, { text = 'Показаны', key = 0 })"), 1.0
+    );
+    // what the choice comes to now follows its name
+    EXPECT_EQ(
+      Str("return StateName({ text = 'Вкл.', scfaOwnText = 'On', scfaNote = function() return '150%' end })"),
+      "Вкл. (150%)"
+    );
+  }
+
+  /**
    * The changelog and other players name an option in English, so a player with another language searches for that too.
    */
   TEST_F(
@@ -156,6 +196,8 @@ namespace
       ) << query;
     }
     EXPECT_FALSE(Bool("return TitleHolds({ key = 'ui_scale', title = 'Interface size' }, 'render')"));
+    EXPECT_TRUE(Bool("return TitleHolds({ key = 'display_mode', title = 'Display mode' }, 'primary adapter')"));
+    EXPECT_TRUE(Bool("return TitleHolds({ key = 'picture_resolution', title = 'Resolution' }, 'primary adapter')"));
     EXPECT_FALSE(Bool("return TitleHolds(engines, 'scale')"));
 
     // The game's window lists what the search holds of every tab, and looks into the help too.

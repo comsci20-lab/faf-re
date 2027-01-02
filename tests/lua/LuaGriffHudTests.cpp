@@ -525,10 +525,12 @@ namespace
     Run("Window = {__init = function() end}");
     Run(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
     Run(R"(
-      function import() return {Add = function(_, covers, window) beside = window end} end
+      function import()
+        return {Add = function(_, covers, window) beside = window end, PixelsPerUnit = function() return 1 end}
+      end
       function Beside(name)
         beside = nil
-        Window.__init({}, 'parent', 'title', false, true, true, false, false, name)
+        Window.__init({}, { Width = {}, Height = {} }, 'title', false, true, true, false, false, name)
         return tostring(beside)
       end)");
     EXPECT_EQ(Str("return Beside('mini_ui_minimap')"), "true");
@@ -589,13 +591,13 @@ namespace
     Run(R"(
       Griff_Wanted = function() return false end
       Touch_Screen = function() return true end
-      function import() return {Add = function(_, covers, window, noMenu)
+      function import() return {PixelsPerUnit = function() return 1 end, Add = function(_, covers, window, noMenu)
         lastBeside = tostring(window)
         lastNoMenu = tostring(noMenu)
       end} end
       function Check(name)
         lastBeside, lastNoMenu = nil, nil
-        Window.__init({}, 'parent', 'title', false, true, true, false, false, name)
+        Window.__init({}, { Width = {}, Height = {} }, 'title', false, true, true, false, false, name)
         return tostring(lastBeside) .. ':' .. tostring(lastNoMenu)
       end)");
     EXPECT_EQ(Str("return Check('mini_ui_minimap')"), "true:true");
@@ -604,7 +606,7 @@ namespace
     // What it is moved and sized by takes a finger along at once; its content scrolls.
     Run(R"(
       window = {TitleGroup = {}, tl = {}, br = {}, ClientGroup = {}}
-      Window.__init(window, 'parent', 'title', false, true, true, false, false, 'some_window')
+      Window.__init(window, { Width = {}, Height = {} }, 'title', false, true, true, false, false, 'some_window')
     )");
     EXPECT_TRUE(Bool("return window.TitleGroup.TouchHandle and window.tl.TouchHandle and window.br.TouchHandle"));
     EXPECT_TRUE(Bool("return window.ClientGroup.TouchHandle == nil and window.TouchHandle == nil"));
@@ -868,7 +870,7 @@ namespace
     EXPECT_EQ(Str("return states[1].key"), "griff");
     EXPECT_EQ(Str("return states[2].key"), "griff_radial");
     EXPECT_EQ(Str("return states[3].key"), "griff_enhanced");
-    EXPECT_EQ(Str("return states[2].text"), "Griff - Befehlsrad");
+    EXPECT_EQ(Str("return states[2].text"), "Griff - Command wheel"); // named with the rows (optionhelp.lua)
     Run("entry.set(entry.key,states[2].key,true)");
     EXPECT_TRUE(Bool("return Active() and scheme=='griff'"));
     Run("entry.set(entry.key,states[1].key,false)");

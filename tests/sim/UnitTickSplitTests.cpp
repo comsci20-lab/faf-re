@@ -33,6 +33,7 @@
 #include "moho/task/CTaskThread.h"
 #include "moho/unit/CUnitCommandQueue.h"
 #include "moho/unit/CUnitMotion.h"
+#include "moho/unit/UnitTickAhead.h"
 #include "moho/unit/UnitTickCapture.h"
 #include "moho/unit/UnitTickCompute.h"
 #include "moho/unit/core/Unit.h"
@@ -474,9 +475,314 @@ TEST_F(
         EXPECT_NE(world.first->unit->mPendingTransform.orient_.x, 0.0f) << "it does not sway";
         ++world.sim->mCurTick;
       }
-      EXPECT_EQ(Compare(*world.first), std::string("not split: ") + moho::UNIT_TickSerialName(EUnitTickSerial::Wobble))
-        << "every fifth tick draws random numbers";
+      moho::sim_UnitTicksAheadWobble = false; // every fifth tick draws random numbers
+      EXPECT_EQ(Compare(*world.first), std::string("not split: ") + moho::UNIT_TickSerialName(EUnitTickSerial::Wobble));
+      moho::sim_UnitTicksAheadWobble = true;
     }
+  }
+}
+
+TEST_F(
+  UnitTickSplit,
+  AHoveringUnitThatDrawsItsWobbleIsComputedExactly
+)
+{
+  const struct
+  {
+    const char* mName;
+    bool mDraws;
+    std::function<void(GroundUnit&)> mSetUp;
+  } cases[] = {
+    {"sways where it stands", true, [](GroundUnit&) {}},
+    {"drives",
+     true,
+     [](GroundUnit& g) {
+    g.Drive(0.35f);
+    g.motion.mHorzEvent = kTopSpeed;
+  }},
+    {"held",
+     false,
+     [](GroundUnit& g) {
+    g.unit->mUnitVarDat.mUnitStates |= std::uint64_t{1} << moho::UNITSTATE_Immobile;
+  }},
+    {"stunned",
+     false,
+     [](GroundUnit& g) {
+    g.unit->mUnitVarDat.mStunTicks = 3;
+  }},
+    {"teleports, and keeps how it stands",
+     true,
+     [](GroundUnit& g) {
+    g.unit->mUnitVarDat.mUnitStates |= std::uint64_t{1} << moho::UNITSTATE_Teleporting;
+  }},
+    {"wobbles by nothing and draws all the same", true, [](GroundUnit& g) {
+    const_cast<moho::RUnitBlueprint*>(g.unit->GetBlueprint())->Physics.WobbleFactor = 0.0f;
+  }},
+  };
+  for (const auto& state : cases) {
+    SCOPED_TRACE(state.mName);
+    SetUpHoverBlueprint(mBlueprint);
+    World world(mBlueprint, kApart);
+    Sway(*world.first);
+    state.mSetUp(*world.first);
+    world.sim->mCurTick = 20u;
+    const auto random = BytesOf(world.random.twister);
+    ASSERT_EQ(Compare(*world.first), "");
+    EXPECT_EQ(BytesOf(world.random.twister) != random, state.mDraws);
+  }
+}
+
+TEST_F(
+  UnitTickSplit,
+  AWrongRestOfADrawnWobbleIsFound
+)
+{
+  using Record = moho::SUnitTickRecord;
+  const struct
+  {
+    const char* mName;
+    std::function<void(Record&)> mSpoil;
+  } cases[] = {
+    {"pending transform",
+     [](Record& r) {
+    r.mWobble.mSurfaceNormal.x += 0.01f;
+  }},
+    {"pending transform",
+     [](Record& r) {
+    r.mWobble.mTilts = false;
+  }},
+    {"wobble",
+     [](Record& r) {
+    Flip(r.mSway.mWobbleOffset);
+  }},
+    {"tilt",
+     [](Record& r) {
+    Flip(r.mSway.mTilt);
+  }},
+    {"wobble", [](Record& r) {
+    r.mWobble.mDraws = false;
+  }},
+  };
+  SetUpHoverBlueprint(mBlueprint);
+  for (const auto& wrong : cases) {
+    World world(mBlueprint, kApart);
+    Sway(*world.first);
+    world.sim->mCurTick = 20u;
+    EXPECT_NE(Compare(*world.first, wrong.mSpoil), "") << wrong.mName;
+  }
+}
+
+TEST_F(
+  UnitTickSplit,
+  AUnitInTheWaterIsComputedExactly
+)
+{
+  const struct
+  {
+    const char* mName;
+    moho::ERuleBPUnitMovementType mType;
+    float mDepth;
+  } kinds[] = {
+    {"ship", moho::RULEUMT_Water, 0.0f},
+    {"floating ground unit", moho::RULEUMT_AmphibiousFloating, 0.0f},
+    {"submarine on the surface", moho::RULEUMT_SurfacingSub, 0.0f},
+    {"submarine under water", moho::RULEUMT_SurfacingSub, -2.0f},
+    {"submarine deeper than the ground", moho::RULEUMT_SurfacingSub, -9.0f},
+  };
+  for (const auto& kind : kinds) {
+    for (const bool drives : {false, true}) {
+      SCOPED_TRACE(::testing::Message() << kind.mName << ", drives " << drives);
+      SetUpShipBlueprint(mBlueprint, kind.mType);
+      World world(mBlueprint, kApart);
+      Float(world, kind.mDepth);
+      if (drives) {
+        world.first->Drive(0.35f);
+        world.first->motion.mHorzEvent = kTopSpeed;
+      }
+      moho::CUnitMotion& motion = world.first->motion;
+      for (int tick = 0; tick < (drives ? 1 : 6); ++tick) {
+        SCOPED_TRACE(tick);
+        const auto tilt = BytesOf(motion.mBodyTiltOffset);
+        ASSERT_EQ(Compare(*world.first), "");
+        EXPECT_NE(BytesOf(motion.mBodyTiltOffset), tilt) << "it does not roll";
+        EXPECT_NE(world.first->unit->mPendingTransform.orient_.x, 0.0f);
+        ++world.sim->mCurTick;
+      }
+      EXPECT_EQ(motion.mDivingSpeed, 0.0f);
+      if (kind.mDepth == -9.0f) {
+        EXPECT_GT(motion.mSubElevation, -5.0f) << "the ground keeps it up";
+      }
+      motion.mDiveRoll = {};
+      if (!drives) {
+        const auto pending = BytesOf(motion.mBodyTiltOffset);
+        ASSERT_EQ(Compare(*world.first), "");
+        EXPECT_EQ(BytesOf(motion.mBodyTiltOffset), pending) << "it came to rest";
+      }
+    }
+  }
+}
+
+TEST_F(
+  UnitTickSplit,
+  AShipUnderARaisedPlatformOrHeldIsComputedExactly
+)
+{
+  SetUpShipBlueprint(mBlueprint, moho::RULEUMT_Water);
+  for (const moho::EUnitState held : {moho::UNITSTATE_Immobile, moho::UNITSTATE_Teleporting}) {
+    World world(mBlueprint, kApart);
+    Float(world);
+    world.first->unit->mUnitVarDat.mUnitStates |= std::uint64_t{1} << held;
+    EXPECT_EQ(Compare(*world.first), "");
+  }
+  moho::RUnitBlueprint platform{nullptr, moho::RResId{}};
+  SetUpGroundBlueprint(platform);
+  platform.Physics.MotionType = moho::RULEUMT_None;
+  moho::RUnitBlueprintRaisedPlatform deck{};
+  deck.Vertex0X = deck.Vertex2X = deck.Vertex0Z = deck.Vertex1Z = -3.0f;
+  deck.Vertex1X = deck.Vertex3X = deck.Vertex2Z = deck.Vertex3Z = 3.0f;
+  deck.Vertex0Y = deck.Vertex1Y = deck.Vertex2Y = deck.Vertex3Y = 2.0f;
+  platform.Physics.RaisedPlatforms.push_back(deck);
+  World world(mBlueprint);
+  Float(world);
+  world.second->unit->BluePrint = &platform;
+  world.second->unit->UnitMotion = nullptr; // a structure
+  world.second->unit->mVarDat.mCurTransform.pos_.y = 15.0f;
+  world.second->unit->RevertCollisionShape();
+  world.first->Drive(0.35f);
+  world.first->motion.mHorzEvent = kTopSpeed; // the deck isn't in its way
+  const float before = world.first->unit->GetPosition().y;
+  EXPECT_EQ(Compare(*world.first), "");
+  EXPECT_EQ(world.first->motion.mRaisedPlatformUnit.GetObjectPtr(), world.second->unit.get());
+  EXPECT_NEAR(world.first->unit->mPendingTransform.pos_.y, before + 2.0f, 0.01f) << "lifted by the deck";
+  EXPECT_EQ(Compare(*world.first), std::string("not split: ") + moho::UNIT_TickSerialName(EUnitTickSerial::MotionState))
+    << "on a deck, which it may leave with a call of its script";
+  world.second->unit->BluePrint = &mBlueprint;
+}
+
+TEST_F(
+  UnitTickSplit,
+  OnTheSurfaceASubmarineIsBlockedByWhatIsOnTheWater
+)
+{
+  SetUpShipBlueprint(mBlueprint, moho::RULEUMT_SurfacingSub);
+  for (const float depth : {0.0f, -2.0f}) {
+    SCOPED_TRACE(depth);
+    World world(mBlueprint, kApart);
+    Float(world, depth);
+    world.grid->waterOccupation.FillRect(15, 0, 4, 32, true);
+    world.first->Drive(1.5f);
+    world.first->motion.mHorzEvent = kTopSpeed;
+    const bool blocked = depth == 0.0f;
+    const std::string difference = Compare(*world.first);
+    if (difference.empty()) {
+      EXPECT_EQ(world.first->motion.mVelocity.x == 0.0f, blocked);
+    } else {
+      EXPECT_TRUE(blocked);
+      EXPECT_EQ(difference, std::string("not split: ") + moho::UNIT_TickSerialName(EUnitTickSerial::HorzEvent));
+    }
+  }
+}
+
+TEST_F(
+  UnitTickSplit,
+  AUnitInTheWaterThatCallsAScriptIsNotComputed
+)
+{
+  const auto expect = [&](World& world, const EUnitTickSerial reason) {
+    EXPECT_EQ(Compare(*world.first), std::string("not split: ") + moho::UNIT_TickSerialName(reason));
+  };
+  for (const auto type : {moho::RULEUMT_Water, moho::RULEUMT_AmphibiousFloating}) {
+    SetUpShipBlueprint(mBlueprint, type);
+    World world(mBlueprint, kApart);
+    Float(world);
+    world.first->Drive(0.35f);
+    world.map.mWaterElevation = 5.0f;
+    expect(world, EUnitTickSerial::LayerChange);
+  }
+  SetUpShipBlueprint(mBlueprint, moho::RULEUMT_SurfacingSub);
+  for (const moho::EUnitState dives : {moho::UNITSTATE_MovingUp, moho::UNITSTATE_MovingDown}) {
+    World world(mBlueprint, kApart);
+    Float(world, -1.0f);
+    world.first->unit->mUnitVarDat.mUnitStates |= std::uint64_t{1} << dives;
+    expect(world, EUnitTickSerial::Diving);
+  }
+  World world(mBlueprint, kApart);
+  Float(world);
+  world.first->unit->mVarDat.mLayerMask = moho::LAYER_Land;
+  expect(world, EUnitTickSerial::Layer);
+  world.first->unit->mVarDat.mLayerMask = moho::LAYER_Water;
+  moho::sim_UnitTicksAheadNaval = false;
+  expect(world, EUnitTickSerial::Layer);
+  moho::sim_UnitTicksAheadNaval = true;
+}
+
+TEST_F(
+  UnitTickSplit,
+  AUnitThatIsCarriedFallsOrCrashedIsNotComputed
+)
+{
+  moho::SUnitTickInput input;
+  moho::SUnitTickReads reads;
+  for (const bool ship : {false, true}) {
+    if (ship) {
+      SetUpShipBlueprint(mBlueprint, moho::RULEUMT_Water);
+    } else {
+      SetUpHoverBlueprint(mBlueprint);
+    }
+    World world(mBlueprint, kApart);
+    if (ship) {
+      Float(world);
+    }
+    world.sim->mCurTick = 20u; // a hovering unit would draw its wobble
+    ASSERT_EQ(moho::UNIT_CaptureTick(*world.first->unit, true, input, reads), EUnitTickSerial::None);
+    for (const int state : {1, 2, 3}) { // in the order of the name
+      SCOPED_TRACE(state);
+      world.first->motion.mMotionState = static_cast<moho::EUnitMotionState>(state);
+      EXPECT_EQ(moho::UNIT_CaptureTick(*world.first->unit, true, input, reads), EUnitTickSerial::MotionState);
+    }
+  }
+}
+
+TEST_F(
+  UnitTickSplit,
+  AWrongBitInTheRecordOfAShipIsFound
+)
+{
+  using Record = moho::SUnitTickRecord;
+  const struct
+  {
+    const char* mName;
+    std::function<void(Record&)> mSpoil;
+  } cases[] = {
+    {"tilt",
+     [](Record& r) {
+    Flip(r.mWater.mRoll.mTilt);
+  }},
+    {"recoil",
+     [](Record& r) {
+    Flip(r.mWater.mRoll.mRecoil);
+  }},
+    {"dive roll",
+     [](Record& r) {
+    Flip(r.mWater.mRoll.mDive);
+  }},
+    {"depth",
+     [](Record& r) {
+    Flip(r.mWater.mDepth);
+  }},
+    {"diving speed",
+     [](Record& r) {
+    Flip(r.mWater.mDivingSpeed);
+  }},
+    {"pending transform", [](Record& r) {
+    Flip(r.mPending.pos_);
+  }},
+  };
+  SetUpShipBlueprint(mBlueprint, moho::RULEUMT_SurfacingSub);
+  for (const auto& wrong : cases) {
+    World world(mBlueprint, kApart);
+    Float(world, -2.0f);
+    EXPECT_EQ(Compare(*world.first, wrong.mSpoil), wrong.mName);
   }
 }
 

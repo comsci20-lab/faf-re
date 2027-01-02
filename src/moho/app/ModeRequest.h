@@ -15,7 +15,7 @@ namespace moho
    */
   struct ModeRequest
   {
-    std::string mode;               ///< "windowed", "borderless" or "width,height,rate"
+    std::string mode;               ///< as ReadScreenMode takes it
     bool takesUpFullscreen = false; ///< the game follows a full screen that is there already, or chose a display for it
     bool leavesSpace = false;       ///< the window came out of a full-screen space on the way to this mode
     bool refused = false;           ///< the system refused it once

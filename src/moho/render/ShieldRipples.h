@@ -24,10 +24,11 @@ namespace moho
 
   /**
    * Added in our engine implementation (`ren_ShieldRipples`): a hit on a shield dome sends one ring over the whole
-   * dome, wider and brighter the more damage the hit did. Rings add up where they cross and cancel where one runs into
-   * another's trough, and a ring carries on into the allied domes that overlap the one hit, as the game shares the
-   * hit's damage with them. Client only: the hits are read from the impact entities the sim sends anyway, their damage
-   * from the health the dome lost. Direct3D 11, 12 and Vulkan.
+   * dome, wider and brighter the more damage the hit did, drawn as electric arcs (1), lightning (2), bolts from the hit
+   * (3) or light (4). Rings add up where they cross and cancel where one runs into another's trough, and a ring carries
+   * on into the allied domes that overlap the one hit, as the game shares the hit's damage with them. Client only: the
+   * hits are read from the impact entities the sim sends anyway, their damage from the health the dome lost. Direct3D
+   * 11, 12 and Vulkan.
    */
   class ShieldRipples
   {

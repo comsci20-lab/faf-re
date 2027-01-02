@@ -2540,6 +2540,29 @@ namespace moho
     }
   }
 
+  void STIMap::SetTerrainTypeRect(
+    const scfa::Rect2i& rect,
+    const std::uint8_t type
+  )
+  {
+    const scfa::Rect2i cells{
+      std::max(rect.x0, 0),
+      std::max(rect.z0, 0),
+      std::min(rect.x1, mTerrainType.width),
+      std::min(rect.z1, mTerrainType.height)
+    };
+    if (mTerrainType.data == nullptr || cells.x0 >= cells.x1 || cells.z0 >= cells.z1) {
+      return;
+    }
+    for (std::int32_t z = cells.z0; z < cells.z1; ++z) {
+      const std::size_t row = static_cast<std::size_t>(z) * static_cast<std::size_t>(mTerrainType.width);
+      std::fill_n(mTerrainType.data + row + cells.x0, cells.x1 - cells.x0, type);
+    }
+    // Added in our engine implementation: what was worked out from the types is told, as by one cell's change.
+    ++mTerrainTypeRevision;
+    UNIT_NoteGround(cells);
+  }
+
   /**
    * unsigned int z, unsigned int x
    *
@@ -3356,6 +3379,7 @@ namespace moho
 
   void OCCUPY_FitCells(
     const SFootprint& footprint,
+    const EFitsAs as,
     const COGrid& grid,
     const std::int32_t x,
     const std::int32_t z,
@@ -3370,7 +3394,7 @@ namespace moho
     const std::int32_t cellsZ = field.height - 1;
     const std::int32_t sizeX = footprint.mSizeX;
     const std::int32_t sizeZ = footprint.mSizeZ;
-    const bool oneCell = sizeX == 1 && sizeZ == 1;
+    const bool oneType = as == EFitsAs::Place && sizeX == 1 && sizeZ == 1;
 
     // Every limit turns once as the heights grow, and a footprint is refused as soon as one of its corners, edges or
     // cells is past it: so each limit is a bit, and a footprint asks whether any bit under it is set.
@@ -3436,7 +3460,8 @@ namespace moho
       }
     }
 
-    const std::uint32_t caps = OccupancyMask(footprint.mOccupancyCaps);
+    const std::uint32_t dives = as == EFitsAs::Swimmer ? std::to_underlying(EOccupancyCaps::OC_SUB) : 0u;
+    const std::uint32_t caps = OccupancyMask(footprint.mOccupancyCaps) & ~dives;
     const auto has = [&](const EOccupancyCaps cap) {
       return (caps & std::to_underlying(cap)) != 0u ? ~std::uint64_t{0u} : std::uint64_t{0u};
     };
@@ -3447,8 +3472,8 @@ namespace moho
     constexpr std::uint32_t kNeverRefused = ~std::uint32_t{ground::kLandSeabed | ground::kWaterSubSeabed};
     const std::uint64_t others = (caps & kNeverRefused) != 0u ? ~std::uint64_t{0u} : std::uint64_t{0u};
     for (std::size_t row = 0u; row < static_cast<std::size_t>(kSide); ++row) {
-      // A footprint of one cell asks for the terrain type of that cell only, a larger one for its corners' too.
-      const std::uint64_t noGround = oneCell ? blocked[row] : AnyBitUnder(blocked, row, sizeX + 1, sizeZ + 1);
+      // A place of one cell asks for the terrain type of that cell only, everything else for its corners' too.
+      const std::uint64_t noGround = oneType ? blocked[row] : AnyBitUnder(blocked, row, sizeX + 1, sizeZ + 1);
       const std::uint64_t noDepth = AnyBitUnder(shallow, row, sizeX + 1, sizeZ + 1);
       const std::uint64_t noStand = AnyBitUnder(deep, row, sizeX + 1, sizeZ + 1) |
         AnyBitUnder(steepX, row, sizeX, sizeZ + 1) | AnyBitUnder(steepZ, row, sizeX + 1, sizeZ) |
@@ -3460,37 +3485,62 @@ namespace moho
     }
   }
 
-  CFootprintFits::SShape& CFootprintFits::ShapeOf(
-    const SFootprint& footprint
+  std::size_t CFootprintFits::ShapeOf(
+    const SFootprint& footprint,
+    const EFitsAs as
   )
   {
-    for (SShape& shape : mShapes) {
+    const auto isIt = [&](const SShape& shape) {
       const SFootprint& kept = shape.footprint;
-      if (
-        kept.mSizeX == footprint.mSizeX && kept.mSizeZ == footprint.mSizeZ &&
+      return kept.mSizeX == footprint.mSizeX && kept.mSizeZ == footprint.mSizeZ &&
         kept.mOccupancyCaps == footprint.mOccupancyCaps && kept.mFlags == footprint.mFlags &&
         std::bit_cast<std::uint32_t>(kept.mMaxSlope) == std::bit_cast<std::uint32_t>(footprint.mMaxSlope) &&
         std::bit_cast<std::uint32_t>(kept.mMinWaterDepth) == std::bit_cast<std::uint32_t>(footprint.mMinWaterDepth) &&
-        std::bit_cast<std::uint32_t>(kept.mMaxWaterDepth) == std::bit_cast<std::uint32_t>(footprint.mMaxWaterDepth)
-      ) {
-        return shape;
-      }
+        std::bit_cast<std::uint32_t>(kept.mMaxWaterDepth) == std::bit_cast<std::uint32_t>(footprint.mMaxWaterDepth) &&
+        shape.as == as;
+    };
+    if (mLastShape < mShapes.size() && isIt(mShapes[mLastShape])) {
+      return mLastShape;
     }
-    SShape& shape = mShapes.emplace_back();
-    shape.footprint = footprint;
-    shape.tiles.assign(static_cast<std::size_t>(mTilesX) * static_cast<std::size_t>(mTilesZ), 0u);
-    return shape;
+    mLastShape = static_cast<std::size_t>(std::ranges::find_if(mShapes, isIt) - mShapes.begin());
+    if (mLastShape == mShapes.size()) {
+      SShape& shape = mShapes.emplace_back();
+      shape.footprint = footprint;
+      shape.as = as;
+      shape.tiles.assign(static_cast<std::size_t>(mTilesX) * static_cast<std::size_t>(mTilesZ), 0u);
+    }
+    return mLastShape;
   }
 
-  bool CFootprintFits::Read(
+  std::uint32_t CFootprintFits::Fill(
+    SShape& shape,
+    const std::size_t place,
+    const COGrid& grid
+  )
+  {
+    std::uint32_t kept = 0u;
+    if (!mFree.empty()) {
+      kept = mFree.back();
+      mFree.pop_back();
+    } else {
+      mTiles.emplace_back();
+      kept = static_cast<std::uint32_t>(mTiles.size());
+    }
+    const auto at = static_cast<std::int32_t>(place);
+    OCCUPY_FitCells(
+      shape.footprint, shape.as, grid, at % mTilesX * kSide - kMargin, at / mTilesX * kSide - kMargin, mTiles[kept - 1u]
+    );
+    ++mFilled;
+    const bool empty = std::ranges::all_of(mTiles[kept - 1u], [](const std::uint32_t row) {
+      return row == 0u;
+    });
+    shape.tiles[place] = kept | (empty ? kEmpty : 0u);
+    return shape.tiles[place];
+  }
+
+  bool CFootprintFits::Prepare(
     const COGrid& grid,
-    const SFootprint& footprint,
-    const std::int32_t x,
-    const std::int32_t z,
-    const std::uint32_t count,
-    const std::uint32_t rows,
-    std::uint64_t* const fits,
-    const bool knownOnly
+    const SFootprint& footprint
   )
   {
     constexpr std::size_t kMostTiles = 8192u; // 1 MB
@@ -3499,16 +3549,13 @@ namespace moho
     const CHeightField& field = *map.mHeightField;
     const std::int32_t cellsX = field.width - 1;
     const std::int32_t cellsZ = field.height - 1;
-    const std::int32_t endX = x + static_cast<std::int32_t>(count);
-    const std::int32_t endZ = z + static_cast<std::int32_t>(rows);
     const auto covers = [&](const scfa::BitArray2D& bits) {
       return bits.width == cellsX && bits.height == cellsZ;
     };
     if (
       map.mWaterBodies || footprint.mSizeX < 1u || footprint.mSizeZ < 1u || footprint.mSizeX > kLongestSide ||
       footprint.mSizeZ > kLongestSide || !covers(grid.terrainOccupation) || !covers(grid.waterOccupation) ||
-      map.mTerrainType.width < cellsX || map.mTerrainType.height < cellsZ || x < -kMargin || z < -kMargin ||
-      endX > cellsX + kMargin || endZ > cellsZ + kMargin || count > 64u
+      map.mTerrainType.width < cellsX || map.mTerrainType.height < cellsZ
     ) {
       return false;
     }
@@ -3527,31 +3574,110 @@ namespace moho
       mTilesX = (cellsX + 2 * kMargin + kSide - 1) / kSide;
       mTilesZ = (cellsZ + 2 * kMargin + kSide - 1) / kSide;
     }
+    return true;
+  }
 
-    SShape& shape = ShapeOf(footprint);
+  const CFootprintFits::Tile* CFootprintFits::TileOf(
+    const std::size_t shape,
+    const std::uint32_t place,
+    const COGrid& grid
+  )
+  {
+    static constexpr Tile kNothingFits{};
+    std::uint32_t kept = mShapes[shape].tiles[place];
+    if (kept == 0u || (kept & kAsked) != 0u) {
+      const std::uint32_t asks = (kept & ~kAsked) + 1u;
+      if (asks < kAsksToFill) {
+        mShapes[shape].tiles[place] = kAsked | asks;
+        return nullptr;
+      }
+      kept = Fill(mShapes[shape], place, grid);
+    }
+    return (kept & kEmpty) != 0u ? &kNothingFits : &mTiles[kept - 1u];
+  }
+
+  bool CFootprintFits::CAsker::NoneIn(
+    const scfa::Rect2i& cells
+  )
+  {
+    // Nothing fits outside the cells that can be asked for.
+    const auto tileOf = [](const std::int32_t cell, const std::uint32_t end) {
+      return static_cast<std::uint32_t>(std::clamp(cell + kMargin, 0, static_cast<std::int32_t>(end) - 1)) / kTile;
+    };
+    if (mEndX == 0u || mEndZ == 0u || cells.x0 >= cells.x1 || cells.z0 >= cells.z1) {
+      return false;
+    }
+    const std::uint32_t lastX = tileOf(cells.x1 - 1, mEndX);
+    const std::uint32_t lastZ = tileOf(cells.z1 - 1, mEndZ);
+    const std::vector<std::uint32_t>& tiles = mTable.mShapes[mShape].tiles;
+    for (std::uint32_t z = tileOf(cells.z0, mEndZ); z <= lastZ; ++z) {
+      for (std::uint32_t x = tileOf(cells.x0, mEndX); x <= lastX; ++x) {
+        if ((tiles[z * mTilesX + x] & kEmpty) == 0u) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  CFootprintFits::CAsker::CAsker(
+    CFootprintFits& table,
+    const COGrid& grid,
+    const SFootprint& footprint,
+    const EFitsAs as
+  )
+    : mTable(table)
+    , mGrid(grid)
+  {
+    if (!table.Prepare(grid, footprint)) {
+      return;
+    }
+    // Mostly all three ask the same: only a footprint of one cell fits elsewhere as a walker.
+    const bool dives = (OccupancyMask(footprint.mOccupancyCaps) & std::to_underlying(EOccupancyCaps::OC_SUB)) != 0u;
+    const bool oneCell = footprint.mSizeX == 1u && footprint.mSizeZ == 1u;
+    const EFitsAs walks = as == EFitsAs::Swimmer && !dives ? EFitsAs::Walker : as;
+    mShape = table.ShapeOf(footprint, walks == EFitsAs::Walker && !oneCell ? EFitsAs::Place : walks);
+    mTilesX = static_cast<std::uint32_t>(table.mTilesX);
+    mEndX = static_cast<std::uint32_t>(table.mGround.width + 2 * kMargin);
+    mEndZ = static_cast<std::uint32_t>(table.mGround.height + 2 * kMargin);
+  }
+
+  bool CFootprintFits::Read(
+    const COGrid& grid,
+    const SFootprint& footprint,
+    const std::int32_t x,
+    const std::int32_t z,
+    const std::uint32_t count,
+    const std::uint32_t rows,
+    std::uint64_t* const fits,
+    const bool knownOnly
+  )
+  {
+    const std::int32_t endX = x + static_cast<std::int32_t>(count);
+    const std::int32_t endZ = z + static_cast<std::int32_t>(rows);
+    if (x < -kMargin || z < -kMargin || count > 64u || !Prepare(grid, footprint)) {
+      return false;
+    }
+    if (endX > mGround.width + kMargin || endZ > mGround.height + kMargin) {
+      return false;
+    }
+
+    SShape& shape = mShapes[ShapeOf(footprint, EFitsAs::Place)];
     std::fill_n(fits, rows, std::uint64_t{0u});
     for (std::int32_t tileZ = (z + kMargin) / kSide; tileZ * kSide - kMargin < endZ; ++tileZ) {
       const std::int32_t fromZ = tileZ * kSide - kMargin;
       for (std::int32_t tileX = (x + kMargin) / kSide; tileX * kSide - kMargin < endX; ++tileX) {
         const std::int32_t fromX = tileX * kSide - kMargin;
-        std::uint32_t& kept =
-          shape.tiles
-            [static_cast<std::size_t>(tileZ) * static_cast<std::size_t>(mTilesX) + static_cast<std::size_t>(tileX)];
-        if (kept == 0u) {
+        const std::size_t place =
+          static_cast<std::size_t>(tileZ) * static_cast<std::size_t>(mTilesX) + static_cast<std::size_t>(tileX);
+        std::uint32_t kept = shape.tiles[place];
+        if (kept == 0u || (kept & kAsked) != 0u) {
           if (knownOnly) {
             return false;
           }
-          if (!mFree.empty()) {
-            kept = mFree.back();
-            mFree.pop_back();
-          } else {
-            mTiles.emplace_back();
-            kept = static_cast<std::uint32_t>(mTiles.size());
-          }
-          OCCUPY_FitCells(footprint, grid, fromX, fromZ, mTiles[kept - 1u]);
-          ++mFilled;
+          kept = Fill(shape, place, grid);
         }
-        const Tile& tile = mTiles[kept - 1u];
+        const Tile& tile = mTiles[(kept & ~kEmpty) - 1u];
         const std::int32_t lastRow = std::min(endZ, fromZ + kSide);
         for (std::int32_t row = std::max(z, fromZ); row < lastRow; ++row) {
           const std::uint64_t bits = tile[static_cast<std::size_t>(row - fromZ)];
@@ -3589,13 +3715,41 @@ namespace moho
           std::uint32_t& kept =
             shape.tiles
               [static_cast<std::size_t>(tileZ) * static_cast<std::size_t>(mTilesX) + static_cast<std::size_t>(tileX)];
-          if (kept != 0u) {
-            mFree.push_back(kept);
-            kept = 0u;
+          if (kept != 0u && (kept & kAsked) == 0u) {
+            mFree.push_back(kept & ~kEmpty);
           }
+          kept = 0u;
         }
       }
     }
+  }
+
+  void CFootprintFits::ForgetHeights(
+    const CHeightField& field,
+    const std::uint64_t before,
+    const scfa::Rect2i& corners
+  )
+  {
+    if (mGround.field != &field || mGround.heights != before) {
+      return; // the next question finds another revision and forgets everything
+    }
+    // A corner belongs to the cells before it too.
+    Forget(scfa::Rect2i{corners.x0 - 1, corners.z0 - 1, corners.x1, corners.z1});
+    mGround.heights = HeightFieldRevision(&field);
+  }
+
+  void CFootprintFits::ForgetTypes(
+    const STIMap& map,
+    const std::uint32_t before,
+    const scfa::Rect2i& cells
+  )
+  {
+    if (mGround.field != map.mHeightField.get() || mGround.types != before) {
+      return;
+    }
+    // A footprint also asks for the types just past its far sides.
+    Forget(scfa::Rect2i{cells.x0 - 1, cells.z0 - 1, cells.x1, cells.z1});
+    mGround.types = map.mTerrainTypeRevision;
   }
 
   void CFootprintFits::ForgetAll() noexcept

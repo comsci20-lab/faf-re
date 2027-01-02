@@ -105,6 +105,7 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaSmallKeyboardTests.cpp
   LuaMassFabsTests.cpp
   LuaWindowedMenuTests.cpp
+  LuaScreenModeTests.cpp
   LuaLauncherModsTests.cpp
   LuaLobbyRoomTests.cpp
   LuaRoomAlertsTests.cpp
@@ -115,6 +116,7 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaLobbyKickTests.cpp
   LuaLobbyReloadTests.cpp
   LuaLobbyRestoreTests.cpp
+  LuaOptionNamesTests.cpp
   LuaOptionsAdvancedTests.cpp
   LuaOptionsDeviceClassTests.cpp
   LuaPrefsMoveTests.cpp
@@ -131,6 +133,7 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaGriffKeysTests.cpp
   LuaTouchTipsTests.cpp
   LuaChatPlaceTests.cpp
+  LuaGamePanelsTests.cpp
   LuaReplayEventsTests.cpp
   LuaLobbyPingTests.cpp
   LuaLobbyPatchNotesTests.cpp
@@ -150,12 +153,14 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaLobbyWeatherTests.cpp
   LuaMarkerPlateTests.cpp
   LuaSignsTests.cpp
+  LuaSkyWindowTests.cpp
   LuaChromeTests.cpp
   LuaLobbyLanFilesTests.cpp
   LuaLanModTests.cpp
   LanPackTests.cpp
   LuaLobbyMapTests.cpp
   LuaLauncherJoinModsTests.cpp
+  LuaLauncherPeopleTests.cpp
   LuaEscQuitTests.cpp
   LuaFastBuiltinsTests.cpp
   LuaCampaignBriefingTests.cpp

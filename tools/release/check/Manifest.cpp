@@ -31,16 +31,19 @@ namespace scfa::release::manifest
      * by the player, so no updater unpacks those two. A package for newer processors ends otherwise and is none of
      * them.
      */
-    constexpr std::array<Kind, 5> kPackages{{
+    constexpr std::array<Kind, 7> kPackages{{
       {"-x64.zip", "windows-x64"},
       {"-x86.zip", "windows-x86"},
+      {"-windows-arm64.zip", "windows-arm64"},
       {"-linux-x64.tar.gz", "linux-x64"},
+      {"-linux-arm64.tar.gz", "linux-arm64"},
       {"-android-arm64.apk", "android-arm64"},
       {"-macos-arm64.zip", "macos-arm64"},
     }};
-    constexpr std::array<Kind, 2> kSetups{{
+    constexpr std::array<Kind, 3> kSetups{{
       {"scfa-re-setup.exe", "windows"},
       {"scfa-re-setup-linux", "linux"},
+      {"scfa-re-setup-linux-arm64", "linux-arm64"},
     }};
 
     JsonNode Number(

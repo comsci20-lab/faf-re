@@ -19,9 +19,9 @@ scfa_never("-m(arch|cpu|tune)=.*|-m(fma|avx.*|f16c|bmi2?)|/arch:.*"
   LIKE -march=native -mcpu=apple-m4 -mfma -mavx2 /arch:AVX2)
 # The name of a target can name a processor too. CMake gives each command the one of its toolchain file, so those pass:
 # the plain 64-bit and 32-bit processors of the systems that the game is for.
-set(SCFA_TARGETS "--target=((x86_64|i686)-pc-windows-msvc|(aarch64|x86_64)-none-linux-android[0-9]+)")
+set(SCFA_TARGETS "--target=((x86_64|i686|aarch64)-pc-windows-msvc|(aarch64|x86_64)-none-linux-android[0-9]+)")
 scfa_never("--?target[= ][^ \"]+|-arch (x86_64h|arm64e)" "the name of a target chooses a processor by the back door"
-  LIKE --target=x86_64h-apple-macos14 --target=armv9-none-linux-android28 "-target x86_64h-apple-macos14" "-arch arm64e")
+  LIKE --target=x86_64h-apple-macos14 --target=arm64ec-pc-windows-msvc --target=armv9-none-linux-android28 "-target x86_64h-apple-macos14" "-arch arm64e")
 scfa_never("-fstrict-vtable-pointers" "the compiler may go on with the class that an object's memory had before"
   LIKE -fstrict-vtable-pointers)
 scfa_never("-mllvm(=[^ \";]*)?" "an inner switch of the compiler is for its authors: one that no row of cmake/settings names was never measured"

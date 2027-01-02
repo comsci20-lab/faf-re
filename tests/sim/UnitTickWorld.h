@@ -378,6 +378,56 @@ namespace unit_tick_world
   }
 
   /**
+   * The blueprint of a ship, of a submarine that comes up, or of a ground unit that floats.
+   */
+  inline void SetUpShipBlueprint(
+    moho::RUnitBlueprint& blueprint,
+    const moho::ERuleBPUnitMovementType type
+  )
+  {
+    SetUpGroundBlueprint(blueprint);
+    blueprint.Physics.MotionType = type;
+    blueprint.Physics.RollDamping = 0.1f;
+    blueprint.Physics.RollStability = 0.2f;
+    blueprint.mFootprint.mMinWaterDepth = 1.0f;
+    blueprint.mFootprint.mOccupancyCaps = type == moho::RULEUMT_SurfacingSub
+      ? static_cast<moho::EOccupancyCaps>(
+          std::to_underlying(moho::EOccupancyCaps::OC_SUB) | std::to_underlying(moho::EOccupancyCaps::OC_WATER)
+        )
+      : type == moho::RULEUMT_Water
+      ? moho::EOccupancyCaps::OC_WATER
+      : static_cast<moho::EOccupancyCaps>(
+          std::to_underlying(moho::EOccupancyCaps::OC_LAND) | std::to_underlying(moho::EOccupancyCaps::OC_WATER)
+        );
+  }
+
+  /**
+   * Puts the first unit of `world` on water 4 deep or `depth` under its surface, rolling from a shot of its guns.
+   */
+  inline void Float(
+    World& world,
+    const float depth = 0.0f
+  )
+  {
+    GroundUnit& ground = *world.first;
+    world.map.mWaterEnabled = 1u;
+    world.map.mWaterElevation = 15.0f;
+    ground.unit->mVarDat.mLayerMask = depth < 0.0f ? moho::LAYER_Sub : moho::LAYER_Water;
+    ground.unit->mVarDat.mCurTransform.pos_.y = 15.0f + depth;
+    ground.unit->mVarDat.mLastTransform.pos_.y = 15.0f + depth;
+    ground.unit->RevertCollisionShape();
+    ground.motion.mPos = ground.unit->GetPosition();
+    ground.motion.mSubElevation = depth;
+    ground.motion.mBodyTiltOffset = Vector3f{0.05f, 0.0f, -0.02f};
+    ground.motion.mRecoilImpulse = Vector3f{0.01f, 0.0f, 0.005f};
+    ground.motion.mDiveRoll = Vector3f{0.03f, 0.0f, 0.01f}; // it came up or dived a moment ago
+    if (ground.unit->GetBlueprint()->Physics.MotionType == moho::RULEUMT_SurfacingSub) {
+      ground.unit->mUnitVarDat.mAttributes.spawnElevationOffset = -2.0f;
+      ground.motion.mDivingSpeed = 0.1f;
+    }
+  }
+
+  /**
    * `object`'s bytes, to see that nothing wrote into it.
    */
   template <class T>

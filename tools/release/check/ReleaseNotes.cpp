@@ -189,6 +189,31 @@ namespace scfa::release::notes
           tag
         ),
       };
+      // The jobs of these two can fail, and the release then goes out without them.
+      if (const std::string arm = std::format("scfa-engine-{}-windows-arm64.zip", tag); release.digests.contains(arm)) {
+        lines.push_back(
+          std::format(
+            "- **Windows on ARM64:** run `scfa-re-setup.exe --arm64`, or extract `{}` into a folder `bin_arm64` beside "
+            "FAF's `bin`. Recorded games end there as on the other systems, but nobody has played with its window, "
+            "graphics and sound on such a computer yet: please [tell us](https://github.com/Draiget/scfa-re/issues). "
+            "The x64 package runs on "
+            "such a computer too, through Windows' emulation.",
+            arm
+          )
+        );
+      }
+      if (
+        const std::string arm = std::format("scfa-engine-{}-linux-arm64.tar.gz", tag); release.digests.contains(arm)
+      ) {
+        lines.push_back(
+          std::format(
+            "- **Linux on ARM64 (native, Vulkan; the same systems):** run `scfa-re-setup-linux-arm64`, or extract `{}` "
+            "as above. Recorded games end there as on the other systems, but nobody has told us yet how it runs on "
+            "a player's computer: please [tell us](https://github.com/Draiget/scfa-re/issues).",
+            arm
+          )
+        );
+      }
       // It is there only when the key that signs it is set.
       if (const std::string app = std::format("scfa-engine-{}-android-arm64.apk", tag); release.digests.contains(app)) {
         lines.push_back(

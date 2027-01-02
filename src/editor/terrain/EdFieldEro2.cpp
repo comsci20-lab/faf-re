@@ -36,6 +36,7 @@
 #endif
 
 #include "editor/terrain/EdFieldUtil.h"
+#include "editor/terrain/EdPower.h"
 
 #include <algorithm>
 #include <cmath>
@@ -697,7 +698,7 @@ namespace scfa::editor::field
               if (nh > 0.0f && erode > 0.0f && ice[i] > 0.0f) {
                 const float v = ice[i] * gsl[i];
                 const float p =
-                  powKind == 1 ? v : (powKind == 2 ? v * v : (powKind == 3 ? v * std::sqrt(v) : std::pow(v, erodePow)));
+                  powKind == 1 ? v : (powKind == 2 ? v * v : (powKind == 3 ? v * std::sqrt(v) : Pow(v, erodePow)));
                 cut[i] = std::min(maxCut, cut[i] + dt * (erode * p));
               }
             }

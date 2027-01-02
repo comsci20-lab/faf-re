@@ -121,6 +121,7 @@ namespace scfa::gal
     void BeginScene() override;
     void EndScene() override;
     void Present() override;
+    std::shared_ptr<RenderTarget> FitHead(std::uint32_t head) override;
     void SetCursor(const CursorContext* context) override;
     void InitCursor() override;
     int ShowCursor(bool show) override;

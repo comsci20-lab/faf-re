@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation (issue #480): the touch layer (TouchLayer.h, docs/playing/TOUCH_CONTROLS.md
 // "Fingers as a mouse", "Griff"). It works in the window's pixels; Griff measures its gestures in millimetres of the
-// glass, from the screen's short side the system gives (platform::window::touch::ScreenMillimetres).
+// glass, from the window's short side the system gives (platform::window::touch::GlassMillimetres).
 //
 // A finger on one of the pieces of Griff's that FAF's UI draws (Box, Plus, the undo's button, the draft's tick, its
 // cross and the tick with Plus's +) is the piece's, never the map's: their boxes as FAF's UI placed them are the hit
@@ -397,18 +397,20 @@ namespace
     }
 
     /**
-     * The picture's size now: Griff's millimetre and sizes follow it.
+     * The picture's size now, and its short side on the glass: Griff's millimetre and sizes follow them.
      */
     void Picture(
       const int width,
-      const int height
+      const int height,
+      const float screenMm
     )
     {
-      if (width == mPictureWidth && height == mPictureHeight) {
+      if (width == mPictureWidth && height == mPictureHeight && screenMm == mScreenMm) {
         return;
       }
       mPictureWidth = width;
       mPictureHeight = height;
+      mScreenMm = screenMm;
       mTouch.SetMillimetre(Millimetre());
       // The slops are the picture's pixels, which a mm on the glass now has more or fewer of.
       mTouch.SetSlop(kSlopMm * Millimetre());
@@ -705,7 +707,7 @@ namespace
       const double mm
     ) const
     {
-      return static_cast<int>(std::lround(mm * mPictureHeight / mScreenMm));
+      return static_cast<int>(std::lround(mm * ShortSide() / mScreenMm));
     }
 
     /**
@@ -713,7 +715,12 @@ namespace
      */
     [[nodiscard]] float Millimetre() const
     {
-      return static_cast<float>(std::min(mPictureWidth, mPictureHeight)) / mScreenMm;
+      return static_cast<float>(ShortSide()) / mScreenMm;
+    }
+
+    [[nodiscard]] int ShortSide() const
+    {
+      return std::min(mPictureWidth, mPictureHeight);
     }
 
     void StartTimer(
@@ -916,7 +923,7 @@ namespace
      */
     void SetGriff()
     {
-      const double pixels = mPictureHeight / static_cast<double>(mScreenMm);
+      const double pixels = ShortSide() / static_cast<double>(mScreenMm);
       const double factor = HudFactor();
       const double radius = kHandleSide / 2 * factor;
       moho::griff::input::Sizes sizes;
@@ -2217,21 +2224,43 @@ namespace
   moho::touch::Scheme gScheme = moho::touch::Scheme::kGriff;
 
   /**
-   * The screen's short side in mm, as the system says it at the first ask; 0: not known, and the layer cannot measure.
+   * The window's short side in pixels that GlassMm measured last; 0: measure at the next finger.
    */
-  [[nodiscard]] float ScreenMm()
+  int gMeasuredPixels = 0;
+
+  /**
+   * How many mm of glass this many pixels of the window are. Asked anew for another number, and after the window went
+   * to another display: a phone that is unfolded shows the game on another screen, and beside another app the game has
+   * a part of one.
+   */
+  [[nodiscard]] float GlassMm(
+    const int pixels
+  )
   {
-    static const float mm = [] {
-      const float said = host::ScreenMillimetres();
-      if (!(said > 0)) {
+    static float mm = 0;
+    if (pixels != gMeasuredPixels) {
+      gMeasuredPixels = pixels;
+      mm = host::GlassMillimetres(pixels);
+    }
+    return mm;
+  }
+
+  /**
+   * Whether the system can measure its screen, as it says at the first ask.
+   */
+  [[nodiscard]] bool GlassKnown()
+  {
+    static const bool known = [] {
+      constexpr int kAnyPixels = 1000;
+      const bool said = host::GlassMillimetres(kAnyPixels) > 0;
+      if (!said) {
         scfa::Logf(
           "Touch: the screen's size is not known, so the touch layer cannot measure: fingers stay SDL's mouse"
         );
-        return 0.0f;
       }
       return said;
     }();
-    return mm;
+    return known;
   }
 
   /**
@@ -2239,7 +2268,7 @@ namespace
    */
   [[nodiscard]] bool LayerWanted()
   {
-    return gScheme != moho::touch::Scheme::kOff && ScreenMm() > 0;
+    return gScheme != moho::touch::Scheme::kOff && GlassKnown();
   }
 
   /**
@@ -2271,8 +2300,12 @@ namespace
     if (!SDL_GetWindowSizeInPixels(window, &width, &height) || width <= 0 || height <= 0) {
       return nullptr;
     }
+    const float mm = GlassMm(std::min(width, height));
+    if (!(mm > 0)) {
+      return gLayer.get(); // the screen was measured before: the layer goes on with what it knows
+    }
     if (gLayer == nullptr) {
-      gLayer = std::make_unique<Layer>(width, height, ScreenMm(), gScheme);
+      gLayer = std::make_unique<Layer>(width, height, mm, gScheme);
       scfa::Logf(
         "Touch: the touch layer takes the fingers, %s, on a picture of %dx%d, %.2f of its pixels a mm",
         gScheme == moho::touch::Scheme::kGriffEnhanced ? "Griff Enhanced"
@@ -2285,7 +2318,7 @@ namespace
       // What the engine and FAF's Lua said before it.
       gLayer->Read();
     } else {
-      gLayer->Picture(width, height);
+      gLayer->Picture(width, height, mm);
     }
     return gLayer.get();
   }
@@ -2524,6 +2557,10 @@ namespace
       return event.button.which == SDL_TOUCH_MOUSEID && LayerWanted();
     case SDL_EVENT_MOUSE_WHEEL:
       return event.wheel.which == SDL_TOUCH_MOUSEID && LayerWanted();
+    case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+    case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
+      gMeasuredPixels = 0;
+      return false;
     // Android's, by host::PlayerLeft: a finger that came down before the player left is let go of, too.
     case SDL_EVENT_DID_ENTER_BACKGROUND:
       if (gLayer != nullptr) {

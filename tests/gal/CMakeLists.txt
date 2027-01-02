@@ -25,6 +25,7 @@ add_executable(scfa_gal_tests EXCLUDE_FROM_ALL
   EffectSourceD3D11Tests.cpp
   SpirvReflectTests.cpp
   ShaderCompilerTests.cpp
+  SettledConstantsTests.cpp
   ShaderJobQueueTests.cpp
   D3DErrorTests.cpp
   PassTimesTests.cpp
@@ -53,7 +54,7 @@ scfa_engine_parts(scfa_gal_tests
     scfa/view/ScreenSpaces.cpp)
 target_link_libraries(scfa_gal_tests PRIVATE gtest_main scfa_directxtex scfa_zstd
   d3d9 d3d10 d3d11 d3d12 dxgi d3dcompiler dxguid delayimp
-  "${SCFA_DXSDK_DIR}/Lib/${SCFA_TARGET_ARCH}/d3dx9.lib")
+  "${SCFA_D3DX9_LIBRARY}")
 # d3dx9_43.dll is not part of Windows, and a computer of GitHub has none: only a call to it loads it, as in the game.
 target_link_options(scfa_gal_tests PRIVATE /DELAYLOAD:d3dx9_43.dll)
 set_target_properties(scfa_gal_tests PROPERTIES FOLDER "Tests/Gal")

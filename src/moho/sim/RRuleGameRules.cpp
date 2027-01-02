@@ -1598,10 +1598,6 @@ namespace moho
       scfa::STR_InitFilename(&id.name, name);
       return (rules->*get)(id);
     }
-
-    thread_local BlueprintNameCache tEmitterNames;
-    thread_local BlueprintNameCache tTrailNames;
-    thread_local BlueprintNameCache tProjectileNames;
   } // namespace
 
   REmitterBlueprint* RULE_FindEmitterBlueprintByName(
@@ -1609,7 +1605,9 @@ namespace moho
     const char* const name
   )
   {
-    return tEmitterNames.Find<REmitterBlueprint>(rules, name, [&] {
+    // In the function: outside of one it is made at every thread's start, and its table asks for memory.
+    thread_local BlueprintNameCache tNames;
+    return tNames.Find<REmitterBlueprint>(rules, name, [&] {
       return LookupByName<REmitterBlueprint>(rules, name, &RRuleGameRules::GetEmitterBlueprint);
     });
   }
@@ -1619,7 +1617,8 @@ namespace moho
     const char* const name
   )
   {
-    return tTrailNames.Find<RTrailBlueprint>(rules, name, [&] {
+    thread_local BlueprintNameCache tNames;
+    return tNames.Find<RTrailBlueprint>(rules, name, [&] {
       return LookupByName<RTrailBlueprint>(rules, name, &RRuleGameRules::GetTrailBlueprint);
     });
   }
@@ -1629,7 +1628,8 @@ namespace moho
     const char* const name
   )
   {
-    return tProjectileNames.Find<RProjectileBlueprint>(rules, name, [&] {
+    thread_local BlueprintNameCache tNames;
+    return tNames.Find<RProjectileBlueprint>(rules, name, [&] {
       return LookupByName<RProjectileBlueprint>(rules, name, &RRuleGameRules::GetProjectileBlueprint);
     });
   }

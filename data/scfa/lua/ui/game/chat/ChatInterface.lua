@@ -174,6 +174,7 @@ do
         local chips = {}
         local toChip = {}
         local Build
+        local drawnWidth, drawnHeight -- the window's size the frame was drawn for
         -- the chip of whom the line goes to: lit when it goes to allies
         ToChip = function()
             canvas.Clear(toChip)
@@ -256,6 +257,7 @@ do
 
         Build = function()
             canvas.Clear(built)
+            drawnWidth, drawnHeight = win.Width(), win.Height()
             local W, H = win.Width() / px(), win.Height() / px()
             local L, Rr, iy = 16, W - 16, H - 42
             canvas.Glass(W, H, 10)
@@ -350,6 +352,10 @@ do
         -- the mouse over it or the pin keeps it open.
         win.OnFrame = function(self, delta)
             local model = ChatModel.GetSingleton()
+            -- while an edge is dragged FAF's controls follow the window at once: its frame and buttons with them
+            if self._sizeLock and (self.Width() ~= drawnWidth or self.Height() ~= drawnHeight) then
+                Build()
+            end
             if model.Pinned() then
                 return
             end

@@ -1438,13 +1438,8 @@ namespace moho::movementdust
       current->unpainted = MapDefault(*world, *session);
     }
     auto& s = *current;
-    const bool raining = Weather::Get().Raining();
-    if (raining && !s.raining) {
-      std::erase_if(s.lanes, [](const auto& lane) {
-        return lane->shape != 3 && (lane->shape < 8 || lane->shape > 10);
-      });
-    }
-    s.raining = raining;
+    // Rain lets no new dust rise; what is in the air settles by itself, so none of it goes in one frame.
+    s.raining = Weather::Get().Raining();
     const bool beat = s.tick != tick;
     if (beat) {
       std::erase_if(s.moving, [&](const auto& item) {

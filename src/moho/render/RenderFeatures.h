@@ -45,6 +45,17 @@ namespace moho::render
   [[nodiscard]] Api ApiFromDevice(scfa::gal::DeviceApi api) noexcept;
   [[nodiscard]] const char* ApiName(Api api) noexcept; // "d3d11", "d3d12", ... (the values of the graphics_api option)
 
+  /**
+   * What a state asks of the renderer. Where that is missing the options leave the state out, and a profile or a preset
+   * that holds it gets the state before it.
+   */
+  enum class StateNeeds : int
+  {
+    Nothing = 0,
+    Compute,    // the passes only Direct3D 12 and Vulkan have
+    RayTracing, // a device that traces rays (inline ray queries)
+  };
+
   struct FeatureState
   {
     std::string text;    // what the Options screen shows
@@ -55,6 +66,8 @@ namespace moho::render
                           * null adds nothing.
                           */
     std::string (*detail)() = nullptr;
+    std::string also{}; // one more console command for the state ("ren_RayAo 1"); every state then names one
+    StateNeeds needs = StateNeeds::Nothing;
   };
 
   struct ApiSupport

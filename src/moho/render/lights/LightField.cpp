@@ -77,14 +77,15 @@ namespace moho::lights
     &ren_DynLightsFieldShadows
   );
 
-  int ren_LightFieldLean = kFieldLeanView;
+  int ren_LightFieldLean = kFieldLeanRest;
 
   static TConVar<int> gTConVar_ren_LightFieldLean(
     "ren_LightFieldLean",
-    "Which parts of the light field a frame works out: 4 (the default) what the view shows, where a light reaches or "
-    "something changed; 0 all of it, every frame. In steps: 1 only the tiles that hold light or changed, 2 also "
+    "Which parts of the light field a frame works out: 5 (the default) what the view shows and something "
+    "changed near; 0 all of it, every frame. In steps: 1 only the tiles that hold light or changed, 2 also "
     "lists of the lights and units near each block of tiles, 3 also no light for heights out of its reach, 4 also "
-    "only tiles in view or close to it. The field is the same but for the rounding of the sums; among many lights a "
+    "only tiles in view or close to it, 5 also none whose lights and units stay as they were. The field is the same "
+    "but for the rounding of the sums; among many lights a "
     "shadow ray may pick another one.",
     &ren_LightFieldLean
   );
@@ -683,7 +684,7 @@ namespace moho::lights
     next.casterShadows = ren_DynLightsFieldShadows != 0;
     next.levelsOn = !s.levelWords.empty() && ensureLevelsProgram();
     next.newHeights = newHeights;
-    next.lean = std::min(ren_LightFieldLean, static_cast<int>(kFieldLeanView));
+    next.lean = std::min(ren_LightFieldLean, static_cast<int>(kFieldLeanRest));
     next.cells = kCells;
     next.cellSize = cellSize;
     next.originX = originX;

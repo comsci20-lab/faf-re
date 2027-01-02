@@ -99,6 +99,12 @@ namespace scfa::gal
      * compute programs that write such targets (`GpuProgramDesc::writesTargets`).
      */
     kGpuFeatureTextureWrites = 1U << 11U,
+    /**
+     * Added in our engine implementation (ren_Upscaler): compute programs with many textures
+     * (`GpuProgramDesc::manyTextures`, `DispatchManyTextures`), `CreateWritableTarget` in every GpuTargetFormat and
+     * with mip levels, and atomic operations on GpuTargetFormat::R32Uint.
+     */
+    kGpuFeatureManyTextures = 1U << 12U,
   };
 
   /**
@@ -161,7 +167,18 @@ namespace scfa::gal
   enum class GpuTargetFormat : std::uint8_t
   {
     Rgba8, ///< 0 to 1 in 8 bits a channel; `RWTexture2D<unorm float4>`, `[[vk::image_format("rgba8")]]`
+    /**
+     * The others need kGpuFeatureManyTextures.
+     */
+    R8, ///< 0 to 1 in 8 bits
+    R16Float,
+    Rg16Float, ///< also for `GpuProgramDesc::writesTargets`, with `[[vk::image_format("rg16f")]]`
+    Rgba16Float,
+    R32Float,
+    R32Uint, ///< `[[vk::image_format("r32ui")]]` where atomic operations count in it
+    Rgba32Float,
   };
+  inline constexpr std::size_t kGpuTargetFormats = 8U;
 
   struct GpuBufferDesc
   {
@@ -296,6 +313,11 @@ namespace scfa::gal
      * kGpuFeatureTextureWrites); every one its code names must be bound at the dispatch.
      */
     bool writesTargets = false;
+    /**
+     * Added in our engine implementation: a compute program for `DispatchManyTextures` instead, whose registers
+     * GpuTextureDispatch lists (needs kGpuFeatureManyTextures).
+     */
+    bool manyTextures = false;
     GpuBlend blend = GpuBlend::Opaque;
     std::uint8_t colorWriteMask = 0x0FU; ///< bit 0 red .. bit 3 alpha
     bool depthTest = false;              ///< `depthFunc` against the bound depth target
@@ -404,5 +426,45 @@ namespace scfa::gal
     std::uint32_t groupsX = 1U;
     std::uint32_t groupsY = 1U;
     std::uint32_t groupsZ = 1U;
+  };
+
+  inline constexpr std::uint32_t kGpuManyConstants = 2U;
+  inline constexpr std::uint32_t kGpuManyReads = 12U;
+  inline constexpr std::uint32_t kGpuManyWrites = 9U;
+
+  /**
+   * Added in our engine implementation: a dispatch of a program with `GpuProgramDesc::manyTextures`. In HLSL the
+   * registers are all it names; Vulkan's bindings follow from them.
+   *   b0..b1   constant blocks, copied at the call
+   *   t0..t11  textures with all their mip levels; an empty one reads 0
+   *   u0..u8   one mip level each of a target of `CreateWritableTarget`, which the same call must not read; every one
+   *            that the code names must be bound
+   *   s0, s1   the nearest and the linear sampler, both clamped
+   */
+  struct GpuTextureDispatch
+  {
+    struct Constants
+    {
+      const void* data = nullptr;
+      std::uint32_t bytes = 0U; ///< at most `kGpuMaxConstantBytes`
+    };
+    struct Read
+    {
+      RenderTarget* target = nullptr;
+      DepthStencilTarget* depth = nullptr; ///< instead of `target`; created sampled
+      bool boundDepth = false;             ///< instead of both
+    };
+    struct Write
+    {
+      RenderTarget* target = nullptr;
+      std::uint32_t level = 0U;
+    };
+
+    GpuProgram* program = nullptr;
+    Constants constants[kGpuManyConstants]{};
+    Read reads[kGpuManyReads]{};
+    Write writes[kGpuManyWrites]{};
+    std::uint32_t groupsX = 1U;
+    std::uint32_t groupsY = 1U;
   };
 } // namespace scfa::gal

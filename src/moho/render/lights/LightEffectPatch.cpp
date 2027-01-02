@@ -12,6 +12,8 @@
 #include <vector>
 
 #include "moho/render/lights/GroundOverShader.h"
+#include "moho/render/lights/MeshOverShader.h"
+#include "moho/render/lights/WaterOverShader.h"
 
 namespace moho::lights
 {
@@ -323,7 +325,8 @@ float3 DynFieldTerrain(float3 worldPos, float3 normal)
 // ---- FAF dynamic lights on the water (LightEffectPatch): the light field at the water surface ----
 // tells the detailed water (water_hd.fx, appended after this file) that the function is here
 #define SCFA_WATER_LIGHTS 1
-float3 ScfaWaterLights(float3 worldPos, float3 N, float3 V, float depth)
+// what the lights add to water that looks like `water`
+float3 ScfaWaterLights(float3 water, float3 worldPos, float3 N, float3 V, float depth)
 {
     float3 total = float3(0, 0, 0);
     if (dynFieldParams2.x > 0.5)
@@ -345,11 +348,10 @@ float3 ScfaWaterLights(float3 worldPos, float3 N, float3 V, float depth)
         float G = GeometrySmith(N, nDotV, l, roughness);
         float F = FresnelSchlick(max(dot(h, V), 0.0), 0.02);
         float3 glint = (PI * NDF * G * F / (4.0 * nDotV * nDotL + 0.0001)) * nDotL * E * dirness;
-        // the light that enters the water and comes back out: the colour of the water, more of it over deep water
-        float3 scatter = DynFieldDiffuse(E, DW, float3(0, 1, 0)) * waterColor * (0.35 * saturate(0.25 + depth * 2.0));
-        total = glint + scatter;
-        float top = max(total.x, max(total.y, total.z));
-        total = total / (1.0 + 0.2 * top);
+        // the light that enters the water and comes back out: the colour of the water, more of it over deep water; the
+        // waves turned to the light take more of it
+        float3 scatter = DynFieldDiffuse(E, DW, N) * waterColor * (0.35 * saturate(0.25 + depth * 2.0));
+        total = WaterLightsOver(water, scatter, glint);
     }
     return total;
 }
@@ -450,9 +452,7 @@ float3 DynFieldBRDF(float3 worldPos, float3 n, float3 v, float3 albedo, float me
     float G = GeometrySmith(n, nDotV, l, roughness);
     float3 reflected = PI * NDF * G * F / (4.0 * nDotV * nDotL + 0.0001);
     float3 refracted = (float3(1, 1, 1) - F) * (1.0 - metallic) * albedo;
-    float3 total = refracted * DynFieldDiffuse(E, DW, n) + reflected * nDotL * E * dirness;
-    float top = max(total.x, max(total.y, total.z));
-    return total / (1.0 + 0.2 * top);
+    return MeshLightsOver(albedo, refracted * DynFieldDiffuse(E, DW, n), reflected * nDotL * E * dirness);
 }
 
 float3 DynLightsBRDF(float3 worldPos, float3 n, float3 v, float3 albedo, float metallic, float roughness, float facing = 0.04)
@@ -477,8 +477,7 @@ float3 DynLightsBRDF(float3 worldPos, float3 n, float3 v, float3 albedo, float m
         }
         DynLightsBRDFQuad(DynLightGridTexel(first + (float)t), worldPos, occ, n, v, nDotV, F0, albedo, metallic, roughness, total);
     }
-    float top = max(total.x, max(total.y, total.z));
-    return total / (1.0 + 0.2 * top);   // soft limit at 5 on the brightest channel: the hue stays however strong the light is (a limit per channel drifts every strong light to white)
+    return MeshLightsOver(albedo, total, float3(0, 0, 0));
 }
 
 // tangent-space meshes (units, normal-mapped props). The result is masked for the water-mirrored pass instead of clip()ped.
@@ -1294,7 +1293,7 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
       return result;
     }
     {
-      string code = string(kCommonDecl) + kFieldDecl + kMeshLightCode;
+      string code = string(kCommonDecl) + kFieldDecl + kMeshOverSource + kMeshLightCode;
       if (flood != 0) {
         for (const char* const ret :
              {"    return float4(lit * (1 - saturate(mirrored)), albedoTex.a);   // alpha: the alpha test of the "
@@ -1684,7 +1683,8 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
     string text = source;
     const size_t crest = text.find(kCrest);
     text.insert(
-      crest + kCrest.size(), "\n    water += ScfaWaterLights(ViewPosition - inV.mViewVec, N, viewVector, waterDepth);"
+      crest + kCrest.size(),
+      "\n    water += ScfaWaterLights(water, ViewPosition - inV.mViewVec, N, viewVector, waterDepth);"
     );
     // the terrain's shadow on the water: the sun reflection is cut where the shore blocks the sun
     constexpr string_view kSunLine = "sunReflection *= waterTexture.r;";
@@ -1695,7 +1695,7 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
         "inV.mViewVec.z));"
       );
     }
-    text.insert(text.find(kShader), string(kFieldDecl) + kWaterLightCode + "\n");
+    text.insert(text.find(kShader), string(kFieldDecl) + kWaterOverSource + kWaterLightCode + "\n");
     source = std::move(text);
     result.patched = true;
     return result;

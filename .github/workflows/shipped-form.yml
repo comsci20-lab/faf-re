@@ -6,7 +6,7 @@ name: Shipped form
 # after each run and closes itself when all pass.
 on:
   workflow_run: # zizmor: ignore[dangerous-triggers] # only after a run on master: no code of a pull request
-    workflows: ["Linux client", "Android client", "Android simulation", "Shipped tests"]
+    workflows: ["Linux client", "Android client", "Android simulation", "Shipped tests", "Linux ARM64", "Windows ARM64"]
     types: [completed]
     branches: [master]
   workflow_dispatch:

@@ -57,49 +57,21 @@ namespace platform::window
   }
 
   /**
-   * @brief A size's own row under a rate of its own, beside a held key of the same size.
-   *
-   * `PictureSizes` lists each size once, so a profile's held key whose size the display also offers stands in
-   * the size's row under the generic rate (`kPictureSizeRate`): where that key means something else, the size
-   * itself could not be chosen. This puts the size's row under `rate` — an entry a held key of another rate
-   * already stands under keeps it — and the held key beside it, where the two differ.
-   * @param sizes `PictureSizes`' list, widest first.
-   * @param width,height The size whose row changes rate.
-   * @param rate The rate of the size's own row.
-   * @param held The held key of the same size to keep beside it, or no size (0, 0) for none.
-   * @return The list with the size's row under `rate` and, where `held` differs from it, `held` right after it.
+   * @brief The list with one size's row at another rate, where it is at kPictureSizeRate: for a size whose key at that
+   * rate means something else.
+   * @param sizes `PictureSizes`' list.
    */
   [[nodiscard]] inline std::vector<DisplayMode> WithSizeRowRate(
     std::vector<DisplayMode> sizes,
     const int width,
     const int height,
-    const int rate,
-    const DisplayMode& held
+    const int rate
   )
   {
-    const bool heldHere = held.width == width && held.height == height;
-    for (std::size_t index = 0; index < sizes.size(); ++index) {
-      if (sizes[index].width != width || sizes[index].height != height) {
-        continue;
+    for (DisplayMode& size : sizes) {
+      if (size.width == width && size.height == height && size.refreshHz == kPictureSizeRate) {
+        size.refreshHz = rate;
       }
-      if (sizes[index].refreshHz == kPictureSizeRate) {
-        sizes[index].refreshHz = rate;
-      }
-      const bool listed = std::any_of(sizes.begin(), sizes.end(), [&](const DisplayMode& size) {
-        return size.width == held.width && size.height == held.height && size.refreshHz == held.refreshHz;
-      });
-      if (heldHere && !listed && held.refreshHz != sizes[index].refreshHz) {
-        sizes.insert(sizes.begin() + static_cast<std::ptrdiff_t>(index) + 1, held);
-      }
-      return sizes;
-    }
-    if (heldHere) {
-      const std::pair wanted{width, height};
-      const auto at = std::find_if(sizes.begin(), sizes.end(), [&](const DisplayMode& size) {
-        return std::pair(size.width, size.height) < wanted;
-      });
-      const auto inserted = sizes.insert(at, DisplayMode{width, height, rate});
-      sizes.insert(inserted + 1, held);
     }
     return sizes;
   }

@@ -6,6 +6,7 @@
 #include "moho/render/font/MsdfTextGpuRenderer.h"
 #include "moho/ui/UiShape.h"
 #include "moho/ui/UiShapeFallback.h"
+#include "moho/ui/UiPlacement.h"
 #include "moho/ui/UiDrawings.h"
 #include "moho/ui/UiVecLuaPictures.h"
 #include "moho/ui/UiVecPack.h"
@@ -1110,10 +1111,11 @@ bool moho::CMauiBitmap::DrawShapeLayers(
     UI_ShapesUnavailable(this); // Lua puts a picture back (UiShapeFallback.h)
     return false;
   }
-  const float left = Layout(kLayoutLeft);
-  const float top = Layout(kLayoutTop);
-  const float right = Layout(kLayoutRight);
-  const float bottom = Layout(kLayoutBottom);
+  const UiReach reach = UI_ReachOfPicture(*this); // behind the whole interface: to the window's edge
+  const float left = Layout(kLayoutLeft) - reach.left;
+  const float top = Layout(kLayoutTop) - reach.top;
+  const float right = Layout(kLayoutRight) + reach.right;
+  const float bottom = Layout(kLayoutBottom) + reach.bottom;
   const float scale = mShapeScale * UiShapeGlobalScale();
   // QueueShape fails only when the pass can't draw (not its technique, or off), so the first layer fails and nothing
   // was drawn twice; a full buffer is flushed inside it
@@ -1245,10 +1247,11 @@ bool moho::CMauiBitmap::DrawPicture(
   if (primBatcher == nullptr || mVecPicture < 0) {
     return false;
   }
-  const float left = Layout(kLayoutLeft);
-  const float top = Layout(kLayoutTop);
-  const float right = Layout(kLayoutRight);
-  const float bottom = Layout(kLayoutBottom);
+  const UiReach reach = UI_ReachOfPicture(*this); // behind the whole interface: to the window's edge
+  const float left = Layout(kLayoutLeft) - reach.left;
+  const float top = Layout(kLayoutTop) - reach.top;
+  const float right = Layout(kLayoutRight) + reach.right;
+  const float bottom = Layout(kLayoutBottom) + reach.bottom;
   // the bitmap's alpha times the picture colour's
   const std::uint32_t alpha = ((mVecColor >> 24u) * (mVertexAlpha >> 24u) + 127u) / 255u;
   const std::uint32_t color = (alpha << 24u) | (mVecColor & 0x00ffffffu);
@@ -1822,10 +1825,11 @@ void moho::CMauiBitmap::DoRender(
     return;
   }
 
-  const float bottom = Layout(kLayoutBottom);
-  const float right = Layout(kLayoutRight);
-  const float top = Layout(kLayoutTop);
-  const float left = Layout(kLayoutLeft);
+  const UiReach reach = UI_ReachOfPicture(*this); // behind the whole interface: to the window's edge
+  const float bottom = Layout(kLayoutBottom) + reach.bottom;
+  const float right = Layout(kLayoutRight) + reach.right;
+  const float top = Layout(kLayoutTop) - reach.top;
+  const float left = Layout(kLayoutLeft) - reach.left;
 
   scfa::Rect2f destRect;
   destRect.x0 = left;

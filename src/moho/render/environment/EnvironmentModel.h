@@ -147,6 +147,11 @@ namespace moho::environment
     float moon = 0.0f;      // 1 while the light is the moon's
     float sunHeight = 1.0f; // the sun's height against its height at noon; below 0 when it is under the horizon
     float strength = 1.0f;  // the light's brightness against the map's own sun, for what shines by it
+    // where the sun itself stands (length 1, y up), also under the horizon: the light above is never that low
+    float sun[3] = {0.0f, 1.0f, 0.0f};
+    float otherSide = 0.0f; // the sky's share lit from the other side while sun and moon change places: 0.5 halfway
+    // the sun's own colour, brightest channel 1: unlike the light's it stays while sun and moon change places
+    float sunColour[3] = {1.0f, 1.0f, 1.0f};
   };
 
   /**

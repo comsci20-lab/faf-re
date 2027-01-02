@@ -97,6 +97,8 @@ namespace
     return "windows-x64";
 #elif SCFA_PLATFORM_WINDOWS && SCFA_ARCH_X86
     return "windows-x86";
+#elif SCFA_PLATFORM_WINDOWS && SCFA_ARCH_ARM64
+    return "windows-arm64";
 #elif SCFA_PLATFORM_LINUX && SCFA_ARCH_X64 // the platform's own name, for its known_*.txt
     return "linux-x64";
 #elif SCFA_PLATFORM_MACOS_ARM64            // the platform's own name, for its known_*.txt

@@ -443,7 +443,11 @@ namespace scfa::diag
     // Every route the CRT can take to kill the process, each one logging the
     // stack of whoever asked for it. The vectored handler is first-chance and
     // always continues the search, so a debugger still sees everything.
-    (void)::AddVectoredExceptionHandler(1UL, &DiagVectoredHandler);
+    // The address sanitizer gives its own memory in a handler, at the first
+    // access: that is no fault, and a stack logged there would ask dbghelp
+    // again while it works. So with it this one comes after the sanitizer's.
+    constexpr ULONG kFirst = __has_feature(address_sanitizer) ? 0UL : 1UL;
+    (void)::AddVectoredExceptionHandler(kFirst, &DiagVectoredHandler);
     (void)std::signal(SIGABRT, &DiagAbortSignalHandler);
     (void)std::set_terminate(&DiagTerminateHandler);
     (void)_set_purecall_handler(&DiagPureCallHandler);

@@ -667,7 +667,13 @@ namespace
     }
     EXPECT_NE(summary().find("the peer broke the protocol"), std::string::npos) << summary();
     {
+      const fa::recursive_mutex::scoped_lock lock{joiner->lock_}; // it sends while it holds this
+      toHost->cut = true; // what the joiner sends by itself would be counted below too
+    }
+    {
       const fa::recursive_mutex::scoped_lock lock{host->lock_};
+      std::vector<SNetDeliveredDatagram> waiting;
+      NET_TakeDeliveredDatagrams(host, waiting); // what came before the cut
       connection->mState = kNetStateErrored; // over, and another join of the same player may follow
     }
     const int before = count(DatagramFate::WrongState);
@@ -692,7 +698,8 @@ namespace
     EXPECT_TRUE(net_test::PortFree(joinerPort, net_test::kConnectorGoneWithin));
     EXPECT_NE(log.Find("198.51.100.2:1 game channel ends: "), "") << last;
     EXPECT_NE(log.Find(" game channel datagrams came from 198.51.100.3:1 while it had no connection"), "");
-    EXPECT_NE(log.Find("NET: 10 datagrams from peers were dropped"), "");
+    EXPECT_NE(log.Find("NET: 10 datagrams from peers were dropped"), "")
+      << log.Find("datagrams from peers were dropped");
   }
 
   /**

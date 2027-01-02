@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/unit/SurfaceMotionMath.h"
 #include "moho/unit/UnitTickAhead.h"
+#include "moho/ai/SteeringAhead.h"
 #include "moho/unit/UnitTickCapture.h"
 #include "moho/lua/ScrLuaUserData.h"
 #include "moho/sim/EmbeddedSim.h"

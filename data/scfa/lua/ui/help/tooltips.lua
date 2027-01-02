@@ -11,7 +11,7 @@ do
     local entries = {
         options_display_monitor = {
             title = "Display",
-            description = "The display the game goes full screen on, with Primary Adapter set to a resolution or to Borderless window. Automatic keeps the display the window is on. Alt+Enter switches between a window and full screen. The command line can choose too: /monitor <number>, /borderless, /position <x> <y>.",
+            description = "The display the game goes on in Full screen and Borderless window. Automatic keeps the display the window is on. Alt+Enter switches between a window and full screen. The command line can choose too: /monitor <number>, /borderless, /position <x> <y>.",
         },
         options_replay_keyframe_budget = {
             title = "<LOC OPTIONS_REPLAY_KEYFRAME_BUDGET_TITLE>Replay keyframe cache (MB)",
@@ -27,7 +27,7 @@ do
         },
         options_windowed_menu = {
             title = "Windowed Menu & Lobby",
-            description = "Automatically switches to windowed mode in the menu and lobby, restoring your Primary Adapter display mode when a match starts.",
+            description = "Automatically switches to windowed mode in the menu and lobby, and back to your Display mode when a match starts.",
         },
         options_share_factory_assist = {
             title = "Factory Assist Orders",
@@ -111,6 +111,8 @@ do
     end
     Tooltips.options_graphics_api = OwnHelp('graphics_api', "<LOC OPTIONS_GRAPHICS_API_TITLE>Graphics API")
     Tooltips.options_graphics_adapter = OwnHelp('graphics_adapter', "Graphics card")
+    Tooltips.options_display_mode = OwnHelp('display_mode', "Display mode")
+    Tooltips.options_picture_resolution = OwnHelp('picture_resolution', "Resolution")
     Tooltips.options_secondary_adapter = OwnHelp('secondary_adapter', "<LOC OPTIONS_0147>Secondary Adapter")
     Tooltips.options_selectedlanguage = OwnHelp('selectedlanguage', "<LOC OPTIONS_0007>Language selection")
     -- Issue #798: the options hook makes this option scale missiles in flight too; FAF's text doesn't say so.

@@ -62,7 +62,7 @@ local function RemasterOn()
 end
 
 -- Remastered UI look (Options > Interface): the unit view's "Idle" label in the design's amber (screens.js
--- unitview(): 13 pixels at UI scale 1.25, semi-bold, #ffd98a); its other action texts keep FAF's colour.
+-- unitview(): semi-bold, #ffd98a, here 15 pixels at UI scale 1.25); its other action texts keep FAF's colour.
 do
     local fafUpdateWindow = UpdateWindow
     local idle = nil
@@ -83,7 +83,7 @@ do
                 rawset(text, '_scfaIdle', text.GetColor and text:GetColor() or UIUtil.fontColor)
             end
             SetColorIf(text, 'ffffd98a')
-            if SetFontIf(text, UIUtil.bodyFont, 13 / 1.25) then
+            if SetFontIf(text, UIUtil.bodyFont, 15 / 1.25) then
                 KeepFafFont(text)
             end
         elseif rawget(text, '_scfaIdle') then
@@ -146,12 +146,13 @@ do
             vet._bar:SetTexture(box(w, h, h / 2, 'ff' .. T.glow))
         end
     end
-    -- The name in the design's face (16 pixels, semi-bold) on the design's baseline. FAF sets it again on each update,
+    -- The design's faces at the sizes of the game's own panel, which the design's drawing went under.
+    -- The name in the design's face (17.5 pixels, semi-bold) on the design's baseline. FAF sets it again on each update,
     -- smaller for a long name and lower down, into the bar; a long name here shrinks on the same baseline.
     local kFace = 'Exo 2 SemiBold'
     local kWordsFace = 'Exo 2 Bold'
-    local kNameSize = 16 * 0.8
-    local kWordsSize = 14 * 0.8
+    local kNameSize = 17.5 * 0.8
+    local kWordsSize = 16 * 0.8
     -- The bars' words outlined (screens.js: a dark stroke round the white) and shadowed, bold, so the values read over
     -- the fill: eight dark copies a pixel off each way and a shadow below right, under them, with their text and their
     -- hidden state; hidden with the option off.
@@ -215,7 +216,7 @@ do
             words:SetColor(UIUtil.fontColor)
         end
     end
-    -- The stat column's values (13 pixels) and the veterancy meter's title and count (11.5), set once per control.
+    -- The stat column's values (15 pixels) and the veterancy meter's title and count (12.5), set once per control.
     local function Face(words, size, color)
         if words and rawget(words, '_scfaFace') ~= size then
             rawset(words, '_scfaFace', size)
@@ -339,7 +340,7 @@ do
         end
         local px = import('/scfa/modules/lua/ui/remaster/glass.lua').Px()
         PlaceName(name, bg, px)
-        -- the bars' words: 14 pixels, bold, white
+        -- the bars' words: 16 pixels, bold, white
         for _, words in { controls.health, controls.shieldText } do
             if words then
                 SetFontIf(words, kWordsFace, kWordsSize)
@@ -347,12 +348,12 @@ do
             end
         end
         for _, group in controls.statGroups or {} do
-            Face(group.value, 13)
+            Face(group.value, 15)
         end
         local skin = import('/lua/ui/uiutil.lua').GetCurrentSkinName() or 'uef'
         local T = import('/scfa/modules/lua/ui/remaster/vector.lua').Palette(skin)
-        Face(controls.vetTitle, 11.5, 'ff' .. T.soft)
-        Face(controls.nextVet, 11.5, 'ffdfe8ea')
+        Face(controls.vetTitle, 12.5, 'ff' .. T.soft)
+        Face(controls.nextVet, 12.5, 'ffdfe8ea')
     end
     function SetLayout(layout)
         fafSetLayout(layout)

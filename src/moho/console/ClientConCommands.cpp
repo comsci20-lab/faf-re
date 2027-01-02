@@ -88,6 +88,7 @@
 #include "moho/ui/UiRuntimeTypes.h"
 #include "moho/unit/core/IUnit.h"
 #include "moho/unit/core/UnitAttributes.h"
+#include "moho/ui/UiPlacement.h"
 #include "moho/unit/core/UserUnit.h"
 namespace moho
 {
@@ -1136,7 +1137,10 @@ void moho::CON_PopupCreateUnitMenu(
 
   LuaPlus::LuaObject createDialogObject = moduleObject["CreateDialog"];
   LuaPlus::LuaFunction<> createDialogFunction(createDialogObject);
-  createDialogFunction(session->mCursorInfo.mMouseScreenPos.x, session->mCursorInfo.mMouseScreenPos.y);
+  // Changed in our engine implementation (issue #1113): in units of the interface, as the dialog is placed by them.
+  const moho::math::Vector2f place =
+    UI_InterfacePlacement().ToLayout(session->mCursorInfo.mMouseScreenPos.x, session->mCursorInfo.mMouseScreenPos.y);
+  createDialogFunction(place.x, place.y);
 }
 
 /**
@@ -1198,7 +1202,9 @@ void moho::CON_CreateUnit(
 
     if (cmp_LastMouseScreenPos(screenPoint) != 0) {
       CameraImpl* const worldCamera = CAM_GetCamera(kCreateUnitWorldCameraName);
-      const moho::math::Vector3f surfacePoint = worldCamera->CameraScreenToSurface(screenPoint);
+      // the dialog's point is in units of the interface
+      const moho::math::Vector3f surfacePoint =
+        worldCamera->CameraScreenToSurface(UI_InterfacePlacement().ToScreen(screenPoint.x, screenPoint.y));
       spawnPos.x = surfacePoint.x;
       spawnPos.z = surfacePoint.z;
       lastMouseScreenPos = screenPoint;

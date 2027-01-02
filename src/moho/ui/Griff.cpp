@@ -60,6 +60,7 @@
 #include "platform/sdl/TouchSdl.h"
 #include "moho/ui/TouchTaskPlaces.h"
 #include "moho/ui/TouchWorldView.h"
+#include "moho/ui/UiPlacement.h"
 #include "scfa/core/utils/Logging.h"
 #include "moho/command/CommandIssueHelper.h"
 #include "moho/command/UserCommandQueue.h"
@@ -545,8 +546,8 @@ namespace
   // --- The handle -------------------------------------------------------------------------------
 
   /**
-   * A control's box as its layout last worked it out; false where it has not since it last changed. Only FAF's own use
-   * works a layout out: from here it could come before FAF has laid the control out.
+   * A control's box on the picture as its layout last worked it out; false where it has not since it last changed. Only
+   * FAF's own use works a layout out: from here it could come before FAF has laid the control out.
    */
   [[nodiscard]] bool LaidOutBox(
     moho::CMauiControl* const control,
@@ -564,8 +565,17 @@ namespace
       value = static_cast<float>(number.GetNumber());
       return true;
     };
-    return cached(control->mLeftLV, box.left) && cached(control->mTopLV, box.top) &&
-      cached(control->mRightLV, box.right) && cached(control->mBottomLV, box.bottom);
+    if (
+      !cached(control->mLeftLV, box.left) || !cached(control->mTopLV, box.top) ||
+      !cached(control->mRightLV, box.right) || !cached(control->mBottomLV, box.bottom)
+    ) {
+      return false;
+    }
+    const moho::UiPlacement placement = moho::UI_PlacementOf(control);
+    const moho::math::Vector2f first = placement.ToScreen(box.left, box.top);
+    const moho::math::Vector2f last = placement.ToScreen(box.right, box.bottom);
+    box = Box{first.x, first.y, last.x, last.y};
+    return true;
   }
 
   /**
@@ -1085,6 +1095,12 @@ namespace
       return false;
     }
     map.view = view;
+    if (moho::UI_SafeInsets() != scfa::view::Insets{}) { // the camera's picture goes on past the layout
+      const auto& area = view->GetCamera()->CameraGetView().viewport.r[3];
+      if (area.z > 1.0f && area.w > 1.0f) { // drawn once
+        map.box = Box{area.x, area.y, area.x + area.z, area.y + area.w};
+      }
+    }
     return true;
   }
 
@@ -1637,9 +1653,25 @@ namespace
     const moho::griff::camera_clear::Rules rules{
       kPanelOverlap * height, kPanelTouch * height, kPanelPast * height, kPanelMost
     };
-    const moho::griff::camera_clear::Margins now = moho::griff::camera_clear::Measure(
+    moho::griff::camera_clear::Margins now = moho::griff::camera_clear::Measure(
       pieces, moho::griff::camera_clear::Rect{view.left, view.top, view.right, view.bottom}, rules
     );
+    // The camera's picture goes on past this view, under a phone's camera hole: what covers an edge covers that too.
+    static scfa::view::Insets keptBefore;
+    const scfa::view::Insets& kept = moho::UI_SafeInsets();
+    const float shown =
+      moho::UI_PixelsPerUnit() / moho::UI_WindowPixelsPerUnit(); // the window's pixels in the picture's
+    const auto widen = [shown](float& covered, const float size, const int before, const int after) {
+      const float whole = size + static_cast<float>(before + after) * shown;
+      covered = covered > 0 && whole > 0 ? (covered * size + static_cast<float>(before) * shown) / whole : 0;
+    };
+    widen(now.left, view.right - view.left, kept.left, kept.right);
+    widen(now.right, view.right - view.left, kept.right, kept.left);
+    widen(now.top, height, kept.top, kept.bottom);
+    widen(now.bottom, height, kept.bottom, kept.top);
+    if (kept != std::exchange(keptBefore, kept)) { // the phone was turned round: its hole is at the other side
+      moho::griff::camera_clear::gWorldCamera = moho::griff::camera_clear::Margins{};
+    }
     moho::griff::camera_clear::gWorldCamera =
       moho::griff::camera_clear::Larger(moho::griff::camera_clear::gWorldCamera, now);
     gMarginsFrame = gFrame;
@@ -1800,17 +1832,19 @@ namespace
     lua_State* const lua
   )
   {
-    const auto number = [lua](const int index) {
-      return static_cast<float>(lua_tonumber(lua, index));
-    };
+    std::array<float, 10> places{};
+    for (std::size_t at = 0; at < places.size(); ++at) {
+      places[at] = static_cast<float>(lua_tonumber(lua, static_cast<int>(at) + 2));
+    }
+    moho::UI_PlacesToScreen(places.data(), places.size());
     Selection selection;
     if (lua_gettop(lua) >= 11) {
       selection.count = static_cast<int>(lua_tonumber(lua, 1));
-      selection.middleX = number(2);
-      selection.middleY = number(3);
-      selection.units = Box{number(4), number(5), number(6), number(7)};
+      selection.middleX = places[0];
+      selection.middleY = places[1];
+      selection.units = Box{places[2], places[3], places[4], places[5]};
       selection.viewKnown = true;
-      selection.view = Box{number(8), number(9), number(10), number(11)};
+      selection.view = Box{places[6], places[7], places[8], places[9]};
       selection.direct = lua_gettop(lua) >= 12 && lua_toboolean(lua, 12) != 0;
     }
     gSelection = selection;
@@ -2195,6 +2229,11 @@ namespace
     for (std::size_t at = 0; at < kHudPlaces && static_cast<int>(at) < lua_gettop(lua); ++at) {
       places[at] = static_cast<float>(lua_tonumber(lua, static_cast<int>(at) + 1));
     }
+    constexpr std::size_t kCorners = 4; // and then the flag
+    for (std::size_t piece = 0; piece < kHudPlaces; piece += moho::griff::input::kHudPiece) {
+      const bool drawn = places[piece + 2] > places[piece] && places[piece + 3] > places[piece + 1];
+      moho::UI_PlacesToScreen(&places[piece], drawn ? kCorners : 0);
+    }
     const std::lock_guard<std::mutex> lock(gHudPlacesMutex);
     gHudPlaces = places;
     return 0;
@@ -2222,6 +2261,7 @@ namespace
     for (int at = 1; at <= count; ++at) {
       opened.push_back(static_cast<float>(lua_tonumber(lua, at)));
     }
+    moho::UI_PlacesToScreen(opened.data(), opened.size());
     const std::lock_guard<std::mutex> lock(gOpenedMutex);
     gOpened = std::move(opened);
     return 0;
@@ -2824,6 +2864,7 @@ namespace
       viewport.r[1].x * focus.x + viewport.r[1].y * focus.y + viewport.r[1].z * focus.z + viewport.r[1].w;
     const float maxZoom = camera->GetMaxZoom();
     const float side = kIconSide * moho::ui_StrategicIconScale;
+    const moho::UiPlacement inUnits = moho::UI_InterfacePlacement(); // as Lua places the icons
     const std::size_t selectedUnits = SelectedUnits(*session).size();
     int at = 1;
     for (const auto& [origin, units] : gGroups.UnitsByOrigin()) {
@@ -2853,7 +2894,8 @@ namespace
       if (!drawn || !Project(map, sumX / count, sumY / count, sumZ / count, x, y) || !map.box.Contains(x, y)) {
         continue;
       }
-      for (const float value : {x, y, count, selected ? 1.0f : 0.0f}) {
+      const moho::math::Vector2f place = inUnits.ToLayout(x, y);
+      for (const float value : {place.x, place.y, count, selected ? 1.0f : 0.0f}) {
         lua_pushnumber(lua, value);
         lua_rawseti(lua, 1, at++);
       }
@@ -2863,7 +2905,7 @@ namespace
       gIcons.push_back(moho::griff::groups::Icon{x, y, side / 2});
       gIconOrigins.push_back(origin);
     }
-    return answer(gIcons.size(), side, IconColour(*session, *army));
+    return answer(gIcons.size(), side / inUnits.mScale, IconColour(*session, *army));
   }
 
   moho::CScrLuaBinder

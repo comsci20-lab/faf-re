@@ -159,10 +159,12 @@ function Show(parent, anchor)
         -- keep their places.
         button.Right:Set(function() return anchor.Left() - Layout.ScaleNumber(8) end)
         button.Top:Set(function() return anchor.Top() end)
+        -- At that button's depth: our own lobby screen, made before this button, covers what FAF's screen has.
+        button.Depth:Set(function() return anchor.Depth() end)
     else
         Layout.AtRightTopIn(button, parent, 25, 45)
+        Layout.DepthOverParent(button, parent, 100)
     end
-    Layout.DepthOverParent(button, parent, 100)
     button.OnClick = function()
         if popup then popup:Destroy(); popup = nil; body = nil end
         local content = Group(parent)

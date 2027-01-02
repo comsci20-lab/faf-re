@@ -129,7 +129,7 @@ namespace
       Run(R"(
         function Tab()
           return { items = {
-            Item('primary_adapter'),
+            Item('display_mode'),
             Item('fidelity'),
             Item('ambient_occlusion', { renderFeature = true }),
             Item('vsync'),
@@ -152,7 +152,7 @@ namespace
     Run("video = Tab() ScfaGroupAdvanced(video)");
     EXPECT_EQ(
       Str("return Keys(video)"),
-      "scfa_visual_preset # primary_adapter vsync fps_limit graphics_api interface_text "
+      "scfa_visual_preset # display_mode vsync fps_limit graphics_api interface_text "
       "# fidelity # hdr ambient_occlusion # bloom_render "
     );
     // FAF's headers carry an empty key and default; the screens look items up by key.
@@ -172,7 +172,7 @@ namespace
     Run("video = Tab() ScfaGroupAdvanced(video) ScfaGroupAdvanced(video)");
     EXPECT_EQ(
       Str("return Keys(video)"),
-      "scfa_visual_preset # primary_adapter vsync fps_limit graphics_api interface_text "
+      "scfa_visual_preset # display_mode vsync fps_limit graphics_api interface_text "
       "# fidelity # hdr ambient_occlusion # bloom_render "
     );
   }
@@ -317,6 +317,62 @@ namespace
     Run("__language = 'de' helpBroken = true ScfaTranslateRows(data)");
     EXPECT_EQ(Str("return TitleOf('hdr')"), "Own hdr");
     EXPECT_EQ(Str("return HeaderOf('lighting')"), "Lighting");
+  }
+
+  /**
+   * A row's choices and a button's text are named in the player's language too, for the launcher's options and FAF's
+   * own window; each keeps its English text, which a change of the language starts from.
+   */
+  TEST_F(
+    LuaOptionsAdvanced,
+    TheChoicesAreNamedInThePlayersLanguage
+  )
+  {
+    Run(R"(
+      hdr = Item('hdr', { custom = { states = {
+        { text = 'Soft', key = 2 }, { text = '<LOC faf_film>Film', key = 1 }, { text = '<LOC _Off>', key = 0 } } } })
+      names = Item('fxaa_on', { custom = { states = { { text = 'FXAA', key = 1 }, { text = 'Of a mod', key = 2 } } } })
+      arrange = Item('scfa_hud_arrange', { type = 'button', custom = { text = 'Arrange' } })
+      slider = Item('vsync', { type = 'slider', custom = { min = 0, max = 1 } })
+      data = { video = { items = { hdr, names, arrange, slider, Item('plain') } } }
+      function Choices(item)
+        local out = ''
+        for _, state in item.custom.states do out = out .. state.text .. '|' end
+        return out
+      end
+      -- The game has a text for its own Off alone.
+      function LOC(text)
+        if text == '<LOC _Off>' then return 'Aus' end
+        local close = string.find(text, '>', 1, true)
+        return close and string.sub(text, close + 1) or text
+      end
+    )");
+    Run("__language = 'us' ScfaTranslateRows(data)");
+    EXPECT_EQ(Str("return Choices(hdr)"), "Soft|<LOC faf_film>Film|<LOC _Off>|");
+    for (int listing = 0; listing < 2; ++listing) { // listed again: still from the English text
+      Run("__language = 'es' ScfaTranslateRows(data)");
+      EXPECT_EQ(Str("return Choices(hdr)"), "Suave|Cine|<LOC _Off>|");
+      EXPECT_EQ(Str("return Choices(names)"), "FXAA|Of a mod|");
+      EXPECT_EQ(Str("return arrange.custom.text"), "Colocar");
+    }
+    EXPECT_EQ(Str("return hdr.custom.states[1].scfaOwnText"), "Soft");
+    Run("__language = 'ru' ScfaTranslateRows(data)");
+    EXPECT_EQ(Str("return Choices(hdr)"), "Мягко|Кино|<LOC _Off>|");
+
+    // a choice the game translates itself is the game's
+    Run("gameLOC = LOC function LOC(text) return text == '<LOC faf_film>Film' and 'Плёнка' or gameLOC(text) end");
+    Run("ScfaTranslateRows(data)");
+    EXPECT_EQ(Str("return Choices(hdr)"), "Мягко|<LOC faf_film>Film|<LOC _Off>|");
+    Run("LOC = gameLOC");
+
+    // English, a language without a text, and no help module: the own texts again
+    for (const char* const back : {"__language = 'us'", "__language = 'xx'", "helpBroken = true"}) {
+      Run("helpBroken = false __language = 'ru' ScfaTranslateRows(data)");
+      EXPECT_EQ(Str("return hdr.custom.states[1].text"), "Мягко") << back;
+      Run(std::string(back) + " ScfaTranslateRows(data)");
+      EXPECT_EQ(Str("return Choices(hdr)"), "Soft|<LOC faf_film>Film|<LOC _Off>|") << back;
+      EXPECT_EQ(Str("return arrange.custom.text"), "Arrange") << back;
+    }
   }
 
   /**
@@ -495,6 +551,8 @@ namespace
     const char* const rows[] = {
       "scfa_visual_preset",
       "display_monitor",
+      "display_mode",
+      "picture_resolution",
       "fps_limit",
       "render_scale",
       "render_scale_fps",
@@ -510,13 +568,10 @@ namespace
       "hdr_exposure_level",
       "hdr_contrast",
       "ambient_occlusion",
-      "ray_traced_ao_optin",
       "ray_bounce_optin",
       "atmosphere",
-      "hdr_bloom",
       "bloom_wide_level",
       "grade_on",
-      "dynamic_lights_optin",
       "dynlights_quality",
       "particle_quality",
       "soft_particles",
@@ -525,16 +580,17 @@ namespace
       "wreck_glow",
       "hit_marks",
       "shield_ripples",
+      "unit_wet",
       "hidden_units",
       "shadow_filtering",
       "shadow_cascades",
       "cloud_shadows",
       "water_quality",
       "water_reflections",
-      "ray_water_optin",
       "water_detail",
       "water_caustics",
       "sky_sim",
+      "sun_disc",
       "grass_tufts",
       "weather",
       "day_night",
@@ -592,7 +648,7 @@ namespace
       const char* resolution;
     };
     const Words all[] = {
-      {"ru", {"асштаб", ""}, "Размер", "Разрешение"},
+      {"ru", {"асштаб", ""}, "азмер", "Разрешение"},
       {"de", {"kalier", "Maßstab"}, "röße", "uflösung"},
       {"fr", {"chelle", ""}, "Taille", "Résolution"},
       {"pl", {"kala ", "kalowan"}, "Rozmiar", "Rozdzielczość"},
@@ -771,68 +827,6 @@ namespace
       EXPECT_TRUE(Bool("local text = help.Help('gui_lifebar_only_damaged') return text ~= '' and text ~= english"))
         << language;
     }
-  }
-
-  /**
-   * data/scfa/lua/options/options.lua wraps the game's own setter of the display option, which the options call at the
-   * start: an error there leaves every option after it unset.
-   */
-  TEST_F(
-    LuaOptionsAdvanced,
-    TheDisplayOptionStillCallsTheGamesSetter
-  )
-  {
-    const std::string hook = ReadFile(std::string(SCFA_HOOK_LUA_DIR) + "/options/options.lua");
-    const std::size_t from = hook.find("-- Windowed Menu & Lobby");
-    ASSERT_NE(from, std::string::npos);
-    const std::size_t to = hook.find("\nend", from);
-    ASSERT_NE(to, std::string::npos);
-    Run(R"(
-      applied = nil
-      options = { video = { items = {
-        { key = 'primary_adapter', set = function(key, value, startup) applied = value end },
-        { key = 'vsync' },
-        { key = 'lock_fullscreen_cursor_to_window' },
-      } } }
-      function HasOptionKey(items, key) return false end
-    )");
-    Run(hook.substr(from, to + 4 - from));
-    Run("options.video.items[1].set('primary_adapter', 5, true)");
-    EXPECT_EQ(Num("return applied"), 5.0);
-    Run(
-      "import = function(path) return { OnPrimaryAdapterChanged = function(value) changed = value end } end "
-      "options.video.items[1].set('primary_adapter', 3, false)"
-    );
-    EXPECT_EQ(Num("return applied"), 3.0);
-    EXPECT_EQ(Num("return changed"), 3.0);
-  }
-
-  /**
-   * While the command line sets the mode, Primary Adapter's default is 'overridden', which a new profile stores. FAF's
-   * SetCurrent asks the option what to save in its place: never a resolution the player didn't choose.
-   */
-  TEST_F(
-    LuaOptionsAdvanced,
-    TheCommandLinesModeIsSavedAsBorderless
-  )
-  {
-    const std::string hook = ReadFile(std::string(SCFA_HOOK_LUA_DIR) + "/options/options.lua");
-    const std::size_t from = hook.find(
-      "        for _, item in video.items do\n            if item.key == 'primary_adapter' then\n                "
-      "item.default"
-    );
-    ASSERT_NE(from, std::string::npos);
-    const std::size_t to = hook.find("\n        end\n", from);
-    ASSERT_NE(to, std::string::npos);
-    Run(R"(
-      item = { key = 'primary_adapter', default = '1024,768,60', custom = { states = {} } }
-      item.ignore = function(value) if value == 'overridden' then return '1024,768,60' end end
-      video = { items = { item } }
-    )");
-    Run(hook.substr(from, to + 12 - from));
-    EXPECT_EQ(Str("return item.default"), "borderless");
-    EXPECT_EQ(Str("return item.ignore('overridden')"), "borderless");
-    EXPECT_TRUE(Bool("return item.ignore('1920,1080,60') == nil and item.ignore('windowed') == nil"));
   }
 
   /**
@@ -1037,6 +1031,10 @@ namespace
     EXPECT_TRUE(Bool("return text.Locked({ scfa_ui_remaster = 'replay' }) == nil"));
     EXPECT_TRUE(Bool("return text.Locked({ scfa_ui_remaster = false }) == nil"));
     EXPECT_TRUE(Bool("return text.Locked(nil) == nil"));
+    Run("everywhere = true text.RemasterOnEverywhere = function() return everywhere end");
+    EXPECT_TRUE(Bool("local why, value = text.Locked({ scfa_ui_remaster = 'auto' }) return value == 2")) << "Auto, on";
+    Run("everywhere = false");
+    EXPECT_TRUE(Bool("return text.Locked({ scfa_ui_remaster = 'auto' }) == nil")) << "Auto, FAF's client's game";
   }
 
   /**

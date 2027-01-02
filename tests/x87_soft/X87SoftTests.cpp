@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <numbers>
 
 namespace
 {
@@ -183,12 +184,12 @@ TEST(
   constexpr float kInf = std::numeric_limits<float>::infinity();
   EXPECT_EQ(Bits(x87_tests::AsUnit<&fa::x87::Atan2f>(0.0f, 1.0f)), 0u);
   EXPECT_EQ(Bits(x87_tests::AsUnit<&fa::x87::Atan2f>(-0.0f, 1.0f)), 0x80000000u);
-  EXPECT_EQ(x87_tests::AsUnit<&fa::x87::Atan2f>(0.0f, -0.0f), static_cast<float>(M_PI));
-  EXPECT_EQ(x87_tests::AsUnit<&fa::x87::Atan2f>(1.0f, 0.0f), static_cast<float>(M_PI_2));
-  EXPECT_EQ(x87_tests::AsUnit<&fa::x87::Atan2f>(kInf, kInf), static_cast<float>(M_PI_4));
-  EXPECT_EQ(x87_tests::AsUnit<&fa::x87::Atan2f>(-kInf, -kInf), static_cast<float>(-3.0 * M_PI_4));
-  EXPECT_EQ(x87_tests::AsUnit<&fa::x87::Atan2f>(1.0f, 1.0f), static_cast<float>(M_PI_4));
-  EXPECT_EQ(x87_tests::AsUnit<&fa::x87::Atan2f>(1.0f, -1.0f), static_cast<float>(3.0 * M_PI_4));
+  EXPECT_EQ(x87_tests::AsUnit<&fa::x87::Atan2f>(0.0f, -0.0f), static_cast<float>(std::numbers::pi));
+  EXPECT_EQ(x87_tests::AsUnit<&fa::x87::Atan2f>(1.0f, 0.0f), static_cast<float>(std::numbers::pi / 2));
+  EXPECT_EQ(x87_tests::AsUnit<&fa::x87::Atan2f>(kInf, kInf), static_cast<float>(std::numbers::pi / 4));
+  EXPECT_EQ(x87_tests::AsUnit<&fa::x87::Atan2f>(-kInf, -kInf), static_cast<float>(-3.0 * std::numbers::pi / 4));
+  EXPECT_EQ(x87_tests::AsUnit<&fa::x87::Atan2f>(1.0f, 1.0f), static_cast<float>(std::numbers::pi / 4));
+  EXPECT_EQ(x87_tests::AsUnit<&fa::x87::Atan2f>(1.0f, -1.0f), static_cast<float>(3.0 * std::numbers::pi / 4));
 }
 
 /**

@@ -151,6 +151,15 @@ namespace scfa::setup
      * The same without the API: SHA256SUMS.txt names the version and its files, and each file has a fixed address.
      * It only finds the files; what they must be is checked as ever.
      */
+    /**
+     * For a release that went out without this system's package.
+     */
+    std::string OlderReleases()
+    {
+      return "An older release may have it: take its name from " + CurrentHooks().githubDownloads +
+        " and start setup with --version <name>";
+    }
+
     std::expected<Release, std::string> ReleaseFromDownloads(
       const System& system,
       const std::string& tag
@@ -170,7 +179,7 @@ namespace scfa::setup
         }
       }
       if (release.tag.empty()) {
-        return std::unexpected(std::string(kSumsName) + " lists no package for this system");
+        return std::unexpected(std::string(kSumsName) + " lists no package for this system. " + OlderReleases());
       }
       const std::string folder = downloads + "/download/" + release.tag + "/";
       for (const auto& [name, digest] : digests) {
@@ -373,7 +382,7 @@ namespace scfa::setup
       }
     }
     if (asset == nullptr) {
-      return std::unexpected("release " + tag + " has no " + name);
+      return std::unexpected("release " + tag + " has no " + name + ". " + OlderReleases());
     }
     const Asset* const sums = FindAsset(assets, kSumsName);
     if (sums == nullptr) {

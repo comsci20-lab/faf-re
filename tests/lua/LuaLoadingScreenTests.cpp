@@ -325,6 +325,61 @@ namespace
     )");
   }
 
+  /**
+   * FAF's own sequence tries from the HUD's first showing to tick 50, while the commander can't be selected from tick
+   * 30 to 51.
+   */
+  TEST_F(
+    LuaLoadingScreen,
+    TheCommanderIsSelectedHoweverLateTheStartIs
+  )
+  {
+    Give("hook", LuaFile(SCFA_HOOK_LUA_DIR "/ui/game/gamemain.lua"));
+    Run(R"(
+      local from = string.find(hook, 'local fafStartupSequence', 1, true)
+      local to = string.find(hook, 'local battleOnFirstUpdate', 1, true)
+      tick, held, chosen, tries, clicked = 0, 0, {}, 0, false
+      gameUIHidden = false
+      function GameTick() return math.floor(tick) end
+      function WaitSeconds(seconds)
+        if held > 0 then held = held - seconds else tick = tick + 11 * seconds end
+        if clicked and GameTick() >= clicked then chosen, clicked = {}, false end
+      end
+      function GetSelectedUnits() return table.getn(chosen) > 0 and chosen or nil end
+      function table.empty(t) return next(t) == nil end
+      function SelectUnits(units)
+        tries = tries + 1
+        chosen = (GameTick() < 30 or GameTick() >= 52) and units or {}
+      end
+      function StartupSequence(units)
+        local selected = false
+        repeat
+          WaitSeconds(0.1)
+          if not gameUIHidden then SelectUnits(units) selected = GetSelectedUnits() end
+        until not table.empty(selected or {}) or GameTick() > 50
+      end
+      Faf = StartupSequence
+      assert(loadstring(string.sub(hook, from, to - 1)))()
+      function Start(at, wait)
+        tick, held, chosen, tries = at, wait or 0, {}, 0
+        StartupSequence({ 'commander' })
+        return table.getn(chosen)
+      end
+      tick = 31.4
+      Faf({ 'commander' })
+      assert(table.getn(chosen) == 0 and GameTick() == 51, 'the sequence alone misses it')
+      for at = 20, 60, 0.3 do
+        assert(Start(at) == 1, 'a start at tick ' .. at)
+      end
+      -- selected while others load, dropped by a click, and selected again once the game runs
+      held, clicked = 3, 1
+      assert(Start(0, 3) == 1)
+      -- a commander that is gone is not waited for
+      SelectUnits = function() chosen = {} end
+      assert(Start(0) == 0 and GameTick() < 110)
+    )");
+  }
+
   TEST_F(
     LuaLoadingScreen,
     FittedHoloFrameKeepsScaleForGpuShapesAndSvgFallback

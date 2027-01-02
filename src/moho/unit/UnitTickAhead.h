@@ -28,6 +28,8 @@ namespace moho
   extern bool sim_UnitTicksAhead;
   extern bool sim_UnitTicksAheadAir;
   extern bool sim_UnitTicksAheadHover;
+  extern bool sim_UnitTicksAheadWobble;
+  extern bool sim_UnitTicksAheadNaval;
   extern bool sim_UnitTicksAheadCheck;
   extern int sim_UnitTicksAheadMin;
 
@@ -58,6 +60,7 @@ namespace moho
     std::uint64_t mMostMovers; // the most units that moved in one step
     std::uint64_t mFlights;    // how many of mCommitted were aircraft
     std::uint64_t mHovers;     // and how many hovered
+    std::uint64_t mFloats;     // and how many were on or under the water
     // Of sim_UnitTicksAheadCheck.
     std::uint64_t mChecked;
     std::uint64_t mStale;    // an input had changed and nothing said so, or the record is wrong: has to stay 0

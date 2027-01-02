@@ -61,14 +61,15 @@ technique TWeatherGround
 // The four corners share a seed in POSITION. Wrap a world-space fall in the same moving box as
 // PrecipitationVS. Extrude in screen pixels to keep distant streaks narrow at any camera pitch.
 float4 WeatherBox;
-float4 WeatherFall;
+float4 WeatherFall; // velocity, then time in seconds
+float4 WeatherFallen; // how far the drops have fallen, wrapped into the box
 float4 WeatherPixels; // half viewport, projection scale, snow
 float4 WeatherColor;
 
-VS_OUTPUT WeatherFallVS(float3 seed : POSITION, float2 uv : TEXCOORD0)
+VS_OUTPUT WeatherFallVS(float3 seed : POSITION, float4 color : COLOR0, float2 uv : TEXCOORD0)
 {
     bool snow = WeatherPixels.w > 0.5;
-    float3 world = seed * (WeatherBox.w * 4.0) + WeatherFall.xyz * WeatherFall.w;
+    float3 world = seed * (WeatherBox.w * 4.0) + WeatherFallen.xyz;
     if (snow) {
         world.xz += 0.4 * sin(WeatherFall.w * float2(1.3, 1.1) + 40.0 * seed.xz);
     }
@@ -91,7 +92,7 @@ VS_OUTPUT WeatherFallVS(float3 seed : POSITION, float2 uv : TEXCOORD0)
     float2 zw = lerp(head.zw, tail.zw, uv.y);
     VS_OUTPUT o;
     o.Pos = min(head.w, tail.w) > 0.05 ? float4(point / pixels * zw.y, zw) : float4(0, 0, -1, 1);
-    o.Color = float4(WeatherColor.rgb, WeatherColor.a * fade * lerp(0.35, 1.0, saturate(width / minWidth)));
+    o.Color = float4(WeatherColor.rgb, color.a * WeatherColor.a * fade * lerp(0.35, 1.0, saturate(width / minWidth)));
     o.Tex1 = uv;
     return o;
 }

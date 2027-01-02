@@ -21,11 +21,7 @@ scfa_embed_editor_data(_scfa_editor_data_files)
 list(APPEND SCFA_EDITOR_SOURCES "${_scfa_editor_data_files}")
 
 add_executable(scfa_editor WIN32 ${SCFA_EDITOR_SOURCES})
-if(SCFA_TARGET_ARCH STREQUAL "x64")
-  set_target_properties(scfa_editor PROPERTIES OUTPUT_NAME ScfaEditor_x64)
-else()
-  set_target_properties(scfa_editor PROPERTIES OUTPUT_NAME ScfaEditor)
-endif()
+set_target_properties(scfa_editor PROPERTIES OUTPUT_NAME "ScfaEditor${SCFA_PROGRAM_SUFFIX}")
 target_link_libraries(scfa_editor PRIVATE scfa_engine scfa_imgui scfa_online)
 scfa_carry_commit(scfa_editor ${SCFA_TARGET_ARCH})
 # /memtrace names the call sites of what a play leaves behind (EdMemTrace.cpp).

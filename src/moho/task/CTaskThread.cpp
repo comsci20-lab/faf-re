@@ -1199,9 +1199,29 @@ int CTaskStage::TimedPendingNow(
   const CTaskThread* const thread
 ) const noexcept
 {
-  // The last walk that would have visited it: this one once the walk has passed its place, else the one before.
-  const std::uint32_t lastVisit = mWalking && thread->mOrderKey > mWalkKey ? mWalkCount - 1u : mWalkCount;
-  return static_cast<int>(thread->mSleepDue - lastVisit);
+  return static_cast<int>(thread->mSleepDue - LastWalkPast(thread));
+}
+
+std::uint32_t CTaskStage::LastWalkPast(
+  const CTaskThread* const thread
+) const noexcept
+{
+  // This one once the walk has passed its place, else the one before.
+  return mWalking && thread->mOrderKey > mWalkKey ? mWalkCount - 1u : mWalkCount;
+}
+
+void CTaskStage::WakeSleepers()
+{
+  const std::vector<CTaskThread*> sleepers = mSleepers; // each wake takes one out
+  for (CTaskThread* const thread : sleepers) {
+    Wake(thread);
+  }
+  if (sim_TaskSleepCheck) { // nobody left the walk
+    for (auto* item = mThreads.mNext; item != static_cast<TDatListItem<CTaskThread, void>*>(&mThreads);
+         item = item->mNext) {
+      static_cast<CTaskThread*>(item)->mCheckAsleep = false;
+    }
+  }
 }
 #endif
 

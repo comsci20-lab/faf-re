@@ -334,6 +334,9 @@ namespace moho
           std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
         const lua::script_watch::LoadingScope watched(scenario->mState->m_state); // ui_ScriptSeconds
+        if (scenario->mWithoutInterfaceMods) {
+          scenario->mState->GetGlobals().SetBoolean("ScfaWithoutInterfaceMods", true); // data/scfa/lua/mods.lua
+        }
         (void)SCR_LuaDoScript(scenario->mState, "/lua/SessionInit.lua", nullptr);
       }
       AdvanceLoadingProgress(loadControl);
@@ -451,14 +454,18 @@ namespace moho
 
   SWldScenarioInfo* CWldSessionLoaderImpl::FindOrCreateScenarioInfo(
     const char* const mapName,
-    const fa::string& gameMods
+    const fa::string& gameMods,
+    const bool withoutInterfaceMods
   )
   {
     const fa::string loweredMap = scfa::STR_ToLower(mapName ? mapName : "");
 
     for (auto* node = mScenarioHead.mNext; node != &mScenarioHead; node = node->mNext) {
       auto* const scenario = static_cast<SWldScenarioInfo*>(node);
-      if (scenario->mMapName == loweredMap && scenario->mGameMods == gameMods && !scenario->mUnloadRequested) {
+      if (
+        scenario->mMapName == loweredMap && scenario->mGameMods == gameMods &&
+        scenario->mWithoutInterfaceMods == withoutInterfaceMods && !scenario->mUnloadRequested
+      ) {
         if (!scenario->mLoaded || scenario->mWldMap != nullptr) {
           return scenario;
         }
@@ -471,6 +478,7 @@ namespace moho
     }
 
     auto* const created = new SWldScenarioInfo(loweredMap.c_str(), gameMods);
+    created->mWithoutInterfaceMods = withoutInterfaceMods;
     created->ListLinkAfter(&mScenarioHead);
     return created;
   }
@@ -484,7 +492,7 @@ namespace moho
     SetCreated();
 
     const fa::string requestedMods = gameMods ? *gameMods : fa::string{};
-    SWldScenarioInfo* result = FindOrCreateScenarioInfo(mapName, requestedMods);
+    SWldScenarioInfo* result = FindOrCreateScenarioInfo(mapName, requestedMods, false);
     result->ListLinkAfter(&mScenarioHead);
 
     if (setGameData) {
@@ -502,13 +510,14 @@ namespace moho
 
   SWldScenarioInfo* CWldSessionLoaderImpl::CreateScenarioInfo(
     const char* const mapName,
-    fa::string* const gameMods
+    fa::string* const gameMods,
+    const bool withoutInterfaceMods
   )
   {
     SetCreated();
 
     const fa::string requestedMods = gameMods ? *gameMods : fa::string{};
-    SWldScenarioInfo* const scenario = FindOrCreateScenarioInfo(mapName, requestedMods);
+    SWldScenarioInfo* const scenario = FindOrCreateScenarioInfo(mapName, requestedMods, withoutInterfaceMods);
     mGameData = scenario;
     scenario->ListLinkAfter(&mScenarioHead);
     mLoaded = true;

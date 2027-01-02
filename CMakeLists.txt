@@ -63,13 +63,20 @@ include(cmake/ScfaPlatform.cmake)
 if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
   message(FATAL_ERROR "This build expects clang-cl: use a preset from CMakePresets.json.")
 endif()
-# The Windows build computes on the x87 unit (src/legacy/math/X87Math64.asm, X87Math.cpp). On x64 it has the software's
-# routines beside it, for the fast paths (src/CMakeLists.txt), but never in the unit's place.
-if(NOT SCFA_ARCH_X87 OR SCFA_SOFT_X87)
-  message(FATAL_ERROR "The Windows build runs the x87 math on the x87 unit: it targets x86 and x64, without SCFA_SOFT_X87.")
+# The Windows build for x86 and x64 computes on the x87 unit (src/legacy/math/X87Math64.asm, X87Math.cpp). On x64 it has
+# the software's routines beside it, for the fast paths (src/CMakeLists.txt), but never in the unit's place. ARM64 has no
+# such unit, so the software computes there, as on a Mac.
+if(SCFA_SOFT_X87)
+  message(FATAL_ERROR "The Windows build picks the x87 math by the processor: leave SCFA_SOFT_X87 out.")
 endif()
 
-# SCFA_TARGET_ARCH (x86 or x64) comes from cmake/ScfaPlatform.cmake.
+# SCFA_TARGET_ARCH (x86, x64 or arm64) comes from cmake/ScfaPlatform.cmake. The programs have it in their names, but for
+# x86, which was first.
+if(SCFA_ARCH_X86)
+  set(SCFA_PROGRAM_SUFFIX "")
+else()
+  set(SCFA_PROGRAM_SUFFIX "_${SCFA_TARGET_ARCH}")
+endif()
 if(SCFA_TARGET_ARCH STREQUAL "x64")
   enable_language(ASM_MASM)
   # CMake maps the Embedded debug format to ml64's -Zi, which llvm-ml64 does
@@ -113,7 +120,7 @@ if(SCFA_FETCH_DEPENDENCIES)
   include(ScfaDependencies)
 endif()
 include(ScfaLicences)
-scfa_write_licences(windows)
+scfa_write_licences(windows-${SCFA_TARGET_ARCH})
 if(DEFINED ENV{DXSDK_DIR})
   file(TO_CMAKE_PATH "$ENV{DXSDK_DIR}" _scfa_dxsdk_default)
 else()

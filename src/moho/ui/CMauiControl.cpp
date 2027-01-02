@@ -3176,7 +3176,7 @@ void moho::CMauiControl::PostEvent(
   CMauiControl* parentControl = mParent;
   // Added in our engine implementation (UiPlacement.h): each control gets the point in its own layout
   const auto handle = [&eventData](CMauiControl* const control) {
-    if (!UI_HasPlacements()) {
+    if (!UI_HasPlacements() && UI_InterfacePlacement().IsHome()) {
       return control->HandleEvent(eventData);
     }
     const UiEventPlacement placement(control);

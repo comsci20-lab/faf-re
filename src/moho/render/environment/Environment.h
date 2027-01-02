@@ -9,12 +9,15 @@
 // client only and worked out from game time, so every player and every replay sees the same hour and weather while
 // nothing of it is in the sim. What a lobby's host picked for everyone (LobbyEnvironment.h) goes before all of them but
 // the interface's scripts. The passes read it here: the terrain's light (CWldTerrainRes), Weather, Atmosphere and
-// HdrRenderer. Everything is off by default.
+// HdrRenderer. Everything is off by default. What a map or a script asks anew, and an hour that is picked, come slowly
+// (Glide.h).
 
+#include <array>
 #include <cstdint>
 #include <string>
 
 #include "moho/render/environment/EnvironmentModel.h"
+#include "moho/render/environment/Glide.h"
 #include "moho/render/environment/LobbyEnvironment.h"
 
 namespace moho
@@ -24,6 +27,8 @@ namespace moho
 
   extern int ren_DayNight;
   extern float ren_DayNightHour;
+  extern int ren_WeatherHold;
+  extern float ren_WeatherChangeSeconds;
   extern float ren_DayNightMinutes;
   extern float ren_DayNightStep;
   extern int ren_MapEnvironment;
@@ -109,7 +114,7 @@ namespace moho
       float own
     ) const noexcept
     {
-      return mFogHeight > 0.0f ? mFogHeight : own;
+      return own + (mFogHeight - own) * mFogHeightShare;
     }
     [[nodiscard]] const float* FogColour() const noexcept
     {
@@ -191,6 +196,13 @@ namespace moho
       return mTimeOn ? mSky[mPublished].daylight : 1.0f;
     }
     /**
+     * The game starts, or goes on at another moment: what is asked now counts at once, as if it had been so before.
+     */
+    [[nodiscard]] bool AtOnce() const noexcept
+    {
+      return mAtOnce;
+    }
+    /**
      * What the map's file, the sim's scripts and the interface's scripts ask for together.
      */
     [[nodiscard]] const environment::Spec& Asked() const noexcept
@@ -238,6 +250,18 @@ namespace moho
      */
     [[nodiscard]] int WeatherOption(int option) const noexcept;
     void Publish(const IWldTerrainRes* terrain, const environment::Sky* sky) noexcept;
+    /**
+     * This frame's real time, and whether the game's own made a jump.
+     */
+    void FollowTime() noexcept;
+    /**
+     * Puts in place of `spec`'s fog, exposure and night what they have come to on their way there.
+     */
+    void GlideWishes(environment::Spec& spec, float seconds) noexcept;
+    /**
+     * The hour the player holds, or `day`'s, or noon while no day is wanted; on its way there when it was picked.
+     */
+    [[nodiscard]] float HourToShow(const environment::Spec& day, bool held, bool wanted) noexcept;
 
     const CWldSession* mSession = nullptr;
     std::string mMapName;
@@ -257,7 +281,8 @@ namespace moho
     bool mTimeOn = false;
     float mHour = 12.0f;
     float mFogDensity = 1.0f;
-    float mFogHeight = 0.0f;
+    float mFogHeight = 0.0f;      // the map's or a script's
+    float mFogHeightShare = 0.0f; // how far it goes before the player's own
     float mFogColour[3] = {1.0f, 1.0f, 1.0f};
     float mHaze = 1.0f;
     float mExposureGain = 1.0f;
@@ -275,6 +300,22 @@ namespace moho
     environment::LobbyWeather mHostWeather = environment::LobbyWeather::Own; // who says what falls, this frame
     environment::WeatherNow mHostNow; // the host's weather now, for a kind the host picked or kinds that take turns
     float mWeatherRamp = 60.0f;
+
+    /**
+     * What is on its way to a new wish.
+     */
+    double mLastFrame = -1.0; // the wall clock
+    double mLastGameSeconds = 0.0;
+    float mStep = 0.0f; // seconds of real time since the last frame
+    float mAtOnceLeft = 0.0f;
+    bool mAtOnce = true;
+    std::array<environment::Glide, 16> mGlides; // GlideWishes' numbers, in its order
+    environment::Glide mFogHeightGiven;
+    environment::Glide mFogHeightGlide;
+    bool mFogHeightWas = false;
+    environment::HourTravel mHourTravel;
+    std::array<float, 4> mHourSource{};
+    float mSinceSunMoved = 0.0f;
 
     /**
      * The light: two copies, so a thread that is still reading last frame's is not written under.

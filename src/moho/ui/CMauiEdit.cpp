@@ -7,6 +7,7 @@
 #include <cmath>
 
 #include "moho/render/font/MsdfTextGpuRenderer.h"
+#include "moho/ui/UiPlacement.h"
 #include "moho/ui/UiShape.h"
 #include "platform/Window.h"
 
@@ -1958,13 +1959,14 @@ void moho::CMauiEdit::PlaceTextInput(
   const bool always
 )
 {
-  const float left = Layout(kLayoutLeft);
-  const float top = Layout(kLayoutTop);
+  const UiPlacement placement = UI_PlacementOf(this);
+  const math::Vector2f first = placement.ToScreen(Layout(kLayoutLeft), Layout(kLayoutTop));
+  const math::Vector2f last = placement.ToScreen(Layout(kLayoutRight), Layout(kLayoutBottom));
   APP_PlaceTextInput(
-    {static_cast<int>(left),
-     static_cast<int>(top),
-     static_cast<int>(Layout(kLayoutRight) - left),
-     static_cast<int>(Layout(kLayoutBottom) - top)},
+    {static_cast<int>(first.x),
+     static_cast<int>(first.y),
+     static_cast<int>(last.x - first.x),
+     static_cast<int>(last.y - first.y)},
     always
   );
 }
@@ -2081,8 +2083,11 @@ void moho::CMauiEdit::DoRender(
     return;
   }
 
-  const fa::string caretPrefix = scfa::STR_Utf8SubString(mText.c_str(), clipStart, caretPosition - clipStart);
-  const float caretX = left + font->GetAdvance(caretPrefix.c_str(), 0);
+  // the text is drawn in one piece, or cut where the selection starts and ends, where the caret stands then
+  const bool selected = selectedEnd > selectedStart;
+  const fa::string drawnWithCaret =
+    scfa::STR_Utf8SubString(mText.c_str(), clipStart, (selected ? caretPosition : clipEnd) - clipStart);
+  const float caretX = left + font->PlaceInInterface(drawnWithCaret.c_str(), caretPosition - clipStart);
   const float caretBottom = top + font->mAscent + font->mDescent;
   const std::uint32_t caretColor = mCaretColor | (mCaretCycleCurrentAlpha << 24u);
   // a blinking caret has another opacity each frame: in a draw of its own, what is around it stays the same draw
@@ -2495,7 +2500,7 @@ void moho::CMauiEdit::HandleClickEvent(
 
   const float localMouseX = eventData->mMousePos.x - Layout(kLayoutLeft);
   fa::string clippedText = scfa::STR_Utf8SubString(mText.c_str(), mClipOffset, mClipLength);
-  const int nearestCharacterIndex = mFont->GetNearestCharacterIndex(clippedText.c_str(), localMouseX);
+  const int nearestCharacterIndex = mFont->CharacterInInterface(clippedText.c_str(), localMouseX);
 
   if (eventData->mEventType == MET_ButtonPress) {
     func_PostDragger(GetRootFrame(), static_cast<IMauiDragger*>(this), eventData);
@@ -2525,7 +2530,7 @@ void moho::CMauiEdit::DragMove(
 {
   const float localMouseX = eventData->mMousePos.x - Layout(kLayoutLeft);
   fa::string clippedText = scfa::STR_Utf8SubString(mText.c_str(), mClipOffset, mClipLength);
-  const int caretIndex = mFont->GetNearestCharacterIndex(clippedText.c_str(), localMouseX) + mClipOffset;
+  const int caretIndex = mFont->CharacterInInterface(clippedText.c_str(), localMouseX) + mClipOffset;
 
   const int dragStart = mDragStart;
   if (caretIndex == dragStart) {
@@ -2779,7 +2784,7 @@ void moho::CMauiEdit::DragRelease(
   const float releaseX = eventData->mMousePos.x - left;
 
   fa::string clippedText = scfa::STR_Utf8SubString(mText.c_str(), mClipOffset, mClipLength);
-  const int releaseCaret = mFont->GetNearestCharacterIndex(clippedText.c_str(), releaseX) + mClipOffset;
+  const int releaseCaret = mFont->CharacterInInterface(clippedText.c_str(), releaseX) + mClipOffset;
 
   if (releaseCaret == mDragStart) {
     mSelectionStart = 0;

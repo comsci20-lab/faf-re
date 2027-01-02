@@ -31,6 +31,7 @@
 #include "moho/sim/PlannedFactoryProxy.h"
 #include "moho/terrain/splat/CWldSplat.h"
 #include "moho/ui/UiGameEvents.h"
+#include "moho/ui/UiPlacement.h"
 #include "moho/unit/core/IUnit.h"
 #include "moho/unit/core/UserUnit.h"
 #include "platform/touch/Numbers.h"
@@ -97,6 +98,7 @@ namespace
   {
     batcher.SetTexture(moho::CD3DBatchTexture::FromSolidColor(kSelectionRectBorderColor));
     const std::vector<moho::griff::lasso::Point>& points = line.Points();
+    const float halfWidth = kSelectionRectBorderHalfWidthPixels / moho::UI_PicturePixelAsDrawn();
     for (std::size_t at = 0; at < points.size(); ++at) {
       const moho::griff::lasso::Point& from = points[at];
       const moho::griff::lasso::Point& to = points[(at + 1) % points.size()];
@@ -104,8 +106,8 @@ namespace
       if (length <= 0) {
         continue;
       }
-      const float acrossX = -(to.y - from.y) / length * kSelectionRectBorderHalfWidthPixels;
-      const float acrossY = (to.x - from.x) / length * kSelectionRectBorderHalfWidthPixels;
+      const float acrossX = -(to.y - from.y) / length * halfWidth;
+      const float acrossY = (to.x - from.x) / length * halfWidth;
       batcher.DrawQuad(
         moho::Vector3f(from.x + acrossX, from.y + acrossY, 0.0f),
         moho::Vector3f(to.x + acrossX, to.y + acrossY, 0.0f),
@@ -117,8 +119,8 @@ namespace
   }
 
   /**
-   * Added in our engine implementation (issue #480): whether the lasso goes around this unit, by the middle of its
-   * body, where its strategic icon is.
+   * Added in our engine implementation (issue #480): whether the lasso goes around this unit, by the place of its
+   * strategic icon: the middle of its body, or a building's feet.
    */
   [[nodiscard]] bool LassoTakes(
     const moho::griff::lasso::Line& line,
@@ -622,12 +624,13 @@ namespace moho
     batcher->SetTexture(CD3DBatchTexture::FromSolidColor(kSelectionRectFillColor));
     DrawSelectionRectQuad(*batcher, left, bottom, right, top);
 
-    constexpr float kEdge = kSelectionRectBorderHalfWidthPixels;
+    // Changed in our engine implementation: as thin in a picture that is enlarged to its window (InterfaceInWindow).
+    const float edge = kSelectionRectBorderHalfWidthPixels / UI_PicturePixelAsDrawn();
     batcher->SetTexture(CD3DBatchTexture::FromSolidColor(kSelectionRectBorderColor));
-    DrawSelectionRectQuad(*batcher, left - kEdge, top + kEdge, right + kEdge, top - kEdge);
-    DrawSelectionRectQuad(*batcher, left - kEdge, bottom + kEdge, right + kEdge, bottom - kEdge);
-    DrawSelectionRectQuad(*batcher, left - kEdge, bottom - kEdge, left + kEdge, top + kEdge);
-    DrawSelectionRectQuad(*batcher, right - kEdge, bottom - kEdge, right + kEdge, top + kEdge);
+    DrawSelectionRectQuad(*batcher, left - edge, top + edge, right + edge, top - edge);
+    DrawSelectionRectQuad(*batcher, left - edge, bottom + edge, right + edge, bottom - edge);
+    DrawSelectionRectQuad(*batcher, left - edge, bottom - edge, left + edge, top + edge);
+    DrawSelectionRectQuad(*batcher, right - edge, bottom - edge, right + edge, top + edge);
   }
 
   /**

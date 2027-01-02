@@ -1,8 +1,12 @@
-# Puts LLVM $env:LLVM_VERSION into llvm-installer, unless the cache left it there whole, and prints its path: the
+# Puts LLVM $env:LLVM_VERSION for $env:LLVM_PROCESSOR (x86_64 without it, or aarch64) into llvm-installer, unless the cache left it there whole, and prints its path: the
 # archive, or for a commit with a release before 23 the installer. Stops when the download is not the file whose digest
 # cmake/settings/tools.cmake has.
 $ErrorActionPreference = "Stop"
-$name = "clang+llvm-$env:LLVM_VERSION-x86_64-pc-windows-msvc.tar.zst"
+$processor = "x86_64"
+if ($env:LLVM_PROCESSOR) { $processor = $env:LLVM_PROCESSOR }
+$packed = "zst"
+if ($processor -eq "aarch64") { $packed = "xz" } # GitHub's image for ARM64 has no zstd, and CMake opens this one
+$name = "clang+llvm-$env:LLVM_VERSION-$processor-pc-windows-msvc.tar.$packed"
 if ([version]$env:LLVM_VERSION -lt [version]"23.0") {
     $name = "LLVM-$env:LLVM_VERSION-win64.exe"
 }

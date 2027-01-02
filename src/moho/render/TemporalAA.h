@@ -5,22 +5,22 @@
 // Added in our engine implementation.
 //
 // Added in our engine implementation (`ren_Taa`): temporal anti-aliasing for the first world view on Direct3D 12
-// and Vulkan (TemporalAAShader.h). `Jitter` hands the world passes a copy of the view's camera whose projection is
-// moved by a sub-pixel offset that changes every frame; the view's overlay (strategic icons) draws with the unmoved
-// camera, so it stays pixel-exact. `Resolve`, in the post passes, blends the frame with the reprojected history and
-// replaces FXAA while it runs. Off by default.
+// and Vulkan (scfa/gal/upscale/TemporalUpscaler.h). `Jitter` hands the world passes a copy of the view's camera whose
+// projection is moved by a sub-pixel offset that changes every frame; the view's overlay (strategic icons) draws with
+// the unmoved camera, so it stays pixel-exact. `Resolve`, in the post passes, blends the frame with the reprojected
+// history and replaces FXAA while it runs. Off by default. `ren_Upscaler` gives that work to AMD's FSR 3.1
+// (scfa/gal/upscale/Fsr3Upscaler.h) in the frames that it can take.
 
 #include <cstdint>
 
-#include <memory>
 #include "moho/render/UnitMotion.h"
 #include "moho/render/camera/GeomCamera3.h"
+#include "scfa/gal/upscale/Fsr3Upscaler.h"
+#include "scfa/gal/upscale/TemporalUpscaler.h"
 
 namespace scfa::gal
 {
   class Device;
-  class GpuBuffer;
-  class GpuProgram;
   class RenderTarget;
 } // namespace scfa::gal
 
@@ -42,6 +42,12 @@ namespace moho
      * `ren_Taa` is on, the renderer is Direct3D 12 or Vulkan with compute, and the programs built.
      */
     [[nodiscard]] bool IsActive();
+
+    /**
+     * FSR 3.1 is chosen and can run. It takes no world larger than the view, so Adaptive draws none while this holds:
+     * else the two upscalers would take turns, each with a history that starts over.
+     */
+    [[nodiscard]] bool TakesNoLargerWorld() const noexcept;
 
     /**
      * This frame's camera for the world passes: `camera` with its projection moved by this frame's offset and, with
@@ -80,7 +86,7 @@ namespace moho
     {
       if (mPending) {
         mPending = false;
-        mHistoryValid = false;
+        ForgetFrames();
       }
       EndWorldTextures();
     }
@@ -100,33 +106,41 @@ namespace moho
     }
 
     /**
-     * Blends the frame (`copy`, the head's colour, also bound as the target) over the view at (`x`, `y`), `width` by
-     * `height`, with the history, and writes the result into the bound target, unless `composite` is false: then the
-     * caller reads `ResolvedFrame`, or calls `DrawResult` where there is none. Reads the bound depth, or `worldDepth`
-     * where the world was drawn at another size than `copy` has it.
+     * Blends the view with its last frames: into the bound target, or with `composite` off into ResolvedFrame or, where
+     * that is none, for DrawResult. False when it was not made: the picture is as it was drawn, in DrawnRect.
      */
     [[nodiscard]] bool Resolve(
       scfa::gal::RenderTarget& copy,
       const ScaledWorldDepth& worldDepth,
-      int x,
-      int y,
-      int width,
-      int height,
+      const scfa::view::Area& view,
       bool composite = true
     );
 
     /**
-     * What the last `Resolve` made, in a texture as large as its `copy` (ren_TaaTextures), or none.
+     * The part of the view that the world was drawn into, smaller than FullRect with a 3D resolution under 100 %.
      */
-    [[nodiscard]] scfa::gal::RenderTarget* ResolvedFrame() const noexcept
+    [[nodiscard]] scfa::view::Area DrawnRect() const noexcept
     {
-      return mFrameWritten ? mFrameOut.get() : nullptr;
+      return {mFullRect[0], mFullRect[1], mLowWidth, mLowHeight};
     }
 
     /**
-     * Draws what the last `Resolve` made for this view into the bound target: colour and glow.
+     * The texture that holds the picture, for sharpening and grading; none where DrawResult draws it.
      */
-    void DrawResult(int x, int y, int width, int height);
+    [[nodiscard]] scfa::gal::RenderTarget* ResolvedFrame() const noexcept
+    {
+      return Current().Picture();
+    }
+
+    /**
+     * Draws the picture into the bound target.
+     */
+    void DrawResult(
+      const scfa::view::Area& view
+    )
+    {
+      Current().Draw(view);
+    }
 
   private:
     /**
@@ -134,58 +148,42 @@ namespace moho
      */
     static void EndWorldTextures() noexcept;
     /**
-     * Both history buffers hold `width` x `height`; false when they can't.
-     */
-    [[nodiscard]] bool EnsureHistory(int width, int height);
-    /**
-     * This frame's tiles for ren_ShadingRate, from the distances the last frame showed.
+     * ren_ShadingRate: the tiles of this frame, from what the last one showed.
      */
     void UpdateShadingRate();
-
     /**
-     * The compute program of `define` (none: the plain one) for the history as it is kept, `part` in its name.
+     * The upscaler of this frame.
      */
-    [[nodiscard]] std::shared_ptr<scfa::gal::GpuProgram> MakeCompute(const char* part, const char* define) const;
-
+    [[nodiscard]] const scfa::gal::Upscaler& Current() const noexcept
+    {
+      return mWithFsr3 ? static_cast<const scfa::gal::Upscaler&>(mFsr3) : mUpscaler;
+    }
+    [[nodiscard]] scfa::gal::Upscaler& Current() noexcept
+    {
+      return mWithFsr3 ? static_cast<scfa::gal::Upscaler&>(mFsr3) : mUpscaler;
+    }
+    [[nodiscard]] bool HasHistory() const noexcept
+    {
+      return mWithFsr3 ? mFsr3.HasHistory() : mUpscaler.HasHistory();
+    }
+    void ForgetFrames() noexcept
+    {
+      mUpscaler.Forget();
+      mFsr3.Forget();
+    }
     /**
-     * `mFrameOut` in the size of `copy`, or any with `whole` false, when nothing is written into it.
+     * Gives this frame to FSR 3.1 or to our own, and frees what the other one kept. False without memory for either.
      */
-    [[nodiscard]] bool EnsureFrameOut(scfa::gal::RenderTarget& copy, bool whole);
+    [[nodiscard]] bool ChooseUpscaler(bool fsr3, scfa::view::Extent drawn, scfa::view::Extent view);
 
-    /**
-     * The program for a depth of another size than the frame, made when first asked for; false when it can't be.
-     */
-    [[nodiscard]] bool MakeApartCompute();
-
-    scfa::gal::Device* mDevice = nullptr;
-    bool mSupported = false;
-    std::shared_ptr<scfa::gal::GpuProgram> mCompute;
-    std::shared_ptr<scfa::gal::GpuProgram> mTilesCompute; // ren_TaaTiles: the same for a world drawn at full size
-    std::shared_ptr<scfa::gal::GpuProgram> mApartCompute; // for a depth of another size, made when first needed
-    bool mApartTried = false;
-    std::shared_ptr<scfa::gal::GpuProgram> mComposite;
-    /**
-     * The history holds 16 bits a channel (ren_TaaPack).
-     */
-    bool mPacked = false;
-    bool mSharp = false;                                // ren_TaaSharp
-    int mTexturesAsked = 0;                             // ren_TaaTextures
-    int mTextures = 0;                                  // what the renderer and the programs made of it
-    std::shared_ptr<scfa::gal::RenderTarget> mFrameOut; // the resolved frame, for sharpening and grading
-    int mFrameOutSize[2]{};
-    bool mFrameWritten = false; // the last resolve wrote mFrameOut
-    std::shared_ptr<scfa::gal::GpuBuffer> mHistory[2];
-    std::shared_ptr<scfa::gal::GpuBuffer> mHistoryDistance[2]; // each pixel's distance along the view (ren_TaaReject)
-    std::uint32_t mHistoryCapacity = 0U;
+    scfa::gal::TemporalUpscaler mUpscaler;
+    scfa::gal::Fsr3Upscaler mFsr3; // ren_Upscaler
+    bool mWithFsr3 = false;
     UnitMotion mUnitMotion; // ren_TaaMotion
-    int mHistoryWidth = 0;
-    int mHistoryHeight = 0;
-    int mCurrent = 0; // the history buffer the last resolve wrote
-    bool mHistoryValid = false;
     bool mPending = false;
     bool mPreview = false;
     /**
-     * What the history belongs to: a different camera, map or an earlier game tick starts it over.
+     * What the last frames belong to: another camera, map or replay time is another picture.
      */
     const GeomCamera3* mHistoryCamera = nullptr;
     const void* mHistoryMap = nullptr;
@@ -202,6 +200,5 @@ namespace moho
     scfa::gal::Matrix mViewProjection{};        // this frame's unmoved view-projection
     scfa::gal::Matrix mInverseViewProjection{}; // and its inverse, without the camera's position (EyeRelative.h)
     float mEye[3]{};                            // the camera's position for it
-    scfa::gal::Matrix mPrevViewProjection{};    // the last resolved frame's
   };
 } // namespace moho

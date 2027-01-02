@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <iterator>
 #include <string>
 
 #include "DeviceVulkan.h"
@@ -24,6 +25,7 @@
 #include "scfa/gal/effects/EffectRuntime.h"
 #include "scfa/gal/effects/ShaderCompiler.h"
 #include "scfa/gal/effects/SpirvReflect.h"
+#include "scfa/gal/Error.hpp"
 #include "scfa/gal/RenderProfiler.h"
 
 namespace scfa::gal
@@ -47,11 +49,35 @@ namespace scfa::gal
     constexpr std::uint32_t kExtraTextureBinding = 12U; // t8, GpuBindings::extraTexture ([[vk::binding(12, 0)]])
     constexpr std::uint32_t kBindingCount = 13U;
     constexpr VkDeviceSize kNullBufferBytes = 256U;
-    constexpr VkFormat kWritableFormats[] = {VK_FORMAT_R8G8B8A8_UNORM};          // by GpuTargetFormat
-    constexpr DXGI_FORMAT kWritableDxgiFormats[] = {DXGI_FORMAT_R8G8B8A8_UNORM}; // the same
+    /**
+     * Bindings of a program with many textures (GpuTextureDispatch).
+     */
+    constexpr std::uint32_t kManyReadBinding = kGpuManyConstants;
+    constexpr std::uint32_t kManyWriteBinding = kManyReadBinding + kGpuManyReads;
+    constexpr std::uint32_t kManySamplerBinding = kManyWriteBinding + kGpuManyWrites;
+    constexpr std::uint32_t kManyBindingCount = kManySamplerBinding + 2U;
+    static_assert(kManyReadBinding == 2U && kManyWriteBinding == 14U && kManySamplerBinding == 23U, "as compiled");
+
+    struct WritableFormat
+    {
+      VkFormat format;
+      DXGI_FORMAT dxgi;
+    };
+    constexpr WritableFormat kWritableFormats[] = {
+      {VK_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM},
+      {VK_FORMAT_R8_UNORM, DXGI_FORMAT_R8_UNORM},
+      {VK_FORMAT_R16_SFLOAT, DXGI_FORMAT_R16_FLOAT},
+      {VK_FORMAT_R16G16_SFLOAT, DXGI_FORMAT_R16G16_FLOAT},
+      {VK_FORMAT_R16G16B16A16_SFLOAT, DXGI_FORMAT_R16G16B16A16_FLOAT},
+      {VK_FORMAT_R32_SFLOAT, DXGI_FORMAT_R32_FLOAT},
+      {VK_FORMAT_R32_UINT, DXGI_FORMAT_R32_UINT},
+      {VK_FORMAT_R32G32B32A32_SFLOAT, DXGI_FORMAT_R32G32B32A32_FLOAT},
+    }; // by GpuTargetFormat
+    static_assert(std::size(kWritableFormats) == kGpuTargetFormats);
 
     /**
-     * Whether compute programs can write images of `format` and shaders read them through a bilinear filter.
+     * Whether compute programs can write images of `format` and shaders read them: 8 and 16 bits through a bilinear
+     * filter, R32_UINT in atomic operations.
      */
     [[nodiscard]] bool TakesTextureWrites(
       VkPhysicalDevice device,
@@ -60,9 +86,13 @@ namespace scfa::gal
     {
       VkFormatProperties properties{};
       Vk().vkGetPhysicalDeviceFormatProperties(device, format, &properties);
-      constexpr VkFormatFeatureFlags kNeeded = VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT |
-        VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
-      return (properties.optimalTilingFeatures & kNeeded) == kNeeded;
+      VkFormatFeatureFlags needed = VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+      if (format == VK_FORMAT_R32_UINT) {
+        needed |= VK_FORMAT_FEATURE_STORAGE_IMAGE_ATOMIC_BIT;
+      } else if (format != VK_FORMAT_R32G32B32A32_SFLOAT) {
+        needed |= VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+      }
+      return (properties.optimalTilingFeatures & needed) == needed;
     }
 
     /**
@@ -179,15 +209,18 @@ namespace scfa::gal
         L"0",
         L"0",
         L"-fvk-t-shift",
-        L"1",
+        desc.manyTextures ? L"2" : L"1",
         L"0",
         L"-fvk-u-shift",
-        L"7",
+        desc.manyTextures ? L"14" : L"7",
         L"0",
         L"-fvk-s-shift",
-        L"9",
+        desc.manyTextures ? L"23" : L"9",
         L"0",
       };
+      if (desc.manyTextures) {
+        arguments.push_back(L"-fspv-use-unknown-image-format");
+      }
       if (vertex) {
         arguments.push_back(L"-fvk-invert-y");
       }
@@ -363,7 +396,9 @@ namespace scfa::gal
                                {targets, kGpuMaxWriteTargets},
                                {mRaySceneBindings.data(), static_cast<std::uint32_t>(mRaySceneBindings.size())}}
     ).empty();
-    if (targetsFit && TakesTextureWrites(mPhysical, kWritableFormats[static_cast<int>(GpuTargetFormat::Rgba8)])) {
+    if (
+      targetsFit && TakesTextureWrites(mPhysical, kWritableFormats[static_cast<int>(GpuTargetFormat::Rgba8)].format)
+    ) {
       layout.bindingCount = kGpuMaxWriteTargets;
       layout.pBindings = targets;
       CheckVk(
@@ -381,6 +416,8 @@ namespace scfa::gal
       );
       mGpuFeatures |= kGpuFeatureTextureWrites;
     }
+
+    CreateManyTexturesLayout();
 
     for (std::uint32_t kind = 0U; kind < 3U; ++kind) {
       VkSamplerCreateInfo sampler{};
@@ -402,6 +439,46 @@ namespace scfa::gal
     mGpuNullBuffer =
       CreateDeviceBuffer(kNullBufferBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT);
     mGpuFeatures |= kGpuFeatureVertexPulling | kGpuFeatureCompute | kGpuFeatureIndirectDraw;
+  }
+
+  void DeviceVulkan::CreateManyTexturesLayout()
+  {
+    VkDescriptorSetLayoutBinding bindings[kManyBindingCount]{};
+    for (std::uint32_t binding = 0U; binding < kManyBindingCount; ++binding) {
+      bindings[binding].binding = binding;
+      bindings[binding].descriptorCount = 1U;
+      bindings[binding].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+      bindings[binding].descriptorType = binding < kManyReadBinding ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER
+        : binding < kManyWriteBinding                               ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE
+        : binding < kManySamplerBinding                             ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE
+                                                                    : VK_DESCRIPTOR_TYPE_SAMPLER;
+    }
+    const bool formats = std::ranges::all_of(kWritableFormats, [this](const WritableFormat& one) {
+      return TakesTextureWrites(mPhysical, one.format);
+    });
+    if (
+      !mImagesWithoutFormat || !formats ||
+      !vulkan::LayoutBeyondLimits(mProperties.limits, {{bindings, kManyBindingCount}}).empty()
+    ) {
+      return;
+    }
+    VkDescriptorSetLayoutCreateInfo layout{};
+    layout.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    layout.bindingCount = kManyBindingCount;
+    layout.pBindings = bindings;
+    CheckVk(
+      "GpuDrivenVulkan.cpp", __LINE__, Vk().vkCreateDescriptorSetLayout(mDevice, &layout, nullptr, &mGpuManySetLayout)
+    );
+    VkPipelineLayoutCreateInfo pipelineLayout{};
+    pipelineLayout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    pipelineLayout.setLayoutCount = 1U;
+    pipelineLayout.pSetLayouts = &mGpuManySetLayout;
+    CheckVk(
+      "GpuDrivenVulkan.cpp",
+      __LINE__,
+      Vk().vkCreatePipelineLayout(mDevice, &pipelineLayout, nullptr, &mGpuManyPipelineLayout)
+    );
+    mGpuFeatures |= kGpuFeatureManyTextures;
   }
 
   void DeviceVulkan::ReleaseGpuDrivenObjects() noexcept
@@ -447,6 +524,14 @@ namespace scfa::gal
     if (mGpuTargetSetLayout != VK_NULL_HANDLE) {
       Vk().vkDestroyDescriptorSetLayout(mDevice, mGpuTargetSetLayout, nullptr);
       mGpuTargetSetLayout = VK_NULL_HANDLE;
+    }
+    if (mGpuManyPipelineLayout != VK_NULL_HANDLE) {
+      Vk().vkDestroyPipelineLayout(mDevice, mGpuManyPipelineLayout, nullptr);
+      mGpuManyPipelineLayout = VK_NULL_HANDLE;
+    }
+    if (mGpuManySetLayout != VK_NULL_HANDLE) {
+      Vk().vkDestroyDescriptorSetLayout(mDevice, mGpuManySetLayout, nullptr);
+      mGpuManySetLayout = VK_NULL_HANDLE;
     }
     if (mGpuEmptySetLayout != VK_NULL_HANDLE) {
       Vk().vkDestroyDescriptorSetLayout(mDevice, mGpuEmptySetLayout, nullptr);
@@ -631,7 +716,10 @@ namespace scfa::gal
     program->mDesc.sourceBytes = 0U;
 
     if (desc.computeEntry != nullptr) {
-      if (desc.writesTargets && (mGpuFeatures & kGpuFeatureTextureWrites) == 0U) {
+      if (
+        (desc.writesTargets && (mGpuFeatures & kGpuFeatureTextureWrites) == 0U) ||
+        (desc.manyTextures && (mGpuFeatures & kGpuFeatureManyTextures) == 0U)
+      ) {
         return {};
       }
       program->mComputeEntry = desc.computeEntry;
@@ -646,7 +734,9 @@ namespace scfa::gal
       pipeline.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
       pipeline.stage.module = program->mCompute;
       pipeline.stage.pName = program->mComputeEntry.c_str(); // DXC keeps the HLSL entry name
-      pipeline.layout = desc.writesTargets ? mGpuTargetPipelineLayout : mGpuPipelineLayout;
+      pipeline.layout = desc.manyTextures ? mGpuManyPipelineLayout
+        : desc.writesTargets              ? mGpuTargetPipelineLayout
+                                          : mGpuPipelineLayout;
       if (
         Vk().vkCreateComputePipelines(mDevice, mPipelineCache, 1U, &pipeline, nullptr, &program->mComputePipeline) !=
         VK_SUCCESS
@@ -827,19 +917,26 @@ namespace scfa::gal
   std::shared_ptr<RenderTarget> DeviceVulkan::CreateWritableTarget(
     const std::uint32_t width,
     const std::uint32_t height,
-    const GpuTargetFormat format
+    const GpuTargetFormat format,
+    const std::uint32_t levels
   )
   {
-    if ((mGpuFeatures & kGpuFeatureTextureWrites) == 0U || width == 0U || height == 0U) {
+    const bool plain = format == GpuTargetFormat::Rgba8 && levels == 1U;
+    if (
+      (mGpuFeatures & (plain ? kGpuFeatureTextureWrites : kGpuFeatureManyTextures)) == 0U || width == 0U ||
+      height == 0U || levels == 0U
+    ) {
       return {};
     }
     const std::lock_guard<std::recursive_mutex> lock(mMutex);
-    std::vector<RenderTargetVulkan::Buffer> buffers{
-      CreateColorTargetImage(kWritableFormats[static_cast<int>(format)], width, height, VK_IMAGE_USAGE_STORAGE_BIT)
-    };
-    return std::shared_ptr<RenderTarget>(
-      new RenderTargetVulkan(std::move(buffers), kWritableDxgiFormats[static_cast<int>(format)], -1)
-    );
+    const WritableFormat& made = kWritableFormats[static_cast<int>(format)];
+    std::vector<RenderTargetVulkan::Buffer> buffers;
+    try {
+      buffers.push_back(CreateColorTargetImage(made.format, width, height, VK_IMAGE_USAGE_STORAGE_BIT, levels));
+    } catch (const Error&) {
+      return {}; // no memory for it
+    }
+    return std::shared_ptr<RenderTarget>(new RenderTargetVulkan(std::move(buffers), made.dxgi, -1));
   }
 
   VkDescriptorSet DeviceVulkan::AllocateGpuSet(
@@ -854,7 +951,7 @@ namespace scfa::gal
           {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1024U * 6U},
           {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1024U * 5U}, // two textures, the depth, t7 and t8 per set
           {VK_DESCRIPTOR_TYPE_SAMPLER, 1024U},
-          {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 64U}, // a few passes a frame write targets
+          {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 256U}, // a few passes a frame write targets
         };
         VkDescriptorPoolCreateInfo info{};
         info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
@@ -1196,6 +1293,95 @@ namespace scfa::gal
     Vk().vkCmdDispatch(mCommands, dispatch.groupsX, dispatch.groupsY, dispatch.groupsZ);
     RecordStateChange();
     // What it wrote is visible to the draws (and indirect arguments) after it.
+    GpuWriteBarrier();
+  }
+
+  void DeviceVulkan::DispatchManyTextures(
+    const GpuTextureDispatch& dispatch
+  )
+  {
+    auto* const program = static_cast<GpuProgramVulkan*>(dispatch.program);
+    if (program == nullptr || program->mComputePipeline == VK_NULL_HANDLE || !program->mDesc.manyTextures) {
+      return;
+    }
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
+    // Both blocks in one allocation: a second one might hand the commands to the GPU.
+    VkDeviceSize starts[kGpuManyConstants + 1U]{};
+    for (std::uint32_t slot = 0U; slot < kGpuManyConstants; ++slot) {
+      const std::uint32_t bytes = std::clamp(dispatch.constants[slot].bytes, 1U, kGpuMaxConstantBytes);
+      starts[slot + 1U] = starts[slot] + ((bytes + 255U) & ~255U);
+    }
+    const vulkan::UploadAllocation upload = AllocateUpload(starts[kGpuManyConstants], 256U);
+    const VkDescriptorSet set = AllocateGpuSet(mGpuManySetLayout);
+    VkDescriptorBufferInfo blocks[kGpuManyConstants]{};
+    VkDescriptorImageInfo images[kGpuManyReads + kGpuManyWrites + 2U]{};
+    VkWriteDescriptorSet descriptors[kManyBindingCount]{};
+    std::uint32_t count = 0U;
+    const auto describe = [&](const std::uint32_t binding, const VkDescriptorType type) -> VkWriteDescriptorSet& {
+      VkWriteDescriptorSet& descriptor = descriptors[count++];
+      descriptor.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+      descriptor.dstSet = set;
+      descriptor.dstBinding = binding;
+      descriptor.descriptorCount = 1U;
+      descriptor.descriptorType = type;
+      return descriptor;
+    };
+    for (std::uint32_t slot = 0U; slot < kGpuManyConstants; ++slot) {
+      if (const GpuTextureDispatch::Constants& block = dispatch.constants[slot]; block.data != nullptr) {
+        const std::uint32_t bytes = std::min(block.bytes, kGpuMaxConstantBytes);
+        std::memcpy(static_cast<std::uint8_t*>(upload.cpu) + starts[slot], block.data, bytes);
+        RecordUpload(bytes);
+      }
+      blocks[slot] = {upload.buffer, upload.offset + starts[slot], starts[slot + 1U] - starts[slot]};
+      describe(slot, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).pBufferInfo = &blocks[slot];
+    }
+    for (std::uint32_t slot = 0U; slot < kGpuManyReads; ++slot) {
+      const GpuTextureDispatch::Read& read = dispatch.reads[slot];
+      VkDescriptorImageInfo& info = images[slot];
+      info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+      info.imageView = mNullViews[0];
+      if (read.target != nullptr) {
+        RenderTargetVulkan::Buffer& buffer = static_cast<RenderTargetVulkan*>(read.target)->Current();
+        if (buffer.view != VK_NULL_HANDLE) {
+          Transition(buffer.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+          info.imageView = buffer.view;
+        }
+      } else if (DepthStencilTarget* const source = read.boundDepth ? outputContext_.depthStencil.get() : read.depth) {
+        auto* const depth = static_cast<DepthStencilTargetVulkan*>(source);
+        if (depth->SampledView() != VK_NULL_HANDLE) {
+          Transition(depth->Image(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+          info.imageView = depth->SampledView();
+        }
+      }
+      describe(kManyReadBinding + slot, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE).pImageInfo = &info;
+    }
+    for (std::uint32_t slot = 0U; slot < kGpuManyWrites; ++slot) {
+      const GpuTextureDispatch::Write& write = dispatch.writes[slot];
+      if (write.target == nullptr) {
+        continue; // the program doesn't name it
+      }
+      RenderTargetVulkan::Buffer& buffer = static_cast<RenderTargetVulkan*>(write.target)->Current();
+      Transition(buffer.image, VK_IMAGE_LAYOUT_GENERAL);
+      VkDescriptorImageInfo& info = images[kGpuManyReads + slot];
+      info.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+      info.imageView = write.level < buffer.levelViews.size() ? buffer.levelViews[write.level] : buffer.view;
+      describe(kManyWriteBinding + slot, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).pImageInfo = &info;
+    }
+    for (std::uint32_t slot = 0U; slot < 2U; ++slot) {
+      VkDescriptorImageInfo& info = images[kGpuManyReads + kGpuManyWrites + slot];
+      info.sampler = mGpuSamplers[static_cast<int>(slot == 0U ? GpuSampler::PointClamp : GpuSampler::LinearClamp)];
+      describe(kManySamplerBinding + slot, VK_DESCRIPTOR_TYPE_SAMPLER).pImageInfo = &info;
+    }
+    Vk().vkUpdateDescriptorSets(mDevice, count, descriptors, 0U, nullptr);
+
+    EndRendering();
+    GpuWriteBarrier();
+    Vk().vkCmdBindPipeline(mCommands, VK_PIPELINE_BIND_POINT_COMPUTE, program->mComputePipeline);
+    Vk().vkCmdBindDescriptorSets(
+      mCommands, VK_PIPELINE_BIND_POINT_COMPUTE, mGpuManyPipelineLayout, 0U, 1U, &set, 0U, nullptr
+    );
+    Vk().vkCmdDispatch(mCommands, dispatch.groupsX, dispatch.groupsY, 1U);
+    RecordStateChange();
     GpuWriteBarrier();
   }
 

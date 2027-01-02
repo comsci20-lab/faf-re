@@ -18,6 +18,7 @@
 #include <vector>
 
 #include <gtest/gtest.h>
+#include "../TemporaryFile.h"
 
 #include "moho/ai/CAiPathFinder.h"
 #include "moho/ai/NavRangeStop.h"
@@ -271,19 +272,13 @@ namespace
     const std::function<void(scfa::WriteArchive*)>& save
   )
   {
-    const std::shared_ptr<std::FILE> file(std::tmpfile(), [](std::FILE* const f) {
-      if (f != nullptr) {
-        std::fclose(f);
-      }
-    });
-    if (file != nullptr) {
-      const std::unique_ptr<scfa::WriteArchive> archive(
-        fast ? scfa::CreateFastBinaryWriteArchive(file) : scfa::CreateBinaryWriteArchive(file)
-      );
-      save(archive.get());
-      archive->Close();
-      std::rewind(file.get());
-    }
+    const std::shared_ptr<std::FILE> file = scfa::test::TemporaryFile();
+    const std::unique_ptr<scfa::WriteArchive> archive(
+      fast ? scfa::CreateFastBinaryWriteArchive(file) : scfa::CreateBinaryWriteArchive(file)
+    );
+    save(archive.get());
+    archive->Close();
+    std::rewind(file.get());
     return file;
   }
 
@@ -297,7 +292,6 @@ namespace
   )
   {
     const std::shared_ptr<std::FILE> file = Saved(fast, save);
-    ASSERT_NE(file, nullptr);
     const std::unique_ptr<scfa::ReadArchive> archive(scfa::CreateBinaryReadArchive(file));
     load(archive.get());
   }
@@ -320,10 +314,8 @@ namespace
   {
     const std::shared_ptr<std::FILE> file = Saved(false, &moho::NAV_SaveExact);
     std::string bytes;
-    if (file != nullptr) {
-      for (int byte = std::fgetc(file.get()); byte != EOF; byte = std::fgetc(file.get())) {
-        bytes.push_back(static_cast<char>(byte));
-      }
+    for (int byte = std::fgetc(file.get()); byte != EOF; byte = std::fgetc(file.get())) {
+      bytes.push_back(static_cast<char>(byte));
     }
     return bytes;
   }
@@ -570,7 +562,6 @@ TEST(
     const std::shared_ptr<std::FILE> file = Saved(false, [&](scfa::WriteArchive* const archive) {
       saved.SaveExact(archive);
     });
-    ASSERT_NE(file, nullptr);
     std::fseek(file.get(), 0, SEEK_END);
     size = std::ftell(file.get());
     std::fseek(file.get(), at, SEEK_SET);

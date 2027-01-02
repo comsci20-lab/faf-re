@@ -76,6 +76,19 @@ namespace scfa::gal
     );
 
     /**
+     * The same for a picture that lies in another texture, of head `head`'s size: a world that another upscaler was to
+     * enlarge and did not.
+     */
+    bool Enlarge(
+      Device& device,
+      std::uint32_t head,
+      RenderTarget& colour,
+      const RenderScaleRect& source,
+      const RenderScaleRect& dest,
+      float sharpness
+    );
+
+    /**
      * Frees the targets and programs (a device reset or exit, or the scale turned off).
      */
     void Release();
@@ -112,6 +125,19 @@ namespace scfa::gal
     [[nodiscard]] static std::shared_ptr<GpuProgram>
     MakeProgram(Device& device, const char* name, const char* pixelEntry);
     bool EnsureProgram(Device& device);
+    /**
+     * Draws `source` of `colour` into `dest` of head `head`'s back buffer.
+     */
+    bool DrawView(
+      Device& device,
+      std::uint32_t head,
+      RenderTarget& colour,
+      const RenderScaleRect& source,
+      const RenderScaleRect& dest,
+      float sharpness,
+      bool fast,
+      const ColourGradeValues& grade
+    );
     /**
      * The program for a world larger than its view, made for the first one: a smaller world never needs it.
      */

@@ -422,6 +422,7 @@ void CAiNavigatorLand::Func1()
 
   PATH_BeforeNavigatorUse(*mPathNavigator); // Added in our engine implementation (sim_PathWorkLater)
   if (mPathNavigator->mLeaderBusy == 0u) {
+    NAV_AheadBeforeChange(*mPathNavigator); // Added in our engine implementation (sim_NavigatorsAhead)
     mPathNavigator->mRepathRequested = 1u;
   }
 }

@@ -18,13 +18,15 @@ On Apple silicon, follow [Start a game from FAF Client](../playing/MACOS.md#star
 
 ### Windows
 
-On Windows x64, setup does it: it asks "Play with this engine from FAF's own client too", and `--faf-client` does it without asking. FAF's client has to have been started once, and has to be closed while setup changes its settings, as it writes them again when it closes.
+On Windows, setup does it for the x64 and the ARM64 engine: it asks "Play with this engine from FAF's own client too", and `--faf-client` does it without asking. FAF's client has to have been started once, and has to be closed while setup changes its settings, as it writes them again when it closes.
 
 By hand: in FAF's client, Settings, Forged Alliance, set **Command Line Format for Executable** to the line below, with the folder the engine is in. The client replaces `%s` with the path of its own `ForgedAlliance.exe` and adds the game's arguments. A percent sign in the folder's name is written twice.
 
 ```
 "C:\ProgramData\FAForever\bin_x64\scfa-faf-wrap.exe" %s
 ```
+
+The ARM64 engine is in `bin_arm64`.
 
 To undo it, clear the setting, or run setup with `--no-faf-client`. `--uninstall` clears it too. Clear it before deleting the engine's folder by hand, or the client can't start any game. Setup never changes a command of the player's own in that setting: it says so and shows the line above.
 
@@ -79,7 +81,7 @@ The engine sets the Lua global `ScfaLegacyAdapterLink` for this start. The lobby
 ## Limits
 
 - Co-op, Nomads and the other featured mods start FAF's exe (`ScfaLegacyGpgNet` decides).
-- Setup changes FAF's client on Windows x64 only. On Linux and macOS the setting is changed by hand.
+- Setup changes FAF's client on Windows only, and not for the x86 engine. On Linux and macOS the setting is changed by hand.
 - FAF's client looks for the game's window under the program it started, which is the wrapper. So its "game is full" notice shows, but doesn't flash the game's taskbar button or bring the window to the front, with either exe.
 - The client's option to run the game with FAF's debugger attaches that to the wrapper and not to the game. The engine writes crash reports of its own.
 - The setting belongs to one Windows account. Setup sets and clears it for the account that runs it: another account that uses the same engine folder clears it by hand before the engine is removed.

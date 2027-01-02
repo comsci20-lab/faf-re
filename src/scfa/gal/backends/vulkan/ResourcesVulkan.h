@@ -95,7 +95,8 @@ namespace scfa::gal
     struct Buffer
     {
       vulkan::TrackedImage image;
-      VkImageView view = VK_NULL_HANDLE; // attachment and sampled view
+      VkImageView view = VK_NULL_HANDLE;   // attachment and sampled view
+      std::vector<VkImageView> levelViews; // of a target that compute programs write, where it has several mip levels
     };
 
     /**

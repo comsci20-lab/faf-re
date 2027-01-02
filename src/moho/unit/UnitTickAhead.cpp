@@ -1,5 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include "moho/ai/NavigatorsAhead.h"
 #include "moho/unit/UnitTickAhead.h"
 
 #if SCFA_ARCH_64BIT // sim_UnitTicksAhead
@@ -30,6 +31,7 @@
 #include "moho/sim/CArmyImpl.h"
 #include "moho/sim/CEconStorage.h"
 #include "moho/sim/CEconomy.h"
+#include "moho/sim/CRandomStream.h"
 #include "moho/sim/COGrid.h"
 #include "moho/sim/SPhysBody.h"
 #include "moho/sim/STIMap.h"
@@ -70,8 +72,20 @@ namespace moho
   bool sim_UnitTicksAheadHover = true;
   TConVar<bool> gTConVar_sim_UnitTicksAheadHover(
     "sim_UnitTicksAheadHover",
-    "With sim_UnitTicksAhead: also the ticks of hovering units, in four of five steps (same results).",
+    "With sim_UnitTicksAhead: also the ticks of hovering units (same results).",
     &sim_UnitTicksAheadHover
+  );
+  bool sim_UnitTicksAheadWobble = true;
+  TConVar<bool> gTConVar_sim_UnitTicksAheadWobble(
+    "sim_UnitTicksAheadWobble",
+    "With sim_UnitTicksAheadHover: also in every fifth step, in which they draw random numbers (same results).",
+    &sim_UnitTicksAheadWobble
+  );
+  bool sim_UnitTicksAheadNaval = true;
+  TConVar<bool> gTConVar_sim_UnitTicksAheadNaval(
+    "sim_UnitTicksAheadNaval",
+    "With sim_UnitTicksAhead: also the ticks of ships, submarines and floating ground units (same results).",
+    &sim_UnitTicksAheadNaval
   );
   bool sim_UnitTicksAheadCheck = false;
   TConVar<bool> gTConVar_sim_UnitTicksAheadCheck(
@@ -83,9 +97,8 @@ namespace moho
   int sim_UnitTicksAheadMin = 384; // from this many on whole steps got shorter; with 192 to 256 they gained nothing
   TConVar<int> gTConVar_sim_UnitTicksAheadMin(
     "sim_UnitTicksAheadMin",
-    "With sim_UnitTicksAhead: with fewer moving ground units, hovering units and aircraft than this all tick as "
-    "before, as handing "
-    "them to the workers costs more than it saves.",
+    "With sim_UnitTicksAhead: with fewer moving ground units and ships, hovering units and aircraft than this all "
+    "tick as before, as handing them to the workers costs more than it saves.",
     &sim_UnitTicksAheadMin
   );
 
@@ -324,6 +337,34 @@ namespace moho
       v.mUnused = 0u;
     }
 
+    /**
+     * The same of what only the tick of a unit on or under the water reads.
+     */
+    struct SWaterValues
+    {
+      Bits3 mTilt;
+      Bits3 mRecoil;
+      Bits3 mDive;
+      std::uint32_t mDepth;
+      std::uint32_t mDivingSpeed;
+      std::uint32_t mDepthLimit;
+    };
+    static_assert(std::has_unique_object_representations_v<SWaterValues> && sizeof(SWaterValues) % 8u == 0u);
+
+    void ReadWater(
+      const Unit& unit,
+      SWaterValues& v
+    ) noexcept
+    {
+      const CUnitMotion& motion = *unit.UnitMotion;
+      v.mTilt = Words<3>(motion.mBodyTiltOffset);
+      v.mRecoil = Words<3>(motion.mRecoilImpulse);
+      v.mDive = Words<3>(motion.mDiveRoll);
+      v.mDepth = Bits(motion.mSubElevation);
+      v.mDivingSpeed = Bits(motion.mDivingSpeed);
+      v.mDepthLimit = Bits(unit.mUnitVarDat.mAttributes.spawnElevationOffset);
+    }
+
     void ReadTail(
       const Unit& unit,
       STailValues& v
@@ -490,6 +531,7 @@ namespace moho
       fNotes = 1u << 19,
       fFlight = 1u << 20, // an aircraft: SFlight follows the record
       fHover = 1u << 21,  // a hovering unit: SHover follows the record
+      fWater = 1u << 22,  // a unit on or under the water: SWater follows the record
     };
 
     /**
@@ -508,12 +550,23 @@ namespace moho
     {
       SHoverValues mValues;
       surface_motion::SHoverSway mSway;
+      SUnitWobbleRest mWobble;
       std::uint32_t mUnused;
     };
 
     /**
-     * A tick that waits for its turn; an aircraft's flight or a hovering unit's sway, its pushes, new contacts and the
-     * keys of what it read follow behind it.
+     * What only the tick of a unit on or under the water has.
+     */
+    struct SWater
+    {
+      SWaterValues mValues;
+      SUnitWaterState mState;
+      std::uint32_t mUnused;
+    };
+
+    /**
+     * A tick that waits for its turn; what only its kind of unit has, its pushes, new contacts and the keys of what it
+     * read follow behind it.
      */
     struct SPrepared
     {
@@ -548,6 +601,7 @@ namespace moho
     static_assert(SUnitTickReads::kMax + 2u <= std::numeric_limits<std::uint8_t>::max());
     static_assert(sizeof(SPrepared) % alignof(SFlight) == 0u && sizeof(SFlight) % alignof(void*) == 0u);
     static_assert(sizeof(SHover) % alignof(void*) == 0u && sizeof(SHover) <= sizeof(SFlight));
+    static_assert(sizeof(SWater) % alignof(void*) == 0u && sizeof(SWater) <= sizeof(SFlight));
 
     [[nodiscard]] const SFlight& FlightOf(
       const SPrepared& p
@@ -563,6 +617,13 @@ namespace moho
       return *reinterpret_cast<const SHover*>(&p + 1);
     }
 
+    [[nodiscard]] const SWater& WaterOf(
+      const SPrepared& p
+    ) noexcept
+    {
+      return *reinterpret_cast<const SWater*>(&p + 1);
+    }
+
     [[nodiscard]] const SUnitTickPush* PushesOf(
       const SPrepared& p
     ) noexcept
@@ -572,6 +633,7 @@ namespace moho
         behind +
         ((p.mFlags & fFlight) != 0u    ? sizeof(SFlight)
            : (p.mFlags & fHover) != 0u ? sizeof(SHover)
+           : (p.mFlags & fWater) != 0u ? sizeof(SWater)
                                        : 0u)
       );
     }
@@ -742,7 +804,8 @@ namespace moho
         in.mFlies ? in.mFlight.mVelocity : out.mMotion.mVelocity,
         in.mFlies ? out.mFlight.mForce : motion.mForce,
         in.mFlies ? out.mFlight.mTorque.y : motion.mTorque.y,
-        out.mStunTicks != 0
+        out.mStunTicks != 0,
+        !(in.mHovers && out.mWobble.mDraws)
       };
     }
 
@@ -818,7 +881,7 @@ namespace moho
       p.mBanked = out.mBanked;
       p.mScroll = out.mScroll;
 
-      p.mFlags = in.mFlies ? fFlight : in.mHovers ? fHover : 0u;
+      p.mFlags = in.mFlies ? fFlight : in.mHovers ? fHover : in.mFloats ? fWater : 0u;
       if (in.mFlies) {
         auto* const flight = new (static_cast<void*>(prepared + 1)) SFlight;
         ReadFlight(unit, flight->mValues);
@@ -827,6 +890,11 @@ namespace moho
         auto* const hover = new (static_cast<void*>(prepared + 1)) SHover;
         ReadHover(unit, hover->mValues);
         hover->mSway = out.mSway;
+        hover->mWobble = out.mWobble;
+      } else if (in.mFloats) {
+        auto* const water = new (static_cast<void*>(prepared + 1)) SWater;
+        ReadWater(unit, water->mValues);
+        water->mState = out.mWater;
       }
       auto* const pushes = const_cast<SUnitTickPush*>(PushesOf(p));
       p.mPushes = static_cast<std::uint8_t>(out.mPushCount);
@@ -1047,6 +1115,13 @@ namespace moho
           return false;
         }
       }
+      if ((p.mFlags & fWater) != 0u) {
+        SWaterValues water;
+        ReadWater(unit, water);
+        if (!Same(water, WaterOf(p).mValues)) {
+          return false;
+        }
+      }
       SStageValues stage;
       ReadStage(*unit.SimulationRef, stage);
       return Same(own, p.mOwn) && Same(stage, sAhead.mStage);
@@ -1088,6 +1163,41 @@ namespace moho
         SIM_SharedWrite(unit.mUnitVarDat.mUnitStates, flight.mStates);
       }
       unit.mUnitVarDat.mFuelRatio = flight.mFuelRatio;
+    }
+
+    /**
+     * The sway of a hovering unit, and how it stands in a step that draws where it sways to.
+     */
+    void CommitHover(
+      Unit& unit,
+      const SHover& hover,
+      VTransform& pending
+    )
+    {
+      CUnitMotion& motion = *unit.UnitMotion;
+      surface_motion::SHoverSway sway = hover.mSway;
+      if (hover.mWobble.mDraws) {
+        const RUnitBlueprint& blueprint = *unit.GetBlueprint();
+        CUnitMotion::DrawWobbleTarget(unit.SimulationRef->mRngState->twister, blueprint.Physics, motion.mWobbleTarget);
+        if (!UNIT_FinishWobble(blueprint.Physics, motion.mWobbleTarget, hover.mWobble, sway, pending)) [[unlikely]] {
+          scfa::Logf("Unit %s is trying to go to a nonexistent position", blueprint.mBlueprintId.c_str());
+        }
+      }
+      motion.mBodyTiltOffset = sway.mTilt;
+      motion.mWobbleOffset = sway.mWobbleOffset;
+      motion.mWobbleVelocity = sway.mWobbleVelocity;
+    }
+
+    void CommitWater(
+      CUnitMotion& motion,
+      const SUnitWaterState& water
+    ) noexcept
+    {
+      motion.mBodyTiltOffset = water.mRoll.mTilt;
+      motion.mRecoilImpulse = water.mRoll.mRecoil;
+      motion.mDiveRoll = water.mRoll.mDive;
+      motion.mSubElevation = water.mDepth;
+      motion.mDivingSpeed = water.mDivingSpeed;
     }
 
     void CommitBeforePose(
@@ -1160,11 +1270,12 @@ namespace moho
       if ((flags & fFlight) != 0u) {
         CommitFlight(unit, FlightOf(p).mRecord);
       }
+      VTransform pending = p.mPending;
       if ((flags & fHover) != 0u) {
-        const surface_motion::SHoverSway& sway = HoverOf(p).mSway;
-        motion.mBodyTiltOffset = sway.mTilt;
-        motion.mWobbleOffset = sway.mWobbleOffset;
-        motion.mWobbleVelocity = sway.mWobbleVelocity;
+        CommitHover(unit, HoverOf(p), pending);
+      }
+      if ((flags & fWater) != 0u) {
+        CommitWater(motion, WaterOf(p).mState);
       }
       if ((flags & fDrops) != 0u) {
         motion.mFollowingWaypoint = nullptr;
@@ -1178,7 +1289,7 @@ namespace moho
         motion.mRaisedPlatformUnit.ResetFromObject(p.mPlatform);
       }
       if ((flags & fMoves) != 0u) {
-        unit.SetPendingTransform(p.mPending, 1.0f);
+        unit.SetPendingTransform(pending, 1.0f);
       }
     }
 
@@ -1225,7 +1336,11 @@ namespace moho
     {
       CommitBeforePose(unit, p);
       if (p.mPosePlan == EPosePlan::Job) {
-        POSE_RunPlan(p.mPose);
+        if ((p.mFlags & fHover) != 0u && HoverOf(p).mWobble.mDraws) {
+          POSE_RunPlanFrom(p.mPose, unit.mPendingTransform);
+        } else {
+          POSE_RunPlan(p.mPose);
+        }
       } else if (p.mPosePlan == EPosePlan::None) {
         POSE_UpdateManipulators(unit);
         STailValues tail;
@@ -1395,7 +1510,7 @@ namespace moho
         waypoint, navigatorIdle, hasSlavedTarget, slavedWeaponKnown, slavedArcRange, slavedTargetPosition, gathers,
         clearsContacts, contactCount, contacts, consumes, hasRequest, produces, naturalProducer, requested, granted,
         productionPerSecond, hasStorage, bankedScale, spent, produced, flies, flight,
-        hovers, hover
+        hovers, hover, floats, water, dives
       ] = in;
       const auto& [
         heightField, terrainTypes, terrainTypeWidth, blockingTypes, terrainOccupation, waterOccupation, playableRect,
@@ -1490,10 +1605,19 @@ namespace moho
       }
       list.Add("hovers", EGuard::Fixed, hovers);
       if (hovers) {
-        const auto& [sway, wobbleTarget, elevation] = hover;
+        const auto& [sway, wobbleTarget, elevation, drawsWobble] = hover;
         list.Add("sway", EGuard::Own, sway);
         list.Add("wobble target", EGuard::Own, wobbleTarget);
         list.Add("height it hovers at", EGuard::Own, elevation);
+        list.Add("draws a wobble", EGuard::Stage, drawsWobble);
+      }
+      list.Add("floats", EGuard::Own, floats);
+      if (floats) {
+        const auto& [roll, depth, divingSpeed] = water;
+        list.Add("roll on the water", EGuard::Own, roll);
+        list.Add("depth", EGuard::Own, depth);
+        list.Add("diving speed", EGuard::Own, divingSpeed);
+        list.Add("can dive", EGuard::Own, dives);
       }
     }
 
@@ -1532,10 +1656,18 @@ namespace moho
       const SUnitTickRecord& a,
       const SUnitTickRecord& b,
       const bool flies,
-      const bool hovers
+      const bool hovers,
+      const bool floats
     ) noexcept
     {
-      if (hovers && !Same(a.mSway, b.mSway)) {
+      if (floats && !Same(a.mWater, b.mWater)) {
+        return "roll on the water";
+      }
+      if (
+        hovers &&
+        (!Same(a.mSway, b.mSway) || !Same(a.mWobble.mSurfaceNormal, b.mWobble.mSurfaceNormal) ||
+         a.mWobble.mDraws != b.mWobble.mDraws || a.mWobble.mTilts != b.mWobble.mTilts)
+      ) {
         return "sway";
       }
       if (flies && !SameFlight(a.mFlight, b.mFlight)) {
@@ -1626,7 +1758,7 @@ namespace moho
       }
       if (
         const char* const record =
-          RecordDifference(then.mRecord, sNow.mRecord, then.mInput.mFlies, then.mInput.mHovers);
+          RecordDifference(then.mRecord, sNow.mRecord, then.mInput.mFlies, then.mInput.mHovers, then.mInput.mFloats);
         record != nullptr
       ) {
         return record;
@@ -1677,6 +1809,28 @@ namespace moho
     }
 
     /**
+     * After the tick of `unit`: whether its pose was planned for, and if the tick was written back also run from, the
+     * place the unit has now, where the ordinary tick poses it. Names what is not, or gives null.
+     */
+    [[nodiscard]] const char* PosePlaceDiffers(
+      const Unit& unit,
+      const SPrepared& p,
+      const SPosePlanMotion& planned,
+      const bool writtenBack
+    ) noexcept
+    {
+      if (p.mPosePlan == EPosePlan::None) {
+        return nullptr; // the ordinary update ran
+      }
+      if (planned.mWorldKnown && !Same(planned.mWorld, unit.mPendingTransform)) {
+        return "place its pose was planned for";
+      }
+      return writtenBack && p.mPosePlan == EPosePlan::Job && !POSE_RanFrom(p.mPose, unit.mPendingTransform)
+        ? "place its pose was updated at"
+        : nullptr;
+    }
+
+    /**
      * Has the unit tick, one step from what was computed and the next step as before, and compares every byte the tick
      * left with the record. So a result that is not written back, or that the record lacks, shows.
      */
@@ -1693,10 +1847,13 @@ namespace moho
         return static_cast<int>(TASKSTATUS_Wait);
       }, &p};
       const bool asBefore = ((unit.SimulationRef->mCurTick ^ static_cast<std::uint32_t>(unit.id_)) & 1u) != 0u;
+      const SPosePlanMotion planned = PoseMotionOf(unit, then.mInput, then.mRecord);
       sAhead.mInChecked = true;
-      const char* const difference =
-        UNIT_CheckTick(unit, then.mInput, then.mRecord, result, asBefore ? nullptr : &commit);
+      const char* difference = UNIT_CheckTick(unit, then.mInput, then.mRecord, result, asBefore ? nullptr : &commit);
       sAhead.mInChecked = false;
+      if (difference == nullptr) {
+        difference = PosePlaceDiffers(unit, p, planned, !asBefore);
+      }
       if (difference != nullptr && ++sAhead.mCounts.mStale <= 60u) {
         scfa::Warnf(
           "UNITAHEAD left: unit 0x%08x %s beat %u: %s is not as the record says after %s",
@@ -1887,6 +2044,7 @@ namespace moho
     ++a.mCounts.mCommitted;
     a.mCounts.mFlights += (prepared->mFlags & fFlight) != 0u ? 1u : 0u;
     a.mCounts.mHovers += (prepared->mFlags & fHover) != 0u ? 1u : 0u;
+    a.mCounts.mFloats += (prepared->mFlags & fWater) != 0u ? 1u : 0u;
     if (a.mChecking) [[unlikely]] {
       CheckLeft(unit, *prepared, at, result);
       return true;
@@ -1908,11 +2066,12 @@ namespace moho
       static_cast<unsigned long long>(counts.mMostMovers)
     );
     scfa::Logf(
-      "sim_UnitTicksAhead: %llu ticks computed ahead, %llu of them aircraft and %llu hovering, %llu out of date in "
-      "their turn, %llu not for this path, %llu of units no worker saw",
+      "sim_UnitTicksAhead: %llu ticks computed ahead, %llu of them aircraft, %llu hovering and %llu in the water, "
+      "%llu out of date in their turn, %llu not for this path, %llu of units no worker saw",
       static_cast<unsigned long long>(counts.mCommitted),
       static_cast<unsigned long long>(counts.mFlights),
       static_cast<unsigned long long>(counts.mHovers),
+      static_cast<unsigned long long>(counts.mFloats),
       static_cast<unsigned long long>(counts.mOutOfDate),
       static_cast<unsigned long long>(counts.mOrdinary),
       static_cast<unsigned long long>(counts.mUnknown)
@@ -1994,6 +2153,9 @@ namespace moho
       const Entity& entity
     ) noexcept
     {
+      if (tUnitTicksAhead == EUnitTicksAhead::Navigators) {
+        return; // no answer is read from it
+      }
       Stamp(UNIT_InputKey(&entity, EUnitInputPart::Own));
     }
 
@@ -2001,6 +2163,12 @@ namespace moho
       const Entity& entity
     ) noexcept
     {
+      if (tUnitTicksAhead == EUnitTicksAhead::Navigators) {
+        if ((entity.mBucketFlags & ENTITYTYPE_Unit) != 0u) {
+          NAV_AheadEnd();
+        }
+        return;
+      }
       StampOwn(entity);
       const Unit* const unit = const_cast<Entity&>(entity).IsUnit();
       Stamp(UNIT_InputKey(
@@ -2012,6 +2180,12 @@ namespace moho
       const Entity& entity
     ) noexcept
     {
+      if (tUnitTicksAhead == EUnitTicksAhead::Navigators) {
+        if ((entity.mBucketFlags & ENTITYTYPE_Unit) != 0u) {
+          NAV_AheadEnd();
+        }
+        return;
+      }
       StampSeen(entity);
       Stamp(UNIT_InputKey(&entity, EUnitInputPart::Alive));
     }
@@ -2020,6 +2194,9 @@ namespace moho
       const void* const object
     ) noexcept
     {
+      if (tUnitTicksAhead == EUnitTicksAhead::Navigators) {
+        return; // no answer is read from it
+      }
       Stamp(UNIT_InputKey(object, EUnitInputPart::Whole));
     }
 
@@ -2028,6 +2205,12 @@ namespace moho
       const std::uint64_t changed
     ) noexcept
     {
+      if (tUnitTicksAhead == EUnitTicksAhead::Navigators) {
+        if ((changed & ~kPathUnitStates) != 0u) { // no answer is read from the others
+          NAV_AheadEnd();
+        }
+        return;
+      }
       constexpr std::uint64_t kSeenByOthers = (std::uint64_t{1} << UNITSTATE_Immobile) |
         (std::uint64_t{1} << UNITSTATE_Attacking) | (std::uint64_t{1} << UNITSTATE_Upgrading) |
         (std::uint64_t{1} << UNITSTATE_WaitingForTransport) | (std::uint64_t{1} << UNITSTATE_Attached);
@@ -2040,6 +2223,12 @@ namespace moho
       const Entity& entity
     ) noexcept
     {
+      if (tUnitTicksAhead == EUnitTicksAhead::Navigators) {
+        if ((entity.mBucketFlags & ENTITYTYPE_Unit) != 0u) {
+          NAV_AheadEnd();
+        }
+        return;
+      }
       if ((entity.mBucketFlags & (ENTITYTYPE_Unit | ENTITYTYPE_Prop)) == 0u) {
         return;
       }
@@ -2052,6 +2241,10 @@ namespace moho
       const scfa::Rect2i& cells
     ) noexcept
     {
+      if (tUnitTicksAhead == EUnitTicksAhead::Navigators) {
+        NAV_AheadEnd();
+        return;
+      }
       StampPlace(
         static_cast<float>(cells.x0),
         static_cast<float>(cells.x1),
@@ -2064,6 +2257,9 @@ namespace moho
       const CScriptObject* const* const slot
     ) noexcept
     {
+      if (tUnitTicksAhead == EUnitTicksAhead::Navigators) {
+        return; // no answer is read from it
+      }
       if (slot == nullptr || *slot == nullptr) {
         return;
       }

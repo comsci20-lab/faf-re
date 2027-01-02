@@ -351,6 +351,40 @@ namespace
   }
 
   /**
+   * A release goes out without the package for Linux or Windows on ARM64 when its job failed. There the newest release
+   * that has it is the update, and the other one is not offered, as it could only fail.
+   */
+  TEST_F(
+    LuaLauncherUpdates,
+    AReleaseWithoutThisSystemsPackageIsNoUpdate
+  )
+  {
+    Run(R"(
+      releases = { Signed('2026.11.018'), Signed('2026.11.017') }
+      table.insert(releases[1].assets, { name = 'scfa-engine-2026.11.018-linux-x64.tar.gz' })
+      table.insert(releases[2].assets, { name = 'scfa-engine-2026.11.017-linux-arm64.tar.gz' })
+      FafLibrary_Releases = function() return 1 end
+      FafLibrary_Job = function() return { state = 'done', data = releases } end
+      running = '2026.11.016'
+      system = { canInstall = true, why = '', mayLack = '-linux-arm64.tar.gz' }
+      updates = Create(launcher)
+      updates:Check()
+      updates:Poll())");
+    EXPECT_EQ(Num("return table.getn(started)"), 1.0);
+    EXPECT_EQ(Str("return started[1]"), "2026.11.017");
+    Run("system = { canInstall = true, why = '' } updates = Create(launcher) updates:Check() updates:Poll()");
+    EXPECT_EQ(Str("return started[2]"), "2026.11.018");
+    Run(R"(
+      table.insert(releases[1].assets, { name = 'scfa-engine-2026.11.018-macos-arm64.zip' })
+      table.insert(releases[2].assets, { name = 'scfa-engine-2026.11.017-windows-arm64.zip' })
+      system = { canInstall = true, why = '', mayLack = '-windows-arm64.zip' }
+      updates = Create(launcher)
+      updates:Check()
+      updates:Poll())");
+    EXPECT_EQ(Str("return started[3]"), "2026.11.017");
+  }
+
+  /**
    * FAF's GetVersion writes a log line on every call, and the launcher's status bar asks for the version on every
    * refresh (twice a second): the launcher reads it through GetVersionData, which writes nothing.
    */
@@ -456,6 +490,7 @@ namespace
         function RunForked() local list = forked forked = {} for _, fn in list do fn() end end
         busy = false
         function launcher:Busy() return busy end
+        function launcher:GameComing() return coming == true or updates:HoldsAction() end
         restarts = {}
         function launcher:RestartOn(mod, action) table.insert(restarts, mod .. ' ' .. action.kind) return true end
         updates = Create(launcher)
@@ -505,8 +540,11 @@ namespace
     Run("Staged() busy = true updates:PollGameFiles()");
     Run("busy = false status.match = 'preparing' updates:PollGameFiles()");
     Run("status.match = nil queues.state = 'searching' updates:PollGameFiles()");
+    // FAF's answer to a host or join is on its way.
+    Run("queues.state, coming = 'idle', true updates:PollGameFiles()");
     // Options changed and not applied yet.
     Run(R"(
+      coming = false
       queues.state, changed = 'idle', 1
       launcher.page = 'options'
       launcher.optionsView = { pending = {}, Changed = function() return changed end }
@@ -611,6 +649,28 @@ namespace
     EXPECT_EQ(Str("return go"), "go");
     EXPECT_EQ(Num("return checks"), 1.0);
     EXPECT_EQ(Num("return applies"), 0.0);
+  }
+
+  TEST_F(
+    LuaLauncherGameFiles,
+    AJoinStopsWaitingOnceItsGameHasStarted
+  )
+  {
+    Run(R"(
+      joins, late, lateAsked = 0, false, ''
+      function launcher:Join() joins = joins + 1 end
+      function launcher:JoinIsLate(game) lateAsked = game.uid return late end
+      go = updates:BeforeMatch({ method = 'Join', args = { { uid = '7' } } })
+      updates:PollGameFiles()
+    )");
+    EXPECT_EQ(Str("return go"), "later");
+    EXPECT_EQ(Str("return lateAsked"), "7");
+    EXPECT_TRUE(Bool("return updates:HoldsAction()"));
+    Run("late = true updates:PollGameFiles()");
+    EXPECT_FALSE(Bool("return updates:HoldsAction()"));
+    EXPECT_TRUE(Bool("return updates.gameFilesChecking")) << "the check itself goes on";
+    Run("files = { state = 'ready', result = 'current 3841' } updates:PollGameFiles() RunForked()");
+    EXPECT_EQ(Num("return joins"), 0.0);
   }
 
   /**
@@ -725,6 +785,12 @@ namespace
     EXPECT_EQ(Num("return rebuilds"), 1.0);
     EXPECT_EQ(Str("return frontEnd.scfa_gamefiles_applied.after.method"), "HostRequest");
     EXPECT_FALSE(Bool("return hosted ~= nil"));
+    // The menus that are about to go poll once more: the host stays for the next ones.
+    Run("updates:PollGameFiles() RunForked()");
+    EXPECT_FALSE(Bool("return hosted ~= nil"));
+    Run("updates = Create(launcher) updates:PollGameFiles() RunForked()");
+    Run("files = { state = 'ready', result = 'current 3842' } updates:PollGameFiles() RunForked()");
+    EXPECT_EQ(Str("return hosted"), "n");
   }
 
   /**
@@ -742,6 +808,66 @@ namespace
     // The next host checks again.
     Run("launcher:HostRequest({ title = 'g' })");
     EXPECT_EQ(Num("return checks"), 2.0);
+  }
+
+  /**
+   * The menus are built again while a check runs for a host: the battle behind them starts or shows, or the window's
+   * scale changes. The host goes on from the new ones, whatever became of the check in between.
+   */
+  TEST_F(
+    LuaLauncherMatchCheck,
+    AHostOutlivesTheMenusItWasAskedFrom
+  )
+  {
+    for (const char* const between :
+         {"",
+          "files = { state = 'ready', result = 'current 3841' }",
+          "FafGameFiles_Update = function() return false, 'no init file' end files = { state = 'idle' }"}) {
+      SCOPED_TRACE(between);
+      Run(
+        "local update = FafGameFiles_Update hosted, now, frontEnd, files = nil, 0, {}, { state = 'idle' }"
+        " updates = Create(launcher) launcher:HostRequest({ title = 'k' }) updates:PollGameFiles()"
+        " assert(updates:HoldsAction() and not hosted) " +
+        std::string(between) +
+        " now = 20 updates = Create(launcher) assert(updates:HoldsAction()) updates:PollGameFiles()"
+        " files = { state = 'ready', result = 'current 3841' } updates:PollGameFiles() RunForked()"
+        " FafGameFiles_Update = update"
+      );
+      EXPECT_EQ(Str("return hosted"), "k");
+      EXPECT_FALSE(Bool("return updates:HoldsAction()"));
+      // Once: the next menus have nothing left to do.
+      EXPECT_FALSE(Bool("updates = Create(launcher) return updates:HoldsAction()"));
+    }
+  }
+
+  TEST_F(
+    LuaLauncherMatchCheck,
+    AHostTheNextMenusFindAnUpdateForGoesInWithIt
+  )
+  {
+    Run("launcher:HostRequest({ title = 'u' }) files = { state = 'ready', result = 'staged 3842' }");
+    Run("updates = Create(launcher) updates:PollGameFiles() updates:PollGameFiles()");
+    EXPECT_EQ(Num("return applies"), 1.0);
+    EXPECT_EQ(Str("return frontEnd.scfa_gamefiles_applied.after.method"), "HostRequest");
+    EXPECT_TRUE(Bool("return updates:HoldsAction()")); // the menus are about to be built on the new files
+  }
+
+  /**
+   * One that waited before a game of the player's own is none they still want.
+   */
+  TEST_F(
+    LuaLauncherMatchCheck,
+    AHostFromLongAgoIsDropped
+  )
+  {
+    Run("launcher:HostRequest({ title = 'o' }) now = 61 updates = Create(launcher)");
+    EXPECT_FALSE(Bool("return updates:HoldsAction()"));
+    // Nor one of a player who signed out meanwhile, or who chose something else.
+    Run("launcher:HostRequest({ title = 'o' }) status.signIn = 'signedout' updates = Create(launcher)");
+    Run("updates:PollGameFiles()");
+    EXPECT_FALSE(Bool("return updates:HoldsAction()"));
+    Run("status.signIn = 'signedin' launcher:HostRequest({ title = 'o' }) updates:DropWaiting()");
+    EXPECT_FALSE(Bool("updates = Create(launcher) return updates:HoldsAction()"));
   }
 
   /**
@@ -909,6 +1035,8 @@ namespace
             return { GetOption = function(key) return options[key] end }
           elseif path == '/lua/UserMusic.lua' then
             return music
+          elseif path == '/scfa/modules/lua/ui/launcher/launcher.lua' then
+            return { Current = function() end }
           end
           return {}
         end
@@ -1090,7 +1218,8 @@ namespace
       function import(path)
         if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
         if path == '/scfa/modules/lua/ui/restart.lua' then return { Listed = function(data) return data end } end
-        return path == '/scfa/modules/lua/ui/uiscale.lua' and { Steps = { 1, 2, 2.5 }, OnMenuChosen = menuChanged } or {}
+        uiScale = uiScale or { Steps = { 1, 2, 2.5 }, OnMenuChosen = menuChanged }
+        return path == '/scfa/modules/lua/ui/uiscale.lua' and uiScale or {}
       end
       options = { ui = { items = { { key = 'ui_scale', custom = { states = { { key = 2 } } } } } },
                   sound = { items = { { key = 'music_volume' }, { key = 'fx_volume' } } } }
@@ -1112,6 +1241,17 @@ namespace
     EXPECT_TRUE(Bool("return warned ~= nil and string.find(warned, 'saved defaults', 1, true) ~= nil"));
     EXPECT_TRUE(Bool("return options.menu == nil and view.ui ~= options.ui"));
     EXPECT_TRUE(Bool("return view.ui.items[1].key == 'ui_scale' and view.ui.items[2].key == 'ui_scale_auto'"));
+    // The switch that follows the display names the size that this comes to, as it is when the page is drawn.
+    Run("function LOC(text) return text end follows = view.ui.items[2].custom.states");
+    EXPECT_TRUE(Bool("return StateName(follows[1]) == StateName({ text = '<LOC _On>' })")) << "no scale known";
+    Run("uiScale.FollowedScale = function() return 1.1 end");
+    EXPECT_TRUE(Bool("return StateName(follows[1]) == StateName({ text = '<LOC _On>' }) .. ' (110%)'"));
+    EXPECT_TRUE(Bool("return StateName(follows[2]) == StateName({ text = '<LOC _Off>' })"));
+    // An option the command line sets has one state: it names the row, not the saved value.
+    Run("function Of(...) return { custom = { states = arg } } end");
+    EXPECT_EQ(Str("return StateText(Of({ key = 'overridden', text = 'Held' }), 'windowed')"), "Held");
+    EXPECT_EQ(Str("return StateText(Of({ key = 1, text = 'One' }, { key = 2, text = 'Two' }), 2)"), "Two");
+    EXPECT_EQ(Str("return StateText(Of({ key = 1, text = 'One' }), 3)"), "3");
     EXPECT_TRUE(Bool("return view.ui.items[3].key == 'gui_lifebar_only_damaged'"));
     EXPECT_EQ(Num("return table.getn(view.ui.items)"), 3.0);
     Run(R"(
@@ -1241,10 +1381,14 @@ namespace
       const std::string item = "rows[" + std::to_string(row) + "]";
       const std::string title = Str("return " + item + ".title");
       const std::string quantity = Str("return " + item + ".quantity or ''");
-      EXPECT_TRUE(quantity.empty() || quantity == "size") << title << ": unknown quantity " << quantity;
+      EXPECT_TRUE(quantity.empty() || quantity == "size" || quantity == "resolution")
+        << title << ": unknown quantity " << quantity;
       sizes += quantity == "size" ? 1 : 0;
       const std::string_view fault = moho::render::TitleFault(
-        title, quantity == "size" ? moho::render::Quantity::Size : moho::render::Quantity::Other
+        title,
+        quantity == "size"           ? moho::render::Quantity::Size
+          : quantity == "resolution" ? moho::render::Quantity::Resolution
+                                     : moho::render::Quantity::Other
       );
       EXPECT_EQ(fault, "") << title;
     }
@@ -1649,9 +1793,14 @@ namespace
     Run("profile = { scfa_target_priority = true, scfa_ui_remaster = 'replay' }");
     EXPECT_TRUE(Bool("return MigrateSavedDefaults(profile) == true"));
     EXPECT_TRUE(Bool(
-      "return profile.scfa_target_priority == 'auto' and profile.scfa_ui_remaster == false "
+      "return profile.scfa_target_priority == 'auto' and profile.scfa_ui_remaster == 'auto' "
       "and profile.scfa_defaults_712 == true"
     ));
+    Run("classic = { scfa_defaults_712 = true, scfa_ui_remaster = false }");
+    EXPECT_TRUE(Bool("return MigrateSavedDefaults(classic) == true and classic.scfa_ui_remaster == 'auto'"));
+    Run("classic.scfa_ui_remaster = false");
+    EXPECT_TRUE(Bool("return MigrateSavedDefaults(classic) == false and classic.scfa_ui_remaster == false"))
+      << "a later Off is the player's";
     // Once: a later true is the player's choice.
     Run("profile.scfa_target_priority = true");
     EXPECT_TRUE(Bool("return MigrateSavedDefaults(profile) == false and profile.scfa_target_priority == true"));
@@ -1671,6 +1820,7 @@ namespace
       Bool("return MigrateSavedDefaults(later) == true and later.wreck_glow == 1 and later.ground_relief == 1")
     );
     EXPECT_TRUE(Bool("return later.grass_tufts == 0 and later.hit_marks == 1 and later.shield_ripples == 1"));
+    EXPECT_TRUE(Bool("return later.unit_wet == 1 and later.sun_disc == 1"));
     Run("low = { scfa_visual_preset = 'original', wreck_glow = 0 }");
     EXPECT_TRUE(Bool("return MigrateSavedDefaults(low) == true and low.wreck_glow == 0 and low.ground_relief == nil"));
     // Units Behind Terrain is on by default and off in Original: a profile on Original gets it off once, a profile on
@@ -1733,6 +1883,43 @@ namespace
     // The device's class changed in the same start, and GetCurrent's copy has that class's size already.
     Run("saved1 = { render_scale = 100, render_scale_fps = -1 } MigrateSavedDefaults(saved1)");
     EXPECT_EQ(adaptive("render_scale = 0, render_scale_fps = -1, render_scale_highest = 0"), "0 60 0");
+
+    // Rows that another row took in: each old value gives the state that stands for it, and the old keys go.
+    const auto joined = [&](const std::string& options) {
+      Run("frames = { " + options + " } MigrateSavedDefaults(frames)");
+      EXPECT_TRUE(Bool(
+        "return frames.dynamic_lights_optin == nil and frames.ray_traced_ao_optin == nil "
+        "and frames.ray_water_optin == nil and frames.hdr_bloom == nil"
+      )) << options;
+      return Str(
+        "return tostring(frames.dynlights_quality)..' '..tostring(frames.ambient_occlusion)..' '"
+        "..tostring(frames.water_reflections)"
+      );
+    };
+    EXPECT_EQ(joined(""), "nil nil nil") << "a new profile";
+    EXPECT_EQ(joined("dynamic_lights_optin = 1, dynlights_quality = 'off'"), "simple nil nil");
+    EXPECT_EQ(joined("dynamic_lights_optin = 1"), "simple nil nil");
+    EXPECT_EQ(joined("dynamic_lights_optin = 1, dynlights_quality = 'medium'"), "medium nil nil") << "did nothing";
+    EXPECT_EQ(joined("dynamic_lights_optin = 0, dynlights_quality = 'off'"), "off nil nil");
+    EXPECT_EQ(joined("ray_traced_ao_optin = 1, ambient_occlusion = 'high'"), "nil rays nil");
+    EXPECT_EQ(joined("ray_traced_ao_optin = 1, ambient_occlusion = -1"), "nil rays nil") << "it took any level's place";
+    EXPECT_EQ(joined("ray_traced_ao_optin = 1, ambient_occlusion = 0"), "nil 0 nil") << "nothing was traced";
+    EXPECT_EQ(joined("ray_traced_ao_optin = 0, ambient_occlusion = 'low'"), "nil low nil");
+    EXPECT_EQ(joined("ray_water_optin = 1, water_reflections = 1"), "nil nil 2");
+    EXPECT_EQ(joined("ray_water_optin = 1, water_reflections = 0"), "nil nil 2");
+    EXPECT_EQ(joined("ray_water_optin = 0, water_reflections = 1"), "nil nil 1");
+    EXPECT_EQ(joined("ray_water_optin = 0, water_reflections = 0"), "nil nil 0");
+    EXPECT_EQ(joined("hdr_bloom = 1"), "nil nil nil");
+    EXPECT_EQ(joined("hdr_bloom = 0"), "nil nil nil");
+    // A profile on Ultra holds what Ultra gives now, so the preset stays Ultra; the later choice of a state stays.
+    const std::string ultra = "scfa_visual_preset = 'high', dynlights_quality = 'high', hdr_bloom = 1, ";
+    EXPECT_EQ(
+      joined(ultra + "ambient_occlusion = 'high', ray_traced_ao_optin = 1, water_reflections = 1, ray_water_optin = 1"),
+      "high rays 2"
+    );
+    EXPECT_TRUE(Bool("return frames.scfa_visual_preset == 'high'"));
+    Run("frames.ambient_occlusion = 'high' frames.water_reflections = 1");
+    EXPECT_TRUE(Bool("return MigrateSavedDefaults(frames) == false and frames.ambient_occlusion == 'high'")) << "once";
 
     // The Android app turns a saved Remastered UI look Off (the old default) On, once; a later Off is the player's.
     Run(R"(

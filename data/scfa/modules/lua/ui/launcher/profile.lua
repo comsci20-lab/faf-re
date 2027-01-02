@@ -15,6 +15,7 @@ local N = Lang.N
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local UI = import('/scfa/modules/lua/ui/core/ui.lua')
+local People = import('/scfa/modules/lua/ui/launcher/people.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 local Kit = import('/scfa/modules/lua/ui/launcher/kit.lua') -- the launcher's shared pieces (stat boxes, the chart)
@@ -22,12 +23,16 @@ local DateText, Thousands, Percent = Kit.DateText, Kit.Thousands, Kit.Percent
 local Heading, FactRow, RatingCard, StatBox, Row, Chart = Kit.Heading, Kit.FactRow, Kit.RatingCard, Kit.StatBox, Kit.Row,
     Kit.Chart
 
+-- How much of a rating's history the chart shows: days, 0 for all of it.
+local kPeriods = { { 0, Mark('Any time') }, { 365, Mark('Last year') }, { 182, Mark('Last 6 months') },
+    { 91, Mark('Last 3 months') }, { 30, Mark('Last month') } }
+
 local kMapGames = 100 -- the Maps tab counts this many of the player's latest games
 
 -- The dialog's own lines, in units, in a window with room and in a low one (Theme.Low), whose tabs also leave out the
 -- headings over what says itself: the head with the name and the facts, the space over and under the tabs, and the
 -- margin at the bottom.
-local kRoomy = { head = 92, name = 18, facts = 59, fields = 26, overTabs = 6, underTabs = 20, bottom = 24 }
+local kRoomy = { head = 92, name = 14, facts = 62, fields = 14, overTabs = 6, underTabs = 20, bottom = 24 }
 local kLowLines = { head = 60, name = 7, facts = 42, fields = 13, overTabs = 0, underTabs = 10, bottom = 14 }
 
 local current = false -- the profile on screen
@@ -172,10 +177,28 @@ local function Build(launcher)
             { 'label', id = 'facts', text = '', style = 'muted', at = { rightOf = { 'dot', 6 }, centerYOn = 'dot' } },
             { 'button', id = 'close', label = '', kind = 'secondary', icon = 'close', width = 40,
                 at = { right = 24, top = at.fields }, onClick = function() profile:Close() end },
-            -- a report to FAF's moderators (report.lua), on another player's profile
-            { 'button', id = 'report', label = T('Report'), kind = 'ghost', icon = 'flag', width = 110,
-                at = { top = at.fields, leftOf = { 'another', 12 } }, onClick = function() profile:Report() end },
-            { 'field', id = 'another', width = 280, hint = T('View another player...'), icon = 'search', maxChars = 40,
+            -- what can be done with the player (people.lua): the game they are in, a message, a friend, and the rest
+            { 'button', id = 'more', label = '', kind = 'secondary', icon = 'list', width = 40,
+                at = { top = at.fields, leftOf = { 'another', 12 } }, onClick = function()
+                    People.Menu(launcher, profile.more, profile:Name(), nil, profile)
+                end },
+            { 'button', id = 'friend', label = low and '' or T('Add friend'), kind = 'secondary', icon = 'userCheck',
+                width = low and 40 or 170, at = { top = at.fields, leftOf = { 'more', 8 } },
+                onClick = function() profile:ToggleFriend() end },
+            { 'button', id = 'write', label = '', kind = 'secondary', icon = 'chat', width = 40, at = { top = at.fields, leftOf = { 'friend', 8 } }, onClick = function()
+                    local name = profile:Name()
+                    profile:Close()
+                    People.Message(launcher, name)
+                end },
+            { 'button', id = 'game', label = T('Join game'), kind = 'primary', width = low and 130 or 160,
+                at = { top = at.fields, leftOf = { 'write', 8 } }, onClick = function()
+                    local _, _, act = People.GameAction(launcher, profile:Name())
+                    if act then
+                        profile:Close()
+                        act()
+                    end
+                end },
+            { 'field', id = 'another', width = low and 170 or 220, hint = T('View another player...'), icon = 'search', maxChars = 40,
                 at = { top = at.fields }, onEnter = function(_, text)
                     if text and text ~= '' then
                         profile:Load(text)
@@ -201,8 +224,28 @@ local function Build(launcher)
     profile.panel = panel
     profile.body = body
     cover.Close = function() profile:Close() end
-    for _, name in { 'flag', 'clanTag', 'name', 'you', 'dot', 'facts', 'report', 'another', 'tabs', 'loader', 'message' } do
+    for _, name in { 'flag', 'clanTag', 'name', 'you', 'dot', 'facts', 'more', 'friend', 'write', 'game', 'another',
+        'tabs', 'loader', 'message' } do
         profile[name] = nodes[name]
+    end
+    profile.closeButton = nodes.close
+    -- A game's title in it can be long, and so can a name.
+    Theme.Clip(profile.name)
+    Theme.Clip(profile.facts)
+    profile.facts.Right:Set(function() return panel.Right() - Scale(28) end)
+    -- The buttons that are only a sign say what they do under the mouse.
+    for name, text in { write = Mark('Message'), friend = low and Mark('Add friend') or nil } do
+        local button, says = profile[name], text
+        button.onHover = function(over)
+            if not launcher.topTip then
+                return
+            end
+            if over then
+                launcher.topTip:Say(T(says), C.text, button)
+            else
+                launcher.topTip:Quiet()
+            end
+        end
     end
     profile.message.centered = true
     -- TextField places itself at its parent's left: its Left is what moves it.
@@ -221,6 +264,9 @@ local function Build(launcher)
     cover.OnFrame = function(self, delta)
         profile:Poll()
         profile:PollThumbnails()
+        if profile.paintedRoster ~= People.Roster().revision then
+            profile:PaintHead() -- a game began or ended, the player came or went
+        end
     end
     cover.OnDestroy = function(self)
         if current == profile then
@@ -231,11 +277,16 @@ local function Build(launcher)
     return profile
 end
 
---- A report on the player shown, to FAF's moderators (report.lua).
-function Profile:Report()
-    if self.player and self.player.id then
-        import('/scfa/modules/lua/ui/launcher/report.lua').Open(self.launcher, { id = self.player.id,
-            login = self.player.login })
+--- The player's name as FAF writes it, or as it was asked for.
+function Profile:Name()
+    return self.player and self.player.login or self.login or ''
+end
+
+function Profile:ToggleFriend()
+    local id = self.player and self.player.id
+    if id then
+        People.SetRelation(self.launcher, 'friend', id, self:Name(), not People.Relation(id))
+        self:PaintHead()
     end
 end
 
@@ -783,6 +834,20 @@ function Profile:BuildHistory(body)
     for i, caption in { T('Current'), T('Peak'), T('Lowest'), T('Games'), T('Win rate'), T('Last 30 games') } do
         page.stats[i] = StatBox(page, caption, low)
     end
+    page.period = Theme.Button(page, T(kPeriods[1][2]), function()
+        local items = {}
+        for _, period in kPeriods do
+            table.insert(items, { T(period[2]), days = period[1],
+                color = period[1] == self.period and C.accent or C.text })
+        end
+        Widgets.Dropdown(page.period, items, function(item)
+            self.period = item.days
+            page.chart.drawnFor = nil
+            self:Paint()
+        end, { width = 170, alignRight = true })
+    end, 'secondary', { width = low and 120 or 150, icon = 'chevronDown', size = 12, caps = false })
+    page.period.Right:Set(page.Right)
+    page.period.Top:Set(page.Top)
     page.statArea = Group(page)
     page.statArea:DisableHitTest()
     page.statArea.Right:Set(page.Right)
@@ -1016,6 +1081,7 @@ end
 -- Painting.
 
 function Profile:PaintHead()
+    self.paintedRoster = People.Roster().revision
     local facts = Widgets.PlayerFacts(self.player and self.player.login or self.login)
     local country = (self.player and self.player.country and self.player.country ~= '' and self.player.country) or
         facts.country
@@ -1037,7 +1103,34 @@ function Profile:PaintHead()
     local own = status.login and self.login and string.lower(status.login) == string.lower(self.player and
         self.player.login or self.login)
     Theme.SetVisible(self.you, own and true or false)
-    Theme.SetVisible(self.report, not own and self.player ~= nil and self.player.id ~= nil and status.lobby == 'signedin')
+    local known = self.player ~= nil and self.player.id ~= nil
+    Theme.SetVisible(self.more, known)
+    Theme.SetVisible(self.friend, known and not own and status.lobby == 'signedin')
+    Theme.SetVisible(self.write, known and not own and status.lobby == 'signedin')
+    self.write:SetEnabled(People.CanMessage())
+    if known and not Theme.Low() then
+        self.friend:SetLabel(People.Relation(self.player.id) and T('Remove friend') or T('Add friend'))
+    end
+    local kind, label
+    if known and not own then
+        kind, label = People.GameAction(self.launcher, self:Name())
+    end
+    Theme.SetVisible(self.game, kind ~= nil)
+    if kind then
+        self.game:SetLabel(label)
+    end
+    -- The name, and in a low window the facts beside the buttons, end before the first button shown.
+    local edge = self.closeButton.Left()
+    for _, button in { self.another, self.more, self.friend, self.write, self.game } do
+        if not button:IsHidden() then
+            edge = math.min(edge, button.Left())
+        end
+    end
+    self.name.Width:Set(math.max(Scale(40), math.min(self.name:GetStringAdvance(self.name:GetText()),
+        edge - self.name.Left() - Scale(44))))
+    if Theme.Low() then
+        self.facts.Right:Set(edge - Scale(8))
+    end
     local online = facts.id ~= nil
     self.dot:SetDotColor(online and C.good or C.subtle)
     local parts = { online and T('Online') or T("Not in FAF's lobby") }
@@ -1056,6 +1149,10 @@ function Profile:PaintHead()
     end
     if self.boards then
         table.insert(parts, T('%s rated games', Thousands(games)))
+    end
+    local playing = People.GameText(self:Name())
+    if playing then
+        table.insert(parts, playing)
     end
     Theme.SetText(self.facts, table.concat(parts, '  -  '))
 end
@@ -1129,15 +1226,36 @@ function Profile:PaintOverview(page)
     page.about:SetText(table.concat(lines, '  '))
 end
 
+--- The first of `points` (oldest first) in the period the chart shows; one past the last when none is.
+function Profile:PeriodStart(points)
+    local now = rawget(_G, 'FafLibrary_UtcNow') and FafLibrary_UtcNow()
+    if not now or (self.period or 0) == 0 then
+        return 1
+    end
+    local from = now - self.period * 86400
+    for index, point in points do
+        if (IsoSeconds(point.when) or 0) >= from then
+            return index
+        end
+    end
+    return table.getn(points) + 1
+end
+
 function Profile:PaintHistory(page)
+    for _, period in kPeriods do
+        if period[1] == (self.period or 0) then
+            page.period:SetLabel(T(period[2]))
+        end
+    end
     local boards = self.boards or {}
     for i, board in boards do
         local choice = page.choices[i]
         if not choice then
             local index = i
-            -- 170 units wide, less where a low window's row has to hold them all.
-            local room = LayoutHelpers.InvScaleNumber(page.Width()) / math.min(7, table.getn(boards)) - 10
-            choice = Theme.Choice(page, '', Theme.Low() and math.min(170, math.floor(room)) or 170, function()
+            -- 170 units wide, less where a row with the period's button at its end has to hold them all.
+            local room = (LayoutHelpers.InvScaleNumber(page.Width()) - (Theme.Low() and 120 or 150)) /
+                math.min(7, table.getn(boards)) - 10
+            choice = Theme.Choice(page, '', math.min(170, math.floor(room)), function()
                 self:AskHistory(self.boards[index])
                 self:Paint()
             end)
@@ -1177,6 +1295,7 @@ function Profile:PaintHistory(page)
         page.stats[4]:Set(Thousands(board.games))
         page.stats[5]:Set(Percent(board.wins, board.games))
     end
+    local best = nil
     if count > 0 then
         local peak, lowest = 1, 1
         for i, point in points do
@@ -1187,6 +1306,7 @@ function Profile:PaintHistory(page)
                 lowest = i
             end
         end
+        best = points[peak].rating
         local function When(index)
             local date = DateText(points[index].when)
             return T('game %s', Thousands(index)) .. (date ~= '' and ('  -  ' .. date) or '')
@@ -1203,7 +1323,11 @@ function Profile:PaintHistory(page)
     end
     if points and page.chart.drawnFor ~= points then
         page.chart.drawnFor = points
-        page.chart:Draw(points, board.name .. '  -  ' .. T('%s games', Thousands(count)))
+        local first = self:PeriodStart(points)
+        page.chart:Draw(points, board.name .. '  -  ' .. T('%s games', Thousands(count - first + 1)), best)
+        if first > 1 then
+            page.chart:ShowRange(first, count)
+        end
     elseif not points and page.chart.drawnFor ~= false then
         page.chart.drawnFor = false
         page.chart:Draw({}, '')

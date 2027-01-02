@@ -39,6 +39,11 @@ local kFailedRecheckSeconds = 300 -- a check that failed (no answer, a download 
 -- A host, join or search runs a check first when the last one finished longer ago than this: FAF's client checks
 -- before every game, and a game on older files than the other players' is another game version.
 local kMatchCheckSeconds = 300
+-- Front-end data: the action that waits for a check, { after = { method, args }, at }, for the launcher that follows
+-- this one (the battle behind it starts, or shows). `at` is when it was last seen waiting; one left longer ago than
+-- kWaitingSeconds is dropped, as the player has been in a game since.
+local kWaitingKey = 'scfa_gamefiles_waiting'
+local kWaitingSeconds = 60
 local kCheckedKey = 'scfa_gamefiles_checked_' -- front-end data: GetSystemTimeSeconds() of the last finished check
 
 --- Each featured mod has files of its own, and the game can change them while it runs (switchmod.lua).
@@ -133,6 +138,22 @@ function Compare(a, b)
         end
     end
     return 0
+end
+
+--- Those of `releases` with a file whose name ends with `ending`, all of them without one. A release can go out without
+--- the package of a system (ScfaUpdate_System's `mayLack`), and is then no update there.
+function Carrying(releases, ending)
+    local list = {}
+    for _, release in releases or {} do
+        local has = not ending
+        for _, asset in ending and release.assets or {} do
+            has = has or string.sub(asset.name or '', -string.len(ending)) == ending
+        end
+        if has then
+            table.insert(list, release)
+        end
+    end
+    return list
 end
 
 --- The releases newer than `running` that a player on its channel would take, newest first.
@@ -368,13 +389,16 @@ end
 --- (ApplyGameFiles) as soon as nothing would be lost by building the front end again. Until then `stagedGameVersion`
 --- is set, and hosting, joining or searching puts it in place first (launcher.lua HostRequest, Join; matchpage.lua).
 function Updates:PollGameFiles()
-    if not rawget(_G, 'FafGameFiles_Update') then
+    if self.rebuilding or not rawget(_G, 'FafGameFiles_Update') then
         return
     end
     self:AfterApplied()
     if self.gameFilesChecking then
         local state = FafGameFiles_UpdateState()
         if state.state == 'working' then
+            if self.matchWaiting and not self:DropLateJoin() then
+                self:KeepWaiting()
+            end
             return
         end
         self.gameFilesChecking = false
@@ -397,6 +421,10 @@ function Updates:PollGameFiles()
     end
     -- A staged update goes into place once the player loses nothing by it (tried again while it can't).
     if self.stagedGameVersion then
+        if self.matchWaiting then -- taken over from the last launcher (TakeWaiting): it goes on with the update
+            self:ResumeMatch(nil)
+            return
+        end
         if (not self.applyRetryAt or GetSystemTimeSeconds() >= self.applyRetryAt) and self:SafeToRebuild() then
             self:ApplyGameFiles(nil)
         end
@@ -407,6 +435,7 @@ function Updates:PollGameFiles()
     end
     local status = rawget(_G, 'FafOnline_Status') and FafOnline_Status() or {}
     if status.signIn ~= 'signedin' then
+        self:DropWaiting() -- nobody to play the game that the last launcher's check was for
         return
     end
     -- An update staged before this launcher was built (an earlier one, or the battle ended for it): no new check.
@@ -431,6 +460,7 @@ function Updates:PollGameFiles()
         -- On a replay's own files, or a start without FAF's init file: nothing to keep current this session.
         LOG('LAUNCHER: game files: no check: ' .. tostring(why))
         self.nextGameFilesCheck = GetSystemTimeSeconds() + 1e9
+        self:ResumeMatch(nil)
     end
 end
 
@@ -438,7 +468,7 @@ end
 --- launcher open, no FAF match being prepared or played, no matchmaker search, no host or join waiting for the lobby.
 function Updates:SafeToRebuild()
     local launcher = self.launcher
-    if not launcher or launcher:Busy() or launcher.resume then
+    if not launcher or launcher:Busy() or launcher.resume or launcher:GameComing() then
         return false
     end
     -- Options that are changed and not applied yet would be lost.
@@ -500,6 +530,7 @@ function Updates:ApplyGameFiles(after)
     LOG('LAUNCHER: game files: FAF game version ' .. tostring(version) .. ' in place; the front end is built again')
     SetFrontEndData(kAppliedKey, { version = version, after = after })
     self.stagedGameVersion = nil
+    self.rebuilding = true -- `after` is for the next launcher: this one is gone before it could run it
     ForkThread(function()
         WaitSeconds(0.3) -- the disk watcher marks the Lua modules read from the changed files for reload first
         EngineStartFrontEndUI()
@@ -515,10 +546,12 @@ function Updates:RunAfter(after, delay)
         return
     end
     local updates = self
+    self.actionComing = true
     ForkThread(function()
         if delay and delay > 0 then
             WaitSeconds(delay)
         end
+        updates.actionComing = false
         local ok, why = launcher[after.method](launcher, unpack(after.args or {}))
         if ok == false and why then
             WARN('LAUNCHER: ' .. after.method .. ' after the game files check: ' .. tostring(why))
@@ -544,6 +577,47 @@ function Updates:VersionBlock()
         why = why .. ' ' .. T('%s is downloaded: restart the game to install it.', tostring(self.staging))
     end
     return why
+end
+
+--- Whether an action of the player's (a host, join or search) runs by itself once the game files are checked or in
+--- place. The background battle stays away until then: its start builds the menus again, and the action was lost.
+function Updates:HoldsAction()
+    return self.matchWaiting ~= nil or self.actionComing == true or type(FrontEndValue(kAppliedKey)) == 'table'
+end
+
+--- Keeps what waits for the check for the launcher that may follow this one (TakeWaiting).
+function Updates:KeepWaiting()
+    SetFrontEndValue(kWaitingKey, { after = self.matchWaiting.after, at = GetSystemTimeSeconds() })
+end
+
+--- On a new launcher: what the last one's check was to go on with. This one's check goes on with it.
+function Updates:TakeWaiting()
+    local kept = FrontEndValue(kWaitingKey)
+    if type(kept) ~= 'table' then
+        return
+    end
+    SetFrontEndValue(kWaitingKey, false)
+    if type(kept.after) == 'table' and GetSystemTimeSeconds() - (kept.at or 0) <= kWaitingSeconds then
+        LOG('LAUNCHER: game files: ' .. tostring(kept.after.method) .. ' still waits for the check')
+        self.matchWaiting = { after = kept.after }
+    end
+end
+
+--- The player chose something else (battle.lua Leave), or the action runs now.
+function Updates:DropWaiting()
+    self.matchWaiting = nil
+    SetFrontEndValue(kWaitingKey, false)
+end
+
+--- Ends the wait of a join whose game started or closed meanwhile (launcher.lua JoinIsLate says so); the check goes on.
+function Updates:DropLateJoin()
+    local after = self.matchWaiting.after
+    if type(after) ~= 'table' or after.method ~= 'Join' or not self.launcher.JoinIsLate or
+        not self.launcher:JoinIsLate(after.args[1]) then
+        return false
+    end
+    self:DropWaiting()
+    return true
 end
 
 --- Whether the last check of FAF's game files finished within kMatchCheckSeconds.
@@ -575,6 +649,7 @@ function Updates:CheckBeforeMatch(after)
         self:Notify(T("Checking FAF's game files"), T('The game goes on once they are current.'), nil)
     end
     self.matchWaiting = { after = after }
+    self:KeepWaiting()
     LOG('LAUNCHER: game files: checking against FAF\'s latest before ' .. tostring(after and after.method or 'the game'))
     return true
 end
@@ -587,7 +662,7 @@ function Updates:ResumeMatch(failure)
     if not waiting then
         return
     end
-    self.matchWaiting = nil
+    self:DropWaiting()
     if failure then
         WARN('LAUNCHER: game files: the check before the game failed: ' .. failure)
         self:Notify(T('Game not started'), T("FAF's game files could not be checked (%s). Try again in a moment.",
@@ -668,7 +743,8 @@ function Updates:Poll()
     end
     self.releases = state.data or {}
     local running = self:Running()
-    self.newer = Newer(self.releases, running)
+    local system = rawget(_G, 'ScfaUpdate_System') and ScfaUpdate_System()
+    self.newer = Newer(Carrying(self.releases, system and system.mayLack), running)
     LOG('LAUNCHER: updates: running ' .. running .. ', ' .. table.getn(self.releases) .. ' releases, ' ..
         table.getn(self.newer) .. ' newer' .. (self.newer[1] and (', newest ' .. self.newer[1].tag_name) or ''))
     if self.newer[1] then
@@ -821,6 +897,7 @@ end
 
 function Create(launcher)
     local updates = setmetatable({ launcher = launcher }, Updates)
+    updates:TakeWaiting()
     updates:StartChecks()
     updates:Check()
     return updates

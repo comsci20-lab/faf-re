@@ -18,8 +18,10 @@
 #include <gtest/gtest.h>
 
 #include "moho/animation/CAniActor.h"
+#include "moho/entity/EVisibilityModeTypeInfo.h"
 #include "moho/entity/Prop.h"
 #include "moho/sim/CArmyImpl.h"
+#include "moho/sim/COGrid.h"
 #include "moho/sim/Sim.h"
 #include "moho/sim/SimDriver.h"
 #include "moho/sim/SimWorkerPool.h"
@@ -432,6 +434,166 @@ TEST_F(
   for (const std::unique_ptr<moho::Unit>& unit : mUnits) {
     unit->CommandQueue = nullptr;
     unit->ArmyRef = nullptr;
+  }
+}
+
+/**
+ * sim_SyncWalkWide: units with entities attached and other entities (projectiles, shields, script entities) go through
+ * the workers too, with the packet, the list and the marks that their own `Sync` leaves.
+ */
+TEST_F(
+  SyncWalkChunks,
+  AttachedAndOtherEntitiesGiveTheSamePacketFromTheWorkers
+)
+{
+  struct SArmyStorage
+  {
+    alignas(moho::CArmyImpl) std::byte bytes[sizeof(moho::CArmyImpl)]{};
+  };
+  const auto armyStorage = std::make_unique<SArmyStorage>();
+  moho::CArmyImpl* const army = reinterpret_cast<moho::CArmyImpl*>(armyStorage->bytes);
+
+  constexpr std::size_t kOthers = 500u;
+  std::vector<std::unique_ptr<moho::Entity>> others;
+  for (std::size_t i = 0; i < kOthers; ++i) {
+    others.push_back(std::make_unique<moho::Entity>(nullptr, moho::ENTITYTYPE_Entity));
+    others.back()->SimulationRef = mSim;
+    others.back()->id_ = static_cast<moho::EntId>(9000u + i);
+    others.back()->mVarDat.mHealth = static_cast<float>(i) * 0.5f;
+  }
+
+  const auto attach = [&](moho::Entity& parent, const std::size_t children, const std::size_t oldIds) {
+    parent.mAttachedEntities.clear();
+    for (std::size_t c = 0; c < children; ++c) {
+      parent.mAttachedEntities.push_back(c == 1u ? nullptr : others[(parent.id_ + c) % kOthers].get());
+    }
+    parent.mVarDat.mAuxValueVector.resize(oldIds, moho::SSTIEntityAttachInfo{77});
+    parent.ClearTaskHint(moho::Entity::kHintChildren);
+    if (children + oldIds != 0u) {
+      parent.SetTaskHint(moho::Entity::kHintChildren);
+    }
+  };
+  const auto arrangeAll = [&] {
+    Arrange();
+    for (std::size_t i = 0; i < kUnits; ++i) {
+      attach(*mUnits[i], i % 4u == 0u ? i % 3u + 1u : 0u, i % 6u == 0u ? 2u : 0u);
+    }
+    for (std::size_t i = 0; i < kOthers; ++i) {
+      moho::Entity& other = *others[i];
+      other.UnlinkDirty();
+      other.mInterfaceCreated = i % 9u == 4u ? 0u : 1u;     // 0: the client has none yet
+      other.mOnDestroyDispatched = i % 14u == 6u ? 1u : 0u; // with and without an entity at the client
+      other.mQueueRelinkBlocked = i % 4u == 0u ? 1u : 0u;   // 1: stays in the list, as projectiles do
+      other.mEntityColdSent = i % 5u == 2u ? 0u : 1u;       // 0: a whole record
+      other.mVarDat.mRequestRefreshUI = i % 3u == 1u ? 1u : 0u;
+      other.ArmyRef = i % 7u == 3u ? army : nullptr;
+      other.mVizToFocusPlayer = moho::VIZMODE_Never; // hidden, when it has an army
+      attach(other, i % 10u == 0u ? 2u : 0u, i % 15u == 0u ? 1u : 0u);
+      if (i % 2u == 0u) {
+        other.LinkDirty(*mSim);
+      }
+    }
+    for (std::size_t i = 0; i < kUnits; i += 2u) {
+      mUnits[i]->LinkDirty(*mSim); // behind some of the others
+    }
+    for (std::size_t i = 1; i < kOthers; i += 2u) {
+      others[i]->LinkDirty(*mSim);
+    }
+  };
+
+  /**
+   * Everything a walk leaves.
+   */
+  struct SLeft
+  {
+    std::vector<SSeen> records;
+    std::vector<std::vector<std::int32_t>> ids;
+    std::vector<moho::EntId> parents;
+    std::vector<moho::EntId> deleted;
+    std::vector<moho::EntId> created;
+    std::vector<moho::Entity*> list;
+    std::vector<int> marks;
+
+    bool operator==(const SLeft&) const = default;
+  };
+  const auto walk = [&](const bool wide, const bool delta) {
+    moho::sim_SyncWalkWide = wide;
+    moho::SetSyncUnitDeltaForPacket(delta);
+    moho::SetSyncEntityDeltaForPacket(delta);
+    arrangeAll();
+    const auto listed = static_cast<std::int32_t>(List().size());
+    moho::SSyncData packet;
+    {
+      moho::CUnitUpdateFills fills(&packet);
+      EXPECT_TRUE(moho::PrepareSyncChunks(*mSim));
+      EXPECT_EQ(moho::PlaceSyncChunks(packet, fills), listed);
+      fills.Finish();
+    }
+    const SLanes lanes(packet);
+    SLeft left;
+    for (const auto* const lane : {&lanes.unitShort, &lanes.unitWhole, &lanes.entityShort, &lanes.entityWhole}) {
+      EXPECT_FALSE(lane->empty() && delta);
+      left.records.insert(left.records.end(), lane->begin(), lane->end());
+      left.records.push_back({}); // the lane's end
+    }
+    for (const auto& record : packet.mEntityUpdates) {
+      std::vector<std::int32_t>& ids = left.ids.emplace_back();
+      for (const moho::SSTIEntityAttachInfo& info : record.mVariableData.mAuxValueVector) {
+        ids.push_back(info.mAttachedEntityId);
+      }
+      left.parents.push_back(record.mVariableData.mAttachmentParentRef);
+    }
+    left.deleted.assign(packet.mDeleteIds.begin(), packet.mDeleteIds.end());
+    for (const auto& created : packet.mNewEntities) {
+      left.created.push_back(created.mEntityId);
+    }
+    left.list = List();
+    EXPECT_EQ(Array(), left.list);
+    const auto note = [&left](const moho::Entity& entity) {
+      left.marks.insert(
+        left.marks.end(),
+        {entity.mEntityColdSent,
+         entity.mInterfaceCreated,
+         entity.mVarDat.mRequestRefreshUI,
+         entity.mVarDat.mVisibilityHidden,
+         entity.mShootersHint & moho::Entity::kHintChildren}
+      );
+    };
+    for (const auto& unit : mUnits) {
+      note(*unit);
+      left.marks.push_back(unit->mSyncColdSent);
+    }
+    for (const auto& other : others) {
+      note(*other);
+    }
+    return left;
+  };
+
+  for (const bool delta : {true, false}) {
+    SCOPED_TRACE(delta ? "short records" : "whole records only");
+    const SLeft expected = walk(false, delta);
+    const SLeft got = walk(true, delta);
+    EXPECT_FALSE(expected.deleted.empty());
+    EXPECT_FALSE(expected.created.empty());
+    EXPECT_TRUE(got.records == expected.records);
+    EXPECT_EQ(got.ids, expected.ids);
+    EXPECT_EQ(got.parents, expected.parents);
+    EXPECT_EQ(got.deleted, expected.deleted);
+    EXPECT_EQ(got.created, expected.created);
+    EXPECT_EQ(got.list, expected.list);
+    EXPECT_EQ(got.marks, expected.marks);
+  }
+
+  moho::SetSyncUnitDeltaForPacket(false);
+  moho::SetSyncEntityDeltaForPacket(false);
+  for (const auto& unit : mUnits) {
+    unit->mAttachedEntities.clear();
+  }
+  for (const auto& other : others) {
+    other->mAttachedEntities.clear();
+    other->UnlinkDirty();
+    other->ArmyRef = nullptr;
+    other->SimulationRef = nullptr;
   }
 }
 

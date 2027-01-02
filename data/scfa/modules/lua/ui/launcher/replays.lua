@@ -52,10 +52,16 @@ local kPickers = {
         { 4.5, Mark('4.5+ stars') } } },
     { key = 'days', title = Mark('Period'), width = 190, choices = kPeriods },
     { key = 'sort', title = Mark('Order'), width = 200, choices = {
-        { '-startTime', Mark('Newest') }, { 'startTime', Mark('Oldest') }, { '-replayTicks', Mark('Longest') },
-        { 'replayTicks', Mark('Shortest') }, { '-reviewsSummary.averageScore', Mark('Best reviewed') },
-        { 'name', Mark('Title') } } },
+        { 'startTime', Mark('Date') }, { 'averageRating', Mark('Average rating') }, { 'replayTicks', Mark('Length') },
+        { 'reviewsSummary.averageScore', Mark('Reviews') }, { 'name', Mark('Title') }, { 'endTime', Mark('End time') },
+        { 'validity', Mark('Rated') }, { 'victoryCondition', Mark('Victory') }, { 'id', Mark('Game id') } } },
 }
+-- The orders that begin with their lowest (A to Z, rated games before the others); the rest with the highest.
+local kUpFirst = { name = true, validity = true, victoryCondition = true }
+
+--- The order that a column's title asks for.
+local kOrderOf = { Title = 'name', Rated = 'validity', ['Avg rating'] = 'averageRating', Length = 'replayTicks',
+    Date = 'startTime' }
 
 local function Available()
     return rawget(_G, 'FafLibrary_LocalReplays') ~= nil
@@ -212,7 +218,7 @@ function LiveItems(games, filter)
             if filter == '' or Contains(game.title, filter) or Contains(game.map, filter) or
                 Contains(game.host, filter) or Contains(names, filter) or Contains(Widgets.MapTitle(game.map), filter) then
                 table.insert(items, { key = uid, title = game.title, host = game.host, map = game.map,
-                    players = players, teamsText = names, featuredMod = game.featuredMod, mods = game.mods,
+                    players = players, teamsText = names, avg = AverageRating(players), featuredMod = game.featuredMod, mods = game.mods,
                     elapsed = game.playingSeconds, delay = math.ceil(game.liveDelay or 0),
                     sampleElapsed = game.playingSeconds, sampleDelay = game.liveDelay or 0 })
             end
@@ -311,7 +317,7 @@ function Build(launcher, page)
             view.showFilters = false -- they make room for what is found
             view:Refresh()
         end
-        view:SearchVault(1)
+        view:SearchVault(1, true)
     end
     view.searchButton = Theme.Button(page, low and '' or T('Search'), Search, 'secondary',
         { icon = 'search', width = low and 34 or 120 })
@@ -383,7 +389,7 @@ function Build(launcher, page)
         local this = field
         this.edit.OnEnterPressed = function()
             if view.tab == 'vault' then
-                view:SearchVault(1)
+                view:SearchVault(1, true)
             end
             return true
         end
@@ -402,6 +408,9 @@ function Build(launcher, page)
             end
             Widgets.Dropdown(button, items, function(item)
                 view.filters[picker.key] = item.key
+                if picker.key == 'sort' then
+                    view.sortDown = not kUpFirst[item.key]
+                end
                 view:FiltersChanged()
             end, { width = math.max(picker.width, 170), maxRows = 14 })
         end, 'secondary', { width = picker.width, icon = 'chevronDown', size = 12, caps = false })
@@ -417,6 +426,26 @@ function Build(launcher, page)
         previous = button
         table.insert(flow, button)
     end
+    -- Which way round the order goes, beside it.
+    view.direction = Theme.Button(view.filterArea, '', function()
+        view.sortDown = not view.sortDown
+        view:FiltersChanged()
+    end, 'secondary', { icon = 'sortDown', width = 34 })
+    view.direction.Left:Set(function() return view.pickers.sort.Right() + Scale(4) end)
+    view.direction.Top:Set(view.pickers.sort.Top)
+    view.direction.onHover = function(over)
+        if not launcher.topTip then
+            return
+        end
+        if over then
+            launcher.topTip:Say(view.sortDown and T('Highest first. Click to turn the order round.') or
+                T('Lowest first. Click to turn the order round.'), C.text, view.direction)
+        else
+            launcher.topTip:Quiet()
+        end
+    end
+    previous = view.direction
+    table.insert(flow, view.direction)
     if low then
         Widgets.Flow(view.filterArea, flow, 10, 42)
         view.clearFilters.Left:Set(view.filterArea.Left)
@@ -501,16 +530,18 @@ function Build(launcher, page)
     }
     local vaultColumns = {
         { Mark('Title'), low and 0.34 or 0.17, function(item) return item.title end, mapThumbnail = function(item) return item.map end },
-        { Mark('Rating'), low and 0.18 or 0.09, function(item)
+        { Mark('Rated'), 0.09, function(item)
             -- FAF's verdict on the game: rated (VALID) or why not, as the kit's badge.
             if not item.validity or item.validity == '' then
                 return nil
             end
             return item.validity == 'VALID' and { T('Rated'), C.good } or { T('Unrated'), C.bad }
         end, kind = 'badge' },
-        { Mark('Map'), low and 0.26 or 0.13, function(item) return CleanMapName(item.mapName, item.map) end, C.muted },
-        { Mark('Teams'), 0.29, function(item) return TeamsText(Teams(item.players), view:Hidden(item)) end, C.muted },
-        { Mark('Avg'), 0.08, function(item)
+        { Mark('Map'), low and 0.26 or 0.13, function(item) return CleanMapName(item.mapName, item.map) end, C.muted,
+            sort = false },
+        { Mark('Teams'), 0.27, function(item) return TeamsText(Teams(item.players), view:Hidden(item)) end, C.muted,
+            sort = false },
+        { Mark('Avg rating'), low and 0.18 or 0.10, function(item)
             local avg = AverageRating(item.players)
             return (avg and avg > 0) and tostring(avg) or '—'
         end, C.gold },
@@ -522,19 +553,29 @@ function Build(launcher, page)
     }
     if low then
         table.remove(localColumns, 3)
-        for _ = 1, 3 do
-            table.remove(vaultColumns, 4)
+        for _, index in { 6, 4, 2 } do -- Length, Teams and Rated
+            table.remove(vaultColumns, index)
         end
     end
     view.localList = Widgets.VirtualList(listArea, localColumns, Pick, { sort = 'replays' })
     LayoutHelpers.FillParent(view.localList, listArea)
     view.vaultList = Widgets.VirtualList(listArea, vaultColumns, Pick,
-        { sort = false, onContext = ReplayMenu }) -- read page by page: a page sorted by itself would read as the whole vault
+        { onContext = ReplayMenu, onSort = function(title) -- read page by page: FAF puts the whole vault in order
+            local order = kOrderOf[title]
+            if view.filters.sort == order then
+                view.sortDown = not view.sortDown
+            else
+                view.filters.sort, view.sortDown = order, not kUpFirst[order]
+            end
+            view:FiltersChanged()
+        end })
     LayoutHelpers.FillParent(view.vaultList, listArea)
     view.liveList = Widgets.VirtualList(listArea, {
         { Mark('Title'), 0.26, function(item) return item.title end, mapThumbnail = function(item) return item.map end },
         { Mark('Map'), 0.20, function(item) return Widgets.MapTitle(item.map) end, C.muted },
-        { Mark('Teams'), 0.31, function(item) return item.teamsText end, C.muted, sort = false },
+        { Mark('Teams'), low and 0.31 or 0.22, function(item) return item.teamsText end, C.muted, sort = false },
+        { Mark('Avg rating'), 0.10, function(item) return item.avg and tostring(item.avg) or '—' end, C.gold,
+            sort = function(item) return item.avg end },
         { Mark('Elapsed'), 0.11, function(item) return Elapsed(item.elapsed) end, C.subtle,
             sort = function(item) return item.elapsed or -1 end },
         { Mark('Replay'), 0.12, function(item)
@@ -1057,6 +1098,19 @@ function Build(launcher, page)
         return rows
     end
 
+    --- The vault's games of one player, newest first, of any time and with no other filter.
+    function view:ShowPlayer(login)
+        self:ClearFilters()
+        self.filters.days = 0
+        self.rated:SetOn(false)
+        self.search.edit:SetText('')
+        self.player.edit:SetText(login)
+        self:PaintFilters()
+        self.vaultSearched = true -- the tab's own first search would be a second one
+        self:SetTab('vault')
+        self:SearchVault(1)
+    end
+
     function view:SetTab(key)
         self:CancelLive()
         self.liveCache = nil
@@ -1082,6 +1136,7 @@ function Build(launcher, page)
         for _, picker in kPickers do
             self.filters[picker.key] = picker.choices[1][1]
         end
+        self.sortDown = true
         for _, entry in self.fieldRow do
             self.fields[entry[1]].edit:SetText('')
         end
@@ -1098,9 +1153,16 @@ function Build(launcher, page)
             return
         end
         for _, picker in kPickers do
+            local value = saved[picker.key]
+            if picker.key == 'sort' and type(value) == 'string' then
+                value = string.gsub(value, '^%-', '') -- the way round is kept with it, as FAF's API takes it
+            end
             for _, choice in self:Choices(picker) do
-                if saved[picker.key] == choice[1] then
+                if value == choice[1] then
                     self.filters[picker.key] = choice[1]
+                    if picker.key == 'sort' then
+                        self.sortDown = string.sub(saved.sort, 1, 1) == '-'
+                    end
                 end
             end
         end
@@ -1127,10 +1189,29 @@ function Build(launcher, page)
         for _, picker in kPickers do
             saved[picker.key] = self.filters[picker.key]
         end
+        saved.sort = self:Order()
         for _, entry in self.fieldRow do
             saved[entry[1]] = self.fields[entry[1]].edit:GetText()
         end
         Prefs.SetToCurrentProfile('scfa_replay_search', saved)
+    end
+
+    --- The order as FAF's API takes it: "-startTime" for the newest first.
+    function view:Order()
+        return (self.sortDown and '-' or '') .. self.filters.sort
+    end
+
+    --- The list's titles and the button beside the Order picker say what the games are in order of.
+    function view:PaintOrder()
+        self.direction:SetIconName(self.sortDown and 'sortDown' or 'sortUp')
+        local column
+        for title, order in kOrderOf do
+            if order == self.filters.sort then
+                column = title
+            end
+        end
+        self.vaultList.sort:Set(column, self.sortDown)
+        self.vaultList:Paint()
     end
 
     --- A picker's choices: the mods' from FAF once they arrived.
@@ -1168,6 +1249,7 @@ function Build(launcher, page)
         if low then -- these two stand among them
             count = count + (self.rated.on and 1 or 0) + (self.exact.on and 0 or 1)
         end
+        self:PaintOrder()
         self.filterButton:SetLabel(count > 0 and T('Filters (%d)', count) or T('Filters'))
     end
 
@@ -1204,7 +1286,7 @@ function Build(launcher, page)
             minRating = Number(self.fields.minRating), maxRating = Number(self.fields.maxRating),
             minMinutes = Number(self.fields.minMinutes), maxMinutes = Number(self.fields.maxMinutes),
             mod = f.mod, leaderboard = f.leaderboard, faction = f.faction, victory = f.victory,
-            minReview = f.review, days = f.days, sort = f.sort }
+            minReview = f.review, days = f.days, sort = self:Order() }
         if f.slots and f.slots ~= '' then
             local _, _, low, high = string.find(f.slots, '^(%d*)-(%d*)$')
             query.mapMinPlayers = tonumber(low or '')
@@ -1213,12 +1295,17 @@ function Build(launcher, page)
         return query
     end
 
-    function view:SearchVault(number)
+    --- `fresh`: the player pressed Search, which reads the games anew also when they were read a moment ago.
+    function view:SearchVault(number, fresh)
         if number < 1 or (self.vaultPages > 0 and number > self.vaultPages) then
             return
         end
         if self.searchJob then
-            self.searchAgain = number -- a pick while a search runs: searched once that one is in
+            -- a pick while a search runs: searched once that one is in
+            self.searchAgain = { number = number, fresh = fresh or (self.searchAgain and self.searchAgain.fresh) }
+            if self.searchingByRating then
+                FafLibrary_StopJob(self.searchJob) -- up to ten answers long: nobody waits for the rest of them
+            end
             return
         end
         if not Available() then
@@ -1229,7 +1316,10 @@ function Build(launcher, page)
         self:SaveFilters()
         self.searchServer = (launcher.lastStatus and launcher.lastStatus.server) or
             (rawget(_G, 'FafOnline_Server') and FafOnline_Server().name)
-        self.searchJob = FafLibrary_SearchReplays(self:Query(number))
+        local query = self:Query(number)
+        query.fresh = fresh
+        self.searchJob = FafLibrary_SearchReplays(query)
+        self.searchingByRating = self.filters.sort == 'averageRating'
         self.searchPage = number
         self.status, self.statusColor = T('Searching FAF\'s replay vault...'), C.accent
         self:Refresh()
@@ -1493,16 +1583,23 @@ function Build(launcher, page)
                     self.vaultList:ResetScroll()
                     -- A name typed in part: whose games these are.
                     self.status, self.statusColor = EngineSays(job.message or ''), C.subtle
+                    if (job.matching or 0) > self.vaultTotal then
+                        -- FAF's server has no order by rating, so the page does not stand for the whole vault.
+                        self.status = T('Average rating: the newest %s of %s games that match. Filters narrow them down.',
+                            self.vaultTotal, job.matching)
+                    end
                     LOG('LAUNCHER: replay vault page ' .. self.vaultPage .. ' of ' .. self.vaultPages .. ', ' ..
                         table.getn(job.items) .. ' games' .. ((job.message or '') ~= '' and (': ' .. job.message) or ''))
-                else
+                elseif not self.searchAgain then -- a stopped one is no failure
                     self.status = T('The search failed: %s', EngineSays(job and job.message or T('no answer')))
                     self.statusColor = C.bad
                     WARN('LAUNCHER: ' .. self.status)
                 end
                 if self.searchAgain then
-                    self:SearchVault(self.searchAgain)
+                    self:SearchVault(self.searchAgain.number, self.searchAgain.fresh)
                 end
+            elseif job.total > 0 then
+                self.status = T('Reading games to sort them by rating: %d of %d', job.received, job.total)
             end
         end
         if self.modsJob then

@@ -411,7 +411,7 @@ float4 WaterHdPS( VS_OUTPUT inV,
 
 #ifdef SCFA_WATER_LIGHTS
     // The dynamic lights, as FAF's own water takes them (the engine puts the function into water2.fx with the light).
-    water += ScfaWaterLights(worldPos, N, viewVector, waterDepth);
+    water += ScfaWaterLights(water, worldPos, N, viewVector, waterDepth);
 #endif
 
     // Foam: a thin line along the waterline that runs up and back, a little irregular along the shore. Only the

@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "moho/render/font/InterfaceLineBox.h"
+#include "moho/render/font/LetterPlaces.h"
 #include "moho/render/font/MsdfFontCheck.h"
 #include "moho/render/font/MsdfGlyphGeometry.h"
 #include "platform/PlatformDefines.h"
@@ -1067,6 +1068,58 @@ TEST(
   // a face with Arial's capitals takes Arial's box as it is; taller capitals sit lower in it by the difference
   EXPECT_EQ(moho::InterfaceLineBox({17.0f, 4.0f}, 12.9f, 12.9f).mAscent, 17.0f);
   EXPECT_EQ(moho::InterfaceLineBox({17.0f, 4.0f}, 12.9f, 14.9f).mAscent, 19.0f);
+}
+
+/**
+ * "ab ccc" measured by a font whose letters are 6 and 7 pixels wide and drawn by one where they are 9 and 11: words
+ * stand where the first has them, and the letters of each are equally far apart.
+ */
+TEST(
+  LetterPlaces,
+  AWordKeepsItsPlaceAndItsLettersTheirProportions
+)
+{
+  moho::LetterPlaces places;
+  for (int round = 0; round < 2; ++round) {
+    places.Clear();
+    places.Add(U'a', 6.0f, 9.0f);
+    places.Add(U'b', 6.0f, 11.0f);
+    places.Add(U' ', 3.0f, 5.0f);
+    places.Add(U'c', 7.0f, 9.0f);
+    places.Add(U'c', 6.0f, 9.0f);
+    places.Add(U'c', 8.0f, 9.0f);
+    places.EndWord();
+    const std::vector<moho::LetterPlaces::Letter>& letters = places.Letters();
+    ASSERT_EQ(letters.size(), 6u);
+    const float expected[] = {0.0f, 12.0f * 9.0f / 20.0f, 12.0f, 15.0f, 22.0f, 29.0f};
+    for (std::size_t i = 0; i < letters.size(); ++i) {
+      EXPECT_FLOAT_EQ(letters[i].place, expected[i]) << i;
+    }
+    EXPECT_EQ(letters[2].glyph, U' ');
+    EXPECT_FLOAT_EQ(places.Advance(), 36.0f);
+    // the caret stands where the letter after it is drawn, and a click finds the letter that is drawn there
+    for (std::size_t i = 0; i < letters.size(); ++i) {
+      EXPECT_EQ(places.PlaceAfter(i), letters[i].place) << i;
+      EXPECT_EQ(places.CountUntil(places.PlaceAfter(i + 1) - 0.01f), i);
+      EXPECT_EQ(places.CountUntil(places.PlaceAfter(i + 1)), i + 1);
+    }
+    EXPECT_FLOAT_EQ(places.PlaceAfter(6), 36.0f);
+    EXPECT_FLOAT_EQ(places.PlaceAfter(99), 36.0f);
+    EXPECT_EQ(places.CountUntil(-1.0f), 0u);
+    EXPECT_EQ(places.CountUntil(99.0f), 6u);
+  }
+  // letters without a width in the drawing font stay at the word's start, and no text has no width
+  places.Clear();
+  places.Add(U'a', 6.0f, 0.0f);
+  places.EndWord();
+  EXPECT_EQ(places.Letters().front().place, 0.0f);
+  EXPECT_EQ(places.Advance(), 6.0f);
+  places.Clear();
+  places.EndWord();
+  EXPECT_TRUE(places.Letters().empty());
+  EXPECT_EQ(places.Advance(), 0.0f);
+  EXPECT_EQ(places.PlaceAfter(0), 0.0f);
+  EXPECT_EQ(places.CountUntil(1.0f), 0u);
 }
 
 int main(

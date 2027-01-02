@@ -69,8 +69,11 @@ function Holds(text, query)
     return string.find(Capitals(text), Lang.Upper(query), 1, true) ~= nil
 end
 
--- The names that options had before (#1113), by their keys: guides and older videos still call them so.
+-- The names that options had before (#1113, and the rows that took another one in), by their keys: guides and older
+-- videos still call them so.
 local formerNames = {
+    display_mode = 'Primary Adapter',
+    picture_resolution = 'Primary Adapter',
     ui_scale = 'In-game UI scale',
     ui_scale_auto = 'Match in-game UI to display scale',
     menu_scale = 'Pre-game menu scale',
@@ -78,6 +81,15 @@ local formerNames = {
     render_scale = 'Render resolution',
     render_scale_fps = 'Hold frame rate',
     render_scale_fast = 'Fast scaling',
+    ambient_occlusion = 'Ray-traced ambient light',
+    water_reflections = 'Ray-traced water reflections',
+    dynlights_quality = 'Dynamic Lights',
+    bloom_wide_level = 'HDR bloom',
+    hdr_auto_exposure = 'Automatic exposure',
+    hdr_exposure_level = 'Exposure',
+    sky_sim = 'Sky',
+    water_detail = 'Detailed water',
+    fxaa_on = 'Post-process anti-aliasing',
 }
 
 --- Whether the title of `item` holds what the player searches for: the one it shows, or the English one, by which the
@@ -188,14 +200,19 @@ local function SliderText(item, value)
     return num .. unit
 end
 
+--- Whether a toggle's state says `word` in English, which ScfaTranslateRows (optionslogic.lua) keeps in `scfaOwnText`.
+local function Says(state, word)
+    local raw = string.lower(tostring(state.scfaOwnText or state.text or ''))
+    return string.find(raw, '<loc _' .. word .. '>', 1, true) ~= nil or raw == word
+end
+
 local function IsOnState(state)
     if not state then return false end
     local k = state.key
     if k == true or k == 'on' or k == 'On' or k == 'yes' or k == 'Yes' then
         return true
     end
-    local raw = string.lower(tostring(state.text or ''))
-    return string.find(raw, '<loc _on>', 1, true) ~= nil or raw == 'on'
+    return Says(state, 'on')
 end
 
 local function IsOffState(state)
@@ -204,12 +221,11 @@ local function IsOffState(state)
     if k == false or k == 'off' or k == 'Off' or k == 'no' or k == 'No' then
         return true
     end
-    local raw = string.lower(tostring(state.text or ''))
-    return string.find(raw, '<loc _off>', 1, true) ~= nil or raw == 'off'
+    return Says(state, 'off')
 end
 
 --- Normalizes binary On/Off toggles so Off is always on the left and On is always on the right.
-local function OrderedStates(item)
+function OrderedStates(item)
     local states = item and item.custom and item.custom.states or {}
     if table.getn(states) == 2 and IsOnState(states[1]) and IsOffState(states[2]) then
         return { states[2], states[1] }
@@ -226,12 +242,23 @@ function SameState(key, value)
     return key == value
 end
 
---- A toggle's state text for `value`.
-local function StateText(item, value)
-    for _, state in item.custom and item.custom.states or {} do
+--- A toggle's state as the page names it: with what it comes to now, where it says so ("On (150%)").
+function StateName(state)
+    local note = state.scfaNote and state.scfaNote()
+    return note and Text(state.text) .. ' (' .. note .. ')' or Text(state.text)
+end
+
+--- A toggle's state text for `value`. While the command line sets the option its list has only the engine's
+--- 'overridden' state, which then names it, not the saved value the list doesn't know.
+function StateText(item, value)
+    local states = item.custom and item.custom.states or {}
+    for _, state in states do
         if SameState(state.key, value) then
-            return Text(state.text)
+            return StateName(state)
         end
+    end
+    if states[1] and states[1].key == 'overridden' then
+        return StateName(states[1])
     end
     return tostring(value)
 end
@@ -482,7 +509,7 @@ function Build(launcher, page)
             local fitsCompact = true
             for s = 1, 2 do
                 local cell = row.segments[s]
-                if not cell or cell.text:GetStringAdvance(Text(states[s].text)) > Scale(compactCell - 14) then
+                if not cell or cell.text:GetStringAdvance(StateName(states[s])) > Scale(compactCell - 14) then
                     fitsCompact = false
                 end
             end
@@ -494,7 +521,7 @@ function Build(launcher, page)
         local fits = count >= 2 and count <= 3
         for s = 1, count do
             local cell = row.segments[s]
-            if not fits or not cell or cell.text:GetStringAdvance(Text(states[s].text)) > Scale(width - 12) then
+            if not fits or not cell or cell.text:GetStringAdvance(StateName(states[s])) > Scale(width - 12) then
                 fits = false
             end
         end
@@ -506,7 +533,7 @@ function Build(launcher, page)
                 -- the closures keep copies: FA's Lua gives them the loop's own variables as nil once it is over
                 local at, this = s, cell
                 cell.key = state.key
-                Theme.SetText(cell.text, Text(state.text))
+                Theme.SetText(cell.text, StateName(state))
                 cell.Width:Set(Scale(width))
                 cell.Height:Set(Scale(32))
                 cell.Right:Set(function() return row.RightEdge() - Scale(size.right) - (count - at) * Scale(width + gap) end)
@@ -951,7 +978,7 @@ function Build(launcher, page)
             end
             local items = {}
             for _, state in OrderedStates(item) do
-                table.insert(items, { Text(state.text), key = state.key,
+                table.insert(items, { StateName(state), key = state.key,
                     color = SameState(state.key, view.pending[item.key]) and C.accent or C.text })
             end
             Widgets.Dropdown(row.choice, items, function(picked)
@@ -1117,6 +1144,7 @@ function Build(launcher, page)
             if entry and entry.kind == 'profile' then
                 SetPreference('profile.current', entry.index)
                 SavePreferences()
+                import('/scfa/modules/lua/ui/uiscale.lua').OnProfileUsed()
                 LOG('LAUNCHER: profile ' .. entry.title .. ' in use')
                 view:Load()
                 view:Refresh()

@@ -318,19 +318,24 @@ float ScfaIsSea(float3 colour)
     return saturate(4.0 * (colour.b - max(colour.r, colour.g)) / max(colour.b, 0.001));
 }
 
-// What lies under `path` of water as it shows through it (waterAbsorbParams.x 3): the light on its way down and up loses first the
+// What lies under `path` of water as it shows through it (waterAbsorbParams.x from 3 on): the light on its way down and up loses first the
 // colours the water has least of, and the water's own colour takes their place, from the map's over the shallows to a darker one
 // where no bed is seen. Clear at the waterline, closed in the deep, with no step between. A unit on a bed 8 units down
 // still shows a third of its contrast.
+// Seas are navy where they are deep and turquoise over a bed, by waterAbsorbParams.x above 3 (ren_WaterDepthHue): at 3
+// the colour goes toward grey with depth instead.
 // `stands` 0..1: a unit there. Its own colours are gone in the deep, so the water over it is darker: a shape one can still see.
 float3 ScfaWaterByDepth(float3 below, float path, float vertical, float3 colour, float stands)
 {
     float way = min(0.5 * (path + vertical), 1000.0) / waterAbsorbParams.y;
     float3 hue = saturate(colour / max(max(colour.r, max(colour.g, colour.b)), 0.001));
+    float sea = (waterAbsorbParams.x - 3.0) * ScfaIsSea(colour);
+    hue.g = lerp(hue.g, max(hue.g, 0.8), sea);
     float3 kept = exp(-way * (0.9 - 0.75 * hue));
-    // the maps' water colours are pure blues, far from any sea: the deeper, the less of them is left
     float3 grey = dot(colour, float3(0.2126, 0.7152, 0.0722)).xxx;
-    float3 own = lerp(lerp(grey, colour, 0.32) * 0.28, lerp(grey, colour, 0.65) * 0.7, exp(-0.6 * way));
+    float3 deep = lerp(lerp(grey, colour, 0.32) * 0.28, lerp(grey, colour, 0.8) * 0.16, sea);
+    float3 shallow = lerp(lerp(grey, colour, 0.65) * 0.7, colour.b * float3(0.03, 0.37, 0.36), sea);
+    float3 own = lerp(deep, shallow, exp(-0.6 * way));
     float open = exp(-0.55 * way);
     return lerp(own, below * kept, open) * (1.0 - waterLook.w * stands * (1.0 - open));
 }

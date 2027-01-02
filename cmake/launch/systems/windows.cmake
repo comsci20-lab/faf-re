@@ -1,4 +1,4 @@
-# What the commands of scfa-re need to know about Windows. Its presets are windows-x64-<profile>.
+# What the commands of scfa-re need to know about Windows. Its presets are windows-x64-<profile> and windows-arm64-<profile>.
 # build.ps1 builds with the same toolchain file and copies the game into FAF's folder; the commands here leave that
 # folder as it is and start the game from their own build folder.
 
@@ -7,12 +7,13 @@ set(SCFA_SYSTEM_TITLE "Windows") # in the guides
 set(SCFA_LAUNCHER cmake -P tools/release/windows/scfa-launch.cmake --)
 
 # The game and the player of recorded games, in the build folder.
-set(SCFA_GAME src/main_x64.exe)
-set(SCFA_HEADLESS src/headless_x64.exe)
+string(REGEX REPLACE "^windows-" "" _scfa_processor "${SCFA_HOST}") # they have it in their names
+set(SCFA_GAME src/main_${_scfa_processor}.exe)
+set(SCFA_HEADLESS src/headless_${_scfa_processor}.exe)
 
 # The program of each part in the build folder. cmake/settings/parts.cmake has their targets.
 set(SCFA_FILE_OF_game ${SCFA_GAME})
-set(SCFA_FILE_OF_server src/server_x64.exe)
+set(SCFA_FILE_OF_server src/server_${_scfa_processor}.exe)
 set(SCFA_FILE_OF_headless ${SCFA_HEADLESS})
 
 # For `check --plan --same`: the program that prints what the simulation registers (tests/registry), in the build
@@ -20,7 +21,7 @@ set(SCFA_FILE_OF_headless ${SCFA_HEADLESS})
 # compared: only the build for Windows keeps its program without a window free of some libraries by that list.
 set(SCFA_REGISTRATION_DUMP src/scfa_registration_dump_sim.exe)
 set(SCFA_IMPORTS_READER llvm-readobj.exe --coff-imports)
-set(SCFA_FILE_OF_editor src/editor/ScfaEditor_x64.exe)
+set(SCFA_FILE_OF_editor src/editor/ScfaEditor_${_scfa_processor}.exe)
 
 # The variables that name other folders to the launcher.
 set(SCFA_GAME_FOLDERS "SCFA_DATA_DIR. FAF's client names the others in its fa_path.lua")
@@ -232,8 +233,8 @@ endfunction()
 # What `health` reports only here. The toolchain file, which `health` runs, looks for Visual Studio's tools, the Windows
 # SDK and LLVM.
 function(scfa_system_health)
-  if(NOT SCFA_HOST STREQUAL "windows-x64")
-    scfa_report(ERROR "the Windows build is for x86-64 processors, and this machine is ${SCFA_HOST}")
+  if(NOT SCFA_HOST MATCHES "^windows-(x64|arm64)$")
+    scfa_report(ERROR "the Windows build is for x86-64 and ARM64 processors, and this machine is ${SCFA_HOST}")
   endif()
   if(NOT EXISTS "${SCFA_LLVM}/bin/clang-cl.exe")
     include("${SCFA_ROOT}/cmake/ScfaTools.cmake")

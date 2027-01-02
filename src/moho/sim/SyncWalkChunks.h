@@ -17,6 +17,11 @@ namespace moho
    */
   extern bool sim_SyncWalkChunks;
   /**
+   * Added in our engine implementation (64-bit): with `sim_SyncWalkChunks`, also the records of units with entities
+   * attached and of projectiles, shields and script entities.
+   */
+  extern bool sim_SyncWalkWide;
+  /**
    * Added in our engine implementation: compares each such packet, record by record, with the dirty list.
    */
   extern bool sim_SyncWalkCheck;

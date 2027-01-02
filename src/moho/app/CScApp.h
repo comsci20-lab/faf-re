@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "scfa/core/time/Timer.h"
@@ -11,6 +12,7 @@
 #include "moho/app/IWinApp.h"
 #include "moho/app/AppRuntimeTypes.h"
 #include "moho/app/DefaultSize.h"
+#include "scfa/view/ResolveScreen.h"
 
 class ShellPoint;
 
@@ -60,18 +62,31 @@ namespace moho
   [[nodiscard]] bool APP_FitsResolution();
 
   /**
-   * @brief The main window goes full screen at a resolution, or in Borderless window without one: the only place that
+   * @brief What the plan of the screen is made from (scfa/view/ResolveScreen.h), but for the 3D resolution: the
+   * resolution that full screen has now, and who can bring it to the display.
+   */
+  void APP_AddResolution(scfa::view::ScreenChoices& choices, scfa::view::ScreenAbilities& can);
+
+  /**
+   * @brief The main window goes full screen at a resolution, or at the display's own without one: the only place that
    * decides whether the display switches to it (APP_FitsResolution) or the picture has it, from the next
    * APP_FitFullscreenHeadToFrame on and also when the display changes. For one head.
    * @param refreshHz The rate to switch the display to, 0 for the desktop's.
+   * @param givesWay Full screen, which makes room for another program (APP_GiveWayToOtherPrograms); false for
+   * Borderless window, which stays in sight.
    * @return True when the display is in a mode of the game's own now. Else the window still has to cover the display as
    * it is (platform::window::SetDesktopFullscreen).
    */
-  [[nodiscard]] bool APP_TakeResolution(ScreenExtent resolution, int refreshHz);
+  [[nodiscard]] bool APP_TakeResolution(ScreenExtent resolution, int refreshHz, bool givesWay);
 
   /**
-   * @brief On Windows, minimize a fitted fullscreen game on the only display when another program takes the
-   * keyboard. Elsewhere SDL and the window manager handle focus loss.
+   * @brief The options Display mode and Resolution as the profile holds them, for ReadScreenMode.
+   */
+  [[nodiscard]] std::string APP_SavedScreenMode();
+
+  /**
+   * @brief On Windows, minimizes the game on the only display in Full screen when another program takes the
+   * keyboard. Elsewhere SDL and the window manager handle focus loss, and a display in a mode of the game's own.
    */
   void APP_GiveWayToOtherPrograms();
 

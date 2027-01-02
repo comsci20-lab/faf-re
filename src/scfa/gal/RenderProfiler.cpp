@@ -63,12 +63,13 @@ namespace scfa::gal
     }
 
     /**
-     * what ThreadWorkUnits counts in, read now: the time-stamp counter on Windows, nanoseconds elsewhere
+     * what ThreadWorkUnits counts in, read now: the time-stamp counter on Windows (on ARM64 the cycle counter),
+     * nanoseconds elsewhere
      */
     std::uint64_t WorkStamp() noexcept
     {
 #if SCFA_PLATFORM_WINDOWS
-      return static_cast<std::uint64_t>(__rdtsc());
+      return static_cast<std::uint64_t>(ReadTimeStampCounter());
 #else
       timespec now{};
       clock_gettime(CLOCK_MONOTONIC, &now);

@@ -1,0 +1,89 @@
+name: Linux ARM64
+
+# Every test on an ARM64 computer, on the code that people with Linux download, and that download itself, each night.
+# Shipped tests does it on the other systems. It is a workflow of its own, as a fault here does not hold back the releases
+# for the others: one goes out without this package when it fails, so it has to be known before. When this fails,
+# shipped-form.yml opens an issue.
+on:
+  schedule:
+    - cron: '45 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-arm64-${{ github.ref }}
+  cancel-in-progress: false # a run at work ends, and the newest one waits
+
+cache-mode: read
+jobs:
+  tests:
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04-arm
+    # The pinned toolchain's system (LINUX image in cmake/settings/tools.cmake).
+    container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
+    steps:
+      - &system
+        # git for the checkout, zstd for the caches the runner's own jobs compress with it.
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates zstd
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &toolchain
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          bash tools/linux/toolchain.sh --client
+      - &downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dependencies/.downloads
+          key: deps-${{ hashFiles('cmake/settings/tools.cmake') }}
+          restore-keys: deps-
+      # Not ours, so they stay out of the repository (tests/StockEffects.h).
+      - run: |
+          cmake "-DFOLDER=$RUNNER_TEMP/effects" -P cmake/ScfaStockEffects.cmake
+          echo "SCFA_STOCK_FX_DIR=$RUNNER_TEMP/effects" >> "$GITHUB_ENV"
+      - shell: bash # stops at a command that fails before a pipe, too
+        run: |
+          mkdir -p build/linux-arm64-shipped/red
+          ./scfa test shipped |& tee build/linux-arm64-shipped/red/tests.txt
+        timeout-minutes: 330 # below GitHub's own six hours, which end a job as cancelled: this one is a failure, and told
+      - if: failure()
+        uses: $/.github/actions/red-job
+        with:
+          build: build/linux-arm64-shipped
+          name: linux-arm64-tests
+          again: ./scfa test shipped
+
+  # What Nightly release builds for a release, and its check.
+  package:
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04-arm
+    container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f # as above
+    steps:
+      - *system
+      - *checkout
+      - *toolchain
+      - *downloads
+      - run: ./scfa package game --target linux-arm64
+        timeout-minutes: 330 # as above
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: tmp/release/scfa-engine-*-linux-arm64.tar.gz
+          if-no-files-found: error
+          retention-days: 7 # a record: whoever has such a computer can try it
+
+  check-package:
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    needs: package
+    runs-on: ubuntu-26.04-arm
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: linux
+      - run: bash tools/release/linux/check-package.sh linux/scfa-engine-*-linux-arm64.tar.gz

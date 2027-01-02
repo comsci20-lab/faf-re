@@ -596,6 +596,45 @@ TEST(
 }
 
 /**
+ * Writes to an address as a broken pointer would, and goes on.
+ */
+static void FaultAt(
+  const ULONG_PTR address
+)
+{
+  const ULONG_PTR writing[] = {1, address};
+  __try {
+    ::RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 2, writing);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+/**
+ * The log names each fault once, and nothing else: the address sanitizer gives its own memory in such a handler, too.
+ */
+TEST(
+  CrashReportDeathTest,
+  TheLogNamesAFaultOnce
+)
+{
+  GTEST_FLAG_SET(death_test_style, "threadsafe");
+  const std::size_t before = ReadAll(scfa::diag::DiagLogPath()).size();
+  EXPECT_EXIT(
+    {
+      InstallAsTheGame();
+      FaultAt(0x123450);
+      std::_Exit(kReported);
+    },
+    ::testing::ExitedWithCode(kReported),
+    ""
+  );
+  const std::string log = ReadAll(scfa::diag::DiagLogPath()).substr(before);
+  const std::size_t fault = log.find("[FAULT]");
+  ASSERT_NE(fault, std::string::npos) << log;
+  EXPECT_TRUE(log.substr(fault, log.find('\n', fault) - fault).contains("writing address 00123450")) << log;
+  EXPECT_EQ(log.find("[FAULT]", fault + 1), std::string::npos) << log;
+}
+
+/**
  * Ends with kReported when the window after the report opens.
  */
 #if !__has_feature(address_sanitizer) && !__has_feature(thread_sanitizer)

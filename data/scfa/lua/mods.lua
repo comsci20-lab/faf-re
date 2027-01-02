@@ -35,3 +35,17 @@ do
         return setSelectedMods(selectedMods)
     end
 end
+
+-- The battle behind the launcher (launcher/battle.lua) plays without mods. FAF's SessionInit.lua asks here which
+-- interface mods a starting session loads. It runs in the session's own Lua state on the thread that loads the map, so
+-- the launch's word comes as a global of that state (moho/sim/CWldSessionLoaderImpl.cpp).
+do
+    local scfaGetUiMods = GetUiMods
+
+    function GetUiMods(mods)
+        if rawget(_G, 'ScfaWithoutInterfaceMods') then
+            return {}
+        end
+        return scfaGetUiMods(mods)
+    end
+end

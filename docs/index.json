@@ -128,6 +128,7 @@
     {"file": "development/architecture-guard/GROWTH.md", "title": "How the checker grows", "kind": "design", "about": "How to add a rule, a language, a kind of check or an output to the checker, each with a whole small example."},
     {"file": "development/SCRIPTED_INPUT.md", "title": "Scripted input", "kind": "design", "about": "How to drive a client, detect a refused action and verify its effect."},
     {"file": "development/ROOM_AND_WINDOWS.md", "title": "The room and the launcher's windows: one design", "kind": "plan", "about": "A proposal for the room before a game and for every window of the launcher: which part gets which space at each display size, the five kinds of window with their movements, where each button stands, presets."},
+    {"file": "development/INTERFACE_BOOK.md", "title": "The interface book", "kind": "guide", "about": "The design of the game's interface in a browser: its screens and parts, working, for each faction and display."},
     {"file": "development/COMMANDS.md", "title": "The launch commands: decisions and reasons", "kind": "design", "about": "The launch commands: what was decided about each, why, and what a change needs."},
     {"file": "development/SCRIPTS.md", "title": "Scripts beside the command", "kind": "reference", "about": "The scripts that are no command of scfa: what each does, who starts it, and why it stays."},
     {"file": "development/TOOLCHAINS.md", "title": "Toolchains", "kind": "reference", "about": "Where every tool's version is set, for each system."},

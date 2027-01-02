@@ -389,7 +389,9 @@ namespace moho
           // with none) kept the stale scenario, `IsLoaded` never became true,
           // and the client sat in the loading screen while the others waited
           // for it.
-          (void)loader->CreateScenarioInfo(pendingSession->mMapName.raw_data_unsafe(), &launchInfo->mGameMods);
+          (void)loader->CreateScenarioInfo(
+            pendingSession->mMapName.raw_data_unsafe(), &launchInfo->mGameMods, pendingSession->mWithoutInterfaceMods
+          );
         }
       }
 
@@ -1587,7 +1589,9 @@ namespace moho
     }
     REPLAY_StartNext(NextReplay()); // how the rules load depends on it; the teardown before the session says the same
     (void)loader->CreateScenarioInfo(
-      pendingSession->mMapName.raw_data_unsafe(), &pendingSession->mLaunchInfo.get()->mGameMods
+      pendingSession->mMapName.raw_data_unsafe(),
+      &pendingSession->mLaunchInfo.get()->mGameMods,
+      pendingSession->mWithoutInterfaceMods
     );
     WLD_HoldSessionScripts(true);
     WLD_HoldDeviceUse(true); // CScApp::Init lets it go once CreateDevice returns

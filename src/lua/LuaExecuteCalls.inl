@@ -306,6 +306,49 @@ SCFA_LEAN_FUNCTION(
 }
 
 /**
+ * lua_LoopAhead: asks for the memory of the entries behind `entry`, of which `left` are there: first their tables, and
+ * nearer ones' nodes of the names `first` and `second`. Nothing is kept for the next round, which looks at the list as
+ * the body left it. The start of a list asks for several at once.
+ */
+[[clang::always_inline]] static inline void LeanLoopAhead(
+  const TObject* const entry,
+  const int index,
+  const int left,
+  const SRecord& first,
+  const SRecord& second
+) noexcept
+{
+  constexpr int kTables = 8;
+  constexpr int kNodes = 4;
+  const auto table = [entry, left](const int ahead) {
+    if (ahead < left && entry[ahead].tt == LUA_TTABLE) {
+      __builtin_prefetch(static_cast<const void*>(entry[ahead].value.p));
+    }
+  };
+  const auto nodes = [&](const int ahead) {
+    if (ahead < left && entry[ahead].tt == LUA_TTABLE) {
+      const auto* const from = static_cast<const Table*>(entry[ahead].value.p);
+      const auto* const node = static_cast<const Node*>(from->node);
+      __builtin_prefetch(node + (first.hash & LuaHashMask(from)));
+      __builtin_prefetch(node + (second.hash & LuaHashMask(from)));
+    }
+  };
+  if (index == 0) {
+    for (int ahead = 1; ahead <= kTables; ++ahead) {
+      table(ahead);
+    }
+    return;
+  }
+  table(kTables);
+  if (index == 1) {
+    for (int ahead = 0; ahead < kNodes; ++ahead) {
+      nodes(ahead);
+    }
+  }
+  nodes(kNodes);
+}
+
+/**
  * A loop over a table by the built-in `next`: LuaInlineNextCall and what LeanTailTForLoop does around it, for one or
  * two loop variables. `CallInfo::reserved0` has the node of the last key, which is looked at before it is used.
  */
@@ -362,6 +405,11 @@ SCFA_LEAN_FUNCTION(
     if (table->array[index].tt != LUA_TNIL) {
       LuaSetWholeNumber(&key, static_cast<float>(index + 1));
       found = &table->array[index];
+      if (LuaGetArgB(i) != 0 && found->tt == LUA_TTABLE && moho::lua_LoopAhead) {
+        const int one = LuaGetArgB(i) - 1; // LuaJoinedOps.h
+        const int two = LuaGetArgA(*pc) != 0 ? LuaGetArgA(*pc) - 1 : one;
+        LeanLoopAhead(found, index, sizearray - index, LeanNamed(k, one), LeanNamed(k, two));
+      }
       break;
     }
   }

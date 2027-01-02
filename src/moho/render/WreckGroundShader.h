@@ -41,31 +41,19 @@ struct ScorchVertex
     nointerpolation float4 wreck : TEXCOORD1; // heat, strength, seed, radius
 };
 
-// A grid laid on the heightfield's own samples, so it follows the ground as the terrain does, a hair towards the eye.
 ScorchVertex ScorchVS(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
 {
-    static const uint2 kCorner[6] = {uint2(0, 0), uint2(1, 0), uint2(0, 1), uint2(0, 1), uint2(1, 0), uint2(1, 1)};
     const Wreck wreck = Wrecks[(uint)Field.w + instance];
     ScorchVertex result;
     result.position = float4(0.0, 0.0, -2.0, 1.0);
     result.local = 0.0;
     const float radius = wreck.shape.x;
     result.wreck = float4(wreck.heat, wreck.shape.y, wreck.seed, radius);
-    const uint side = (uint)SunLight.w;
-    const uint quad = vertex / 6;
-    const float reach = radius * SCORCH_REACH;
-    const float size = max(1.0, ceil((2.0 * reach + 1.0) / (float)side));
-    const float2 origin = floor(wreck.at - reach);
-    const float2 cell = origin + float2(quad % side, quad / side) * size;
-    if (any(cell > wreck.at + reach)) {
+    float2 xz;
+    float3 world;
+    if (!GroundGrid(vertex, (uint)SunLight.w, wreck.at, radius * SCORCH_REACH, Ground.x, Eye.xyz, Field, xz, world)) {
         return result;
     }
-    const float2 xz = cell + float2(kCorner[vertex % 6]) * size;
-    float3 world = float3(xz.x, FieldHeightAt(xz, Field), xz.y);
-    world.y += Ground.x;
-    const float3 toEye = Eye.xyz - world;
-    const float away = length(toEye);
-    world += toEye / max(away, 0.001) * (0.03 + 0.002 * away);
     result.position = mul(float4(world, 1.0), ViewProjection);
     result.local = (xz - wreck.at) / radius;
     return result;

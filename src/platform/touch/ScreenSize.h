@@ -54,4 +54,16 @@ namespace platform::touch::screen_size
     const double real = std::abs(active - panel) <= std::abs(largest - panel) ? active : largest;
     return real >= logical / 2 && real <= logical * 2 ? real : logical;
   }
+
+  /**
+   * The same for a window that may be a part of the screen, from its short side in pixels: a pixel of it is as large as
+   * the screen's own.
+   */
+  [[nodiscard]] inline double WindowShortSideMm(
+    const Display& display,
+    const int pixels
+  )
+  {
+    return display.logicalPixels > 0 && pixels > 0 ? ShortSideMm(display) * pixels / display.logicalPixels : 0;
+  }
 } // namespace platform::touch::screen_size

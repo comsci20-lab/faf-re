@@ -505,6 +505,26 @@ class Pages(unittest.TestCase):
             page,
         )
 
+    def test_a_program_of_one_processor_runs_on_that_one_alone(self):
+        build = (
+            "if(SCFA_ARCH_ARM64)\n  add_executable(scfa_soft_tests x87/SoftTests.cpp)\n"
+            "elseif(SCFA_ARCH_X64)\n  add_executable(scfa_fused_tests x87/FusedTests.cpp)\nendif()\n"
+            "add_executable(scfa_both_tests x87/BothTests.cpp)\n"
+        )
+        tests = platforms.Tests(
+            tree(
+                **{
+                    "tests/CMakeLists.txt": build,
+                    "tests/x87/SoftTests.cpp": "TEST(Soft, Runs) {}\n",
+                    "tests/x87/FusedTests.cpp": "TEST(Fused, Runs) {}\n",
+                    "tests/x87/BothTests.cpp": "TEST(Both, Runs) {}\n",
+                    ".github/workflows/windows-arm64.yml": "- run: ./scfa.cmd test shipped",
+                }
+            )
+        )
+        for test, runs in (("Soft.Runs", True), ("Fused.Runs", False), ("Both.Runs", True)):
+            self.assertEqual("Windows ARM64" in tests.systems(test), runs, test)
+
     def test_a_filter_leaves_a_test_out(self):
         for chosen, runs in (("Other.*:Sign.Minus*", True), ("Other.*", False)):
             android = "run: bin/scfa_sign_tests --gtest_filter='%s'\n" % chosen

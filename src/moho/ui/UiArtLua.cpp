@@ -39,6 +39,7 @@
 #include "moho/ui/UiArt.h"
 #include "moho/ui/UiDrawings.h"
 #include "moho/ui/UiVecLuaPictures.h"
+#include "moho/ui/UiPlacement.h"
 #include "moho/ui/UiVecRaster.h"
 #include "moho/ui/UiVecSvg.h"
 #include "scfa/core/utils/Logging.h"
@@ -122,6 +123,45 @@ namespace
   }
 
   /**
+   * The size on the screen of a picture that Lua asks for in units of the interface.
+   */
+  int OnScreen(
+    const int units
+  )
+  {
+    return std::clamp(
+      static_cast<int>(std::lround(static_cast<float>(units) * moho::UI_WindowPixelsPerUnit())), 1, 4096
+    );
+  }
+
+  /**
+   * As PushPicture, for a picture drawn at its size on the screen, which Lua still finds `width` by `height` units with
+   * the texture's border.
+   */
+  int PushSizedPicture(
+    lua_State* const L,
+    const std::string_view kind,
+    std::string request,
+    const int width,
+    const int height,
+    const auto& draw
+  )
+  {
+    const float pixels = moho::UI_WindowPixelsPerUnit();
+    if (pixels != 1.0f) {
+      request += "@" + std::to_string(pixels);
+    }
+    return PushPicture(L, NameFor(kind, request), [&]() -> std::expected<Image, std::string> {
+      std::expected<Image, std::string> image = draw(pixels);
+      if (image && pixels != 1.0f) {
+        image->logicalWidth = std::max(width - 2, 1);
+        image->logicalHeight = std::max(height - 2, 1);
+      }
+      return image;
+    });
+  }
+
+  /**
    * string|nil, why = ScfaUi_Icon(svgElements, sizePixels, color[, strokeWidth=2[, viewBox=24]])
    */
   int IconBody(
@@ -141,8 +181,8 @@ namespace
     const Rgba color = ColorArg(L, 3, Rgba{});
     char spec[96];
     std::snprintf(spec, sizeof(spec), "|%d|%s|%g|%g", size, colorText != nullptr ? colorText : "", stroke, viewBox);
-    return PushPicture(L, NameFor("icon", std::string(svg) + spec), [&] {
-      return DrawIcon(svg, size, color, static_cast<float>(stroke), static_cast<float>(viewBox));
+    return PushSizedPicture(L, "icon", std::string(svg) + spec, size, size, [&](float) {
+      return DrawIcon(svg, OnScreen(size), color, static_cast<float>(stroke), static_cast<float>(viewBox));
     });
   }
 
@@ -175,8 +215,10 @@ namespace
       border.b,
       width
     );
-    return PushPicture(L, NameFor("corner", spec), [&] {
-      return std::expected<Image, std::string>(DrawCorner(corner, radius, fill, border, static_cast<float>(width)));
+    return PushSizedPicture(L, "corner", spec, radius, radius, [&](const float pixels) {
+      return std::expected<Image, std::string>(
+        DrawCorner(corner, OnScreen(radius), fill, border, static_cast<float>(width) * pixels)
+      );
     });
   }
 
@@ -211,10 +253,15 @@ namespace
       border.b,
       borderWidth
     );
-    return PushPicture(L, NameFor("box", spec), [&] {
-      return std::expected<Image, std::string>(
-        DrawRoundedRect(width, height, static_cast<float>(radius), fill, border, static_cast<float>(borderWidth))
-      );
+    return PushSizedPicture(L, "box", spec, width, height, [&](const float pixels) {
+      return std::expected<Image, std::string>(DrawRoundedRect(
+        OnScreen(width),
+        OnScreen(height),
+        static_cast<float>(radius) * pixels,
+        fill,
+        border,
+        static_cast<float>(borderWidth) * pixels
+      ));
     });
   }
 
@@ -503,8 +550,8 @@ namespace
   {
     const int width = static_cast<int>(NumberArg(L, 1, 0));
     const int height = static_cast<int>(NumberArg(L, 2, 0));
-    const int layoutWidth = static_cast<int>(NumberArg(L, 4, 0));
-    const int layoutHeight = static_cast<int>(NumberArg(L, 5, 0));
+    int layoutWidth = static_cast<int>(NumberArg(L, 4, 0));
+    int layoutHeight = static_cast<int>(NumberArg(L, 5, 0));
     if (
       width <= 0 || height <= 0 || !lua_istable(L, 3) || layoutWidth < 0 || layoutHeight < 0 ||
       (layoutWidth > 0) != (layoutHeight > 0)
@@ -548,6 +595,17 @@ namespace
       request += layer.document;
       layers.push_back(std::move(layer));
     }
+    // Where the texels are read, they are as many as the picture covers on the screen.
+    const float pixels = moho::UI_WindowPixelsPerUnit();
+    if (pixels != 1.0f) {
+      request += "@" + std::to_string(pixels);
+      if (layoutWidth == 0) { // inside the texture's border, as without a layout size
+        layoutWidth = std::max(width - 2, 1);
+        layoutHeight = std::max(height - 2, 1);
+      }
+    }
+    const int texelsWide = TexelsOnScreen(width, pixels);
+    const int texelsHigh = TexelsOnScreen(height, pixels);
     const std::string path = NameFor("svg", request);
     std::shared_ptr<const moho::UiVecPack> raster; // the picture compiled, when it is
     // Added in our engine implementation: one design file filling the picture (inset 1, the texture's border) is
@@ -605,8 +663,8 @@ namespace
           layers[file.layer].document = std::move(*text);
         }
         auto picture = std::make_shared<DeferredPicture>();
-        picture->width = width;
-        picture->height = height;
+        picture->width = texelsWide;
+        picture->height = texelsHigh;
         picture->logicalWidth = layoutWidth;
         picture->logicalHeight = layoutHeight;
         if (!raster) {
@@ -617,14 +675,19 @@ namespace
         if (raster) {
           // drawn as the GPU draws it, from the same layers (UiVecRaster.h)
           picture->bytes = raster->Bytes().size();
-          picture->draw = [raster, width, height, layoutWidth, layoutHeight]() -> std::expected<Image, std::string> {
+          picture->draw =
+            [raster, texelsWide, texelsHigh, layoutWidth, layoutHeight, pixels]() -> std::expected<Image, std::string> {
             Image image;
-            image.width = width;
-            image.height = height;
+            image.width = texelsWide;
+            image.height = texelsHigh;
             image.logicalWidth = layoutWidth;
             image.logicalHeight = layoutHeight;
-            image.rgba.resize(static_cast<std::size_t>(width) * height * 4u);
-            moho::UiVecRasterize(*raster, raster->Pictures()[0], width, height, 0.0f, 0.0f, 1.0f, image.rgba);
+            image.rgba.resize(static_cast<std::size_t>(texelsWide) * texelsHigh * 4u);
+            const float unit = 1.0f / pixels;
+            const float corner = 1.0f - unit; // the border stays one texel wide
+            moho::UiVecRasterize(
+              *raster, raster->Pictures()[0], texelsWide, texelsHigh, corner, corner, unit, image.rgba
+            );
             return image;
           };
           RegisterDeferred(path, std::move(picture));
@@ -636,8 +699,8 @@ namespace
           layer.document = LinkTextures(std::move(layer.document));
           picture->bytes += layer.document.size();
         }
-        picture->draw = [width, height, layoutWidth, layoutHeight, layers = std::move(layers)] {
-          auto image = DrawSvgLayers(width, height, layers);
+        picture->draw = [width, height, layoutWidth, layoutHeight, pixels, layers = std::move(layers)] {
+          auto image = DrawSvgLayers(width, height, layers, pixels);
           if (image) {
             image->logicalWidth = layoutWidth;
             image->logicalHeight = layoutHeight;
@@ -661,7 +724,7 @@ namespace
       for (SvgLayer& layer : layers) {
         layer.document = LinkTextures(std::move(layer.document));
       }
-      auto image = DrawSvgLayers(width, height, layers);
+      auto image = DrawSvgLayers(width, height, layers, pixels);
       if (image) {
         image->logicalWidth = layoutWidth;
         image->logicalHeight = layoutHeight;
@@ -689,6 +752,10 @@ namespace
   void SendGlass()
   {
     const bool moving = moho::UI_TransitionsRunning();
+    const moho::UiPlacement units = moho::UI_InterfacePlacement(); // Lua tells it in units of the interface
+    const auto onScreen = [units](const moho::UiBackdropArea& area) {
+      return moho::UI_MovedBackdropArea(area, units.mScale, units.mScale, units.mX, units.mY);
+    };
     std::vector<moho::UiBackdropArea> areas;
     areas.reserve(gRestingGlass.size());
     for (const RestingGlass& glass : gRestingGlass) {
@@ -697,13 +764,15 @@ namespace
         continue;
       }
       if (!moving || control == nullptr) {
-        areas.push_back(glass.area);
+        areas.push_back(onScreen(glass.area));
         continue;
       }
       // the blur can't be translucent: it comes and goes when its panel is half there
       const moho::UiDrawEffect effect = moho::UI_TransitionEffect(control);
       if (effect.mAlpha >= 0.5f) {
-        areas.push_back(moho::UI_MovedBackdropArea(glass.area, effect.mScaleX, effect.mScaleY, effect.mX, effect.mY));
+        areas.push_back(
+          onScreen(moho::UI_MovedBackdropArea(glass.area, effect.mScaleX, effect.mScaleY, effect.mX, effect.mY))
+        );
       }
     }
     gGlassMoved = moving;
@@ -712,7 +781,7 @@ namespace
 
   /**
    * world = ScfaUi_Backdrop(areas[, controls]): the glass panels whose world is blurred, each { left, top, right,
-   * bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft, gentle } in screen pixels at rest, `gentle` 1 for
+   * bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft, gentle } in units at rest, `gentle` 1 for
    * a weaker blur of all the glass; nil or an empty table for none. `controls` has the control of each, whose
    * transitions the blur follows.
    */
@@ -1157,7 +1226,7 @@ namespace
   }
 
   /**
-   * ScfaUi_ShapeScale([scale]) -> scale: screen pixels per design unit for every Bitmap:SetShapes layer.
+   * ScfaUi_ShapeScale([scale]) -> scale: units of the interface per design unit for every Bitmap:SetShapes layer.
    */
   int ShapeScaleBody(
     lua_State* const L
@@ -1278,8 +1347,8 @@ namespace
       &Binding<&ShapeScaleBody>,
       nullptr,
       "<global>",
-      "number ScfaUi_ShapeScale([scale]) - screen pixels per design unit for every Bitmap:SetShapes layer (the "
-      "interface's scale), set when given."
+      "number ScfaUi_ShapeScale([scale]) - units of the interface per design unit for every Bitmap:SetShapes layer "
+      "(the scale that Lua multiplies by), set when given."
     );
     static CScrLuaBinder backdrop(
       moho::SCR_UserLuaInitSet(),
@@ -1289,8 +1358,9 @@ namespace
       "<global>",
       "ScfaUi_Backdrop(areas[, controls]) - the glass panels whose world is drawn blurred, each { left, top, right, "
       "bottom, "
-      "cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft, gentle } in screen pixels (gentle 1: a weaker blur, for "
-      "all of them), and the control of each, whose transitions the blur follows; returns whether the last frame drew "
+      "cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft, gentle } in units of the interface (gentle 1: a weaker "
+      "blur, for all of them), and the control of each, whose transitions the blur follows; returns whether the last "
+      "frame drew "
       "a world behind the interface."
     );
   }

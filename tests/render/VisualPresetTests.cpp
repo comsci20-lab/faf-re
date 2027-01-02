@@ -126,7 +126,6 @@ namespace
           "water_detail",
           "modern_lighting",
           "hdr_auto_exposure",
-          "hdr_bloom",
           "shadow_cascades",
           "taa",
           "atmosphere",
@@ -219,22 +218,16 @@ namespace
     HighTurnsEveryAdditionOnAtItsBestLook
   )
   {
-    for (const char* const on :
-         {"modern_lighting",
-          "hdr_auto_exposure",
-          "hdr_bloom",
-          "water_sim",
-          "water_reflections",
-          "water_detail",
-          "taa",
-          "atmosphere",
-          "ray_water_optin",
-          "ray_bounce_optin"}) {
+    for (const char* const on : {
+           "modern_lighting", "hdr_auto_exposure", "water_sim", "water_detail", "taa", "atmosphere", "ray_bounce_optin"
+         }) {
       ASSERT_NE(PresetStateKey(on, VisualPreset::High), nullptr) << on;
       EXPECT_STREQ(PresetStateKey(on, VisualPreset::High), "1") << on;
     }
     EXPECT_STREQ(PresetStateKey("grade_on", VisualPreset::High), "2"); // the film grade
-    EXPECT_STREQ(PresetStateKey("ambient_occlusion", VisualPreset::High), "high");
+    // by ray where the graphics card can; FeaturePresetLevel gives the others the state before it
+    EXPECT_STREQ(PresetStateKey("ambient_occlusion", VisualPreset::High), "rays");
+    EXPECT_STREQ(PresetStateKey("water_reflections", VisualPreset::High), "2");
     EXPECT_STREQ(PresetStateKey("shadow_cascades", VisualPreset::High), "3");
     EXPECT_STREQ(PresetStateKey("shadow_filtering", VisualPreset::High), "high");
     EXPECT_STREQ(PresetStateKey("dynlights_quality", VisualPreset::High), "high");
@@ -252,6 +245,12 @@ namespace
     EXPECT_STREQ(PresetStateKey("hit_marks", VisualPreset::Balanced), "0");
     EXPECT_STREQ(PresetStateKey("shield_ripples", VisualPreset::High), "1");
     EXPECT_STREQ(PresetStateKey("shield_ripples", VisualPreset::Balanced), "0");
+    EXPECT_STREQ(PresetStateKey("unit_wet", VisualPreset::High), "1");
+    EXPECT_STREQ(PresetStateKey("unit_wet", VisualPreset::Balanced), "0");
+    EXPECT_STREQ(PresetStateKey("unit_wet", VisualPreset::Original), "0");
+    EXPECT_STREQ(PresetStateKey("sun_disc", VisualPreset::High), "1");
+    EXPECT_STREQ(PresetStateKey("sun_disc", VisualPreset::Balanced), "0");
+    EXPECT_STREQ(PresetStateKey("sun_disc", VisualPreset::Original), "0");
     EXPECT_STREQ(PresetStateKey("ground_relief", VisualPreset::High), "1");
     EXPECT_STREQ(PresetStateKey("ground_relief", VisualPreset::Balanced), "0");
     // shown wherever the shipped picture was not asked for

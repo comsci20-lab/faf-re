@@ -1,6 +1,6 @@
 -- The launcher's Matchmaking page (Play > Matchmaking): FAF's matchmaker queues (the engine's FafOnline_Queues, from the
--- lobby's matchmaker_info), each a card with how many search in it, when it next makes matches and the player's
--- rating there, and Search or Stop; the factions the matchmaker may give the player; and where the search stands
+-- lobby's matchmaker_info), each a card with how many search in it and about what rating each of them has, when it next
+-- makes matches and the player's rating there, and Search or Stop; the factions the matchmaker may give the player; and where the search stands
 -- (searching, a match found, cancelled). A match found starts as any FAF game does (game_launch).
 
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
@@ -23,8 +23,10 @@ local kFactions = { { 'uef', 'UEF' }, { 'aeon', 'Aeon' }, { 'cybran', 'Cybran' }
 local kFactionsPref = 'scfa_mm_factions'
 
 --- A queue's card: its size and text layout; on desktop its width stretches to fill the full row symmetrically.
+--- tall: with who searches drawn on a scale of ratings between the figures and the button, where the page has the
+--- height for it; height: without.
 local kCard = {
-    minWidth = 320, height = 212, gap = 16, left = 20,
+    minWidth = 320, height = 212, tall = 286, gap = 16, left = 20, whoTop = 158, scaleTop = 194,
     name = 20, nameTop = 18, kind = 12, kindTop = 50,
     figure = 26, figureTop = 96, caption = 10, captionTop = 132,
     captions = { Mark('Searching'), Mark('Next round'), Mark('Your rating') },
@@ -33,9 +35,42 @@ local kCard = {
 local kLowCard = {
     perRow = 3, height = 88, gap = 8, left = 12,
     name = 15, nameTop = 8, kind = 11, kindTop = 28,
-    figure = 15, figureTop = 48, caption = 9, captionTop = 67, columns = { 12, 72, 130 },
+    figure = 15, figureTop = 48, caption = 9, captionTop = 67, columns = { 12, 76, 134 },
     captions = { Mark('Searching'), Mark('Round in'), Mark('Rating') },
 }
+
+-- The ratings on a card's scale, which ends at its edges: a player beyond them stands at the end.
+local kScaleLow, kScaleHigh = -200, 2600
+local kScaleMarks = { 0, 1000, 2000 }
+
+--- Who searches in a queue, in words: how many players, and about what rating each search has (a party has one), the
+--- highest first: "3 searches: ~1850, ~1400 x2". FAF's lobby tells the ratings of a queue, not the names.
+function WhoSearches(queue, most)
+    local ratings = queue.ratings or {}
+    local count = table.getn(ratings)
+    if count == 0 then
+        return (queue.players or 0) == 0 and T('Nobody is searching now.') or ''
+    end
+    local parts, left = {}, 0
+    local i = 1
+    while i <= count do
+        local same = 1
+        while ratings[i + same] == ratings[i] do
+            same = same + 1
+        end
+        if table.getn(parts) < (most or 12) then
+            table.insert(parts, '~' .. ratings[i] .. (same > 1 and (' x' .. same) or ''))
+        else
+            left = left + same
+        end
+        i = i + same
+    end
+    local list = table.concat(parts, ', ')
+    if left > 0 then
+        list = list .. ', ' .. T('%d more', left)
+    end
+    return N(count, '%d search: %s', '%d searches: %s', list)
+end
 
 --- A queue's name for people, the rating type FAF keeps for it, what it is and, where a small card would cut that,
 --- what tells it from the others.
@@ -382,7 +417,7 @@ function Build(launcher, page)
     view.loader = Theme.Loader(view.banner)
     LayoutHelpers.AtVerticalCenterIn(view.loader, view.banner)
     view.stopAll = Theme.Button(view.banner, T('Stop searching'), function() view:StopAll() end, 'danger',
-        low and { width = 120, height = 32 } or { width = 190 })
+        low and { width = 140, height = 32 } or { width = 190 })
     LayoutHelpers.AtRightIn(view.stopAll, view.banner, low and 4 or 12)
     LayoutHelpers.AtVerticalCenterIn(view.stopAll, view.banner)
     if low then
@@ -425,6 +460,14 @@ function Build(launcher, page)
         end
         return math.min(math.max(1, count), math.min(4, maxFit))
     end
+    --- The cards' height: the tall ones when all of their rows fit the page.
+    local function CardHeight()
+        if low then
+            return m.height
+        end
+        local rows = math.ceil((view.queueCount() or 4) / PerRow())
+        return rows * Scale(m.tall) + (rows - 1) * Scale(m.gap) <= area.Height() and m.tall or m.height
+    end
     local function CardWidth()
         local cols = PerRow()
         return math.floor((area.Width() - (cols - 1) * Scale(m.gap)) / cols)
@@ -441,11 +484,11 @@ function Build(launcher, page)
             return card
         end
         card = Theme.Panel(area, C.raised, C.line)
-        LayoutHelpers.SetHeight(card, m.height)
+        card.Height:Set(function() return Scale(CardHeight()) end)
         card.Width:Set(CardWidth)
         local slot = index - 1
         card.Left:Set(function() return area.Left() + math.mod(slot, PerRow()) * Pitch() end)
-        card.Top:Set(function() return area.Top() + math.floor(slot / PerRow()) * Scale(m.height + m.gap) end)
+        card.Top:Set(function() return area.Top() + math.floor(slot / PerRow()) * Scale(CardHeight() + m.gap) end)
         card.edge = Theme.Rect(card, C.accent)
         card.edge:DisableHitTest()
         card.edge.Left:Set(card.Left)
@@ -481,6 +524,78 @@ function Build(launcher, page)
                 cap.Top:Set(function() return card.Top() + Scale(m.captionTop) end)
             end
             card[part] = figure
+        end
+        if not low then
+            card.who = Theme.Paragraph(card, 12, C.text)
+            card.who.maxLines = 2
+            card.who.Left:Set(function() return card.Left() + Scale(m.left) end)
+            card.who.Right:Set(function() return card.Right() - Scale(16) end)
+            card.who.Top:Set(function() return card.Top() + Scale(m.whoTop) end)
+            card.scale = Group(card)
+            card.scale.Left:Set(function() return card.Left() + Scale(m.left) end)
+            card.scale.Right:Set(function() return card.Right() - Scale(m.left) end)
+            card.scale.Width:Set(function() return card.scale.Right() - card.scale.Left() end)
+            card.scale.Top:Set(function() return card.Top() + Scale(m.scaleTop) end)
+            LayoutHelpers.SetHeight(card.scale, 30)
+            card.scale.HandleEvent = function(self, event)
+                if event.Type == 'MouseEnter' and launcher.topTip then
+                    launcher.topTip:Say(T('Blue: about the rating of each search. Gold: yours. FAF tells no names.'),
+                        C.text, self)
+                elseif event.Type == 'MouseExit' and launcher.topTip then
+                    launcher.topTip:Quiet()
+                end
+                return false
+            end
+            local line = Theme.Rect(card.scale, C.lineStrong)
+            line.Left:Set(card.scale.Left)
+            line.Right:Set(card.scale.Right)
+            line.Width:Set(function() return line.Right() - line.Left() end)
+            line.Top:Set(function() return card.scale.Top() + Scale(14) end)
+            line.Height:Set(1)
+            line:DisableHitTest()
+            --- Where a rating stands on the scale.
+            local function At(rating)
+                local share = (math.max(kScaleLow, math.min(kScaleHigh, rating)) - kScaleLow) / (kScaleHigh - kScaleLow)
+                return card.scale.Left() + math.floor(share * card.scale.Width())
+            end
+            for _, mark in kScaleMarks do
+                local rating = mark
+                local label = Theme.Text(card.scale, tostring(rating), 9, C.subtle)
+                label.Left:Set(function() return At(rating) - math.floor(label.Width() / 2) end)
+                label.Top:Set(function() return card.scale.Top() + Scale(18) end)
+            end
+            card.marks = {}
+            --- One mark for each search, and the player's own in gold.
+            card.PaintScale = function(self, ratings, own)
+                local marks = {}
+                for _, rating in ratings do
+                    table.insert(marks, { rating, false })
+                end
+                if own then
+                    table.insert(marks, { own, true })
+                end
+                for i, entry in marks do
+                    local mark = self.marks[i]
+                    if not mark then
+                        mark = Theme.Rect(self.scale, C.accent)
+                        mark:DisableHitTest()
+                        mark.Width:Set(Scale(3))
+                        self.marks[i] = mark
+                    end
+                    if mark.rating ~= entry[1] or mark.own ~= entry[2] then
+                        mark.rating, mark.own = entry[1], entry[2]
+                        local rating, tall = entry[1], entry[2] and 14 or 10
+                        mark:SetSolidColor(entry[2] and C.gold or Theme.WithAlpha(C.accent, 0.75))
+                        mark.Left:Set(function() return At(rating) - Scale(1) end)
+                        mark.Top:Set(function() return self.scale.Top() + Scale(14 - tall) end)
+                        mark.Height:Set(Scale(tall))
+                    end
+                    Theme.SetVisible(mark, true)
+                end
+                for i = table.getn(marks) + 1, table.getn(self.marks) do
+                    Theme.SetVisible(self.marks[i], false)
+                end
+            end
         end
         card.button = Theme.Button(card, T('Search'), function()
             if card.queue then
@@ -815,6 +930,10 @@ function Build(launcher, page)
             local name, ratingType, kind, short = QueueInfo(queue.name)
             Theme.SetText(card.name, name)
             local kindText = low and short or (kind .. '  -  ' .. T('%d vs %d', queue.teamSize, queue.teamSize))
+            local tall = not low and CardHeight() == m.tall
+            if not tall and table.getn(queue.ratings or {}) > 0 then
+                kindText = WhoSearches(queue, low and 4) -- no room for both
+            end
             if low then
                 Theme.SetText(card.kind, kindText)
             else
@@ -830,6 +949,18 @@ function Build(launcher, page)
             local rated = rating and rating.rating ~= nil
             Theme.SetText(card.rating, rated and tostring(math.floor(rating.rating)) or '—')
             Theme.SetColor(card.rating, rated and C.gold or C.subtle)
+            if not low then
+                Theme.SetVisible(card.who, tall)
+                Theme.SetVisible(card.scale, tall)
+                if tall then
+                    local who, width = WhoSearches(queue), card.who.Width()
+                    if card.whoShown ~= who or card.whoWidth ~= width then
+                        card.whoShown, card.whoWidth = who, width
+                        card.who:SetText(who, table.getn(queue.ratings or {}) > 0 and C.text or C.subtle)
+                    end
+                    card:PaintScale(queue.ratings or {}, rated and rating.rating or nil)
+                end
+            end
             card.edge:SetSolidColor(queue.searching and C.good or C.accent)
             card:SetColors(queue.searching and Theme.WithAlpha(C.good, 0.14) or C.raised, queue.searching and C.good or C.line)
             card.button:SetLabel(queue.searching and (low and T('Stop') or T('Stop searching')) or

@@ -2,6 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 
 namespace scfa::gal
@@ -40,9 +42,21 @@ namespace scfa::gal
      */
     void Draw(Device& device, RenderTarget& picture, const std::shared_ptr<RenderTarget>& window) const;
 
+    /**
+     * `Draw` for a head whose picture is finished before the frame is (Device::FitHead).
+     */
+    void
+    DrawEarly(Device& device, std::size_t head, RenderTarget& picture, const std::shared_ptr<RenderTarget>& window);
+
+    /**
+     * `Draw` at Present, unless `DrawEarly` did it in this frame.
+     */
+    void DrawLast(Device& device, std::size_t head, RenderTarget& picture, const std::shared_ptr<RenderTarget>& window);
+
     void Release() noexcept;
 
   private:
+    std::uint32_t mDrawnEarly = 0; // a bit for each head
     std::shared_ptr<GpuProgram> mLarger;
     std::shared_ptr<GpuProgram> mSmaller;
   };

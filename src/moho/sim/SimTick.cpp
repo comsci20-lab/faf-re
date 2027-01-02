@@ -3,6 +3,7 @@
 #include "moho/unit/MotionPrepass.h"
 #include "moho/unit/core/TargetGathers.h"
 #include "moho/path/PathAhead.h"
+#include "moho/ai/NavigatorsAhead.h"
 #include "moho/ai/ReconTickAhead.h"
 #include "moho/sim/SimPrivate2.h"
 #include "moho/sim/SimEditorHook.h"
@@ -871,6 +872,7 @@ void Sim::Sync(
     for (const SSyncWalkItem& item : sSyncWalk) {
       switch (item.mResult.mKind) {
       case SSyncWalkResult::EKind::Nothing:
+      case SSyncWalkResult::EKind::EntityOnly: // the walk in chunks only
         break;
       case SSyncWalkResult::EKind::Records:
 #if SCFA_ARCH_64BIT
@@ -1921,6 +1923,12 @@ void Sim::AdvanceBeat(
   CPartSlab::ResetThread(); // Added in our engine implementation (sim_UnitParts): no part scope a script error left
                             // open lives on
 
+#if SCFA_ARCH_64BIT
+  if (mOGrid != nullptr) {
+    mOGrid->mEntityOccupationManager.SettleUnitCells(); // sim_GridUnitCells
+  }
+#endif
+
   // Added in our engine implementation: the map editor's edits into its solo play, between beats (null in the
   // game). Read once: the editor may clear it from its own thread at any time.
   if (const SimBeforeBeatHook beforeBeat = gSimBeforeBeat.load(std::memory_order_acquire); beforeBeat != nullptr) {
@@ -2015,6 +2023,7 @@ void Sim::AdvanceBeat(
           PATH_EndArmiesPhase();
         }
       } pathAheadEnd;
+      const NavigatorsAheadPhase navigatorsAhead(*this); // added in our engine implementation
       std::size_t armyIndex = 0;
       for (CArmyImpl* army : mArmiesList) {
         PATH_BeforeArmyTick(armyIndex++);

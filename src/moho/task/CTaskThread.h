@@ -305,6 +305,14 @@ namespace moho
      * visited it, up to the one at which it runs.
      */
     [[nodiscard]] int TimedPendingNow(const CTaskThread* thread) const noexcept;
+    /**
+     * The last walk that has passed a thread's place, whether or not it was there to be visited.
+     */
+    [[nodiscard]] std::uint32_t LastWalkPast(const CTaskThread* thread) const noexcept;
+    /**
+     * Wakes every thread that sleeps without an end: something they all may read has changed.
+     */
+    void WakeSleepers();
 #endif
 
     /**

@@ -43,6 +43,7 @@ local function Switch(chosen)
     if IsCurrent(chosen) then -- one the game's files lack reads as English, which the app doesn't follow
         SyncAndroid(active)
     end
+    import('/scfa/modules/lua/ui/launcher/theme.lua').ApplyLook() -- the Classic look's letters are not every language's
     LOG('Language: now ' .. tostring(active))
     return true
 end

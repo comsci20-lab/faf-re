@@ -1,6 +1,6 @@
 -- Engine module (/scfa/modules/lua/ui/windowedmenu.lua): switches the window between windowed
--- mode (when in the launcher, main menu, or lobby) and the user's configured fullscreen
--- primary_adapter (when a real match starts).
+-- mode (when in the launcher, main menu, or lobby) and the full screen of the option Display mode
+-- (when a real match starts).
 
 local Prefs = import('/lua/user/prefs.lua')
 
@@ -27,35 +27,29 @@ local function IsCommandLineOverridden()
     then
         return true
     end
-    return GetPreference('options_overrides.primary_adapter.default') == 'overridden'
+    return GetPreference('options_overrides.display_mode.default') == 'overridden'
 end
 
---- Returns the configured fullscreen primary_adapter string (e.g. "1920,1080,60" or "borderless"),
---- or nil when windowed mode is already enforced via CLI or primary_adapter == 'windowed'.
+--- Returns the profile's full screen as SC_PrimaryAdapter takes it (e.g. "1920,1080,60" or "borderless"), or nil
+--- when the command line sets the mode or Display mode is Windowed.
 ---@return string | nil
 function GetTargetAdapter()
     if IsCommandLineOverridden() then
         return nil
     end
 
-    local options = Prefs.GetFromCurrentProfile('options')
-    local adapter = options and options.primary_adapter
-    if adapter == nil and Prefs.GetOption then
-        adapter = Prefs.GetOption('primary_adapter')
-    end
-    if adapter == nil then
-        adapter = 'borderless'
-    end
-    if not adapter or adapter == 'windowed' or adapter == 'overridden' then
+    local Screen = import('/scfa/modules/lua/ui/screenmode.lua')
+    local mode, resolution = Screen.Read(Prefs.GetFromCurrentProfile('options') or {})
+    if mode == 'windowed' then
         return nil
     end
     -- A second monitor's head can't be added back by SC_PrimaryAdapter once a window dropped it. The heads this start
     -- made count, not the kept secondary_adapter: its monitor may be away (CScApp's SetUpHeads).
-    if adapter ~= 'borderless' and GetNumRootFrames() > 1 then
+    if mode ~= 'borderless' and GetNumRootFrames() > 1 then
         return nil
     end
 
-    return adapter
+    return Screen.Text(mode, resolution)
 end
 
 --- Returns whether windowed mode in menu & lobby is enabled for the current profile. The choice is stored once, as
@@ -118,8 +112,8 @@ function IsInRealGame()
     return true
 end
 
---- Switches between windowed mode and the user's configured primary_adapter. No-op when primary_adapter is already
---- windowed/overridden or the window is already in the requested state: each SC_PrimaryAdapter resets the device.
+--- Switches between windowed mode and the profile's full screen. No-op when that is a window too, when the command line
+--- sets the mode, or in the requested state already: each SC_PrimaryAdapter resets the device.
 ---@param wantWindowed boolean
 function Apply(wantWindowed)
     local targetAdapter = GetTargetAdapter()
@@ -145,12 +139,12 @@ function ApplyIfInMenu()
     Apply(IsEnabled())
 end
 
---- Restores the configured fullscreen primary_adapter when entering a real match, if the menu's window is up.
+--- Restores the profile's full screen when entering a real match, if the menu's window is up.
 function RestoreForGame()
     Apply(false)
 end
 
---- Keeps the state current when primary_adapter is changed via Options -> Video or Alt+Enter.
+--- Keeps the state current when Display mode is changed via Options -> Video or Alt+Enter.
 ---@param value string
 function OnPrimaryAdapterChanged(value)
     SetWindowedNow(value == 'windowed')

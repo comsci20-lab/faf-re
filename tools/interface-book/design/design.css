@@ -1,0 +1,43 @@
+/* How the drawn parts look, and what they do under the pointer. The stage and the book's library both use it.
+   .as-hover and .as-press hold a part in a state, so that the library can show every state at once. */
+svg .tx { font-family: "Exo 2", sans-serif; font-variant-numeric: tabular-nums lining-nums; }
+svg .ttl { font-family: Zeroes, "Exo 2", sans-serif; }
+svg text { pointer-events: none; }
+
+.b { cursor: pointer; }
+.b:hover .ic, .b:hover .ui, .as-hover .b .ic, .as-hover .b .ui { filter: brightness(1.45); }
+.b:hover .rim, .b.on .rim, .as-hover .b .rim { stroke: #fff; }
+.b:active, .as-press .b { transform: translateY(1px); }
+.as-press .b .rim { stroke: #fff; }
+.as-press .b .lit { opacity: .34; }
+
+.lit, .lit2 { opacity: 0; transition: opacity .12s; }
+.b:hover .lit, .as-hover .b .lit { opacity: .2; }
+.b:hover .lit2, .as-hover .b .lit2 { opacity: .6; }
+.b:hover .ring, .as-hover .b .ring { opacity: .28; }
+.hov, .hov2 { opacity: 0; }
+.row:hover .hov, .as-hover .row .hov { opacity: .1; }
+.row:hover .hov2, .as-hover .row .hov2 { opacity: 1; }
+
+.holo { transform-box: fill-box; transform-origin: center; }
+.draw .holo { animation: hx .34s cubic-bezier(.2, .8, .2, 1) backwards; }
+@keyframes hx { from { opacity: 0; transform: scaleX(.03); } }
+.pulse { animation: pu 2.2s ease-in-out infinite; }
+@keyframes pu { 50% { opacity: .5; } }
+.flow { animation: fl 1.6s linear infinite; }
+@keyframes fl { to { stroke-dashoffset: -15; } }
+
+#dlg.page.draw { animation: pgin .24s ease-out backwards; }
+#dlg.shut { animation: dlgout .15s ease-in forwards; }
+@keyframes pgin { from { opacity: .2; } }
+@keyframes dlgout { to { opacity: 0; } }
+.fxbar { animation: ld 2.5s cubic-bezier(.3, .1, .5, 1) both; }
+@keyframes ld { from { transform: scaleX(0); } }
+.fxready { animation: pgin2 .2s ease-out both; }
+@keyframes pgin2 { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .draw .holo, .pulse, .flow, #dlg.page.draw, #dlg.shut, .fxbar, .fxready { animation: none; }
+}
+/* The book's own switch for it. */
+.still *, .still *::before { animation: none !important; transition: none !important; }

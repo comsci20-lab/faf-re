@@ -25,6 +25,7 @@ namespace moho
   extern bool lua_QuickReturns;
   extern bool lua_TypeTests;
   extern bool lua_DeepIndex;
+  extern bool lua_LoopAhead;
 } // namespace moho
 
 namespace
@@ -512,6 +513,7 @@ end
       moho::lua_QuickReturns = returns_;
       moho::lua_TypeTests = types_;
       moho::lua_DeepIndex = deep_;
+      moho::lua_LoopAhead = ahead_;
       moho::lua_TailDispatch = tail_;
       moho::lua_LeanInterpreter = lean_;
     }
@@ -521,6 +523,7 @@ end
     bool returns_ = moho::lua_QuickReturns;
     bool types_ = moho::lua_TypeTests;
     bool deep_ = moho::lua_DeepIndex;
+    bool ahead_ = moho::lua_LoopAhead;
     bool tail_ = moho::lua_TailDispatch;
     bool lean_ = moho::lua_LeanInterpreter;
   };
@@ -557,6 +560,121 @@ end
     for (int op = joined::kFirst; op < joined::kNone; ++op) {
       EXPECT_GT(seen[static_cast<std::size_t>(op)], 0) << "no program has the joined opcode " << op;
       EXPECT_EQ(plain[static_cast<std::size_t>(op)], 0) << op;
+    }
+  }
+
+  /**
+   * The names that a loop's body reads first from its value (lua_LoopAhead), of the first loop in the chunk `source`.
+   */
+  std::string NamesOfLoop(
+    const std::string& source
+  )
+  {
+    LuaPlus::LuaState fresh{LuaPlus::LuaState::LIB_BASE};
+    lua_State* const L = fresh.GetCState();
+    if (luaL_loadbuffer(L, source.data(), source.size(), "=test") != 0) {
+      return std::string("not loaded: ") + lua_tostring(L, -1);
+    }
+    const Proto* const proto = static_cast<const GCObject*>(L->top[-1].value.p)->cl.l.p;
+    for (int pc = 0; pc + 1 < proto->sizecode; ++pc) {
+      const Instruction loop = proto->code[pc];
+      const Instruction jump = proto->code[pc + 1];
+      if ((loop & 0x3Fu) != joined::kLoopOpcode) {
+        continue;
+      }
+      EXPECT_EQ(joined::Plain(loop), loop & ~joined::kLoopNameBits);
+      EXPECT_EQ(joined::Plain(jump), jump & ~joined::kJumpNameBits);
+      std::string names;
+      for (const Instruction constant :
+           {(loop & joined::kLoopNameBits) >> joined::kLoopNameShift,
+            (jump & joined::kJumpNameBits) >> joined::kJumpNameShift}) {
+        if (constant != 0u) {
+          names +=
+            std::string(names.empty() ? "" : " ") + static_cast<const TString*>(proto->k[constant - 1u].value.p)->str;
+        }
+      }
+      return names;
+    }
+    return "no loop";
+  }
+
+  /**
+   * lua_LoopAhead: a loop knows which names to load ahead, and runs as without them whatever its body does to the list.
+   */
+  TEST_F(
+    LuaJoinedOps,
+    LoopsThatLoadAhead
+  )
+  {
+    if (SCFA_ARCH_64BIT == 0) {
+      GTEST_SKIP() << "32-bit builds join nothing";
+    }
+    moho::lua_JoinedOps = true;
+    moho::lua_TailDispatch = true;
+    for (const bool on : {true, false}) {
+      moho::lua_LoopAhead = on;
+      for (const auto& [source, names] : std::initializer_list<std::pair<const char*, const char*>>{
+             {"for _, v in t do if not v.dead and v.army == 1 then f(v.last) end end", "dead army"},
+             {"for _, v in t do local w = v f(w.id, w.id, v.at) end", "id at"},
+             {"for _, v in t do v:go() end", "go"},
+             {"for k, v in t do f(k.id) v = nil f(v.id) end", ""},
+             {"for k, v in t do for l, w in v do f(w.id) end f(v.at) end", "id"}, // the inner one's comes first
+             {"for k, v in t do f(v[1], v[k], v) end", ""},
+             {"for k in t do f(k.id) end", ""},
+             {"for k, v, w in t do f(v.id) end", ""},
+           }) {
+        EXPECT_EQ(NamesOfLoop(source), on ? names : "") << source;
+      }
+    }
+
+    // Names behind the 255th constant don't fit: none of them, or only the first, is noted.
+    moho::lua_LoopAhead = true;
+    std::string constants = "local x ";
+    std::string seen;
+    for (int count = 0; count < 270; ++count) {
+      const std::string names = NamesOfLoop(constants + "for _, v in t do f(v.id, v.at) end");
+      if (!seen.ends_with("|" + names)) {
+        seen += "|" + names;
+      }
+      constants += "x = 'c" + std::to_string(count) + "' ";
+    }
+    EXPECT_EQ(seen, "|id at|id|");
+    const std::string source = R"(
+      local function new(n) return { id = n, at = { n }, army = math.mod(n, 3) } end
+      local function list(n) local t = {} for i = 1, n do t[i] = new(i) end return t end
+      for size = 0, 22 do
+        for what = 1, 9 do
+          local t, sum = list(size), 0
+          for k, v in t do
+            sum = sum + v.id + (v.army or 0)
+            if what == 1 then t[k] = nil
+            elseif what == 2 and t[k + 1] then t[k + 1] = 5
+            elseif what == 3 and t[k + 3] then t[k + 3] = new(100) collect()
+            elseif what == 4 and k == 3 then for i = k + 1, size do t[i] = nil end collect()
+            elseif what == 5 then v = nil
+            elseif what == 6 and k == 9 then break
+            elseif what == 7 then for l, w in t do sum = sum + w.army if l > k then break end end
+            elseif what == 8 and t[k + 2] then t[k + 2] = { id = 7 }
+            elseif what == 9 and k == 2 then for i = k + 2, size do t[i] = false end
+            end
+            if t[k + 1] == 5 then t[k + 1] = nil end
+            if t[k + 1] == false then break end
+          end
+          note(size, what, sum)
+          collect()
+        end
+      end
+      local odd = { new(1), 2, 'x', { id = 3, army = 1 }, n = { id = 4 }, { id = 5 }, true }
+      for k, v in odd do if type(v) == 'table' then note(k, v.id, v.army) end end
+      for k, v in setmetatable({ new(1), {}, new(3) }, { __index = odd }) do note(k, v.id, v.army) end
+    )";
+    for (const Runner runner : {Runner::Tail, Runner::Loop, Runner::First}) {
+      moho::lua_LoopAhead = false;
+      const std::string off = TraceOf(source, true, runner);
+      EXPECT_EQ(off.find("stopped"), off.npos) << off.substr(off.size() < 300 ? 0 : off.size() - 300);
+      moho::lua_LoopAhead = true;
+      const std::string on = TraceOf(source, true, runner);
+      EXPECT_TRUE(off == on) << Difference(off, on);
     }
   }
 

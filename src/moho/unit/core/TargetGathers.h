@@ -10,6 +10,11 @@ namespace moho
   class Unit;
 
   /**
+   * Added in our engine implementation (64-bit): see the switches' texts in TargetGathers.cpp.
+   */
+  extern bool sim_TargetGatherSlots;
+
+  /**
    * Added in our engine implementation (`sim_ParallelTargetGather`): the gathers of `Unit::UpdateBlipsInRange` ahead of
    * time.
    */
@@ -24,5 +29,5 @@ namespace moho
   /**
    * Notes a search, so the next one can be prepared. `lastTick` is the tick of the search before it.
    */
-  void GATHER_NoteTargets(const Unit& unit, float radius, std::uint32_t tick, std::uint32_t lastTick);
+  void GATHER_NoteTargets(Unit& unit, float radius, std::uint32_t tick, std::uint32_t lastTick);
 } // namespace moho

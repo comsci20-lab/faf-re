@@ -45,7 +45,12 @@ namespace {
         Feature feature;
         feature.key = "scale";
         feature.title = "3D resolution";
-        feature.states = {{"Default", "-1", "-1", &DefaultText}, {"100%", "100", "1"}};
+        feature.console = "ren_Scale";
+        feature.states = {
+          {"Default", "-1", "-1", &DefaultText},
+          {"100%", "100", "1"},
+          {"Traced", "rays", "1", nullptr, "ren_Rays 1", StateNeeds::RayTracing}
+        };
         const std::string_view start = StartingStateKey(feature.key, DeviceClass::High);
         feature.defaultLevel =
           static_cast<int>(std::ranges::find(feature.states, start, &FeatureState::key) - feature.states.begin());
@@ -112,7 +117,12 @@ class Registry(unittest.TestCase):
 
     def test_a_state_with_a_function_for_its_text_and_a_default_named_elsewhere_are_read(self):
         scale = self.rows["scale"]
-        self.assertEqual([(s["text"], s["key"]) for s in scale["states"]], [("Default", "-1"), ("100%", "100")])
+        states = [(state["text"], state["key"]) for state in scale["states"]]
+        self.assertEqual(states, [("Default", "-1"), ("100%", "100"), ("Traced", "rays")])
+        # a state's second command, and what it asks of the renderer
+        self.assertEqual(scale["consoles"], ["ren_Scale", "ren_Rays"])
+        needs = [state.get("needs", "") for state in scale["states"]]
+        self.assertEqual(needs, ["", "", "a graphics card that traces rays"])
         self.assertEqual(scale["default"], "-1")
 
     def test_a_feature_filled_by_a_helper_is_read_from_the_helper_s_call(self):

@@ -91,6 +91,11 @@ namespace moho
    */
   extern int lua_GcSweepAfter;
   /**
+   * Added in our engine implementation (`lua_GcMarkAtLoad`, with `lua_GcUpdate`): the load of a sim ends with a mark
+   * that changes nothing in the heap, so that the first two collections after it only bring the marks up to date.
+   */
+  extern bool lua_GcMarkAtLoad;
+  /**
    * Added in our engine implementation (`lua_GcBetweenYields`, Linux and Android): the thread between two collections
    * doesn't take the processor from the sim's thread that wakes it, but waits for its turn. The same work done.
    */

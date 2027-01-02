@@ -398,13 +398,17 @@ namespace
    */
   const char* PackageSystem()
   {
-#if SCFA_PLATFORM_WINDOWS && SCFA_ARCH_64BIT
+#if SCFA_PLATFORM_WINDOWS && SCFA_ARCH_ARM64
+    return "windows-arm64";
+#elif SCFA_PLATFORM_WINDOWS && SCFA_ARCH_64BIT
     return "windows-x64";
 #elif SCFA_PLATFORM_WINDOWS
     return "windows-x86";
 #elif SCFA_PLATFORM_ANDROID                  // an app comes whole, as its APK: no release package installs over it
     return "";
-#elif SCFA_PLATFORM_LINUX && SCFA_ARCH_64BIT // _LINUX: releases carry a Linux package, none for macOS yet
+#elif SCFA_PLATFORM_LINUX && SCFA_ARCH_ARM64 // _LINUX: releases carry Linux packages, none for macOS yet
+    return "linux-arm64";
+#elif SCFA_PLATFORM_LINUX && SCFA_ARCH_64BIT // _LINUX: as above
     return "linux-x64";
 #else
     return "";
@@ -418,7 +422,9 @@ namespace
   {
 #if SCFA_PLATFORM_WINDOWS
     return "windows";
-#elif SCFA_PLATFORM_LINUX // _LINUX: scfa-re-setup-linux; no macOS setup yet
+#elif SCFA_PLATFORM_LINUX && SCFA_ARCH_ARM64 // _LINUX: scfa-re-setup-linux-arm64
+    return "linux-arm64";
+#elif SCFA_PLATFORM_LINUX                    // _LINUX: scfa-re-setup-linux; no macOS setup yet
     return "linux";
 #else
     return "";
@@ -578,6 +584,7 @@ namespace
 
   /**
    * info = ScfaUpdate_System(): this build's package, its folder, and whether it can install a release by itself.
+   * `mayLack`, where a release can go out without that package: how the name of its file ends.
    * `app`, on a phone only: how the name of a release's file ends that is this app, which the player gets in the
    * browser.
    */
@@ -590,6 +597,11 @@ namespace
     SetField(L, "folder", moho::PathToUtf8(ExeFolder()));
 #if SCFA_PLATFORM_ANDROID // an app that installs others needs a right for it, which phones warn of: the browser has it
     SetField(L, "app", std::string(SCFA_ARCH_ARM64 ? "-android-arm64.apk" : "-android-x64.apk"));
+#endif
+#if SCFA_PLATFORM_LINUX && SCFA_ARCH_ARM64 // _LINUX: a release goes out without this package when its job fails
+    SetField(L, "mayLack", std::string("-linux-arm64.tar.gz"));
+#elif SCFA_PLATFORM_WINDOWS && SCFA_ARCH_ARM64 // as above
+    SetField(L, "mayLack", std::string("-windows-arm64.zip"));
 #endif
     // Once a run: options.lua asks too, in every Lua state, and the check writes a file into the game's folder.
     static const std::expected<void, std::string> can = CanInstall();
@@ -727,6 +739,8 @@ namespace
     };
 #if SCFA_PLATFORM_WINDOWS && !SCFA_ARCH_64BIT
     args.push_back("--x86");
+#elif SCFA_PLATFORM_WINDOWS && SCFA_ARCH_ARM64 // one setup for each Windows
+    args.push_back("--arm64");
 #endif
     const std::filesystem::path setup = stage / ready->String("setup");
 #if SCFA_PLATFORM_POSIX
@@ -1027,7 +1041,7 @@ namespace
       if (task.stop.load()) {
         return std::unexpected(std::string("the game is closing"));
       }
-      if (FileMd5(fafData / file.group / file.name) == file.md5) {
+      if (scfa::update::RememberedFileMd5(fafData / file.group / file.name) == file.md5) {
         continue;
       }
       const std::filesystem::path target = staging / file.group / file.name;
@@ -1153,7 +1167,7 @@ namespace
         return std::unexpected(std::string("the game is closing"));
       }
       const std::filesystem::path installed = fafData / file.group / file.name;
-      if (FileMd5(installed) == file.md5) {
+      if (scfa::update::RememberedFileMd5(installed) == file.md5) {
         if (Lower(file.group) == "bin" && FileMd5(startBin / file.name) != file.md5) {
           if (const std::string why = moho::GAMEFILES_CopyBinFileToStart(initScript, installed); !why.empty()) {
             return std::unexpected(why);

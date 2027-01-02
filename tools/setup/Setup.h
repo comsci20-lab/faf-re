@@ -38,6 +38,7 @@ namespace scfa::setup
     std::string tag;
     std::string package;
     bool x86 = false;
+    bool arm64 = false;
     std::string fafData;
     std::string faDir;
     bool gameFiles = false;
@@ -78,7 +79,7 @@ namespace scfa::setup
    */
   struct System
   {
-    std::string arch;                 ///< "x64" or "x86"
+    std::string arch;                 ///< "x64", "x86" or "arm64"
     std::filesystem::path fafData;    ///< FAF's data folder: bin/init_faf.lua, gamedata/*.nx2, fa_path.lua
     bool fafDataSet = false;          ///< given with --faf-data, so the Linux launcher is told it too
     std::filesystem::path installDir; ///< where the engine goes

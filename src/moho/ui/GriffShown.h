@@ -26,7 +26,8 @@ namespace moho::griff::shown
   };
 
   /**
-   * A piece's numbers from now on; none: it does not show. Any thread.
+   * A piece's numbers from now on; none: it does not show. Any thread. Places are in the picture's pixels, and Lua
+   * gets them in units of the interface.
    */
   void Set(Piece piece, std::vector<float> values);
 } // namespace moho::griff::shown

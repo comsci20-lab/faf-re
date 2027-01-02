@@ -1,11 +1,13 @@
 package dev.draiget.scfare;
 
 import android.content.Context;
+import android.graphics.Insets;
 import android.util.Log;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.View;
+import android.view.WindowInsets;
 
 import org.libsdl.app.SDLSurface;
 
@@ -68,6 +70,17 @@ final class GameSurface extends SDLSurface {
     }
 
     /**
+     * What a camera hole takes of each edge, in pixels: the game's interface keeps off it. SDL's own numbers also count
+     * the strips that Android watches for its swipes, where a game's buttons may well be.
+     */
+    @Override
+    public WindowInsets onApplyWindowInsets(View view, WindowInsets insets) {
+        Insets hole = insets.getInsets(WindowInsets.Type.displayCutout());
+        cutOuts(hole.left, hole.top, hole.right, hole.bottom);
+        return super.onApplyWindowInsets(view, insets);
+    }
+
+    /**
      * The move's fingers are all in SDL's queue (WindowSdlPosix.cpp).
      */
     private static native void moveDone();
@@ -76,4 +89,9 @@ final class GameSurface extends SDLSurface {
      * Android's pointer `pointerId` was a palm (WindowSdlPosix.cpp).
      */
     private static native void palm(int pointerId);
+
+    /**
+     * The game's next frame keeps its interface off these pixels at the edges (WindowSdlPosix.cpp).
+     */
+    private static native void cutOuts(int left, int top, int right, int bottom);
 }

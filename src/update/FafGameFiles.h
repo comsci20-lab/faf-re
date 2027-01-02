@@ -32,6 +32,12 @@ namespace scfa::update
   [[nodiscard]] std::string FileMd5(const std::filesystem::path& path);
 
   /**
+   * FileMd5, read again only once the file's size or time has changed since this process last asked: for files that are
+   * checked many times, as all of FAF's are before a game. A file just downloaded is checked with FileMd5.
+   */
+  [[nodiscard]] std::string RememberedFileMd5(const std::filesystem::path& path);
+
+  /**
    * A file's SHA-256 as 64 lowercase hex digits; empty when it can't be read.
    */
   [[nodiscard]] std::string FileSha256(const std::filesystem::path& path);

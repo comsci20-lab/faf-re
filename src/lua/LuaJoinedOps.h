@@ -69,13 +69,27 @@ namespace lua::joined_ops
   // clang-format on
 
   /**
+   * lua_LoopAhead: the two names that the body of `for k, v in t` reads first from `v`, in the operands that Lua's
+   * compiler leaves 0: B of the loop's OP_TFORLOOP has the first name's constant + 1 and A of the OP_JMP behind it the
+   * second one's, 0 for none.
+   */
+  inline constexpr unsigned kLoopOpcode = 33; // OP_TFORLOOP
+  inline constexpr unsigned kJumpOpcode = 24; // OP_JMP
+  inline constexpr int kLoopNameShift = 15;
+  inline constexpr int kJumpNameShift = 24;
+  inline constexpr Instruction kLoopNameBits = 0x1FFu << kLoopNameShift;
+  inline constexpr Instruction kJumpNameBits = 0xFFu << kJumpNameShift;
+
+  /**
    * The instruction as Lua's compiler wrote it.
    */
   [[nodiscard]] constexpr Instruction Plain(
     const Instruction instruction
   ) noexcept
   {
-    return (instruction & ~0x3Fu) | kPlainOpcode[instruction & 0x3Fu];
+    const unsigned opcode = kPlainOpcode[instruction & 0x3Fu];
+    const Instruction added = opcode == kLoopOpcode ? kLoopNameBits : opcode == kJumpOpcode ? kJumpNameBits : 0u;
+    return (instruction & ~(0x3Fu | added)) | opcode;
   }
 
   /**

@@ -3,7 +3,8 @@
 #
 #   scfa <do> <how> <what> [--target <where>]
 #
-# scfa_system(<COLUMN> <system>)               a column of the table, and the word for it behind --target
+# scfa_system(<COLUMN> <system> [AS <COLUMN>])  a column of the table, and the word for it behind --target. AS: it has the
+#                                              cells of the other column, except where a row names its own
 # scfa_makes(<COLUMN> <COLUMN>...)              a computer of the first builds for these too, where the table says so
 # scfa_how(<word> "<what it is for>")          a way to build
 # scfa_part(<word> "<what it is>")             a part of the project
@@ -18,8 +19,10 @@
 # A combination without a row stops the tests of tests/launch, and so does one with two.
 
 scfa_system(WINDOWS windows-x64)
+scfa_system(WINDOWS_ARM64 windows-arm64 AS WINDOWS)
 scfa_system(X86 windows-x86)
 scfa_system(LINUX linux-x64)
+scfa_system(LINUX_ARM64 linux-arm64 AS LINUX)
 scfa_system(MACOS macos-arm64)
 scfa_system(ANDROID android-arm64)
 scfa_makes(WINDOWS X86)
@@ -60,6 +63,7 @@ scfa_default(package game)
 
 set(_elsewhere "-- only its package is built")
 set(_one "-- it has one build only: write dev or release")
+set(_untried "-- nobody has tried it there yet (https://github.com/Draiget/scfa-re/issues/1159)")
 set(_tests "-- it is a build of the test programs: scfa test <how> -N builds and lists them")
 
 # ---- build ----
@@ -80,14 +84,19 @@ scfa_cells(build game server editor tools app replays scripts HOW profile
 
 # ---- test ----
 
-scfa_cells(test game server headless tools HOW dev release debug memory coverage WINDOWS yes LINUX yes MACOS yes
+scfa_cells(test game server headless tools HOW dev release debug WINDOWS yes LINUX yes MACOS yes
+  X86 "-- only the code that people download is tested for 32 bits: scfa test shipped --target windows-x86" ANDROID "-- GitHub tests it: scfa check android-sim")
+scfa_cells(test game server headless tools HOW memory coverage WINDOWS yes LINUX yes MACOS yes
+  WINDOWS_ARM64 "${_untried}"
   X86 "-- only the code that people download is tested for 32 bits: scfa test shipped --target windows-x86" ANDROID "-- GitHub tests it: scfa check android-sim")
 scfa_cells(test game server headless tools HOW shipped WINDOWS yes X86 yes LINUX yes MACOS yes
   ANDROID "-- GitHub tests it: scfa check android-sim")
 scfa_cells(test game server headless tools HOW races WINDOWS wsl LINUX yes MACOS yes
-  X86 "-- clang-cl has no ThreadSanitizer" ANDROID "-- the same code is searched on Linux")
+  WINDOWS_ARM64 "-- clang-cl has no ThreadSanitizer" X86 "-- clang-cl has no ThreadSanitizer" ANDROID "-- the same code is searched on Linux")
 scfa_cells(test editor HOW races ELSE "-- clang-cl has no ThreadSanitizer, and the map editor is a program for Windows")
-scfa_cells(test editor HOW dev release debug memory coverage shipped WINDOWS yes
+scfa_cells(test editor HOW memory coverage WINDOWS yes WINDOWS_ARM64 "${_untried}"
+  ELSE "-- the map editor is a program for Windows")
+scfa_cells(test editor HOW dev release debug shipped WINDOWS yes
   ELSE "-- the map editor is a program for Windows")
 scfa_cells(test scripts HOW dev release WINDOWS yes LINUX yes MACOS yes
   ELSE "-- its tests do not depend on the system: leave --target out")

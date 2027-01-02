@@ -34,7 +34,6 @@ namespace scfa::remote::wire
       std::uint64_t session = 0; // `CSessionTableWriters::mSerial`; another session starts the cache again
       std::unordered_map<std::string, std::uint32_t, SNameHash, std::equal_to<>> ids;
     };
-    thread_local SThreadNames tNames;
 
     std::atomic<std::uint64_t> sSessionSerials{0};
   } // namespace
@@ -61,7 +60,8 @@ namespace scfa::remote::wire
         return empty;
       }
     }
-    SThreadNames& cache = tNames;
+    // In the function: outside of one it is made at every thread's start, and its table asks for memory.
+    thread_local SThreadNames cache;
     if (cache.session != mSerial) {
       cache.ids.clear();
       cache.session = mSerial;

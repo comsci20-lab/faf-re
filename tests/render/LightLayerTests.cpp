@@ -1353,7 +1353,7 @@ TEST(
       onto
     };
     // the sky's constants: the matrix, then the view's place, all this pass reads
-    std::vector<float> sky(432U / sizeof(float), 0.0f);
+    std::vector<float> sky(464U / sizeof(float), 0.0f);
     std::copy(std::begin(constants.viewRect), std::end(constants.viewRect), sky.begin() + 16);
     const Pass cloudy{moho::kSkySimShaderSource, "SkyVS", "CloudShadowPS", sky, {nullptr, clouds.Get()}, Onto::Times};
     const auto fused = [&](const bool withClouds, const bool withOpen) {

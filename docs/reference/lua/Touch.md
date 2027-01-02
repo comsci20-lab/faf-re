@@ -72,7 +72,7 @@ Touch_SetMenuBoxes( left, top, right, bottom, ... )
 
 *Interface · since 2026.12.006 · [source](../../../src/moho/ui/TouchMenus.cpp)*
 
-Screen-pixel boxes of open in-game dialogs and panels whose touch gestures use menu fingers (tap, slider drag, scroll/fling) instead of game fingers.
+Boxes of open in-game dialogs and panels whose touch gestures use menu fingers (tap, slider drag, scroll/fling) instead of game fingers.
 
 **Arguments**
 

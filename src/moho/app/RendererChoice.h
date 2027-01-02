@@ -27,12 +27,19 @@ namespace moho
   };
 
   /**
+   * Direct3D 9 and 11 need d3dx9_43.dll and d3dx11_43.dll, which Microsoft has for x86 and x64 only.
+   */
+  inline constexpr std::span<const Renderer> kWindowsArm64Renderers = std::span(kWindowsRenderers).subspan(2);
+
+  /**
    * The clients of the other systems hold Vulkan alone (cmake/ScfaPosixClient.cmake).
    */
   inline constexpr Renderer kPosixRenderers[] = {{"vulkan", scfa::gal::DeviceApi::Vulkan}};
 
 #if SCFA_PLATFORM_POSIX
   inline constexpr std::span<const Renderer> kRenderers = kPosixRenderers;
+#elif SCFA_ARCH_ARM64
+  inline constexpr std::span<const Renderer> kRenderers = kWindowsArm64Renderers;
 #else
   inline constexpr std::span<const Renderer> kRenderers = kWindowsRenderers;
 #endif
@@ -54,7 +61,8 @@ namespace moho
   }
 
   /**
-   * @brief What a start tries for a chosen renderer: that one, then Direct3D 9 where `built` has it.
+   * @brief What a start tries for a chosen renderer: that one, then Direct3D 9, or where `built` has none each other
+   * one.
    */
   [[nodiscard]] inline std::vector<scfa::gal::DeviceApi> RenderersForChoice(
     const std::span<const Renderer> built,
@@ -63,8 +71,10 @@ namespace moho
   {
     std::vector<scfa::gal::DeviceApi> attempts{chosen};
     const scfa::gal::DeviceApi last = RendererByKey(built, "d3d9");
-    if (last != scfa::gal::DeviceApi::Unset && last != chosen) {
-      attempts.push_back(last);
+    for (const Renderer& renderer : built) {
+      if (renderer.api != chosen && (last == scfa::gal::DeviceApi::Unset || renderer.api == last)) {
+        attempts.push_back(renderer.api);
+      }
     }
     return attempts;
   }
@@ -82,6 +92,8 @@ namespace moho
     // NVIDIA's 32-bit driver after minutes of play, which the x64 build of the same code does not. It stays available
     // with /d3d12 or graphics_api = d3d12.
     return {DeviceApi::Direct3D11, DeviceApi::Vulkan, DeviceApi::Direct3D12, DeviceApi::Direct3D9};
+#elif SCFA_ARCH_ARM64
+    return {DeviceApi::Direct3D12, DeviceApi::Vulkan};
 #else
     return {DeviceApi::Direct3D12, DeviceApi::Vulkan, DeviceApi::Direct3D11, DeviceApi::Direct3D9};
 #endif

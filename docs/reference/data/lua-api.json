@@ -17445,14 +17445,20 @@
    "state": "user",
    "class": null,
    "name": "FafOnline_GameListReady",
-   "help": "bool FafOnline_GameListReady() - whether FAF's lobby has supplied the first game list, even an empty one.",
+   "help": "ready, whole FafOnline_GameListReady() - whether FAF's lobby has supplied the first game list, even an empty one; and whether the list is whole, so that a game that isn't in it is over.",
    "origin": "scfa-re",
    "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
+     "name": "ready",
      "type": "boolean",
      "text": "true once the first list has come"
+    },
+    {
+     "name": "whole",
+     "type": "boolean",
+     "text": "true once the lobby has listed all its games: one that isn't in the list is over"
     }
    ],
    "signature": "notes",
@@ -18003,7 +18009,7 @@
    "returns": [
     {
      "type": "table",
-     "text": "the queues, and which of them this player searches in"
+     "text": "the queues: `name`, `teamSize`, `players`, `ratings` (about the rating of each search in it, highest first), `popIn` and whether this player searches in it"
     }
    ],
    "signature": "notes",
@@ -18226,6 +18232,23 @@
    ],
    "returns": [],
    "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "FafOnline_Roster",
+   "help": "table FafOnline_Roster() - the friends, foes and clan members online, by login, and every game with its players.",
+   "origin": "scfa-re",
+   "since": "next release",
+   "arguments": [],
+   "returns": [
+    {
+     "type": "table",
+     "text": "`friends`, `foes` and `clan` (the members of your own clan): of the players online, each login to true; `games`: every game with its `uid`, `title`, `map`, `host`, `state`, `visibility`, `playingSeconds` once it runs, and the `logins` of its players"
+    }
+   ],
+   "signature": "notes",
    "file": "src/moho/app/OnlineLauncher.cpp"
   },
   {
@@ -22195,7 +22218,7 @@
    "name": "ScfaAudio_KeepLauncherMusicOnExit",
    "help": "void ScfaAudio_KeepLauncherMusicOnExit(keep) - keeps launcher menu music alive across the next StopAllSounds call.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2027.01.001",
    "arguments": [
     {
      "name": "keep"
@@ -22215,7 +22238,7 @@
    "name": "ScfaAudio_SetLauncherMusic",
    "help": "bool ScfaAudio_SetLauncherMusic(on) - starts (idempotent) or stops the launcher menu music outside Lua VM lifetime.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2027.01.001",
    "arguments": [
     {
      "name": "on"
@@ -23118,14 +23141,14 @@
    "state": "user",
    "class": null,
    "name": "ScfaUi_Backdrop",
-   "help": "ScfaUi_Backdrop(areas[, controls]) - the glass panels whose world is drawn blurred, each { left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft, gentle } in screen pixels (gentle 1: a weaker blur, for all of them), and the control of each, whose transitions the blur follows; returns whether the last frame drew a world behind the interface.",
+   "help": "ScfaUi_Backdrop(areas[, controls]) - the glass panels whose world is drawn blurred, each { left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft, gentle } in units of the interface (gentle 1: a weaker blur, for all of them), and the control of each, whose transitions the blur follows; returns whether the last frame drew a world behind the interface.",
    "origin": "scfa-re",
    "since": "2026.12.005",
    "arguments": [
     {
      "name": "areas",
      "type": "table",
-     "text": "a list of `{ left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft }` in screen pixels, one for each glass panel"
+     "text": "a list of `{ left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft }` in units of the interface, one for each glass panel"
     }
    ],
    "returns": [
@@ -23148,7 +23171,7 @@
     {
      "name": "widthPixels",
      "type": "number",
-     "text": "the box's width in screen pixels, 1 to 4096"
+     "text": "the box's width in units of the interface, 1 to 4096"
     },
     {
      "name": "heightPixels",
@@ -23174,7 +23197,7 @@
     {
      "name": "borderWidth",
      "type": "number",
-     "text": "the border's width in pixels",
+     "text": "the border's width in units",
      "optional": true
     }
    ],
@@ -23254,7 +23277,7 @@
     {
      "name": "borderWidth",
      "type": "number",
-     "text": "the border's width in pixels",
+     "text": "the border's width in units",
      "optional": true
     }
    ],
@@ -23374,7 +23397,7 @@
     {
      "name": "sizePixels",
      "type": "number",
-     "text": "the picture's width and height in screen pixels"
+     "text": "the picture's width and height in units of the interface"
     },
     {
      "name": "color",
@@ -23403,6 +23426,34 @@
    "signature": "notes",
    "example": "local check = '<path d=\"M5 12l5 5L20 7\"/>'\nicon:SetTexture(ScfaUi_Icon(check, 24, 'ff8fd3ff', 1.8))",
    "file": "src/moho/ui/UiArtLua.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "ScfaUi_InterfaceSize",
+   "help": "number|nil ScfaUi_InterfaceSize([pixels]) - a unit of the interface is so many pixels of the picture from here on, 1 by default: root frames, layouts, events and the world view's functions count in units. Nil where Lua enlarges the interface itself (ui_EngineUnits 0). Absent on the original executable.",
+   "origin": "scfa-re",
+   "since": "2027.01.001",
+   "arguments": [
+    {
+     "name": "pixels",
+     "type": "number",
+     "text": "the pixels of a unit from here on, 0.25 to 10; only asks without it",
+     "optional": true
+    }
+   ],
+   "returns": [
+    {
+     "type": "number",
+     "text": "the pixels of a unit now; nil while `ui_EngineUnits` is off"
+    },
+    {
+     "type": "boolean",
+     "text": "false when the switch went off and the size is still the engine's"
+    }
+   ],
+   "signature": "notes",
+   "file": "src/moho/sim/UserLuaSession.cpp"
   },
   {
    "state": "user",
@@ -23482,7 +23533,7 @@
    "state": "user",
    "class": null,
    "name": "ScfaUi_ShapeScale",
-   "help": "number ScfaUi_ShapeScale([scale]) - screen pixels per design unit for every Bitmap:SetShapes layer (the interface's scale), set when given.",
+   "help": "number ScfaUi_ShapeScale([scale]) - units of the interface per design unit for every Bitmap:SetShapes layer (the scale that Lua multiplies by), set when given.",
    "origin": "scfa-re",
    "since": "2026.12.005",
    "arguments": [
@@ -23568,7 +23619,7 @@
     {
      "name": "widthPixels",
      "type": "number",
-     "text": "the picture's width in screen pixels"
+     "text": "the picture's width in units of the interface"
     },
     {
      "name": "heightPixels",
@@ -24554,7 +24605,7 @@
    "state": "user",
    "class": null,
    "name": "Touch_SetMenuBoxes",
-   "help": "Touch_SetMenuBoxes(left, top, right, bottom, ...) - screen-pixel boxes of open in-game dialogs and panels whose touch gestures use menu fingers (tap, slider drag, scroll/fling) instead of game fingers.",
+   "help": "Touch_SetMenuBoxes(left, top, right, bottom, ...) - boxes of open in-game dialogs and panels whose touch gestures use menu fingers (tap, slider drag, scroll/fling) instead of game fingers.",
    "origin": "scfa-re",
    "since": "2026.12.006",
    "arguments": [
@@ -26042,7 +26093,7 @@
    "state": "user",
    "class": "CMauiControl",
    "name": "GetScreenRect",
-   "help": "left, top, right, bottom = Control:GetScreenRect() - where the control is on the screen, its placement and those of the controls above it included",
+   "help": "left, top, right, bottom = Control:GetScreenRect() - where the control is on the screen, in units of the interface, its placement and those of the controls above it included",
    "origin": "scfa-re",
    "since": "2026.12.007",
    "arguments": [],
@@ -26050,12 +26101,12 @@
     {
      "name": "left",
      "type": "number",
-     "text": "pixels from the window's left edge"
+     "text": "units of the interface from the window's left edge"
     },
     {
      "name": "top",
      "type": "number",
-     "text": "pixels from the window's top edge"
+     "text": "units from the window's top edge"
     },
     {
      "name": "right",
@@ -26325,7 +26376,7 @@
    "state": "user",
    "class": "CMauiControl",
    "name": "SetPlacement",
-   "help": "Control:SetPlacement(scale, x, y) - the control and its children are drawn at their layout times scale plus x, y (screen pixels), and the mouse finds them there, for good; 1, 0, 0 takes it back. Their layout stays: events and drags reach them with points in it",
+   "help": "Control:SetPlacement(scale, x, y) - the control and its children are drawn at their layout times scale plus x, y (units of the interface), and the mouse finds them there, for good; 1, 0, 0 takes it back. Their layout stays: events and drags reach them with points in it",
    "origin": "scfa-re",
    "since": "2026.12.007",
    "arguments": [
@@ -26337,12 +26388,12 @@
     {
      "name": "x",
      "type": "number",
-     "text": "pixels to the right, added after the scaling from the window's left edge"
+     "text": "units of the interface to the right, added after the scaling from the window's left edge"
     },
     {
      "name": "y",
      "type": "number",
-     "text": "pixels down, added after the scaling from the window's top edge"
+     "text": "units down, added after the scaling from the window's top edge"
     }
    ],
    "returns": [],

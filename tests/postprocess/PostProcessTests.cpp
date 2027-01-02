@@ -41,6 +41,8 @@
 #include "moho/render/HitMarks.h"
 #include "moho/render/HitMarksShader.h"
 #include "moho/render/ShieldRipplesShader.h"
+#include "moho/render/SunDiscShader.h"
+#include "moho/render/UnitWetShader.h"
 #include "moho/render/WreckGroundShader.h"
 #include "moho/render/PostShader.h"
 #include "moho/render/SmaaShader.h"
@@ -760,6 +762,11 @@ TEST(
     {moho::kSkySimShaderSource, sizeof(moho::kSkySimShaderSource) - 1U, "CloudShadowPS", "ps_5_0"},
     {moho::kSkySimShaderSource, sizeof(moho::kSkySimShaderSource) - 1U, "SkyPS", "ps_5_0"},
     {moho::kSkySimShaderSource, sizeof(moho::kSkySimShaderSource) - 1U, "HorizonCS", "cs_5_0"},
+    {moho::kSunDiscShaderSource, sizeof(moho::kSunDiscShaderSource) - 1U, "DiscVS", "vs_5_0"},
+    {moho::kSunDiscShaderSource, sizeof(moho::kSunDiscShaderSource) - 1U, "DiscPS", "ps_5_0"},
+    {moho::kSunDiscShaderSource, sizeof(moho::kSunDiscShaderSource) - 1U, "SunShareCS", "cs_5_0"},
+    {moho::kSunDiscShaderSource, sizeof(moho::kSunDiscShaderSource) - 1U, "HaloVS", "vs_5_0"},
+    {moho::kSunDiscShaderSource, sizeof(moho::kSunDiscShaderSource) - 1U, "HaloPS", "ps_5_0"},
     {moho::kAtmosphereShaderSource, sizeof(moho::kAtmosphereShaderSource) - 1U, "AtmosphereCS", "cs_5_0"},
     {moho::kAtmosphereShaderSource, sizeof(moho::kAtmosphereShaderSource) - 1U, "SunBoundsCS", "cs_5_0"},
     {moho::kAtmosphereShaderSource, sizeof(moho::kAtmosphereShaderSource) - 1U, "AtmospherePackedTilesCS", "cs_5_0"},
@@ -882,7 +889,7 @@ TEST(
 
 /**
  * Added in our engine implementation: the shaders of what is laid on the ground compile (ren_WreckGround,
- * ren_HitMarks).
+ * ren_HitMarks, ren_UnitWet), and those of units that come out of the water.
  */
 TEST(
   GroundPatchShaders,
@@ -894,6 +901,8 @@ TEST(
   const std::string marksOwnerFirst = moho::HitMarksSource(moho::HitMarkShaders::OwnerFirst);
   const std::string marksDepthInTheDraw = moho::HitMarksSource(moho::HitMarkShaders::DepthInTheDraw);
   const std::string marksInBlocks = moho::HitMarksSource(moho::HitMarkShaders::InBlocks);
+  const std::string wet = std::string(moho::kGroundPatchShaderSource) + moho::kUnitWetShaderSource;
+  const std::string damp = std::string(moho::kGroundPatchShaderSource) + moho::kUnitWetGroundShaderSource;
   struct Entry
   {
     const std::string& source;
@@ -916,7 +925,14 @@ TEST(
         Entry{marksDepthInTheDraw, "MarkPS", "ps_5_0"},
         Entry{marksDepthInTheDraw, "MarkGroundCS", "cs_5_0"},
         Entry{marksInBlocks, "MarkVS", "vs_5_0"},
-        Entry{marksInBlocks, "MarkPS", "ps_5_0"}}) {
+        Entry{marksInBlocks, "MarkPS", "ps_5_0"},
+        Entry{wet, "WetKeepCS", "cs_5_0"},
+        Entry{wet, "WetVS", "vs_5_0"},
+        Entry{wet, "WetPS", "ps_5_0"},
+        Entry{wet, "DropVS", "vs_5_0"},
+        Entry{wet, "DropPS", "ps_5_0"},
+        Entry{damp, "DampVS", "vs_5_0"},
+        Entry{damp, "DampPS", "ps_5_0"}}) {
     ComPtr<ID3DBlob> code;
     ComPtr<ID3DBlob> errors;
     const HRESULT result =

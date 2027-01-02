@@ -24,7 +24,7 @@ The doubles that fa::expf, logf and asinf round to float come from the engine.
 | **Right** | the bits of tests/sim\_math/golden.txt. |
 | **Use** | fa::expf, fa::logf, fa::asinf |
 | **Never** | std::exp and the like, also when the result becomes a float. |
-| **Test** | [`Existing_SimMath.GoldenParity`](../../../tests/sim_math/SimMathTests.cpp). GitHub runs it on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, Windows x64 on demand, Windows x86 on demand, macOS ARM64 |
+| **Test** | [`Existing_SimMath.GoldenParity`](../../../tests/sim_math/SimMathTests.cpp). GitHub runs it on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, Windows x64 on demand, Windows x86 on demand, Windows ARM64, macOS ARM64 |
 
 ### Fma3 in the windows library
 
@@ -37,7 +37,7 @@ The functions of the Windows library take the same way on every processor.
 | **Right** | the path without FMA3. |
 | **Use** | this function at the start of each program that runs the simulation. |
 | **Never** | a new program without it. |
-| **Test** | [`CrtMathPath.BaselinePathAfterUseBaselineCrtMath`](../../../tests/sim_math/CrtMathPathTests.cpp), which only Windows x64 can fail. GitHub runs it on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, Windows x64 on demand, Windows x86 on demand, macOS ARM64 |
+| **Test** | [`CrtMathPath.BaselinePathAfterUseBaselineCrtMath`](../../../tests/sim_math/CrtMathPathTests.cpp), which only Windows x64 can fail. GitHub runs it on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, Windows x64 on demand, Windows x86 on demand, Windows ARM64, macOS ARM64 |
 
 ### Random numbers
 
@@ -50,7 +50,7 @@ The simulation draws from its own random numbers.
 | **Right** | the simulation's stream, which is saved and compared. |
 | **Use** | Random in a script. The game's own lua/system/config.lua puts it in the place of math.random. In the engine CRandomStream. |
 | **Never** | std::rand, std::random\_device; math.random in a state of the simulation that did not load that file. |
-| **Test** | [`LuaMathLib.RandomHasTheSequenceOfWindows`](../../../tests/lua/LuaMathLibTests.cpp). GitHub runs it on Linux x64, Android x64, Windows x64, macOS ARM64 |
+| **Test** | [`LuaMathLib.RandomHasTheSequenceOfWindows`](../../../tests/lua/LuaMathLibTests.cpp). GitHub runs it on Linux x64, Android x64, Windows x64, Windows ARM64, macOS ARM64 |
 
 ### Sine power and the like
 
@@ -63,7 +63,7 @@ The simulation computes sine, power, logarithm and the like itself.
 | **Right** | the bits of Intel's x87 unit. |
 | **Use** | fa::sinf, fa::atan2f, fa::pow and their neighbours here. |
 | **Never** | std::sin and the like in the simulation. |
-| **Test** | [`X87HardCases.SoftwareGivesIntelsBits`](../../../tests/x87_soft/X87HardCaseTests.cpp), [`Existing_SimMath.GoldenParity`](../../../tests/sim_math/SimMathTests.cpp). GitHub runs `X87HardCases.SoftwareGivesIntelsBits` on Linux x64, Android x64, ARM64 with Android's C library, macOS ARM64; `Existing_SimMath.GoldenParity` on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, Windows x64 on demand, Windows x86 on demand, macOS ARM64 |
+| **Test** | [`X87HardCases.SoftwareGivesIntelsBits`](../../../tests/x87_soft/X87HardCaseTests.cpp), [`Existing_SimMath.GoldenParity`](../../../tests/sim_math/SimMathTests.cpp). GitHub runs `X87HardCases.SoftwareGivesIntelsBits` on Linux x64, Android x64, ARM64 with Android's C library, Windows ARM64, macOS ARM64; `Existing_SimMath.GoldenParity` on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, Windows x64 on demand, Windows x86 on demand, Windows ARM64, macOS ARM64 |
 
 ## Gaps
 

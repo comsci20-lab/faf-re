@@ -47,7 +47,11 @@ int CSimConVarBase::Run(
 )
 {
   CSimConVarInstanceBase* const simVar = sim->GetSimVar(this);
-  return simVar->HandleConsoleCommand(commandArgs);
+  const int result = simVar->HandleConsoleCommand(commandArgs);
+#if SCFA_ARCH_64BIT                // sim_FallenTreeSleep
+  sim->mTaskStageA.WakeSleepers(); // an entity's motor may read the setting
+#endif
+  return result;
 }
 
 /**

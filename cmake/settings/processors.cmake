@@ -64,19 +64,20 @@ scfa_processor(x86-64-v3 ARCH X64 WHAT "Intel Core since Haswell, 2013, and AMD 
   RELEASE_LINUX yes
   PROVED "-- no recorded game was played with it")
 
-scfa_processor(arm64 ARCH ARM64 WHAT "every 64-bit ARM processor of a phone or of Windows"
+scfa_processor(arm64 ARCH ARM64 WHAT "every 64-bit ARM processor of a phone, of Windows or of Linux"
   WINDOWS "-- the compiler's default"
-  LINUX "-- there is no build for it"
+  LINUX "-- the compiler's default"
   MACOS "-- each Mac has at least the next row"
   # An atomic operation looks at run time whether the processor has the fast instruction, the NDK's default.
   ANDROID "-- the NDK's default"
-  RELEASE_WINDOWS "-- there is no build for Windows on ARM yet"
+  RELEASE_WINDOWS yes
+  RELEASE_LINUX yes
   RELEASE_ANDROID yes
   PROVED yes)
 
 scfa_processor(arm64-v8.2 ARCH ARM64 WHAT "phones since about 2018"
   INCLUDES arm64
-  WINDOWS "-- there is no build for Windows on ARM yet"
+  WINDOWS "-- there is no build for it"
   LINUX "-- there is no build for it"
   MACOS "-- Macs have rows of their own"
   ANDROID -march=armv8.2-a

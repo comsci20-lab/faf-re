@@ -19,6 +19,9 @@ tools/release/linux/scfa-launch text eol=lf
 # the same name as Windows only from the same bytes.
 cmake/settings/tools.cmake text eol=lf
 
+# AMD's shaders go into the program as they are, so each system's has the same text.
+dependencies/fsr3/** text eol=lf
+
 # The Linux build's stored profile.
 cmake/pgo/*.profdata binary
 

@@ -839,7 +839,8 @@ function Build(launcher, page)
         end)
         -- In a wide window at the end of the card's facts, else across the picture's foot.
         view.briefingButton.Width:Set(function()
-            return Wide() and math.max(Scale(130), math.floor((card.Width() - Scale(36 + 24)) / 4)) or
+            local words = view.briefingButton.icon.Width() + view.briefingButton.text.Width() + Scale(8 + 24)
+            return Wide() and math.max(Scale(130), words, math.floor((card.Width() - Scale(36 + 24)) / 4)) or
                 view.picture.Width() - 2
         end)
         view.briefingButton.Height:Set(function() return Scale(Wide() and 48 or 30) end)

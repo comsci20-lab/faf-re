@@ -1,7 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
@@ -16,6 +18,7 @@
 #include "moho/sim/CollisionShape.h"
 #include "moho/sim/FootprintFits.h"
 #include "moho/sim/SFootprint.h"
+#include "moho/sim/UnitCells.h"
 #include "platform/PlatformDefines.h"
 #include "moho/math/Sphere3.h"
 #include "moho/math/Vector3.h"
@@ -64,6 +67,16 @@ namespace moho
    * With sim_TargetSkipAllyCells, also gather in full and log a TARGETSKIP mismatch when the non-ally units differ.
    */
   extern bool sim_TargetSkipAllyCellsCheck;
+
+  /**
+   * Added in our engine implementation (64-bit builds): the grid keeps the units of its cells in `CUnitCells` instead
+   * of a list for each cell.
+   */
+  extern bool sim_GridUnitCells;
+  /**
+   * With sim_GridUnitCells, keep the lists too and compare both in every search (GRIDCELLS mismatch lines).
+   */
+  extern bool sim_GridUnitCellsCheck;
 
   struct BVIntSet;
   /**
@@ -262,6 +275,110 @@ namespace moho
     void RebuildUnitArmyBits();
 
     /**
+     * Added in our engine implementation, 64-bit (`sim_GridUnitCells`): the units of each cell; `mUnitBuckets` is empty
+     * while it is on, unless the two are compared.
+     */
+    CUnitCells mUnitCells;
+    bool mUnitListsOn = true;
+
+    /**
+     * Takes over what the two switches say now. Only between two steps, or with a grid of one's own.
+     */
+    void SettleUnitCells();
+
+    /**
+     * After a load: a unit may have entered its cells before its army was read.
+     */
+    void RefreshUnits();
+
+    /**
+     * The unit as its cell `bucketIndex` keeps it.
+     */
+    [[nodiscard]] CUnitCells::SUnit UnitInCell(CUnitCells::SUnit unit, int bucketIndex) const noexcept;
+
+    /**
+     * Calls `take` with each unit a gather of `rect` finds, in its order, and the unit's bounds and shape. Leaves out
+     * the units of `skipArmies`. False, and nothing called, when the grid keeps lists.
+     */
+    template <class TTake>
+    [[nodiscard]] bool ForEachUnitInRect(
+      const CollisionDBRect& rect,
+      const std::uint64_t skipArmies,
+      TTake&& take
+    ) const
+    {
+      if (!mUnitCells.IsOn()) {
+        return false;
+      }
+      if (sim_GridUnitCellsCheck) {
+        CheckUnitCells(rect);
+      }
+      const int startX = static_cast<int>(rect.mStartX);
+      const int startZ = static_cast<int>(rect.mStartZ);
+      const int countX = std::min(static_cast<int>(rect.mWidth), mWidth - startX);
+      const int countZ = std::min(static_cast<int>(rect.mHeight), mHeight - startZ);
+      if (countX <= 0) {
+        return true;
+      }
+      CUnitCells::CWrapped wrapped;
+      const auto visit = [&](const int cell, const int row) {
+        const auto edge = static_cast<std::uint8_t>(
+          (cell == row ? CUnitCells::kFirstColumn : 0u) |
+          (row < ((startZ + 1) << mGridWidthShift) ? CUnitCells::kFirstRow : 0u)
+        );
+        mUnitCells.VisitNew(cell, edge, wrapped, [&](const CUnitCells::SUnit& unit) {
+          if (((skipArmies >> unit.mArmy) & 1u) == 0u) {
+            take(unit, mUnitCells.PlaceOf(unit));
+          }
+        });
+      };
+      for (int z = startZ; z < startZ + countZ; ++z) {
+        const int row = startX + (z << mGridWidthShift);
+        const int end = row + countX;
+        int pending = -1; // visited once the next one is known and on its way
+        for (int word = row >> 6; (word << 6) < end; ++word) {
+          std::uint64_t cells = mOccupiedBits[0][static_cast<std::size_t>(word)];
+          const int wordStart = word << 6;
+          if (wordStart < row) {
+            cells &= ~0ull << (row - wordStart);
+          }
+          if (end - wordStart < 64) {
+            cells &= (1ull << (end - wordStart)) - 1u;
+          }
+          for (; cells != 0u; cells &= cells - 1u) {
+            const int cell = wordStart + std::countr_zero(cells);
+            if (skipArmies != 0u && (mUnitArmyBits[static_cast<std::size_t>(cell)] & ~skipArmies) == 0u) {
+              continue;
+            }
+            mUnitCells.PrefetchCell(cell);
+            if (pending >= 0) {
+              visit(pending, row);
+            }
+            pending = cell;
+          }
+        }
+        if (pending >= 0) {
+          visit(pending, row);
+        }
+      }
+      return true;
+    }
+
+    /**
+     * `sim_GridUnitCellsCheck`: the units of `rect` and what is kept of them against the lists and the units; and of
+     * one cell, for a walk that isn't over a rectangle.
+     */
+    void CheckUnitCells(const CollisionDBRect& rect) const;
+    void CheckUnitCell(int bucketIndex) const;
+    [[nodiscard]] bool UnitCellAsListed(int bucketIndex) const noexcept;
+
+    /**
+     * Counts one comparison, and logs a GRIDCELLS mismatch with `what` differs when they aren't the same.
+     */
+    static void NoteUnitCells(bool same, const char* what, const CollisionDBRect& rect);
+    [[nodiscard]] static std::uint64_t UnitCellMismatches() noexcept;
+
+    /**
      * Added in our engine implementation, 64-bit (`sim_PatrolCandidates`): for each block of 8 x 8 cells, the
      * `gPropPlaceSerial` value of the last prop node linked or unlinked there, or of a prop whose collision shape
      * changed while it kept its cells. Empty (and not kept) until a patrol search keeps candidates.
@@ -404,6 +521,40 @@ namespace moho
     AreaUnchanged(const SGatherArea& area, EEntityType flags, const SGatherStart& start) const noexcept;
 #endif
 
+    [[nodiscard]] bool CellHasUnits(
+      const int bucketIndex
+    ) const noexcept
+    {
+#if SCFA_ARCH_64BIT // sim_GridUnitCells
+      if (mUnitCells.IsOn()) {
+        return mUnitCells.HasUnits(bucketIndex);
+      }
+#endif
+      return mUnitBuckets[bucketIndex] != nullptr;
+    }
+
+    /**
+     * Calls `take` with the shape of each unit in the cell, in the order of its list.
+     */
+    template <class TTake>
+    void ForEachUnitShape(
+      const int bucketIndex,
+      TTake&& take
+    ) const
+    {
+#if SCFA_ARCH_64BIT
+      if (mUnitCells.IsOn()) { // sim_GridUnitCells
+        mUnitCells.Visit(bucketIndex, [&](const CUnitCells::SUnit& unit) {
+          take(mUnitCells.PlaceOf(unit).mShape);
+        });
+        return;
+      }
+#endif
+      for (const EntityCollisionCellNode* node = mUnitBuckets[bucketIndex]; node != nullptr; node = node->next) {
+        take(node->owner);
+      }
+    }
+
     /**
      * Quantizes world dimensions to 4x4 collision buckets and allocates/zeros
      * unit/prop/entity bucket arrays.
@@ -423,9 +574,13 @@ namespace moho
 
     /**
      * Pops a free node, owns it to `shape` and pushes it onto bucket `bucketIndex` of the shape's family; shapes with
-     * no family bits are skipped.
+     * no family bits are skipped. `unit`: what `mUnitCells` keeps of it, when it is a unit and they are on.
      */
+#if SCFA_ARCH_64BIT // sim_GridUnitCells
+    void AddColShapeAt(CollisionShapeBase* shape, int bucketIndex, const CUnitCells::SUnit* unit = nullptr);
+#else
     void AddColShapeAt(CollisionShapeBase* shape, int bucketIndex);
+#endif
 
     /**
      * Added in our engine implementation (replay keyframes): every entity's rect and each bucket's list, as entity ids.
@@ -442,13 +597,15 @@ namespace moho
 
     /**
      * Gathers unmarked collision-span owners from selected bucket classes in `rect`, marks while collecting, then
-     * clears marks before returning. Takes the inline-backed head so callers may size the inline window.
+     * clears marks before returning. Takes the inline-backed head so callers may size the inline window. May leave out
+     * units of `skipArmies` and units whose bounds don't touch `within`, which the caller drops.
      */
     int GatherUnmarkedUnitsInRect(
       scfa::core::FastVectorInline<CollisionShapeBase*>& outSpans,
       const CollisionDBRect& rect,
       EEntityType flags,
-      std::uint64_t skipArmies = 0u
+      std::uint64_t skipArmies = 0u,
+      const moho::math::AxisAlignedBox3f* within = nullptr
     );
 
     /**
@@ -459,7 +616,8 @@ namespace moho
       scfa::core::FastVectorInline<Entity*>& outEntities,
       const CollisionDBRect& rect,
       EEntityType flags,
-      std::uint64_t skipArmies = 0u
+      std::uint64_t skipArmies = 0u,
+      const moho::math::AxisAlignedBox3f* within = nullptr
     );
   };
 
@@ -554,12 +712,14 @@ namespace moho
     );
 
     /**
-     * Quantizes `bounds` to collision cells and gathers the unmarked entities of `flags` in them.
+     * Quantizes `bounds` to collision cells and gathers the unmarked entities of `flags` in them. `touchingOnly`: may
+     * leave out units whose own bounds don't touch `bounds`, for a caller that drops them.
      */
     int GatherUnmarkedEntities(
       const moho::math::AxisAlignedBox3f& bounds,
       EEntityType flags,
-      scfa::core::FastVectorInline<Entity*>& outEntities
+      scfa::core::FastVectorInline<Entity*>& outEntities,
+      bool touchingOnly = false
     );
 
     /**
@@ -660,6 +820,11 @@ namespace moho
      */
     [[nodiscard]] std::size_t CountWithUnits(std::size_t limit) const noexcept;
   };
+
+  /**
+   * The grid rect of the square around a circle, with an effectively unbounded vertical extent.
+   */
+  [[nodiscard]] CollisionDBRect COGRID_AroundPointRect(const moho::math::Vector3f& center, float radius);
 
   /**
    * False when there are no cells, or the walk wraps at the grid's edge, and on x86, whose grid keeps no bit for a

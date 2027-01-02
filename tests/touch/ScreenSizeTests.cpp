@@ -70,6 +70,19 @@ TEST(
 
 TEST(
   ScreenSize,
+  APartOfTheScreenIsAsManyMillimetresAsItHasPixels
+)
+{
+  using platform::touch::screen_size::WindowShortSideMm;
+  const Display unfolded{1840, 1840, 374, 1840, 420}; // a phone unfolded, 125 mm high
+  EXPECT_NEAR(WindowShortSideMm(unfolded, 1840), ShortSideMm(unfolded), 0.001);
+  EXPECT_NEAR(WindowShortSideMm(unfolded, 920), ShortSideMm(unfolded) / 2, 0.001) << "beside another app";
+  EXPECT_EQ(WindowShortSideMm(Display{}, 920), 0.0);
+  EXPECT_EQ(WindowShortSideMm(unfolded, 0), 0.0);
+}
+
+TEST(
+  ScreenSize,
   NothingToGoByIsNoSize
 )
 {

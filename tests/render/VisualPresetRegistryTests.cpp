@@ -307,6 +307,101 @@ namespace
     EXPECT_EQ(occlusion->after, hills->key);
   }
 
+  const moho::render::FeatureState& StateOf(
+    const char* const key,
+    const Api api,
+    const VisualPreset preset
+  )
+  {
+    const moho::render::Feature* const feature = FindFeature(key);
+    return feature->states[static_cast<std::size_t>(FeaturePresetLevel(*feature, api, preset))];
+  }
+
+  /**
+   * One row for one thing: rows that another row took in are gone, and the state that stands for each sets the same
+   * console variables as the two rows did together.
+   */
+  TEST(
+    VisualPresetRegistry,
+    ARowThatTookAnotherInSetsBothSwitches
+  )
+  {
+    for (const char* const gone : {"ray_traced_ao_optin", "ray_water_optin", "dynamic_lights_optin", "hdr_bloom"}) {
+      EXPECT_EQ(FindFeature(gone), nullptr) << gone;
+      EXPECT_EQ(PresetStateKey(gone, VisualPreset::High), nullptr) << gone;
+    }
+    struct Row
+    {
+      const char* key;
+      const char* state;
+      const char* value;
+      const char* also;
+      const char* alsoElsewhere; // what every other state of the row runs
+      moho::render::StateNeeds needs;
+    };
+    const Row rows[] = {
+      {"ambient_occlusion", "rays", "4", "ren_RayAo 1", "ren_RayAo 0", moho::render::StateNeeds::RayTracing},
+      {"water_reflections",
+       "2",
+       "1",
+       "ren_RayWaterReflections 1",
+       "ren_RayWaterReflections 0",
+       moho::render::StateNeeds::RayTracing},
+      {"dynlights_quality",
+       "simple",
+       "0",
+       "ren_DynamicLights 1",
+       "ren_DynamicLights 0",
+       moho::render::StateNeeds::Compute},
+    };
+    for (const Row& row : rows) {
+      const moho::render::Feature* const feature = FindFeature(row.key);
+      ASSERT_NE(feature, nullptr) << row.key;
+      bool found = false;
+      for (const moho::render::FeatureState& state : feature->states) {
+        if (state.key == row.state) {
+          found = true;
+          EXPECT_EQ(state.value, row.value) << row.key;
+          EXPECT_EQ(state.also, row.also) << row.key;
+          EXPECT_EQ(state.needs, row.needs) << row.key;
+        } else {
+          EXPECT_EQ(state.also, row.alsoElsewhere) << row.key << " " << state.key;
+          EXPECT_EQ(state.needs, moho::render::StateNeeds::Nothing) << row.key << " " << state.key;
+        }
+      }
+      EXPECT_TRUE(found) << row.key;
+    }
+    // the levels of the light field keep their numbers beside Simple
+    const moho::render::Feature* const lights = FindFeature("dynlights_quality");
+    ASSERT_EQ(lights->states.size(), 6U);
+    EXPECT_EQ(lights->states[0].key, "off");
+    for (std::size_t level = 2; level < lights->states.size(); ++level) {
+      EXPECT_EQ(lights->states[level].value, std::to_string(level - 1));
+    }
+  }
+
+  /**
+   * Direct3D 11 traces no rays: the Ultra preset gives it the state before the traced one, as before the rows were
+   * joined. Without a device the traced one counts as there.
+   */
+  TEST(
+    VisualPresetRegistry,
+    AStateTheRendererLacksGivesTheOneBeforeIt
+  )
+  {
+    EXPECT_EQ(StateOf("ambient_occlusion", Api::D3D11, VisualPreset::High).key, "high");
+    EXPECT_EQ(StateOf("water_reflections", Api::D3D11, VisualPreset::High).key, "1");
+    for (const Api api : {Api::D3D12, Api::Vulkan}) {
+      EXPECT_EQ(StateOf("ambient_occlusion", api, VisualPreset::High).key, "rays");
+      EXPECT_EQ(StateOf("water_reflections", api, VisualPreset::High).key, "2");
+    }
+    for (const Api api : {Api::D3D11, Api::D3D12, Api::Vulkan}) {
+      EXPECT_EQ(StateOf("ambient_occlusion", api, VisualPreset::Balanced).key, "0");
+      EXPECT_EQ(StateOf("water_reflections", api, VisualPreset::Enhanced).key, "1");
+      EXPECT_EQ(StateOf("dynlights_quality", api, VisualPreset::High).key, "high");
+    }
+  }
+
   /**
    * The exposure row is the player's own: it starts at the map's brightness, and no preset moves it.
    */

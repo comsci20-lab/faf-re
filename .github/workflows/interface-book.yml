@@ -1,0 +1,41 @@
+name: Interface book
+
+# Every screen and part of tools/interface-book still draws. Whether words fit is measured in a browser, on the book's
+# own Checks page.
+on:
+  push:
+    branches: [master]
+    paths: &paths
+      - "tools/interface-book/**"
+      - "data/scfa/lua/ui/**" # design/in-game.js names the files that draw each screen in the game
+      - "data/scfa/modules/lua/ui/**"
+      - "src/moho/render/PerformancePanel.cpp"
+      - ".github/workflows/interface-book.yml"
+      - ".github/actions/**"
+      - "cmake/settings/tools.cmake"
+      - "cmake/launch/checks/interface-book.cmake"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: interface-book-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+cache-mode: none
+jobs:
+  draw:
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/tools
+        with:
+          more: node
+      - run: node tools/interface-book/check.js

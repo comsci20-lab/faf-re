@@ -105,6 +105,9 @@ namespace
         local modules = {
           ['/lua/user/prefs.lua'] = { GetOption = function(key) return saved[key] end },
           ['/scfa/modules/lua/ui/remaster/backdrop.lua'] = { Refresh = function() refreshed = refreshed + 1 end },
+          ['/scfa/modules/lua/ui/remaster/remaster.lua'] = {
+            OffEverywhere = function(look) return look == false or (look == 'auto' and rawget(_G, 'autoOff') == true) end,
+          },
         }
         function import(path)
           if path == '/scfa/modules/lua/ui/remaster/glasslevel.lua' then return Level end
@@ -227,6 +230,9 @@ namespace
       -- the battle's panels have glass only with the look on
       assert(rows.scfa_glass_hud.locked({ scfa_ui_remaster = false }) and rows.scfa_glass_unit.locked({ scfa_ui_remaster = false }))
       assert(rows.scfa_glass_hud.locked({ scfa_ui_remaster = 'replay' }) == nil and rows.scfa_glass_windows.locked == nil)
+      assert(rows.scfa_glass_hud.locked({ scfa_ui_remaster = 'auto' }) == nil)
+      autoOff = true
+      assert(rows.scfa_glass_hud.locked({ scfa_ui_remaster = 'auto' }), "Auto in a game of FAF's client")
     )");
   }
 } // namespace

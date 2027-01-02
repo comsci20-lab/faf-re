@@ -266,3 +266,31 @@ TEST(
   ASSERT_FALSE(missing.has_value());
   EXPECT_NE(missing.error().find("404"), std::string::npos) << missing.error();
 }
+
+// The check of FAF's files before a game reads a file again only once it has changed.
+TEST(
+  UpdateGameFiles,
+  AChecksumIsRememberedUntilTheFileChanges
+)
+{
+  const std::filesystem::path path = std::filesystem::temp_directory_path() / "scfa-remembered-md5-test.bin";
+  const auto write = [&](const char* const text) {
+    std::ofstream(path, std::ios::binary | std::ios::trunc) << text;
+  };
+  write("one");
+  const auto time = std::filesystem::last_write_time(path);
+  const std::string one = scfa::update::FileMd5(path);
+  EXPECT_EQ(scfa::update::RememberedFileMd5(path), one);
+  // The same size and time: not read again, which the other content shows.
+  write("two");
+  std::filesystem::last_write_time(path, time);
+  EXPECT_EQ(scfa::update::RememberedFileMd5(path), one);
+  std::filesystem::last_write_time(path, time + std::chrono::seconds(2));
+  EXPECT_EQ(scfa::update::RememberedFileMd5(path), scfa::update::FileMd5(path));
+  EXPECT_NE(scfa::update::RememberedFileMd5(path), one);
+  write("three");
+  std::filesystem::last_write_time(path, time + std::chrono::seconds(2));
+  EXPECT_EQ(scfa::update::RememberedFileMd5(path), scfa::update::FileMd5(path));
+  std::filesystem::remove(path);
+  EXPECT_EQ(scfa::update::RememberedFileMd5(path), "");
+}

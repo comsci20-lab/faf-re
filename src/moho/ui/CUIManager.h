@@ -6,8 +6,10 @@
 #include <cstdint>
 
 #include <memory>
+#include <optional>
 #include "scfa/core/containers/FastVector.h"
 #include "moho/ui/IUIManager.h"
+#include "scfa/view/ScreenSpaces.h"
 
 namespace moho
 {
@@ -54,6 +56,25 @@ namespace moho
     void ClearChildren(int frameIdx) override;
 
     void OnResize(int frameIdx, int width, int height) override;
+
+    /**
+     * Added in our engine implementation (issue #1113): UI_SetPixelsPerUnit, and each root frame is as large in units
+     * as its picture; a layout that reads it follows.
+     */
+    void SetPixelsPerUnit(std::optional<float> pixels);
+    /**
+     * The same for a picture that is enlarged to its window by another factor (UI_SetPictureEnlargement).
+     */
+    void SetPictureEnlargement(float enlargement);
+    /**
+     * And for the edges that the interface keeps off (UI_SetSafeInsets).
+     */
+    void SetSafeInsets(const scfa::view::Insets& insets);
+    /**
+     * Tells Lua the size of each root frame, as after a new size of the window.
+     */
+    void TellFrameSizes();
+    void FitFramesToHeads();
 
     void SetUIControlsAlpha(float alpha) override;
 

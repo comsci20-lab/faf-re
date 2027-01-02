@@ -242,6 +242,12 @@ namespace moho
   [[nodiscard]] fa::string OPTIONS_GetString(scfa::StrArg key);
 
   /**
+   * The option as the profile itself holds it; empty where it holds none, for which OPTIONS_GetString gives the
+   * default.
+   */
+  [[nodiscard]] fa::string OPTIONS_GetSavedString(scfa::StrArg key);
+
+  /**
    * Reads one options value from `/lua/user/prefs.lua:GetOption` and returns it
    * as a boolean lane.
    */
@@ -267,7 +273,7 @@ namespace moho
   [[nodiscard]] fa::string OPTIONS_GetCurrentProfileName();
 
   /**
-   * Publishes primary-adapter option states for the startup options UI.
+   * Publishes the states and the defaults of the options Display mode and Resolution.
    */
   void SetupPrimaryAdapterSettings();
   /**

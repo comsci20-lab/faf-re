@@ -19,6 +19,7 @@ set(SCFA_ENGINE_SOURCES
   moho/misc/OfflineTranslation.cpp
   moho/misc/StringUtils.cpp
   moho/misc/ID3DDeviceResources.cpp
+  scfa/core/memory/LargePageRegion.cpp
   scfa/core/memory/MemoryRefusal.cpp
   scfa/core/reflection/voidTypeInfo.cpp
   scfa/core/reflection/RIntegerTypes.cpp
@@ -89,6 +90,7 @@ set(SCFA_ENGINE_SOURCES
   scfa/gal/effects/ShaderCompiler.cpp
   scfa/gal/effects/EffectParameters.cpp
   scfa/gal/effects/EffectRuntime.cpp
+  scfa/gal/effects/SettledConstants.cpp
   scfa/gal/effects/ShaderWorkers.cpp
   scfa/gal/backends/common/D3dx11Texture.cpp
   scfa/gal/backends/common/ImageCodec.cpp
@@ -561,6 +563,7 @@ set(SCFA_ENGINE_SOURCES
   moho/sim/DesyncTelemetry.cpp
   moho/sim/CrashUpload.cpp
   moho/sim/SimJobStream.cpp
+  moho/sim/HarmlessCalls.cpp
   moho/sim/SyncWalkChunks.cpp
   moho/sim/UnitUpdateFill.cpp
   moho/sim/SSyncFilter.cpp
@@ -667,6 +670,8 @@ set(SCFA_ENGINE_SOURCES
   moho/ai/ESiloBuildStageTypeInfo.cpp
   moho/ai/CAiSiloBuildImplTypeInfo.cpp
   moho/ai/CAiSteeringImpl.cpp
+  moho/ai/SteeringAhead.cpp
+  moho/ai/NavigatorsAhead.cpp
   moho/ai/CAiSiloBuildImplSerializer.cpp
   moho/ai/IAiSteeringTypeInfo.cpp
   moho/ai/CAiSteeringImplTypeInfo.cpp
@@ -829,6 +834,7 @@ set(SCFA_ENGINE_SOURCES
   moho/render/GeometryDebugText.cpp
   moho/render/PerformanceJson.cpp
   moho/render/PerformancePanel.cpp
+  moho/render/PerformancePanelPlace.cpp
   moho/render/PerformanceNetwork.cpp
   moho/render/PerformanceReading.cpp
   moho/render/PerformanceWords.cpp
@@ -988,6 +994,8 @@ set(SCFA_ENGINE_SOURCES
   moho/sim/InfluenceGridTypeInfo.cpp
   moho/sim/InfluenceMapEntrySerializer.cpp
   moho/sim/COGrid.cpp
+  moho/sim/UnitCells.cpp
+  moho/sim/PassableCells.cpp
   moho/sim/COGridSerializer.cpp
   moho/sim/ESquadClassTypeInfo.cpp
   moho/sim/CSquadTypeInfo.cpp
@@ -1061,6 +1069,7 @@ set(SCFA_ENGINE_SOURCES
   moho/render/GroundInterface.cpp
   moho/render/HiddenUnits.cpp
   moho/render/UnitMotion.cpp
+  moho/render/UnitWet.cpp
   moho/render/DynamicLights.cpp
   moho/render/ShadingRate.cpp
   moho/render/TemporalAA.cpp
@@ -1073,6 +1082,7 @@ set(SCFA_ENGINE_SOURCES
   moho/render/DeviceClass.cpp
   moho/render/VisualPreset.cpp
   moho/render/VisualPresetFeatures.cpp
+  moho/render/InterfaceInWindow.cpp
   moho/render/RenderScale.cpp
   moho/render/BoundaryRenderer.cpp
   moho/render/FxaaRenderer.cpp
@@ -1083,6 +1093,7 @@ set(SCFA_ENGINE_SOURCES
   moho/render/GroundSlope.cpp
   moho/render/SmaaRenderer.cpp
   moho/render/SkySim.cpp
+  moho/render/SunDisc.cpp
   moho/render/EnvPrefilter.cpp
   moho/render/Weather.cpp
   moho/render/environment/Environment.cpp
@@ -1356,8 +1367,12 @@ set(SCFA_ENGINE_SOURCES
   scfa/gal/LongFrameLines.cpp
   scfa/gal/LongFrameLog.cpp
   scfa/gal/RenderScalePass.cpp
+  scfa/gal/upscale/Fsr3Sources.cpp
+  scfa/gal/upscale/Fsr3Upscaler.cpp
+  scfa/gal/upscale/TemporalUpscaler.cpp
   scfa/gal/FitPass.cpp
   scfa/view/DisplayKind.cpp
+  scfa/view/ResolveScreen.cpp
   scfa/view/ScreenSpaces.cpp
   scfa/gal/DxgiAdapterInfo.cpp
   scfa/gal/Effect.cpp

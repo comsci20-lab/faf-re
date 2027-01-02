@@ -297,7 +297,7 @@ namespace moho
       work.out.mTried = transform.pos_;
       const auto wontFit = [&](const moho::math::Vector3f& position) {
         work.AsksCells(position);
-        return ground::WontFitAt(in.mGround, *in.mFootprint, position, in.mWholeMap);
+        return ground::WontFitAt(in.mGround, *in.mFootprint, position, in.mWholeMap, in.mLayer == LAYER_Water);
       };
       if (!wontFit(originalPosition) && wontFit(transform.pos_)) {
         motion.mAcceleration = {};
@@ -370,11 +370,51 @@ namespace moho
       );
       if (in.mHovers) {
         work.transform.pos_.y += in.mHover.mElevation;
+        work.motion.mProcessSurfaceCollision = false;
+        if (work.out.mWobble.mDraws) {
+          work.out.mWobble.mSurfaceNormal = surfaceNormal;
+          work.out.mWobble.mTilts = true;
+          return;
+        }
         const surface_motion::SHoverSway& sway = work.out.mSway;
         surfaceNormal = surface_motion::SwayingNormal(surfaceNormal, sway.mTilt, sway.mWobbleOffset);
       }
       COORDS_Tilt(&work.transform.orient_, surfaceNormal);
       work.motion.mProcessSurfaceCollision = false;
+    }
+
+    /**
+     * `CUnitMotion::CalcMoveWater` after the step, for a unit that neither dives nor comes up and was on no platform.
+     */
+    void SettleOnWater(
+      STickWork& work,
+      const bool moved
+    )
+    {
+      const SUnitTickInput& in = work.in;
+      SUnitWaterState& water = work.out.mWater;
+      if (in.mDives) {
+        water.mDivingSpeed = 0.0f;
+      }
+      const SUnitContact* const platform = moved ? FindPlatform(work) : nullptr;
+      const moho::math::Vector3f& dive = water.mRoll.mDive;
+      const float rollSq = (dive.x * dive.x) + (dive.y * dive.y) + (dive.z * dive.z);
+      if (!moved && !(rollSq > kMovingSpeedSq)) {
+        return;
+      }
+      VTransform& transform = work.transform;
+      const moho::math::Vector3f up =
+        surface_motion::RollOnWater(work.physics, moho::math::Vector3f{0.0f, 0.0f, 0.0f}, water.mRoll);
+      work.AsksHeight(transform.pos_);
+      const float terrain = in.mGround.heightField->GetElevation(transform.pos_.x, transform.pos_.z);
+      float deck = terrain;
+      if (platform != nullptr) {
+        deck += platform->mDead
+          ? 0.0f
+          : surface_motion::RaisedPlatformHeight(platform->mBlueprint->Physics, platform->mPosition, transform.pos_);
+      }
+      transform.pos_.y = surface_motion::HeightInWater(terrain, deck, in.mGround.seaLevel, water.mDepth);
+      COORDS_Tilt(&transform.orient_, up);
     }
 
     /**
@@ -400,7 +440,9 @@ namespace moho
           return EUnitTickSerial::LayerChange;
         }
       } else if (
-        (in.mLayer == LAYER_Seabed && walksUnderWater) || (in.mLayer == LAYER_Water && motionType == RULEUMT_Hover)
+        (in.mLayer == LAYER_Seabed && walksUnderWater) ||
+        (in.mLayer == LAYER_Water &&
+         (motionType == RULEUMT_Hover || motionType == RULEUMT_AmphibiousFloating || motionType == RULEUMT_Water))
       ) {
         return EUnitTickSerial::LayerChange;
       }
@@ -419,6 +461,15 @@ namespace moho
       STickWork& work
     )
     {
+      if (work.out.mWobble.mDraws) { // how it stands is known once it has drawn its wobble
+        if (!IsValidVector3f(work.transform.pos_)) {
+          work.serial = EUnitTickSerial::BadPosition;
+          return;
+        }
+        work.out.mMoves = true;
+        work.out.mPending = work.transform;
+        return;
+      }
       NormalizeQuatInPlace(&work.transform.orient_);
       const float normDelta = platform::Abs(moho::math::Quaternionf::LengthSq(work.transform.orient_) - 1.0f);
       if (!IsValidVector3f(work.transform.pos_) || normDelta >= 0.01f) {
@@ -709,12 +760,17 @@ namespace moho
       if (work.serial != EUnitTickSerial::None) {
         return;
       }
-      if (!held && in.mHovers) {
+      if (!held && in.mFloats) {
+        SettleOnWater(work, moved);
+      } else if (!held && in.mHovers) {
         const SUnitContact* const platform =
           moved || motion.mProcessSurfaceCollision ? FindPlatform(work) : nullptr; // it was on none
         surface_motion::SHoverSway& sway = out.mSway;
         surface_motion::LeanIntoAcceleration(work.physics, motion.mAcceleration, sway.mTilt);
-        surface_motion::WobbleToward(work.physics, in.mHover.mWobbleTarget, sway.mWobbleOffset, sway.mWobbleVelocity);
+        out.mWobble.mDraws = in.mHover.mDrawsWobble;
+        if (!out.mWobble.mDraws) {
+          surface_motion::WobbleToward(work.physics, in.mHover.mWobbleTarget, sway.mWobbleOffset, sway.mWobbleVelocity);
+        }
         if (!in.mTeleporting || motion.mProcessSurfaceCollision) {
           SettleOnGround(work, platform);
         }
@@ -852,6 +908,7 @@ namespace moho
       "climb or landing script",
       "out of fuel script",
       "new wobble at random",
+      "dives or comes up",
     };
     static_assert(std::size(kNames) == static_cast<std::size_t>(EUnitTickSerial::Count));
     return reason < EUnitTickSerial::Count ? kNames[static_cast<std::size_t>(reason)] : "?";
@@ -879,6 +936,8 @@ namespace moho
     record.mNotesGather = false;
     record.mPushCount = 0u;
     record.mSway = input.mHover.mSway;
+    record.mWobble = {};
+    record.mWater = input.mWater;
     record.mWakesSteering = false;
     record.mRelinksPlatform = false;
     record.mPlatform = {};
@@ -908,5 +967,21 @@ namespace moho
       AdvanceResources(work);
     }
     return work.serial;
+  }
+
+  bool UNIT_FinishWobble(
+    const RUnitBlueprintPhysics& physics,
+    const moho::math::Vector3f& target,
+    const SUnitWobbleRest& rest,
+    surface_motion::SHoverSway& sway,
+    VTransform& pending
+  ) noexcept
+  {
+    surface_motion::WobbleToward(physics, target, sway.mWobbleOffset, sway.mWobbleVelocity);
+    if (rest.mTilts) {
+      COORDS_Tilt(&pending.orient_, surface_motion::SwayingNormal(rest.mSurfaceNormal, sway.mTilt, sway.mWobbleOffset));
+    }
+    NormalizeQuatInPlace(&pending.orient_);
+    return platform::Abs(moho::math::Quaternionf::LengthSq(pending.orient_) - 1.0f) < 0.01f;
   }
 } // namespace moho

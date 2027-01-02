@@ -117,6 +117,7 @@ namespace scfa::gal
       D3D12_CPU_DESCRIPTOR_HANDLE renderTargetView{};
       D3D12_CPU_DESCRIPTOR_HANDLE shaderResourceView{};
       D3D12_CPU_DESCRIPTOR_HANDLE writeView{}; // of a target compute programs write, which has no renderTargetView
+      std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> levelWriteViews; // of its mip levels from the second on
     };
 
     RenderTargetD3D12(std::vector<Buffer> buffers, const dxgi::SwapChain* swapChain);

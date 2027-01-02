@@ -24,7 +24,7 @@ A float outside the range of int becomes the number that x87 stores.
 | **Right** | 0x80000000, and 0x7FFFFFFF for the floor of a NaN. |
 | **Use** | fa::RoundToInt, fa::FloorToIntX87, fa::CeilToIntX87 |
 | **Never** | static\_cast&lt;int>(std::floor(x)), where x may leave the range. |
-| **Test** | [`X87Integer.NaNs`](../../../tests/x87_soft/X87IntegerTests.cpp), [`X87Integer.WholeNumbersHalvesAndTheRangesEnds`](../../../tests/x87_soft/X87IntegerTests.cpp), [`SimKernels.SseIntRoundingMatchesX87`](../../../tests/sim_math/SimKernelTests.cpp). GitHub runs `X87Integer.NaNs` on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, macOS ARM64; `X87Integer.WholeNumbersHalvesAndTheRangesEnds` on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, macOS ARM64; `SimKernels.SseIntRoundingMatchesX87` on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, Windows x64 on demand, Windows x86 on demand, macOS ARM64 |
+| **Test** | [`X87Integer.NaNs`](../../../tests/x87_soft/X87IntegerTests.cpp), [`X87Integer.WholeNumbersHalvesAndTheRangesEnds`](../../../tests/x87_soft/X87IntegerTests.cpp), [`SimKernels.SseIntRoundingMatchesX87`](../../../tests/sim_math/SimKernelTests.cpp). GitHub runs `X87Integer.NaNs` on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, Windows ARM64, macOS ARM64; `X87Integer.WholeNumbersHalvesAndTheRangesEnds` on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, Windows ARM64, macOS ARM64; `SimKernels.SseIntRoundingMatchesX87` on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, Windows x64 on demand, Windows x86 on demand, Windows ARM64, macOS ARM64 |
 
 ### Truncation
 
@@ -37,7 +37,7 @@ The same for a cast, which cuts the fraction off.
 | **Right** | 0x80000000, and 0x8000000000000000 for 64 bits. |
 | **Use** | fa::TruncateToInt, fa::TruncateToInt64 |
 | **Never** | static\_cast&lt;int>(x), where x may leave the range. |
-| **Test** | [`X87Truncation.TheRangesEndsAndNaNs`](../../../tests/x87_soft/X87IntegerTests.cpp). GitHub runs it on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, macOS ARM64 |
+| **Test** | [`X87Truncation.TheRangesEndsAndNaNs`](../../../tests/x87_soft/X87IntegerTests.cpp). GitHub runs it on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, Windows ARM64, macOS ARM64 |
 
 ## Gaps
 

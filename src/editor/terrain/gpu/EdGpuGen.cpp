@@ -14,6 +14,7 @@
 #include "editor/terrain/gpu/EdGpuGen.h"
 
 #include "editor/terrain/EdFieldFractal.h"
+#include "editor/terrain/EdPower.h"
 
 namespace scfa::editor::gpu::hk
 {
@@ -305,7 +306,7 @@ namespace scfa::editor::gpu
         return OpResult::Unsupported;
       float ampSum = 0.0f;
       for (int o = 0; o < octaves; ++o) {
-        const float amp = std::pow(lac, -hExp * static_cast<float>(o));
+        const float amp = field::Pow(lac, -hExp * static_cast<float>(o));
         tab[static_cast<std::size_t>(o) * 16u + 8u] = amp;
         ampSum += amp;
       }

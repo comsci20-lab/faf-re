@@ -17,6 +17,7 @@ scfa_setting(line-tables compile "names files and lines, enough for a report, an
 # In each optimized build, whatever the others get. The code is the same byte for byte.
 scfa_setting(x87-lines compile "a profiler tells apart the kernels that are inlined into a routine of the software x87" FOR x87 WHEN OPTIMIZED
   WINDOWS "-- it computes on the x87 unit (https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#compiler-settings)"
+  WINDOWS+ARM64 -gline-tables-only
   LINUX -gline-tables-only
   MACOS -gline-tables-only
   ANDROID -gline-tables-only)
@@ -67,7 +68,7 @@ scfa_setting(address-known compile "passes over the known faults that memory-ign
 # https://github.com/Draiget/scfa-re/issues/1455
 scfa_setting(address-globals compile "the software x87 calls nothing but the compiler's own support, here too" FOR everything
   WHEN ASAN
-  WINDOWS "-- it computes on the x87 unit"
+  WINDOWS "-- nothing counts there what the software x87 calls"
   LINUX "-- the linker makes a table of the data there, and nothing is registered"
   MACOS -fsanitize-address-destructor=none
   ANDROID "-- as on Linux")

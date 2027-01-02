@@ -2169,6 +2169,7 @@ namespace platform::window
   )
   {
     scfa::view::DisplayRecord record;
+    record.scale = DisplayScale(window);
     const int onDisplay = DisplayOfWindow(window);
     const int number = onDisplay != 0 ? onDisplay : ResolveDisplay(0);
     const std::vector<DisplayInfo> displays = ListDisplays();
@@ -2178,7 +2179,6 @@ namespace platform::window
     const DisplayInfo& display = displays[static_cast<std::size_t>(number - 1)];
     record.name = display.name;
     record.pixels = {display.pixelWidth, display.pixelHeight};
-    record.scale = DisplayScale(window);
     record.rate = display.refreshHz;
     record.gameTakesFingers = touch::TakesFingers();
     sdl::AddToDisplayRecord({display.x, display.y, display.width, display.height}, record);

@@ -39,6 +39,35 @@ namespace moho::render
     Api gActive = Api::D3D11;
     bool gActiveKnown = false;
 
+    /**
+     * Whether the device traces rays (inline ray queries); `unknown` while there is no device to ask.
+     */
+    bool TracesRays(
+      const bool unknown
+    )
+    {
+      scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+      return device == nullptr ? unknown : (device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureRayQuery) != 0U;
+    }
+
+    bool Offered(
+      const FeatureState& state,
+      const Api api
+    )
+    {
+      switch (state.needs) {
+      case StateNeeds::Compute:
+        return api == Api::D3D12 || api == Api::Vulkan;
+      case StateNeeds::RayTracing:
+        return (api == Api::D3D12 || api == Api::Vulkan) && TracesRays(true);
+      default:
+        return true;
+      }
+    }
+
+    /**
+     * The level nearest to `level`, at or below it, that the API and the device offer.
+     */
     int LimitLevel(
       const Feature& feature,
       const Api api,
@@ -48,7 +77,11 @@ namespace moho::render
       const int top = static_cast<int>(feature.states.size()) - 1;
       const int apiTop = feature.apis[static_cast<int>(api)].maxLevel;
       const int maxLevel = (apiTop >= 0) ? std::min(top, apiTop) : top;
-      return std::clamp(level, 0, std::max(0, maxLevel));
+      level = std::clamp(level, 0, std::max(0, maxLevel));
+      while (level > 0 && !Offered(feature.states[static_cast<std::size_t>(level)], api)) {
+        --level;
+      }
+      return level;
     }
 
     /**
@@ -357,14 +390,14 @@ namespace moho::render
         if (feature.visualPreset || !InVisualPresets(feature.key) || !Supported(feature, api)) {
           continue;
         }
-        if (feature.needsRayTracing) {
-          scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
-          if (device == nullptr || (device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureRayQuery) == 0U) {
-            continue;
-          }
+        if (feature.needsRayTracing && !TracesRays(false)) {
+          continue;
         }
         PresetMatchEntry entry;
         entry.held = HeldKey(saved, feature.key.c_str());
+        if (const int level = LevelOfKey(feature, api, entry.held.c_str()); level >= 0) {
+          entry.held = feature.states[static_cast<std::size_t>(level)].key; // what it comes to on this device
+        }
         if (entry.held.empty()) {
           entry.held = feature.states[static_cast<std::size_t>(DefaultLevel(feature, api))].key;
         }
@@ -394,7 +427,8 @@ namespace moho::render
     /**
      * GetRenderFeatures([profileOptions]) -> { api = "d3d12", rayTracing = true, gpu = { ... }, startingPreset,
      * device = { class, reason, olderProfile, options = { key = { lowest, low, medium, high }, ... } },
-     * features = { { key, title, tip, console, default, restart, states = { { text, key }, ... }, presets }.
+     * features = { { key, title, tip, console, default, restart, states = { { text, key, also }, ... }, standIns,
+     * presets }, ... }.
      */
     int cfunc_GetRenderFeaturesL(
       LuaPlus::LuaState* const state
@@ -411,9 +445,7 @@ namespace moho::render
       // later.
       result.SetString("api", ActiveApiKnown() ? ApiName(api) : "");
       // Whether the device traces rays (inline ray queries): the options that trace are shown only where it does.
-      scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
-      const bool rayTracing =
-        device != nullptr && (device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureRayQuery) != 0U;
+      const bool rayTracing = TracesRays(false);
       result.SetBoolean("rayTracing", rayTracing);
       // The graphics card and the engine's verdict on it: a weak one (integrated, or little memory of its own) or a
       // laptop starts new profiles on the Balanced preset.
@@ -480,7 +512,6 @@ namespace moho::render
         entry.SetString("after", feature.after.c_str());
         entry.SetBoolean("numericKeys", feature.numericKeys);
         entry.SetBoolean("restart", feature.needsRestart);
-        const int top = LimitLevel(feature, api, static_cast<int>(feature.states.size()) - 1);
         const int defaultLevel = DefaultLevel(feature, api);
         if (feature.visualPreset) {
           entry.SetBoolean("visualPreset", true);
@@ -505,18 +536,29 @@ namespace moho::render
         entry.SetString("formerKeyDropped", feature.formerKeyDropped.c_str());
         LuaPlus::LuaObject states;
         states.AssignNewTable(state, 0, 0);
-        for (int level = 0; level <= top; ++level) {
+        // The keys of the states left out here, with the key that stands in for each.
+        LuaPlus::LuaObject standIns;
+        standIns.AssignNewTable(state, 0, 0);
+        int stateIndex = 1;
+        for (int level = 0; level < static_cast<int>(feature.states.size()); ++level) {
+          const FeatureState& shown = feature.states[static_cast<std::size_t>(level)];
+          const int offered = LimitLevel(feature, api, level);
+          if (offered != level) {
+            standIns.SetString(shown.key.c_str(), feature.states[static_cast<std::size_t>(offered)].key.c_str());
+            continue;
+          }
           LuaPlus::LuaObject stateEntry;
           stateEntry.AssignNewTable(state, 0, 0);
-          const FeatureState& shown = feature.states[static_cast<std::size_t>(level)];
           const std::string text = shown.detail != nullptr ? shown.text + shown.detail() : shown.text;
           stateEntry.SetString("text", text.c_str());
-          stateEntry.SetString("key", feature.states[static_cast<std::size_t>(level)].key.c_str());
-          stateEntry.SetString("value", feature.states[static_cast<std::size_t>(level)].value.c_str());
+          stateEntry.SetString("key", shown.key.c_str());
+          stateEntry.SetString("value", shown.value.c_str());
+          stateEntry.SetString("also", shown.also.c_str());
           stateEntry.SetNumber("level", static_cast<float>(level));
-          states.SetObject(level + 1, stateEntry);
+          states.SetObject(stateIndex++, stateEntry);
         }
         entry.SetObject("states", states);
+        entry.SetObject("standIns", standIns);
         list.SetObject(listIndex++, entry);
       }
       result.SetObject("features", list);
@@ -644,8 +686,7 @@ namespace moho::render
       return -1;
     }
     int level = DefaultLevel(*feature, api);
-    // A profile stores numeric keys as numbers, which the string read below would refuse: the options screen applies
-    // such a feature (its set function), the level here is the default.
+    // The options screen applies a feature with numeric keys (its set function); the level here is the default.
     if (fromOption && !feature->numericKeys) {
       fa::string chosen = moho::OPTIONS_GetString(feature->key.c_str());
       if (chosen.empty() && !feature->formerKey.empty()) {

@@ -554,6 +554,108 @@ void luaH_free(
 }
 
 /**
+ * Gives a key that the table doesn't have a node: its main one, or the free one while another key has that one by
+ * right. The node still says it is without a value.
+ */
+[[clang::always_inline]] static inline Node* LuaPlaceKey(
+  Table* const table,
+  const TObject& key,
+  Node* mainPosition
+)
+{
+  if (mainPosition->i_val.tt != LUA_TNIL) {
+    const TObject occupantKey = mainPosition->Key();
+    Node* collidingMainPosition = nullptr;
+    [[clang::always_inline]] collidingMainPosition = luaH_mainposition(table, &occupantKey);
+    Node* const firstFree = table->firstfree;
+    if (collidingMainPosition == mainPosition) {
+      firstFree->SetNext(mainPosition->Next());
+      mainPosition->SetNext(firstFree);
+      mainPosition = firstFree;
+    } else {
+      Node* collisionPrev = collidingMainPosition;
+      while (collisionPrev->Next() != mainPosition) {
+        collisionPrev = collisionPrev->Next();
+      }
+
+      collisionPrev->SetNext(firstFree);
+      firstFree->SetKey(occupantKey);
+      firstFree->i_val = mainPosition->i_val;
+      firstFree->SetNext(mainPosition->Next());
+      mainPosition->SetNext(nullptr);
+      mainPosition->i_val.tt = LUA_TNIL;
+    }
+  }
+  mainPosition->SetKey(key);
+  return mainPosition;
+}
+
+/**
+ * Moves the table's free node down to one without a key. False when there is none left.
+ */
+[[clang::always_inline]] static inline bool LuaFindFreeNode(
+  Table* const table
+)
+{
+  const Node* const nodeStart = table->node;
+  Node* free = table->firstfree;
+  while (!free->KeyIs(LUA_TNIL)) {
+    if (free == nodeStart) {
+      table->firstfree = free;
+      return false;
+    }
+    --free;
+  }
+  table->firstfree = free;
+  return true;
+}
+
+int RehashTableFromUsage(Table* table, lua_State* state);
+
+/**
+ * Added in our engine implementation (lua_QuickRehash): puts the entries of `nodes` into the table's new hash part in
+ * the order of luaH_set for each, last to first. A key that isn't a number is once in the old nodes and never in the
+ * array, so it isn't looked for.
+ */
+static void LuaMoveNodes(
+  lua_State* const state,
+  Table* const table,
+  const Node* const nodes,
+  const int count
+)
+{
+  bool moved = false;
+  for (int index = count - 1; index >= 0; --index) {
+    const Node& node = nodes[index];
+    if (node.i_val.tt == LUA_TNIL) {
+      continue;
+    }
+    const TObject key = node.Key();
+    if (key.tt == LUA_TNUMBER) {
+      *luaH_set(state, table, &key) = node.i_val;
+      continue;
+    }
+    if (moho::lua_QuickRehashCheck && luaH_get(table, &key) != &luaO_nilobject) [[unlikely]] {
+      scfa::Logf("REHASH mismatch: a key of type %d is in the new nodes already", static_cast<int>(key.tt));
+    }
+    if (!moved) {
+      moved = true;
+      table->flags = 0;
+      LuaTableWritten(table); // lua_GcCleanLists
+      LuaGcBarrierTable(state, table);
+      global_reads::NoteChanged(state->l_G, table); // lua_GlobalCache
+    }
+    Node* place = nullptr;
+    [[clang::always_inline]] place = luaH_mainposition(table, &key);
+    place = LuaPlaceKey(table, key, place);
+    place->i_val = node.i_val;
+    if (!LuaFindFreeNode(table)) [[unlikely]] {
+      (void)RehashTableFromUsage(table, state);
+    }
+  }
+}
+
+/**
  * Rebuilds one Lua table's array/hash storage to new capacities, migrates live entries across resized lanes, and frees
  * old hash storage when applicable.
  */
@@ -603,15 +705,19 @@ int resize(
   }
 
   const int oldNodeCount = 1 << oldHashBits;
-  for (int index = oldNodeCount - 1; index >= 0; --index) {
-    const Node& oldNode = oldNodeArray[index];
-    if (oldNode.i_val.tt == LUA_TNIL) {
-      continue;
-    }
+  if (moho::lua_QuickRehash) {
+    LuaMoveNodes(state, table, oldNodeArray, oldNodeCount);
+  } else {
+    for (int index = oldNodeCount - 1; index >= 0; --index) {
+      const Node& oldNode = oldNodeArray[index];
+      if (oldNode.i_val.tt == LUA_TNIL) {
+        continue;
+      }
 
-    const TObject oldKey = oldNode.Key();
-    TObject* const destinationSlot = luaH_set(state, table, &oldKey);
-    *destinationSlot = oldNode.i_val;
+      const TObject oldKey = oldNode.Key();
+      TObject* const destinationSlot = luaH_set(state, table, &oldKey);
+      *destinationSlot = oldNode.i_val;
+    }
   }
 
   if (oldHashBits != 0) {
@@ -683,47 +789,9 @@ TObject* newkey(
       return slot;
     }
   }
-  Node* mainPosition = luaH_mainposition(table, key);
-  if (mainPosition->i_val.tt != LUA_TNIL) {
-    const TObject occupantKey = mainPosition->Key();
-    Node* const collidingMainPosition = luaH_mainposition(table, &occupantKey);
-    Node* const firstFree = table->firstfree;
-    if (collidingMainPosition == mainPosition) {
-      firstFree->SetNext(mainPosition->Next());
-      mainPosition->SetNext(firstFree);
-      mainPosition = firstFree;
-    } else {
-      Node* collisionPrev = collidingMainPosition;
-      while (collisionPrev->Next() != mainPosition) {
-        collisionPrev = collisionPrev->Next();
-      }
-
-      collisionPrev->SetNext(firstFree);
-      firstFree->SetKey(occupantKey);
-      firstFree->i_val = mainPosition->i_val;
-      firstFree->SetNext(mainPosition->Next());
-      mainPosition->SetNext(nullptr);
-      mainPosition->i_val.tt = LUA_TNIL;
-    }
-  }
-
-  mainPosition->SetKey(*key);
-  if (table->firstfree->KeyIs(LUA_TNIL)) {
+  Node* const mainPosition = LuaPlaceKey(table, *key, luaH_mainposition(table, key));
+  if (LuaFindFreeNode(table)) {
     return &mainPosition->i_val;
-  }
-
-  const Node* const nodeStart = table->node;
-  for (;;) {
-    Node* const currentFirstFree = table->firstfree;
-    if (currentFirstFree == nodeStart) {
-      break;
-    }
-
-    Node* const previousNode = currentFirstFree - 1;
-    table->firstfree = previousNode;
-    if (previousNode->KeyIs(LUA_TNIL)) {
-      return &mainPosition->i_val;
-    }
   }
 
   mainPosition->i_val.tt = LUA_TBOOLEAN;

@@ -381,6 +381,17 @@ namespace moho
     );
 
     /**
+     * Added in our engine implementation: `ren_SettledShaders` (see scfa/gal/effects/SettledConstants.h).
+     */
+    TConVar<int> gTConVar_ren_SettledShaders(
+      "ren_SettledShaders",
+      "Direct3D 12: a pixel or compute shader whose switches kept the values 0 or 1 for a while is compiled once more "
+      "with them written in, on a background thread, and draws with that shorter version while its constants have "
+      "exactly those values (1, the default). 0: every draw uses the shader as it is. Same picture.",
+      &scfa::gal::effects::gSettledShaders
+    );
+
+    /**
      * Added in our engine implementation: `ren_TextureDecodeCache` (see
      * scfa/gal/backends/common/ImageCodec.h).
      */

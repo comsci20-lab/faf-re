@@ -29,6 +29,8 @@ decomp/
 buildstage/
 # CMake binary directories (CMakePresets.json).
 /build/
+# A computer of GitHub keeps the compiler it downloads here (.github/actions/windows-build).
+/llvm-installer/
 dumps/
 out/
 output/

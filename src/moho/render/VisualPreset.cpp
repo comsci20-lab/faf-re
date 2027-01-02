@@ -30,18 +30,17 @@ namespace moho::render
     };
 
     constexpr PresetChoice kChoices[] = {
-      {"ambient_occlusion", "0", "0", "high"},
+      {"ambient_occlusion", "0", "0", "rays"}, // High where the graphics card traces no rays
       {"water_sim", "0", "0", "1"},
       // Dormant when water_sim is off. Turning it on alone still gives the full effect on an older profile.
       {"water_sim_foam", "1", "1", "1"},
       {"water_sim_wakes", "1", "1", "1"},
       {"water_quality", "0", "1", "3"},
-      {"water_reflections", "0", "0", "1"},
+      {"water_reflections", "0", "0", "2"}, // Standard where it traces none
       {"water_caustics", "0", "0", "3"},
       {"water_detail", "0", "0", "1"},
       {"modern_lighting", "0", "0", "1"},
       {"hdr_auto_exposure", "0", "0", "1"},
-      {"hdr_bloom", "0", "0", "1"},
       {"shadow_cascades", "0", "0", "3"},
       {"shadow_filtering", "off", "low", "high"},
       {"fxaa_on", "0", "1", "0"},
@@ -53,13 +52,14 @@ namespace moho::render
       {"atmosphere", "0", "0", "1"},
       {"bloom_wide_level", "0", "0", "1"},
       {"dynlights_quality", "off", "off", "high"},
-      {"ray_water_optin", "0", "0", "1"},
       {"ray_bounce_optin", "0", "0", "1"},
       {"splat_stack", "0", "0", "3"},
       {"grass_tufts", "0", "0", "1"},
       {"wreck_glow", "0", "0", "1"},
       {"hit_marks", "0", "0", "1"},
       {"shield_ripples", "0", "0", "1"},
+      {"unit_wet", "0", "0", "1"},
+      {"sun_disc", "0", "0", "1"},
       {"ground_relief", "0", "0", "1"},
       // On wherever the player has not asked for the shipped picture: it shows what the ground hides and changes
       // nothing that was visible before.

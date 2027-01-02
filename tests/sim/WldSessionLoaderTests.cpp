@@ -91,6 +91,27 @@ namespace
   }
 
   /**
+   * The battle behind the menus loads no interface mods. Its map is not the one that a lobby or a game asks for, which
+   * loads them, and the other way round.
+   */
+  TEST(
+    WldSessionLoader,
+    AMapLoadedWithoutInterfaceModsIsAnotherOne
+  )
+  {
+    moho::CWldSessionLoaderImpl loader;
+    fa::string mods;
+    moho::SWldScenarioInfo* const prefetched = loader.GetScenarioInfo(kMap, &mods, true);
+    moho::SWldScenarioInfo* const battle = loader.CreateScenarioInfo(kMap, &mods, true);
+    EXPECT_NE(battle, prefetched);
+    EXPECT_TRUE(battle->mWithoutInterfaceMods);
+    EXPECT_EQ(loader.CreateScenarioInfo(kMap, &mods, true), battle);
+    moho::SWldScenarioInfo* const game = loader.CreateScenarioInfo(kMap, &mods);
+    EXPECT_NE(game, battle);
+    EXPECT_FALSE(game->mWithoutInterfaceMods);
+  }
+
+  /**
    * The game goes to another featured mod's files while it runs: a load that finished on the old ones is not taken.
    */
   TEST(

@@ -67,7 +67,7 @@ namespace
       local env = setmetatable({}, { __index = _G })
       local function Control()
         local control = {}
-        for _, name in { 'Width', 'Height', 'Depth', 'Top', 'Bottom' } do control[name] = { Set = function() end } end
+        for _, name in { 'Width', 'Height', 'Depth', 'Left', 'Top', 'Right', 'Bottom' } do control[name] = { Set = function(self, value) self.value = value end } end
         function control:Destroy() self.destroyed = true end
         function control:SetFont() end
         function control:SetText(text) node.text = text end
@@ -121,6 +121,7 @@ namespace
       env.Attach(node.comm)
       if uid == host then node.comm.Hosting(node.comm)
       else node.comm.ConnectionToHostEstablished(node.comm, uid, names[uid], host) end
+      node.env, node.Control = env, Control
       local opener = env.Show(Control())
       assert(opener == node.buttons[1])
       node.buttons[1].OnClick() -- the results: buttons[2] is the popup's Lag Test, buttons[3] its Close
@@ -350,5 +351,24 @@ namespace
       return false
     )")
     ) << Str("return table.concat(warnings, ' | ')");
+  }
+
+  /**
+   * Beside the lobby's Settings button it stands at that button's depth: our own lobby screen is over FAF's controls by
+   * their depths and is made first, so a button higher up lay on it in a game that FAF started.
+   */
+  TEST_F(
+    LuaLobbyConnectionTest,
+    TheButtonStaysWithTheControlsThatOurScreenCovers
+  )
+  {
+    Run(R"(
+      Players({ [1] = 'Host' })
+      local node = NewNode(1, 1)
+      local function At(value) return function() return value end end
+      node.env.Show(node.Control(), { Left = At(900), Top = At(20), Depth = At(3) })
+      depth = node.buttons[table.getn(node.buttons)].Depth.value()
+    )");
+    EXPECT_EQ(Num("return depth"), 3.0);
   }
 } // namespace

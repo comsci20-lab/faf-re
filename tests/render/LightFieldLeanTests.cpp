@@ -744,32 +744,96 @@ namespace
     TheViewReadsTheSameFieldAsItMoves
   )
   {
-    Fields fields(Water::Sea, 1.0f, kFieldLeanView);
-    ASSERT_TRUE(fields.Ready());
-    std::uint32_t groups = 0;
-    for (int number = 0; number < 14; ++number) {
-      SCOPED_TRACE(number);
-      // a camera that looks straight down and runs along the diagonal
-      FieldView view;
-      const float x = 70.0f + 6.0f * static_cast<float>(number);
-      const float z = 80.0f + 4.0f * static_cast<float>(number);
-      const float corners[4][2] = {{-0.4f, -0.25f}, {0.4f, -0.25f}, {0.4f, 0.25f}, {-0.4f, 0.25f}};
-      for (int ray = 0; ray < 4; ++ray) {
-        const float length = std::sqrt(1.0f + corners[ray][0] * corners[ray][0] + corners[ray][1] * corners[ray][1]);
-        const float dir[3] = {corners[ray][0] / length, -1.0f / length, corners[ray][1] / length};
-        const float pos[3] = {x, 90.0f, z};
-        std::copy_n(dir, 3, view.dir[ray]);
-        std::copy_n(pos, 3, view.pos[ray]);
+    for (const int lean : {kFieldLeanView, kFieldLeanRest}) {
+      SCOPED_TRACE(lean);
+      Fields fields(Water::Sea, 1.0f, lean);
+      ASSERT_TRUE(fields.Ready());
+      std::uint32_t groups = 0;
+      for (int number = 0; number < 14; ++number) {
+        SCOPED_TRACE(number);
+        // a camera that looks straight down and runs along the diagonal
+        FieldView view;
+        const float x = 70.0f + 6.0f * static_cast<float>(number);
+        const float z = 80.0f + 4.0f * static_cast<float>(number);
+        const float corners[4][2] = {{-0.4f, -0.25f}, {0.4f, -0.25f}, {0.4f, 0.25f}, {-0.4f, 0.25f}};
+        for (int ray = 0; ray < 4; ++ray) {
+          const float length = std::sqrt(1.0f + corners[ray][0] * corners[ray][0] + corners[ray][1] * corners[ray][1]);
+          const float dir[3] = {corners[ray][0] / length, -1.0f / length, corners[ray][1] / length};
+          const float pos[3] = {x, 90.0f, z};
+          std::copy_n(dir, 3, view.dir[ray]);
+          std::copy_n(pos, 3, view.pos[ray]);
+        }
+        Frame frame;
+        frame.sun = number == 0 ? SunWork::March : SunWork::Keep;
+        frame.lights = Lights(number % 5 == 4 ? 0 : 150, static_cast<std::uint32_t>(number / 3));
+        frame.tileX = 4 + number / 6;
+        frame.view = &view;
+        const Difference difference = fields.Play(frame);
+        ExpectSame(difference);
+        groups += difference.groups;
       }
-      Frame frame;
-      frame.sun = number == 0 ? SunWork::March : SunWork::Keep;
-      frame.lights = Lights(number % 5 == 4 ? 0 : 150, static_cast<std::uint32_t>(number / 3));
-      frame.tileX = 4 + number / 6;
-      frame.view = &view;
-      const Difference difference = fields.Play(frame);
-      ExpectSame(difference);
-      groups += difference.groups;
+      EXPECT_LT(groups, 14U * kTiles * kTiles * kFieldLayers * 3U / 4U);
     }
-    EXPECT_LT(groups, 14U * kTiles * kTiles * kFieldLayers * 3U / 4U);
+  }
+
+  TEST(
+    LightFieldLean,
+    TilesRestWhileNothingNearChanges
+  )
+  {
+    Fields fields(Water::Sea, 1.0f, kFieldLeanRest);
+    ASSERT_TRUE(fields.Ready());
+    Frame frame;
+    frame.casters = Casters(30);
+    frame.lights = {100.0f, 44.0f, 100.0f, 40.0f, 1.0f, 0.8f, 0.5f, 0.0f, 100.0f, 44.0f, 100.0f, 0.0f};
+    frame.sun = SunWork::March;
+    const std::uint32_t whole = fields.Play(frame).groups;
+    frame.sun = SunWork::Keep;
+    const Difference second = fields.Play(frame);
+    ExpectSame(second);
+    EXPECT_GT(second.groups, 0U);
+    Difference difference;
+    std::uint32_t often = 0U;
+    for (int number = 2; number < kFieldRunsToRest + 2; ++number) {
+      difference = fields.Play(frame);
+      often = std::max(often, difference.groups);
+    }
+    EXPECT_LT(often, whole) << "half of the lit tiles at most";
+    EXPECT_EQ(fields.Play(frame).groups, 0U);
+    EXPECT_LT(difference.light, 0.02f);
+    EXPECT_LT(difference.shadow, 0.01);
+    // the light goes elsewhere: what it left and what it reaches now are right in the same frame
+    frame.lights[0] = frame.lights[8] = 130.0f;
+    difference = fields.Play(frame);
+    EXPECT_GT(difference.groups, 0U);
+    EXPECT_LT(difference.light, 0.02f);
+  }
+
+  TEST(
+    LightFieldLean,
+    ALightThatPulsesLeavesItsNeighboursAsTheyWere
+  )
+  {
+    Fields fields(Water::Sea, 1.0f, kFieldLeanRest);
+    ASSERT_TRUE(fields.Ready());
+    Frame frame;
+    frame.casters = Casters(30);
+    // two still lights, and one between them that beats and overlaps the first
+    frame.lights = {100.0f, 44.0f, 100.0f, 14.0f, 1.0f, 0.8f, 0.5f, 0.0f, 100.0f, 44.0f, 100.0f, 0.0f,
+                    118.0f, 44.0f, 100.0f, 6.0f,  0.4f, 0.8f, 1.0f, 0.0f, 118.0f, 44.0f, 100.0f, 0.0f,
+                    138.0f, 44.0f, 104.0f, 9.0f,  1.0f, 1.0f, 1.0f, 0.0f, 138.0f, 44.0f, 104.0f, 0.0f};
+    frame.sun = SunWork::March;
+    const std::uint32_t whole = fields.Play(frame).groups;
+    frame.sun = SunWork::Keep;
+    Difference difference;
+    for (int number = 1; number < kFieldRunsToRest + 40; ++number) {
+      frame.lights[15] = 5.0f + 0.5f * static_cast<float>(number % 8);
+      frame.lights[16] = 0.2f + 0.1f * static_cast<float>(number % 5);
+      difference = fields.Play(frame);
+      EXPECT_LT(difference.light, 0.02f) << number;
+    }
+    EXPECT_GT(difference.groups, 0U);
+    EXPECT_LT(difference.groups, whole / 2U);
+    EXPECT_LT(difference.shadow, 0.02);
   }
 } // namespace

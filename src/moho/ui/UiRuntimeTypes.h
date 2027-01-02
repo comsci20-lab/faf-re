@@ -1744,7 +1744,7 @@ namespace moho
      * Resets frame origin to `(0, 0)` and stores new width/height lazy-var
      * lanes from integer pixel bounds.
      */
-    void SetBounds(int width, int height);
+    void SetBounds(float width, float height);
 
     /**
      * Logs base control debug state and this frame's event-handler lane id.
@@ -3059,7 +3059,7 @@ namespace moho
   /**
    * Invokes `/lua/ui/uimain.lua:OnApplicationResize(frameIdx, width, height)`.
    */
-  void MAUI_OnApplicationResize(std::int32_t frameIdx, std::int32_t width, std::int32_t height);
+  void MAUI_OnApplicationResize(std::int32_t frameIdx, float width, float height);
 
   /**
    * Unwraps raw Lua callback context and forwards to

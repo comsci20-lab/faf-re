@@ -49,7 +49,7 @@ namespace scfa::online
     /**
      * Paths here are UTF-8 text (update/Utf8Path.h), as platform::process takes them.
      */
-    std::string serverProgram;           ///< the server beside the game (server_x64.exe / server.exe)
+    std::string serverProgram; ///< the server beside the game (server_x64.exe, server_arm64.exe or server.exe)
     std::vector<std::string> engineArgs; ///< the game's data switches, e.g. "/init", "init_faf.lua"
     std::string folder;                  ///< its match file, the server's output and log
     std::string version;                 ///< the game's version, for the list

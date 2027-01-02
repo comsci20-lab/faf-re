@@ -172,9 +172,9 @@ namespace platform::window::sdl
    */
   void PrepareTextInput(bool showNow, int inputType, int x, int y, int width, int height);
   /**
-   * For the touch host: the screen's short side in millimetres; 0 where the system can't say.
+   * For the touch host: how many millimetres of glass these pixels of the window are; 0 where the system can't say.
    */
-  [[nodiscard]] float ScreenMillimetres();
+  [[nodiscard]] float GlassMillimetres(int pixels);
   /**
    * The modifier keys the player holds now, an SDL_Keymod; asked on Windows alone (WindowSdl.cpp's gCarriedModifiers),
    * 0 elsewhere.

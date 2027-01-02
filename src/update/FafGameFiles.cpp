@@ -9,6 +9,8 @@
 #include <chrono>
 #include <cstdint>
 #include <fstream>
+#include <map>
+#include <mutex>
 #include <thread>
 #include <utility>
 
@@ -148,6 +150,41 @@ namespace scfa::update
     mbedtls_md5_finish(&md5, digest);
     mbedtls_md5_free(&md5);
     return read ? Hex(digest, sizeof digest) : std::string();
+  }
+
+  std::string RememberedFileMd5(
+    const std::filesystem::path& path
+  )
+  {
+    struct Known
+    {
+      std::uintmax_t size = 0;
+      std::filesystem::file_time_type time;
+      std::string md5;
+    };
+    static std::mutex lock;
+    static std::map<std::filesystem::path, Known> known;
+
+    std::error_code sizeError, timeError;
+    const std::uintmax_t size = std::filesystem::file_size(path, sizeError);
+    const std::filesystem::file_time_type time = std::filesystem::last_write_time(path, timeError);
+    if (sizeError || timeError) {
+      return FileMd5(path);
+    }
+    {
+      std::lock_guard<std::mutex> guard(lock);
+      const auto found = known.find(path);
+      if (found != known.end() && found->second.size == size && found->second.time == time) {
+        return found->second.md5;
+      }
+    }
+    std::string md5 = FileMd5(path);
+    // Size and time are from before the read: a file that changes during it is read again the next time.
+    if (!md5.empty()) {
+      std::lock_guard<std::mutex> guard(lock);
+      known.insert_or_assign(path, Known{size, time, md5});
+    }
+    return md5;
   }
 
   std::string FileSha256(

@@ -12,7 +12,7 @@
 #include <mutex>
 #include <span>
 #include <Windows.h>
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_SOUND_XACT
 #include <objbase.h>
 #endif
 
@@ -20,9 +20,9 @@
 #include "moho/audio/AudioEngine.h"
 #include "moho/misc/StartupHelpers.h"
 
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_SOUND_XACT
 /**
- * XACT's clock is patched through the KERNEL32 imports of its DLL. The Linux client's XACT is
+ * XACT's clock is patched through the KERNEL32 imports of its DLL. Elsewhere XACT is
  * FAudio, linked in, with no import table to patch (issue #258); SND_InstallXactClock does nothing
  * there.
  */
@@ -187,7 +187,7 @@ namespace
     return patched;
   }
 } // namespace
-#endif // SCFA_PLATFORM_WINDOWS
+#endif // SCFA_SOUND_XACT
 
 namespace moho
 {
@@ -195,7 +195,7 @@ namespace moho
     const GUID* const engineClass
   )
   {
-#if !SCFA_PLATFORM_WINDOWS
+#if !SCFA_SOUND_XACT
     (void)engineClass;
     scfa::Logf("SND: FAudio keeps its own clock; nothing to patch");
 #else

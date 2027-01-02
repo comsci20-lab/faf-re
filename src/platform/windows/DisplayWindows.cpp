@@ -13,6 +13,7 @@
 
 #include <Windows.h>
 
+#include "platform/Display.h"
 #include "platform/Edid.h"
 #include "platform/sdl/WindowSdlPlatform.h"
 #include "scfa/view/DisplayKind.h"
@@ -93,6 +94,16 @@ namespace
     return paths;
   }
 } // namespace
+
+namespace platform::window
+{
+  scfa::view::Insets CutOuts(
+    Handle const /*window*/
+  )
+  {
+    return {};
+  }
+} // namespace platform::window
 
 namespace platform::window::sdl
 {

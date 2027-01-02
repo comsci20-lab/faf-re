@@ -8,8 +8,8 @@
 
 [![Replay parity](https://img.shields.io/badge/replay%20parity-99.9%25%20pass%20on%203841-brightgreen)](#same-game-as-retail)
 [![x64 vs retail](https://img.shields.io/badge/x64%20vs%20retail-1.77%C3%97%20one%20thread%2C%202.01%C3%97%204%20threads-blue)](#performance)
-[![Windows](https://img.shields.io/badge/Windows-x64%20%7C%20x86-0078D6?logo=windows&logoColor=white)](#build)
-[![Linux](https://img.shields.io/badge/Linux-x64-FCC624?logo=linux&logoColor=black)](#linux)
+[![Windows](https://img.shields.io/badge/Windows-x64%20%7C%20x86%20%7C%20ARM64-0078D6?logo=windows&logoColor=white)](#build)
+[![Linux](https://img.shields.io/badge/Linux-x64%20%7C%20ARM64-FCC624?logo=linux&logoColor=black)](#linux)
 [![macOS](https://img.shields.io/badge/macOS-Apple%20silicon-000000?logo=apple&logoColor=white)](#macos-apple-silicon)
 [![Line coverage](https://img.shields.io/badge/line%20coverage-73.2%25-yellowgreen)](tests/README.md#coverage)
 [![Discord](https://img.shields.io/badge/Discord-join%20the%20server-5865F2?logo=discord&logoColor=white)](https://discord.gg/fFfH6ybKn)
@@ -35,7 +35,7 @@ The Moho engine behind *Supreme Commander: Forged Alliance* (2007), as readable 
 
 [**README.ru.md**](README.ru.md) says in Russian what this is and how to install it; the [project's page](https://scfa.draiget.dev/ru/) is in Russian too. In short:
 
-1. **Download setup** from GitHub: [Windows](https://github.com/Draiget/scfa-re/releases/latest/download/scfa-re-setup.exe), [Linux](https://github.com/Draiget/scfa-re/releases/latest/download/scfa-re-setup-linux), or the [latest release](https://github.com/Draiget/scfa-re/releases/latest) for macOS and Android.
+1. **Download setup** from GitHub: [Windows](https://github.com/Draiget/scfa-re/releases/latest/download/scfa-re-setup.exe), [Linux](https://github.com/Draiget/scfa-re/releases/latest/download/scfa-re-setup-linux) on x64, or the [latest release](https://github.com/Draiget/scfa-re/releases/latest) for Linux on ARM64, macOS and Android.
 2. **Run it and sign in to FAF.** It finds your copy of Forged Alliance and downloads the rest.
 
 FAF's sign-in, FAF's game files and the project's page go through Cloudflare, and Russian providers limit connections to it. So the sign-in page may not open, or a download may stop. Installing again doesn't help.
@@ -187,9 +187,9 @@ You need your own copy of Forged Alliance (Steam or GOG) and a FAF account. FAF'
 
 ### Linux
 
-x64, any distribution whose glibc (`ldd --version`) is at least as new as the row `LINUX oldest-glibc` of [`cmake/settings/tools.cmake`](cmake/settings/tools.cmake).
+x64 or ARM64, any distribution whose glibc (`ldd --version`) is at least as new as the row `LINUX oldest-glibc` of [`cmake/settings/tools.cmake`](cmake/settings/tools.cmake).
 
-1. **Download** `scfa-re-setup-linux` from the [latest release](https://github.com/Draiget/scfa-re/releases/latest). Its SHA-256 is in the release's `SHA256SUMS.txt`.
+1. **Download** `scfa-re-setup-linux` from the [latest release](https://github.com/Draiget/scfa-re/releases/latest). On an ARM64 computer take `scfa-re-setup-linux-arm64`, which releases after 2027.01.001 have; that one is new, so please [tell us](https://github.com/Draiget/scfa-re/issues) how the game runs there. The SHA-256 of each is in the release's `SHA256SUMS.txt`.
 2. **Run it:** `chmod +x scfa-re-setup-linux && ./scfa-re-setup-linux`. It finds Forged Alliance (FAF's `fa_path.lua`, Steam, including the Flatpak one, GOG, or `--fa-dir <folder>`).
 3. **Sign in to FAF** when it asks, as on Windows. Setup downloads FAF's game files into FAF's data folder (the FAF client's, else `~/.faforever`) and keeps the sign-in.
 4. **Play.** Setup installs the engine into `~/.local/share/faf-re/engine` and adds **Forged Alliance (scfa-re)** to the menu and the desktop. It starts `scfa-launch`, which finds Forged Alliance and FAF's game files at every start.
@@ -229,7 +229,8 @@ A new release downloads while you're in the launcher and installs when you close
 
   This leaves FAF's own `bin` folder alone; deleting `bin_x64` removes it. If FAF's client starts this engine, clear its setting "Command Line Format for Executable" first.
 - **Windows x86:** unzip `scfa-engine-<version>-x86.zip` into FAF's `bin` folder, next to `ForgedAlliance.exe` (keep that exe), and start `main.exe` the same way. Setup does this with `--x86`.
-- **Linux x64:** extract `scfa-engine-<version>-linux-x64.tar.gz` into a folder of its own and start `./scfa-launch`.
+- **Windows on ARM64:** the x64 game runs there through Windows' emulation, and releases after 2027.01.001 have one for the processor itself: unzip `scfa-engine-<version>-windows-arm64.zip` into `C:\ProgramData\FAForever\bin_arm64` and start `main_arm64.exe` the same way, or run setup with `--arm64`. It is new, so please [tell us](https://github.com/Draiget/scfa-re/issues) how the game runs there.
+- **Linux:** extract `scfa-engine-<version>-linux-x64.tar.gz`, or `-linux-arm64.tar.gz` on an ARM64 computer, into a folder of its own and start `./scfa-launch`.
 
 Each package carries an `INSTALL.txt` with the steps.
 
@@ -329,7 +330,7 @@ Run the command in a terminal, from the checkout; on Windows write `scfa`. Or do
 
 ### Windows
 
-CMake and clang-cl build the game for x64 and x86. The C/C++ runtime is linked statically, so the executables need no MSVC runtime DLLs.
+CMake and clang-cl build the game for x64, x86 and ARM64. The C/C++ runtime is linked statically, so the executables need no MSVC runtime DLLs.
 
 #### Requirements
 
@@ -371,7 +372,7 @@ scfa health
 scfa play release
 ```
 
-`health` says what is missing and how to install it. `play` starts the x64 game from its build folder on the files of [FAF's client](https://faforever.com), which has to have started a game or a replay once. `test races` runs in [WSL](docs/development/COMMANDS.md#test-races-on-windows), with the build of Linux, and `debug` opens LLDB in a window of its own.
+`health` says what is missing and how to install it. `play` starts the x64 game from its build folder on the files of [FAF's client](https://faforever.com), which has to have started a game or a replay once. On a computer with an ARM64 processor the same commands build for ARM64; that Visual Studio needs its component "MSVC ... C++ ARM64 build tools". `test races` runs in [WSL](docs/development/COMMANDS.md#test-races-on-windows), with the build of Linux, and `debug` opens LLDB in a window of its own.
 
 | From PowerShell | Works? |
 |---|---|
@@ -386,7 +387,7 @@ Configuring brings `dependencies/` up to date: it clones missing submodules, fet
 
 ### Linux
 
-An x86-64 build with the rows `LINUX` of [`cmake/settings/tools.cmake`](cmake/settings/tools.cmake): clang, lld and libc++ of LLVM, CMake and Ninja, installed on the Ubuntu of the row `LINUX image` by `tools/linux/toolchain.sh` (or the image in `tools/linux/Dockerfile`). The simulation must match the Windows builds bit for bit, so a release has one clang and one glibc; a build of your own takes newer ones too. The programs run on the glibc of the row `LINUX oldest-glibc` or a newer one. It builds the headless simulation and its tests, the dedicated server, and the game client (in progress, #270).
+An x86-64 or ARM64 build, for the processor of your computer, with the rows `LINUX` of [`cmake/settings/tools.cmake`](cmake/settings/tools.cmake): clang, lld and libc++ of LLVM, CMake and Ninja, installed on the Ubuntu of the row `LINUX image` by `tools/linux/toolchain.sh` (or the image in `tools/linux/Dockerfile`). The simulation must match the Windows builds bit for bit, so a release has one clang and one glibc; a build of your own takes newer ones too. The programs run on the glibc of the row `LINUX oldest-glibc` or a newer one. It builds the headless simulation and its tests, the dedicated server, and the game client (in progress, #270).
 
 **1. Get the code and install the tools**, once, on that Ubuntu. The script installs the compiler, CMake, Ninja, ccache and, with `--client`, the headers of the window system.
 

@@ -348,6 +348,7 @@ SYSTEMS = (
     "Windows x64",
     "Windows x64 on demand",
     "Windows x86 on demand",
+    "Windows ARM64",
     "macOS ARM64",
 )
 
@@ -362,14 +363,18 @@ class Tests:
             if name.startswith("tests/") and name.endswith(".cpp"):
                 for suite, test in re.findall(r"\bTEST(?:_F|_P)?\(\s*(\w+)\s*,\s*(\w+)\s*\)", text):
                     self.files[suite + "." + test] = name
-        self.targets = [  # (program, its files, the CMake file); a comment in a list of files can have a bracket
-            (program, sources, name)
-            for name, text in texts.items()
-            if name.endswith(("CMakeLists.txt", ".cmake")) and "add_executable" in text
-            for program, sources in re.findall(
-                r"\badd_executable\(([\w-]+)([^)]*)\)", re.sub(r"(?m)(^|\s)#.*", "", text)
-            )
-        ]
+        self.targets = []  # (program, its files, the CMake file)
+        self.only = {}  # the processor of a program that stands below `if(SCFA_ARCH_<processor>)`
+        for name, written in texts.items():
+            if not name.endswith(("CMakeLists.txt", ".cmake")) or "add_executable" not in written:
+                continue
+            text = re.sub(r"(?m)(^|\s)#.*", "", written)  # a comment in a list of files can have a bracket
+            for found in re.finditer(r"\badd_executable\(([\w-]+)([^)]*)\)", text):
+                self.targets.append((found[1], found[2], name))
+                blocks = re.findall(r"(?m)^(?:else|end)?if\([^\n]*|^else\(\)", text[: found.start()])
+                only = re.fullmatch(r"(?:else)?if\(SCFA_ARCH_(\w+)\)", blocks[-1].strip()) if blocks else None
+                if only:
+                    self.only[found[1], name] = only[1]
         self.systems = functools.lru_cache(maxsize=None)(self.systems)
 
     def programs(self, file):
@@ -386,6 +391,7 @@ class Tests:
         windows = self.texts.get(".github/workflows/windows-commands.yml", "")
         macos = self.texts.get(".github/workflows/macos-vulkan.yml", "")
         memory = self.texts.get(".github/workflows/asan.yml", "")  # each test that the Windows build has
+        arm64 = self.texts.get(".github/workflows/windows-arm64.yml", "")  # the same on ARM64
         found = set()
 
         def starts(place, program):
@@ -404,10 +410,13 @@ class Tests:
                 found.add("Android x64")
             if starts(r"\bbin/", program):
                 found.add("ARM64 with Android's C library")
+            own = {self.only.get((program, name)) for name in where if name.startswith("tests/")}
             if re.search(r"--target[^\n]* " + word, windows) or (
-                any(name.startswith("tests/") for name in where) and "scfa.cmd test memory" in memory
+                own & {None, "X64"} and "scfa.cmd test memory" in memory
             ):
                 found.add("Windows x64")
+            if own & {None, "ARM64"} and "scfa.cmd test " in arm64:
+                found.add("Windows ARM64")
             if re.search(r"--target[^\n]* " + word, macos):
                 found.add("macOS ARM64")
             for system in re.findall(r"platform: windows-(x64|x86)[^\n]*tests: " + word, replays):

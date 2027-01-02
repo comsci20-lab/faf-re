@@ -22,6 +22,7 @@
 #include "CPlatoon.h"
 #include "CSquad.h"
 #include "CEconomy.h"
+#include "moho/ai/SteeringAhead.h"
 #include "CInfluenceMap.h"
 #include "UserArmy.h"
 #include "scfa/core/containers/String.h"
@@ -1622,11 +1623,15 @@ namespace moho
 
     if (AiBrain != nullptr) {
       SCFA_PROFILE_ZONE_NAMED("Army::AiStages");
-      if (AiBrain->mAiThreadStage != nullptr) {
-        AiBrain->mAiThreadStage->UserFrame();
-      }
-      if (AiBrain->mAttackerThreadStage != nullptr) {
-        AiBrain->mAttackerThreadStage->UserFrame();
+      {
+        SteeringAheadStage ahead(AiBrain->mAttackerThreadStage, Simulation); // added in our engine implementation
+        if (AiBrain->mAiThreadStage != nullptr) {
+          AiBrain->mAiThreadStage->UserFrame();
+        }
+        ahead.Ready();
+        if (AiBrain->mAttackerThreadStage != nullptr) {
+          AiBrain->mAttackerThreadStage->UserFrame();
+        }
       }
       if (AiBrain->mReservedThreadStage != nullptr) {
         AiBrain->mReservedThreadStage->UserFrame();

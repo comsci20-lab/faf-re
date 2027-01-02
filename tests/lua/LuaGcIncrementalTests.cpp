@@ -52,12 +52,33 @@ namespace
     return result;
   }
 
+#if INTPTR_MAX != INT32_MAX // order/containers-and-sorting#pointers-as-keys-of-a-script
+  /**
+   * For one test the memory range all Lua states share has room: what the tests before it took may have brought the
+   * range near its end, and then a frame step starts a cycle of its own.
+   */
+  struct RoomInTheRange
+  {
+    const std::uint32_t pressure = lua::gArenaPressure.exchange(0u);
+    const std::uint32_t refusals = lua::gArenaRefusals;
+
+    ~RoomInTheRange()
+    {
+      lua::gArenaPressure = pressure;
+      lua::gArenaRefusals = refusals;
+    }
+  };
+#endif
+
   /**
    * Every test runs with `lua_GcPrefetch` on and off: off, marking has no queue and no trail of the C++-held values.
    */
   class IncrementalGc : public ::testing::TestWithParam<bool>
   {
   protected:
+#if INTPTR_MAX != INT32_MAX // order/containers-and-sorting#pointers-as-keys-of-a-script
+    RoomInTheRange mRoom;
+#endif
     std::unique_ptr<LuaState> mState = std::make_unique<LuaState>(LuaState::LIB_BASE, true);
 
     void SetUp() override
@@ -236,13 +257,11 @@ namespace
     EXPECT_EQ(lua::ArenaPressureAt(kReserved - 1u, kReserved), 7u);
     EXPECT_EQ(lua::ArenaPressureAt(kReserved, kReserved), lua::kArenaAllTaken);
 
-    const std::uint32_t pressureBefore = lua::gArenaPressure.load();
     const std::uint32_t refusalsBefore = lua::gArenaRefusals.load();
     const auto frame = [this](const float seconds = 1.0f / 60.0f) {
       lua::IncrementalGcFrameStep(L(), seconds);
       L()->l_G->GCthreshold = 0xFFFFFFFFu; // the test alone starts cycles
     };
-    lua::gArenaPressure = 0;
     HoldAllocationSteps();
     frame();
     ASSERT_EQ(Stats().pressureCycles, 0u) << "room is left";
@@ -316,9 +335,6 @@ namespace
     frame(31.0f);
     EXPECT_LT(L()->l_G->nblocks, live + 100000u);
     EXPECT_EQ(Stats().pressureCycles, cycles + 1u);
-
-    lua::gArenaPressure = pressureBefore;
-    lua::gArenaRefusals = refusalsBefore;
   }
 #endif
 

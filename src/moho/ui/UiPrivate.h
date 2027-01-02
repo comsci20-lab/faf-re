@@ -984,15 +984,16 @@ static IMauiDragger* func_GetCurrentDragger2()
     }
   }
 
-  // Changed in our engine implementation (issue #879): the control is laid out in the picture's pixels, and the cursor
-  // moves in the window's.
+  // Changed in our engine implementation (issues #879, #1113): the control is laid out in units of the interface, its
+  // placement turns them into the picture's pixels, and the cursor moves in the window's.
   const float top = control->Layout(moho::CMauiControl::kLayoutTop);
   const float height = control->Layout(moho::CMauiControl::kLayoutHeight);
   const float left = control->Layout(moho::CMauiControl::kLayoutLeft);
   const float width = control->Layout(moho::CMauiControl::kLayoutWidth);
-  const scfa::view::Point middle = moho::APP_ScreenSpaces().ToWindow(
-    {static_cast<int>(left + (width * 0.5f)), static_cast<int>(top + (height * 0.5f))}
-  );
+  const moho::math::Vector2f inPicture =
+    moho::UI_PlacementOf(control).ToScreen(left + (width * 0.5f), top + (height * 0.5f));
+  const scfa::view::Point middle =
+    moho::APP_ScreenSpaces().ToWindow({static_cast<int>(inPicture.x), static_cast<int>(inPicture.y)});
   sMouseScrubAnchor.x = viewportRect.left + middle.x;
   sMouseScrubAnchor.y = viewportRect.top + middle.y;
   ::SetCursorPos(sMouseScrubAnchor.x, sMouseScrubAnchor.y);

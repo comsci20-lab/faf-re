@@ -69,9 +69,9 @@ namespace
   {
     int nodes = 0;
     for (int cell = 0; cell <= grid.mLastIndex; ++cell) {
-      for (const auto* node = grid.mUnitBuckets[cell]; node != nullptr; node = node->next) {
+      grid.ForEachUnitShape(cell, [&nodes](const moho::CollisionShapeBase*) {
         ++nodes;
-      }
+      });
     }
     return nodes;
   }

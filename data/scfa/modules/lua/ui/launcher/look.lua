@@ -1,13 +1,13 @@
 -- The launcher's look, which every screen of it takes from theme.lua: Metal, dark machined glass lit by light tubes
 -- along cut corners, the game's title face for headings (the remastered interface's look, on Windows and other
--- desktops), or Modern, frameless translucent panels with rounded corners over the battle and one accent (the Android
--- app, always). Elsewhere the player's choice (option scfa_launcher_look) decides over the system's; /launcherlook
--- <metal|modern> overrides both for a run. Panels are drawn by the GPU as vector shapes (Bitmap:SetShapes) where the
+-- desktops), Classic, the frames, buttons and letters of the game's own lobby (classic.lua), or Modern, frameless
+-- translucent panels with rounded corners over the battle and one accent (the Android app, always). Elsewhere the player's choice (option scfa_launcher_look) decides over the system's; /launcherlook
+-- <metal|classic|modern> overrides both for a run. Panels are drawn by the GPU as vector shapes (Bitmap:SetShapes) where the
 -- renderer can, flat where it can't.
 
 local Prefs = import('/lua/user/prefs.lua')
 
-local kLooks = { metal = true, modern = true }
+local kLooks = { metal = true, classic = true, modern = true }
 
 -- A start-up argument's values, or nil (also where the host has no command line, as the Lua tests).
 local function Arg(name)
@@ -46,7 +46,7 @@ function Choosable()
     return Platform() ~= 'android'
 end
 
---- 'metal' or 'modern'.
+--- 'metal', 'classic' or 'modern'.
 function Name()
     if chosen == nil then
         local flag = Arg('/launcherlook')
@@ -64,7 +64,11 @@ function Modern()
     return Name() == 'modern'
 end
 
---- Takes the look chosen in the options (`value` 'auto', 'metal' or 'modern'); true when it changed.
+function Classic()
+    return Name() == 'classic'
+end
+
+--- Takes the look chosen in the options (`value` 'auto', 'metal', 'classic' or 'modern'); true when it changed.
 function OnChosen(value)
     local was = Name()
     chosen = Choosable() and kLooks[value] and value or Default()
@@ -131,6 +135,15 @@ end
 
 local kColors = {
     metal = MetalColors(kLight),
+    -- the game's own lobby: black glass, grey metal and its pale blue letters
+    classic = {
+        page = 'ff030608', rail = 'e0000000', bar = A(0.66, '000000'), panel = A(0.62, '000000'), field = 'ff0c0e10',
+        raised = A(0.86, '1c1f22'), hover = A(0.12, 'ffffff'), selected = A(0.78, '30383d'),
+        line = A(0.75, '43494c'), lineStrong = 'ff8a9696', accent = 'ff' .. kLight.glow,
+        accentDeep = A(0.3, kLight.glow), accentHover = A(0.45, kLight.glow), text = 'ffd3e6e6', muted = 'ffa9b4b4',
+        subtle = 'ff8f9b9b', good = 'ff7ad97a', warn = 'ffe0b25c', bad = 'ffff7b7b', gold = 'ffffc726',
+        violet = 'ffc9a6e0', clear = '00000000', battleDim = A(0.3, '000000'),
+    },
     modern = {
         page = 'ff03060a', rail = 'd105080b', bar = 'd105080b', panel = A(0.84, '0a1015'), field = A(0.72, '1e2328'),
         raised = A(0.72, '20262a'), hover = A(0.12, 'ffffff'), selected = A(0.14, kLight.glow),
@@ -164,6 +177,7 @@ OnAccent = 'ff061014'
 
 -- Corners per kind of panel, in layout units: Metal cuts them, Modern rounds them (a pill is half the height).
 local kCorners = {
+    classic = { panel = 0, card = 0, button = 0, field = 0, chip = 0, row = 0, tag = 0, box = 0, choice = 0, pop = 0 },
     metal = { panel = 9, card = 9, button = 6, field = 6, chip = 6, row = 5, tag = 3, box = 3, choice = 6, pop = 10 },
     modern = { panel = 12, card = 12, button = 10, field = 17, chip = 15, row = 8, tag = 9, box = 5, choice = 16, pop = 14 },
 }
@@ -193,8 +207,21 @@ function PanelLayers(kind, fill, line, lit)
     return layers
 end
 
---- The look's body face and its bold one: Exo 2 (scfa-ui.nx2) where the archive has it, else the game's Arial.
+-- The face of the game's own lobby and menus, and the languages it has no letters for.
+local kGameFace = 'Zeroes Three'
+local kNotInGameFace = { ru = true, ko = true, cn = true, tw = true }
+
+--- Classic's face: `plain`, the game's text face, for a language whose letters the other one lacks.
+local function ClassicFace(plain)
+    return kNotInGameFace[string.lower(tostring(rawget(_G, '__language') or 'us'))] and plain or kGameFace
+end
+
+--- The look's body face and its bold one: Exo 2 (scfa-ui.nx2) where the archive has it, else the game's Arial; in
+--- Classic the game's own face for both.
 function BodyFont()
+    if Classic() then
+        return ClassicFace('Arial')
+    end
     if HasFile('/scfa/fonts/Exo2-SemiBold.ttf') then
         return 'Exo 2 SemiBold'
     end
@@ -202,6 +229,9 @@ function BodyFont()
 end
 
 function BoldFont()
+    if Classic() then
+        return ClassicFace('Arial Bold')
+    end
     if HasFile('/scfa/fonts/Exo2-Bold.ttf') then
         return 'Exo 2 Bold'
     end

@@ -8,10 +8,13 @@
 
 #include "legacy/containers/String.h"
 #include "moho/core/TypePool.h"
+#include "moho/path/PathCapProof.h"
 #include "moho/render/RDebugOverlay.h"
+#include "moho/sim/RRuleGameRules.h"
 #include "moho/sim/SimWorkerPool.h"
 #include "moho/unit/core/Unit.h"
 #include "platform/PlatformDefines.h"
+#include "remote/wire/SessionTables.h"
 #include "scfa/core/containers/DList.h"
 #include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/reflection/NewObjectRef.h"
@@ -36,7 +39,9 @@
 #include <thread>
 #include <utility>
 
-#if SCFA_PLATFORM_LINUX // only there the engine wraps the system's thread start
+#if SCFA_PLATFORM_WINDOWS
+#include <windows.h>
+#elif SCFA_PLATFORM_LINUX // only there the engine wraps the system's thread start
 #include <cerrno>
 #include <pthread.h>
 #endif
@@ -850,5 +855,49 @@ TEST(
   EXPECT_FALSE(sRan.load());
   EXPECT_EQ(scfa::RefusedCount(RefusableRequest::ThreadStart), before + 1)
     << "refused by the system, not by the wrapper";
+}
+#endif
+
+// Only Windows makes the thread-local objects of every file at a thread's start, and the 32-bit engine's heap counts.
+#if SCFA_PLATFORM_WINDOWS && !SCFA_ARCH_64BIT
+/**
+ * The system and the graphics driver start threads of their own at any time. Such a thread searches no path and finds
+ * no blueprint, and asked for the memory of both all the same: refused, it ended the game.
+ */
+TEST(
+  MemoryRefusal,
+  AThreadsStartAsksForNone
+)
+{
+  // Or the program may be linked without the files that had such objects.
+  (void)moho::PATH_CapCounts();
+  (void)moho::RULE_FindEmitterBlueprintByName(nullptr, nullptr);
+  const scfa::remote::wire::CSessionTableWriters names;
+
+  struct Events
+  {
+    HANDLE started = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    HANDLE counted = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  } events;
+  constexpr auto run = [](void* const context) -> DWORD {
+    const Events& shared = *static_cast<const Events*>(context);
+    (void)::SetEvent(shared.started);
+    return ::WaitForSingleObject(shared.counted, INFINITE);
+  };
+  const HANDLE thread = ::CreateThread(nullptr, 0, run, &events, CREATE_SUSPENDED, nullptr);
+  ASSERT_NE(thread, nullptr);
+
+  scfa::HeapStats before{};
+  scfa::HeapStats during{};
+  scfa::GetHeapInfo(&before);
+  (void)::ResumeThread(thread);
+  (void)::WaitForSingleObject(events.started, INFINITE);
+  scfa::GetHeapInfo(&during);
+  (void)::SetEvent(events.counted);
+  (void)::WaitForSingleObject(thread, INFINITE);
+  for (const HANDLE handle : {thread, events.started, events.counted}) {
+    (void)::CloseHandle(handle);
+  }
+  EXPECT_EQ(during.inUse, before.inUse);
 }
 #endif

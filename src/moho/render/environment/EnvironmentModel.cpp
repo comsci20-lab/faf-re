@@ -15,6 +15,10 @@ namespace moho::environment
      */
     constexpr float kHorizonBand = 0.3f;
     /**
+     * And within this height the sky is lit from both sides, as sun and moon change places.
+     */
+    constexpr float kChangeBand = 0.12f;
+    /**
      * The lowest the light's direction goes, as a sine: lower and shadows run across the whole map.
      */
     constexpr float kLowestLight = 0.17f;
@@ -96,16 +100,16 @@ namespace moho::environment
   namespace
   {
     /**
-     * The film curve of the HDR pass and the modern lighting, and the level its shares are worked out at: the
-     * brightness automatic exposure brings a frame to.
+     * The film curve of the HDR pass (HdrShader.h), and the level its shares are worked out at: the brightness
+     * automatic exposure brings a frame to (ren_HdrAutoKey).
      */
-    constexpr float kFilmLevel = 0.1f;
+    constexpr float kFilmLevel = 0.065f;
 
     [[nodiscard]] float Film(
       const float x
     ) noexcept
     {
-      return std::min((x * (2.51f * x + 0.03f)) / (x * (2.43f * x + 0.59f) + 0.14f), 1.0f);
+      return std::min(x * (8.7364f * x + 0.6491f) / (x * (8.4619f * x + 2.0395f) + 1.0f), 1.0f);
     }
   } // namespace
 
@@ -121,9 +125,9 @@ namespace moho::environment
     if (film) {
       // the level the curve maps to that part of what it makes of the reference level: one root of a quadratic
       const float target = std::min(Film(kFilmLevel) * linear, 0.98f);
-      const float a = 2.51f - 2.43f * target;
-      const float b = 0.03f - 0.59f * target;
-      const float c = -0.14f * target;
+      const float a = 8.7364f - 8.4619f * target;
+      const float b = 0.6491f - 2.0395f * target;
+      const float c = -target;
       linear = (-b + std::sqrt(std::max(b * b - 4.0f * a * c, 0.0f))) / (2.0f * a) / kFilmLevel;
     }
     return std::pow(linear, power / 2.2f);
@@ -261,6 +265,7 @@ namespace moho::environment
     // back exactly, however low the map put its sun.
     const float height = sun[1] / noon[1];
     sky.sunHeight = height;
+    std::copy(sun, sun + 3, sky.sun);
     sky.daylight = Smooth(-0.25f, 0.35f, height);
     const bool night = height < 0.0f;
     sky.moon = night ? 1.0f : 0.0f;
@@ -279,11 +284,19 @@ namespace moho::environment
 
     // Its strength falls to nothing at the horizon, where sun and moon change places.
     const float strength = Smooth(0.0f, kHorizonBand, std::fabs(height));
+    sky.otherSide = 0.5f * (1.0f - Smooth(0.0f, kChangeBand, std::fabs(height)));
     const float nightLight = std::clamp(spec.nightLight, 0.05f, 1.0f);
     const float mapSun = Luminance(map.colour);
     // A low sun is warm: the dusk colour comes in under about half of the way up.
-    const float warm = Smooth(0.6f, 0.1f, height) * (1.0f - sky.moon);
+    const float low = Smooth(0.6f, 0.1f, height);
+    const float warm = low * (1.0f - sky.moon);
+    float brightest = 1.0e-4f;
     for (int k = 0; k < 3; ++k) {
+      sky.sunColour[k] = std::max(map.colour[k] * Mix(1.0f, spec.duskColour[k], low), 0.0f);
+      brightest = std::max(brightest, sky.sunColour[k]);
+    }
+    for (int k = 0; k < 3; ++k) {
+      sky.sunColour[k] /= brightest;
       const float day = map.colour[k] * Mix(1.0f, spec.duskColour[k], warm);
       const float moonlight = mapSun * spec.nightColour[k] * nightLight;
       sky.light.colour[k] = (night ? moonlight : day) * strength;

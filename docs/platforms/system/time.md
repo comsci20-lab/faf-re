@@ -24,7 +24,7 @@ A script of the simulation can read the clock, to measure.
 | **Right** | nothing of the game follows from it. |
 | **Use** | it to print how long something took. |
 | **Never** | a decision by it: GetGameTick has the time of the game. |
-| **Test** | [`ClockRules.NoScriptOfOursReadsTheClockInTheSimulation`](../../../tests/launch/ClockRules.cpp). GitHub runs it on Linux x64, Windows x64 |
+| **Test** | [`ClockRules.NoScriptOfOursReadsTheClockInTheSimulation`](../../../tests/launch/ClockRules.cpp). GitHub runs it on Linux x64, Windows x64, Windows ARM64 |
 
 ### Clock of the engine
 
@@ -38,7 +38,7 @@ What measures, waits or draws asks this clock, and nothing of the game follows f
 | **Right** | a clock that only goes forward. |
 | **Use** | scfa::time::Timer. In a file of the simulation the line with this address stands before it. |
 | **Never** | a decision of the simulation by it: the number of the tick says how late it is in the game. |
-| **Test** | [`ScfaTimer.GetCycleNeverGoesBack`](../../../tests/core/UtilTests.cpp). GitHub runs it on Linux x64, Windows x64, macOS ARM64 |
+| **Test** | [`ScfaTimer.GetCycleNeverGoesBack`](../../../tests/core/UtilTests.cpp). GitHub runs it on Linux x64, Windows x64, Windows ARM64, macOS ARM64 |
 
 ### Local time
 
@@ -52,7 +52,7 @@ The C library has one function for it on Windows and another elsewhere.
 | **Right** | the local time, or nothing for a time that the calendar can't hold. |
 | **Use** | platform::LocalTime, for the name of a file or a line for a person. |
 | **Never** | a decision of the simulation by it: every computer has its own. |
-| **Test** | [`PlatformLocalTime.GivesTheTimeThatMktimeTakesBack`](../../../tests/platform/OpenFileTests.cpp). GitHub runs it on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, macOS ARM64 |
+| **Test** | [`PlatformLocalTime.GivesTheTimeThatMktimeTakesBack`](../../../tests/platform/OpenFileTests.cpp). GitHub runs it on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, Windows ARM64, macOS ARM64 |
 
 ## Gaps
 

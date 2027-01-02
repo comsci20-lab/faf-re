@@ -22,6 +22,9 @@
 #include <tlhelp32.h>
 // clang-format on
 
+#include "platform/PlatformDefines.h"
+#include "scfa/core/diagnostics/CpuContext.h"
+
 namespace scfa::sampler
 {
   namespace
@@ -149,8 +152,10 @@ namespace scfa::sampler
       return number(kernel) + number(user);
     }
 
-    // A stack of the program as it was while its thread stood still. StackWalk64 takes a function without a word of
-    // ours beside it, and one program is watched at a time.
+    /**
+     * A stack of the program as it was while its thread stood still. StackWalk64 takes a function without a word of
+     * ours beside it, and one program is watched at a time.
+     */
     std::vector<unsigned char> sStack;
     DWORD64 sStackBegin = 0;
 
@@ -401,7 +406,7 @@ namespace scfa::sampler
         }
         const bool stopped = ::GetThreadContext(thread.handle.get(), &context) != FALSE;
         if (stopped) {
-          CopyStack(thread, context.Rsp);
+          CopyStack(thread, diag::StackPointer(context));
         }
         ::ResumeThread(thread.handle.get());
         if (!stopped) {
@@ -409,15 +414,15 @@ namespace scfa::sampler
         }
 
         STACKFRAME64 frame{};
-        frame.AddrPC = {.Offset = context.Rip, .Segment = 0, .Mode = AddrModeFlat};
-        frame.AddrStack = {.Offset = context.Rsp, .Segment = 0, .Mode = AddrModeFlat};
-        frame.AddrFrame = {.Offset = context.Rbp, .Segment = 0, .Mode = AddrModeFlat};
+        frame.AddrPC = {.Offset = diag::ProgramCounter(context), .Segment = 0, .Mode = AddrModeFlat};
+        frame.AddrStack = {.Offset = diag::StackPointer(context), .Segment = 0, .Mode = AddrModeFlat};
+        frame.AddrFrame = {.Offset = diag::FramePointer(context), .Segment = 0, .Mode = AddrModeFlat};
         mChain.clear();
-        const DWORD64 first = context.Rip; // StackWalk64 writes into the context
+        const DWORD64 first = diag::ProgramCounter(context); // StackWalk64 writes into the context
         for (DWORD count = 0; count < kMostFrames; ++count) {
           if (
             ::StackWalk64(
-              IMAGE_FILE_MACHINE_AMD64,
+              diag::kCpuOfContext,
               mProcess,
               thread.handle.get(),
               &frame,

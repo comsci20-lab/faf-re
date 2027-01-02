@@ -16,6 +16,7 @@
 #include "moho/misc/StartupHelpers.h"
 #include "moho/task/CTask.h"
 #include "moho/task/CTaskThread.h"
+#include "platform/PlatformDefines.h"
 
 namespace moho
 {
@@ -188,7 +189,7 @@ namespace
     }
 
     /**
-     * A shut-down engine took its cues; on Windows their wrappers stay, for the handle to destroy
+     * A shut-down engine took its cues; with XACT their wrappers stay, for the handle to destroy
      * (RecoverableCue::Detach). The fake outlives the engine that would have freed a real cue.
      */
     static void ExpectOrphanedCueReleased(
@@ -196,7 +197,7 @@ namespace
       moho::IXACTCue* const cue
     )
     {
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_SOUND_XACT
       (void)cue;
       EXPECT_EQ(log.destroys, 1);
 #else

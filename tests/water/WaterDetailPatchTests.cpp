@@ -72,7 +72,7 @@ TEST(
 )
 {
   const std::string text = ReadWaterHd();
-  const std::string call = "ScfaWaterLights(worldPos, N, viewVector, waterDepth)";
+  const std::string call = "ScfaWaterLights(water, worldPos, N, viewVector, waterDepth)";
   ASSERT_EQ(Count(text, call), 1U);
   const std::size_t at = text.find(call);
   const std::size_t guard = text.rfind("#ifdef SCFA_WATER_LIGHTS", at);

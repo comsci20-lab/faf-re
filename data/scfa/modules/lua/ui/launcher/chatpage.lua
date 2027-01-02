@@ -13,11 +13,17 @@ EngineSays = Lang.EngineSays
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local Servers = import('/scfa/modules/lua/ui/launcher/servers.lua')
+local People = import('/scfa/modules/lua/ui/launcher/people.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
 local kKeep = 400 -- lines kept per channel on the page
 local kAutoStart = 'scfa_chat_auto'
+local kClosedPref = 'scfa_chat_closed_groups'
+
+-- The groups of who is in the channel, in their order, and their titles.
+local kGroups = { { 'you', Mark('You') }, { 'moderators', Mark('Moderators') }, { 'friends', Mark('Friends') },
+    { 'clan', Mark('Your clan') }, { 'players', Mark('Players') }, { 'foes', Mark('Foes') } }
 
 local function Available()
     return rawget(_G, 'FafChat_Status') ~= nil
@@ -36,6 +42,70 @@ end
 --- A nick without its channel prefix (@ for operators, + for voice).
 local function Bare(nick)
     return (string.gsub(nick or '', '^[@%+%%~&]+', ''))
+end
+
+--- The group of a nick (with its channel prefix). A foe is a foe whatever else he is.
+local function GroupOf(nick, login, me, roster)
+    if login == me then
+        return 'you'
+    elseif roster.foes[login] then
+        return 'foes'
+    elseif string.find(nick, '^[@%%~&]') then
+        return 'moderators'
+    elseif roster.friends[login] then
+        return 'friends'
+    elseif roster.clan[login] then
+        return 'clan'
+    end
+    return 'players'
+end
+
+--- The rows of who is in a channel: each group's heading with how many are in it, then its players by name, unless it
+--- is closed. `users`: nicks with their channel prefix. Friends online elsewhere in FAF are there too, greyed
+--- (`away`): to see what they play. `filter`: only names with it in them, closed groups open.
+function RosterRows(users, me, roster, closed, filter)
+    filter = string.lower(filter or '')
+    local groups, here = {}, {}
+    local function Add(key, login, group, away)
+        local low = string.lower(login)
+        if filter == '' or string.find(low, filter, 1, true) then
+            groups[group] = groups[group] or {}
+            table.insert(groups[group], { key = key, login = login, low = low, away = away })
+        end
+    end
+    for _, nick in users do
+        local login = Bare(nick)
+        here[login] = true
+        Add(nick, login, GroupOf(nick, login, me, roster))
+    end
+    for login, _ in roster.friends do
+        if not here[login] and login ~= me then
+            Add(login, login, 'friends', true)
+        end
+    end
+    local rows = {}
+    for _, group in kGroups do
+        local players = groups[group[1]]
+        if players then
+            local open = filter ~= '' or not closed[group[1]]
+            table.insert(rows, { key = '#' .. group[1], group = group[1], title = group[2], open = open,
+                count = table.getn(players) })
+            if open then
+                table.sort(players, function(a, b)
+                    if (a.away or false) ~= (b.away or false) then
+                        return not a.away
+                    elseif a.low == b.low then
+                        return a.key < b.key
+                    end
+                    return a.low < b.low
+                end)
+                for _, player in players do
+                    table.insert(rows, player)
+                end
+            end
+        end
+    end
+    return rows
 end
 
 function Build(launcher, page)
@@ -105,23 +175,63 @@ function Build(launcher, page)
         return true
     end
 
-    -- Who is in the chosen channel; a name opens the player's profile.
+    -- Who is in the chosen channel, in groups, with the game each one is in; a name opens the player's profile, a
+    -- right click what else can be done.
     local users = Group(body)
     users.Right:Set(body.Right)
     users.Top:Set(body.Top)
     users.Bottom:Set(body.Bottom)
-    -- Wide enough for a flag, the picture FAF gave the player, a clan tag and a name of 16 letters, FAF's longest.
-    LayoutHelpers.SetWidth(users, low and 160 or 248)
+    -- Wide enough for a flag, the picture FAF gave the player, a clan tag, a name of 16 letters, FAF's longest, and the
+    -- game's icon and map.
+    LayoutHelpers.SetWidth(users, low and 190 or 312)
     users.Left:Set(function() return users.Right() - users.Width() end)
     users.Height:Set(function() return users.Bottom() - users.Top() end)
+    view.userFilter = Theme.TextField(users, low and 190 or 312, T('Find a player by name'), 'search', 40)
+    LayoutHelpers.AtLeftTopIn(view.userFilter, users, 0, 0)
+    view.userFilter:OnChange(function()
+        view.userList:ResetScroll()
+        view:PaintUsers(true)
+    end)
     view.userList = Widgets.VirtualList(users, {
-        { Mark('In the channel'), 1.0, function(item) return { login = Bare(item.key) } end, kind = 'player' },
-    }, function(item, double)
-        if item and launcher.ShowProfile then
-            launcher:ShowProfile(Bare(item.key))
+        { Mark('In the channel'), low and 0.85 or 0.80, function(item)
+            return { login = item.login, color = item.away and C.subtle or nil }
+        end, kind = 'player', cut = true },
+        { '', low and 0.15 or 0.20, function(item) return People.GameCell(item.login) end, kind = 'game',
+            least = low and 30 or 74 },
+    }, function(item, double, row, context)
+        if item.group then
+            view.closedGroups[item.group] = item.open or nil
+            Prefs.SetToCurrentProfile(kClosedPref, view.closedGroups)
+            view:PaintUsers(true)
+        elseif not context then
+            launcher:ShowProfile(item.login)
         end
-    end, { ringBuffer = true })
-    LayoutHelpers.FillParent(view.userList, users)
+    end, { ringBuffer = true, sort = false,
+        section = function(item)
+            return item.group and { text = T(item.title) .. ' (' .. item.count .. ')', open = item.open } or nil
+        end,
+        onContext = function(item, row, event)
+            if not item.group then
+                People.Menu(launcher, row, item.login, event)
+            end
+        end,
+        onHover = function(item, row)
+            if not launcher.topTip then
+                return
+            end
+            local text = item and not item.group and People.GameText(item.login)
+            if text then
+                launcher.topTip:Say(text, C.text, row)
+            else
+                launcher.topTip:Quiet()
+            end
+        end })
+    view.userList.Left:Set(users.Left)
+    view.userList.Right:Set(users.Right)
+    view.userList.Top:Set(function() return view.userFilter.Bottom() + Scale(8) end)
+    view.userList.Bottom:Set(users.Bottom)
+    local closedGroups = Prefs.GetFromCurrentProfile(kClosedPref)
+    view.closedGroups = type(closedGroups) == 'table' and closedGroups or {}
     Theme.SizeFromEdges(view.userList)
 
     -- The lines, the topic over them, and the line to write in.
@@ -268,6 +378,22 @@ function Build(launcher, page)
         return blocks
     end
 
+    --- The list of who is in the channel, made again when somebody came or went, a friend did, or `again`; painted
+    --- every 2 seconds, as games begin and the lobby's facts about a player can come late.
+    function view:PaintUsers(again)
+        local roster = People.Roster()
+        if not again and self.paintedRoster == roster.revision then
+            return
+        end
+        self.paintedRoster = roster.revision
+        if again or self.relations ~= roster.relations then
+            self.relations = roster.relations
+            self.people = RosterRows(self.rawUsers or {}, self.me, roster, self.closedGroups,
+                self.userFilter.edit:GetText())
+        end
+        self.userList:SetItems(self.people)
+    end
+
     function view:Refresh()
         if not Available() then
             Theme.SetText(self.subtitle, T('This build has no chat.'))
@@ -287,7 +413,7 @@ function Build(launcher, page)
             status = FafChat_Status()
         end
         Theme.SetText(self.subtitle, joined and T('%s as %s', server, status.nick) or server)
-        for _, control in { self.channelList, self.joinField, self.userList, self.middle, self.input, self.sendButton } do
+        for _, control in { self.channelList, self.joinField, self.userFilter, self.userList, self.middle, self.input, self.sendButton } do
             Theme.SetVisible(control, joined)
         end
         Theme.SetVisible(self.intro, not joined)
@@ -345,34 +471,12 @@ function Build(launcher, page)
             end
         end
         if usersChanged then
-            local raw = {}
-            local ordered = {}
-            local keys = {}
-            for i = 1, userCount do
-                local user = users[i]
-                raw[i] = user
-                ordered[i] = user
-                keys[user] = string.lower(Bare(user))
-            end
-            table.sort(ordered, function(a, b) return keys[a] < keys[b] end)
-            local people = {}
-            for i = 1, userCount do
-                people[i] = { key = ordered[i] }
-            end
             self.sortedChannel = self.channel
-            self.rawUsers = raw
-            self.people = people
-            self.lastUserPaintAt = GetSystemTimeSeconds()
-            self.userList:SetItems(self.people)
-        else
-            -- Most channel users are offline without flags/clans; repaint periodically so late lobby facts appear
-            -- without forcing every visible PlayerTag to rebind on each chat refresh.
-            local now = GetSystemTimeSeconds()
-            if now - (self.lastUserPaintAt or 0) >= 2 then
-                self.lastUserPaintAt = now
-                self.userList:SetItems(self.people)
-            end
+            self.rawUsers = users -- the engine's answer is a new table each time
         end
+        self.me = status.nick
+        self:PaintUsers(usersChanged)
+        self.userFilter:Refresh()
         if self.changed or self.shownFor ~= self.channel then
             self.changed = false
             self.shownFor = self.channel

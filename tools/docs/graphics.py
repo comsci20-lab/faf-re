@@ -40,8 +40,10 @@ MADE = "<!-- Made by tools/docs/graphics.py from the source: run its `render`, d
 PRESET_NAMES = (("original", "Low"), ("balanced", "Medium"), ("enhanced", "High"), ("high", "Ultra"))
 RENDERERS = (("D3D9", "Direct3D 9"), ("D3D11", "Direct3D 11"), ("D3D12", "Direct3D 12"), ("Vulkan", "Vulkan"))
 # The rows before the groups: where the game draws, and the preset.
-SCREEN = ("scfa_visual_preset", "graphics_api", "graphics_adapter", "display_monitor", "fps_limit", "render_scale")
-SCREEN += ("render_scale_fps", "render_scale_highest")
+SCREEN = ("scfa_visual_preset", "graphics_api", "graphics_adapter", "display_monitor", "display_mode")
+SCREEN += ("picture_resolution", "fps_limit", "render_scale", "render_scale_fps", "render_scale_highest")
+# What a state asks of the renderer (StateNeeds in RenderFeatures.h); the others leave it out.
+STATE_NEEDS = {"Compute": "Direct3D 12 and Vulkan", "RayTracing": "a graphics card that traces rays"}
 C_STRING = r'"(?:[^"\\\n]|\\.)*"'
 LUA_STRING = r"'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\""
 
@@ -134,11 +136,18 @@ def registered(text, constant=None, starting=None):
             if value:
                 made[name] = loc(value)
         states = []
-        for state in re.findall(
-            r"\{\s*(%s(?:\s*,\s*%s)*)(?:\s*,\s*&\w+)?\s*\}" % (C_STRING, C_STRING), fields.get("states", "")
+        for state, also, needs in re.findall(
+            r"\{\s*(%s(?:\s*,\s*%s)*)(?:\s*,\s*(?:&\w+|nullptr))?(?:\s*,\s*(%s))?"
+            r"(?:\s*,\s*(?:\w+::)*StateNeeds::(\w+))?\s*\}" % (C_STRING, C_STRING, C_STRING),
+            fields.get("states", ""),
         ):
             parts = [lua_api.unescape(part[1:-1]) for part in re.findall(C_STRING, state)]
             states.append({"text": loc(parts[0]), "key": parts[1] if len(parts) > 1 else str(len(states))})
+            if needs in STATE_NEEDS:
+                states[-1]["needs"] = STATE_NEEDS[needs]
+            if also and made.get("console"):
+                command = also[1:-1].split()[0]
+                made["consoles"] = [made["console"], command]
 
         def state_key(level, states=states):
             if not level.isdigit() and constant:
@@ -412,6 +421,7 @@ def facts(row):
             "**%s**" % cell(s["text"]) if s["key"] == row.get("default") else cell(s["text"]) for s in row["states"]
         ]
         parts.append("Choices: " + ", ".join(shown))
+        parts += ["%s: only on %s" % (cell(s["text"]), s["needs"]) for s in row["states"] if s.get("needs")]
     if row.get("console"):
         parts.append("Switch: " + ", ".join("`%s`" % name for name in row.get("consoles", [row["console"]])))
     if row.get("renderers"):

@@ -26,12 +26,12 @@ number, number, number, number CMauiControl:GetScreenRect()
 
 *Interface · since 2026.12.007 · [source](../../../src/moho/ui/UiTransitionLua.cpp)*
 
-Where the control is on the screen, its placement and those of the controls above it included
+Where the control is on the screen, in units of the interface, its placement and those of the controls above it included
 
 **Returns**
 
-1. `number` **left**: pixels from the window's left edge
-2. `number` **top**: pixels from the window's top edge
+1. `number` **left**: units of the interface from the window's left edge
+2. `number` **top**: units from the window's top edge
 3. `number` **right**
 4. `number` **bottom**
 
@@ -123,15 +123,15 @@ CMauiControl:SetPlacement( number scale, number x, number y )
 
 *Interface · since 2026.12.007 · [source](../../../src/moho/ui/UiTransitionLua.cpp)*
 
-The control and its children are drawn at their layout times scale plus x, y (screen pixels), and the mouse finds them there, for good; 1, 0, 0 takes it back. Their layout stays: events and drags reach them with points in it
+The control and its children are drawn at their layout times scale plus x, y (units of the interface), and the mouse finds them there, for good; 1, 0, 0 takes it back. Their layout stays: events and drags reach them with points in it
 
 The layout stays as it is: `Left`, `Top` and what hangs on them don't change, so the control's own script goes on as before. The control and everything under it are drawn elsewhere and at another size, and the mouse finds them there. Placements of controls inside each other add up. It lasts until it is set again; `SetPlacement(1, 0, 0)` ends it.
 
 **Arguments**
 
 1. `number` **scale**: the size, 0.1 to 10; 1 is the layout's
-2. `number` **x**: pixels to the right, added after the scaling from the window's left edge
-3. `number` **y**: pixels down, added after the scaling from the window's top edge
+2. `number` **x**: units of the interface to the right, added after the scaling from the window's left edge
+3. `number` **y**: units down, added after the scaling from the window's top edge
 
 **Example**
 

@@ -39,6 +39,14 @@ function RemasterForcesMsdf()
     return ok and on == true
 end
 
+-- Whether `look`, a value of the look's option, has it on in games too.
+function RemasterOnEverywhere(look)
+    local ok, on = pcall(function()
+        return import('/scfa/modules/lua/ui/remaster/remaster.lua').OnEverywhere(look)
+    end)
+    return ok and on == true
+end
+
 -- A profile that saved "Small text original" is changed to MSDF fonts once, so the options screens show a choice they
 -- list.
 local function Migrate(level)
@@ -74,7 +82,8 @@ end
 --- The options screens' check of interface_text: while the values being edited turn the remastered look on, why the
 --- row can't be changed and the level it shows (MSDF fonts); nil when it can.
 function Locked(pending)
-    if pending and pending.scfa_ui_remaster == true then
+    local look = pending and pending.scfa_ui_remaster
+    if look == true or look == 'auto' and RemasterOnEverywhere(look) then
         return 'Remastered UI look (Options > Interface) overrides this: it always draws interface text with MSDF ' ..
             'fonts. Turn the look off to choose here.', msdf
     end

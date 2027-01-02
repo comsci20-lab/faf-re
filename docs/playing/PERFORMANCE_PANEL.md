@@ -203,15 +203,16 @@ Every computer in a game computes the same world, so the slowest one sets the sp
 | The Network tab's history | [`PerformanceNetwork.cpp`](../../src/moho/render/PerformanceNetwork.cpp), held by [`PerformanceNetworkTests.cpp`](../../tests/render/PerformanceNetworkTests.cpp) |
 | What a closed panel costs | [`PerformanceHooks.h`](../../src/moho/render/PerformanceHooks.h), held by [`PerformanceHooksTests.cpp`](../../tests/render/PerformanceHooksTests.cpp) |
 | Where it stands once it was moved | [`PerformancePlace.h`](../../src/moho/render/PerformancePlace.h), held by [`PerformancePlaceTests.cpp`](../../tests/render/PerformancePlaceTests.cpp) |
+| The drag, and the way back. `ren_PerformancePanelReset` may come from a script of the simulation, so it only asks: the window's thread puts the panel back and saves | [`PerformancePanelPlace.cpp`](../../src/moho/render/PerformancePanelPlace.cpp), held by [`PerformancePanelPlaceTests.cpp`](../../tests/core/PerformancePanelPlaceTests.cpp) |
 | Drawing | [`PerformancePanel.cpp`](../../src/moho/render/PerformancePanel.cpp) |
 | What the renderers count | [`FrameCounters.h`](../../src/scfa/gal/FrameCounters.h) |
 | What each system tells of processor time and memory | [`ProcessUsage.h`](../../src/platform/ProcessUsage.h) |
 
 ## What the closed panel costs
 
-The engine meets the panel in six places: at the frame's sync, at the frame rate limit, at the frame's start, where a renderer waits for the display, at each mouse message and where the frame is drawn. Each is an inline check of a flag in [`PerformanceHooks.h`](../../src/moho/render/PerformanceHooks.h) or [`FrameCounters.h`](../../src/scfa/gal/FrameCounters.h); with the panel closed and no dump asked for, nothing behind it is called.
+The engine meets the panel in six places: at the frame's sync, at the frame rate limit, at the frame's start, where a renderer waits for the display, at each mouse message and where the frame is drawn. Each is an inline check of a flag in [`PerformanceHooks.h`](../../src/moho/render/PerformanceHooks.h) or [`FrameCounters.h`](../../src/scfa/gal/FrameCounters.h); with the panel closed and no dump asked for, nothing behind it is called. The sync also looks whether `ren_PerformancePanelReset` was called; the next frame then puts the panel's place back, closed or open, and so does each save of the preferences at the end of the game.
 
-Measured: all six together take 0.6 ns (200 million rounds, three times, against an empty function; Apple M4, the project's LLVM at `-O2`). At 100 frames per second that is less than a ten-millionth of the time.
+Measured: all six together take 0.6 ns (200 million rounds, three times, against an empty function; Apple M4, the project's LLVM at `-O2`). At 100 frames per second that is less than a ten-millionth of the time. The look for a reset came later: it adds less than the 0.2 ns by which two rounds differ (200 million rounds, six of nine that nothing else disturbed; an x64 computer, LLVM 22 at `-O2`).
 
 One thing is there before the panel opens: on Vulkan the device is made with the extension that tells when a frame was displayed, where the driver has it, as an extension cannot be added later. No time is asked for until the panel opens.
 

@@ -4,6 +4,7 @@
 #include "moho/render/StrategicIconRenderer.h"
 
 #include "moho/app/OnlineLauncher.h"
+#include "moho/ui/UiPlacement.h"
 
 #include <mutex>
 
@@ -515,8 +516,10 @@ int moho::cfunc_GetMouseScreenPosL(
     LuaPlus::LuaState::Error(state, kNoSessionStartedText);
   }
 
+  // Changed in our engine implementation (issue #1113): in units of the interface.
+  const moho::math::Vector2<float>& pixel = session->mCursorInfo.mMouseScreenPos;
   const LuaPlus::LuaObject screenPositionObject =
-    SCR_ToLua<moho::math::Vector2<float>>(state, session->mCursorInfo.mMouseScreenPos);
+    SCR_ToLua<moho::math::Vector2<float>>(state, UI_InterfacePlacement().ToLayout(pixel.x, pixel.y));
   screenPositionObject.PushStack(state);
   return 1;
 }

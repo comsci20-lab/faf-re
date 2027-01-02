@@ -87,7 +87,8 @@ namespace moho
   };
 
   /**
-   * Whether the split tick is for this kind of unit at all: it moves on the ground, hovers or flies.
+   * Whether the split tick is for this kind of unit at all: it moves on the ground or the water, hovers or
+   * flies.
    */
   [[nodiscard]] bool UNIT_MayTickSplit(const Unit& unit) noexcept;
 

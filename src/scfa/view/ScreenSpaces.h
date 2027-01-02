@@ -7,6 +7,8 @@
 // them.
 
 #include <cmath>
+#include <optional>
+#include <string_view>
 
 namespace scfa::view
 {
@@ -44,6 +46,24 @@ namespace scfa::view
 
     friend constexpr bool operator==(const Area&, const Area&) noexcept = default;
   };
+
+  /**
+   * @brief How many pixels at each edge are not to be used: a phone's camera hole takes them, or its rounded corner.
+   */
+  struct Insets
+  {
+    int left = 0;
+    int top = 0;
+    int right = 0;
+    int bottom = 0;
+
+    friend constexpr bool operator==(const Insets&, const Insets&) noexcept = default;
+  };
+
+  /**
+   * @brief Insets written as `left,top,right,bottom`; no value for any other text.
+   */
+  [[nodiscard]] std::optional<Insets> ReadInsets(std::string_view text) noexcept;
 
   /**
    * @brief Where an area of a window's pixels lies on the screen, in the units that the window system places windows
@@ -145,6 +165,11 @@ namespace scfa::view
      * @brief The part of the window that shows a part of the picture.
      */
     [[nodiscard]] Area AreaInWindow(const Area& picture) const noexcept;
+    /**
+     * @brief What is left of the window's insets at the edges of the picture's area, in the window's pixels: a bar
+     * beside the picture takes its part. At most a quarter of the area at each edge, so that half of it always stays.
+     */
+    [[nodiscard]] Insets InsetsOfPicture(const Insets& window) const noexcept;
 
     friend bool operator==(const ScreenSpaces&, const ScreenSpaces&) noexcept = default;
 

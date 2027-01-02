@@ -81,29 +81,29 @@ function Build(launcher, page)
     view.relation.Left:Set(view.who.Left)
     view.relation.Top:Set(function() return view.facts.Bottom() + Scale(6) end)
     view.profileButton = Theme.Button(detail, T('View profile'), function() view:Profile() end, 'primary',
-        { icon = 'user', width = wide })
+        { icon = 'user', width = wide, tight = true })
     view.profileButton.Left:Set(view.who.Left)
     view.profileButton.Top:Set(function() return view.relation.Bottom() + Scale(low and 14 or 24) end)
     view.friendButton = Theme.Button(detail, T('Add friend'), function() view:Toggle('friend') end, 'secondary',
-        { icon = 'userCheck', width = half })
+        { icon = 'userCheck', width = half, tight = true })
     view.friendButton.Left:Set(view.who.Left)
     view.friendButton.Top:Set(function() return view.profileButton.Bottom() + Scale(10) end)
     view.foeButton = Theme.Button(detail, T('Add foe'), function() view:Toggle('foe') end, 'secondary',
-        { icon = 'userX', width = half })
+        { icon = 'userX', width = half, tight = true })
     view.foeButton.Left:Set(function() return view.friendButton.Right() + Scale(10) end)
     view.foeButton.Top:Set(view.friendButton.Top)
     view.messageButton = Theme.Button(detail, T('Message'), function() view:Message() end, 'secondary',
-        { icon = 'chat', width = half })
+        { icon = 'chat', width = half, tight = true })
     view.messageButton.Left:Set(view.who.Left)
     view.messageButton.Top:Set(function() return view.friendButton.Bottom() + Scale(10) end)
     -- A report to FAF's moderators (report.lua).
     view.reportButton = Theme.Button(detail, T('Report'), function() view:Report() end, 'secondary',
-        { icon = 'flag', width = half })
+        { icon = 'flag', width = half, tight = true })
     view.reportButton.Left:Set(function() return view.messageButton.Right() + Scale(10) end)
     view.reportButton.Top:Set(view.messageButton.Top)
     -- Queue together: an invite into this player's matchmaker party.
     view.partyButton = Theme.Button(detail, T('Invite to party'), function() view:InviteToParty() end, 'secondary',
-        { icon = 'users', width = wide })
+        { icon = 'users', width = wide, tight = true })
     local last = view.partyButton
     if low then
         view.partyButton.Left:Set(function() return view.profileButton.Right() + Scale(10) end)

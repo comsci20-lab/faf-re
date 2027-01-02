@@ -1,4 +1,4 @@
-# Shared part of the clang-cl toolchains (clang-cl-x64.cmake, clang-cl-x86.cmake).
+# Shared part of the clang-cl toolchains (clang-cl-x64.cmake, clang-cl-x86.cmake, clang-cl-arm64.cmake).
 #
 # Compiles with clang-cl and links with lld-link against the MSVC STL/CRT
 # headers and static libraries and the Windows SDK. Those are found here, so a
@@ -26,7 +26,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/../ScfaTools.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/scfa-legacy-names.cmake")
 
 if(NOT DEFINED SCFA_TARGET_ARCH)
-  message(FATAL_ERROR "Include clang-cl-x64.cmake or clang-cl-x86.cmake, not clang-cl-common.cmake.")
+  message(FATAL_ERROR "Include clang-cl-x64.cmake, clang-cl-x86.cmake or clang-cl-arm64.cmake, not clang-cl-common.cmake.")
 endif()
 
 # try_compile projects re-read this file; pass the detected locations on.
@@ -57,9 +57,13 @@ if(NOT SCFA_MSVC_TOOLS_DIR)
     set(SCFA_MSVC_TOOLS_DIR "$ENV{VCToolsInstallDir}")
   else()
     set(_scfa_vswhere "$ENV{ProgramFiles\(x86\)}/Microsoft Visual Studio/Installer/vswhere.exe")
+    set(_scfa_component Microsoft.VisualStudio.Component.VC.Tools.x86.x64)
+    if(SCFA_TARGET_ARCH STREQUAL "arm64")
+      set(_scfa_component Microsoft.VisualStudio.Component.VC.Tools.ARM64)
+    endif()
     if(EXISTS "${_scfa_vswhere}")
       execute_process(
-        COMMAND "${_scfa_vswhere}" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64
+        COMMAND "${_scfa_vswhere}" -latest -products * -requires ${_scfa_component}
                 -property installationPath
         OUTPUT_VARIABLE _scfa_vs_root OUTPUT_STRIP_TRAILING_WHITESPACE)
     endif()
@@ -125,7 +129,7 @@ set(CMAKE_RC_COMPILER  "${SCFA_LLVM_ROOT}/bin/llvm-rc.exe")
 set(CMAKE_MT           "${SCFA_LLVM_ROOT}/bin/llvm-mt.exe")
 if(SCFA_TARGET_ARCH STREQUAL "x64")
   set(CMAKE_ASM_MASM_COMPILER "${SCFA_LLVM_ROOT}/bin/llvm-ml64.exe")
-else()
+elseif(SCFA_TARGET_ARCH STREQUAL "x86") # ARM64 has no file in this language
   set(CMAKE_ASM_MASM_COMPILER "${SCFA_LLVM_ROOT}/bin/llvm-ml.exe")
 endif()
 

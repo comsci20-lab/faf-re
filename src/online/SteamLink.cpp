@@ -227,6 +227,10 @@ namespace scfa::online
   std::optional<SteamClientFiles> FindRunningSteam()
   {
 #if SCFA_PLATFORM_WINDOWS
+    if constexpr (SCFA_ARCH_ARM64) {
+      return std::nullopt; // Valve has no steamclient for ARM64, and a process loads only libraries of its own
+                           // processor
+    }
     const wchar_t* const clientName = kWide ? L"steamclient64.dll" : L"steamclient.dll";
     const wchar_t* const overlayName = kWide ? L"GameOverlayRenderer64.dll" : L"GameOverlayRenderer.dll";
 

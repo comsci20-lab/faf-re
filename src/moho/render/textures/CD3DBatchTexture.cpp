@@ -130,6 +130,7 @@ namespace moho
     }
 
     std::shared_ptr<CD3DRawBatchTexture> rawTexture(new CD3DRawBatchTexture(data, 0u));
+    rawTexture->mClearMargin = true;
     outTexture = rawTexture;
     return outTexture;
   }

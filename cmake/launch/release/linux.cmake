@@ -5,15 +5,16 @@ set(SCFA_RELEASE_HOSTS linux)
 function(scfa_release_pack package build folder version suffix)
   # It fails when a file needs a newer glibc than the oldest systems that players have (cmake/settings/tools.cmake, LINUX oldest-glibc).
   scfa_run("" bash tools/release/linux/package.sh "${build}" "${version}" "${SCFA_RELEASES}" "${suffix}")
-  set(name "scfa-engine-${version}-linux-x64${suffix}.tar.gz")
+  set(name "scfa-engine-${version}-${package}${suffix}.tar.gz")
   scfa_run("" cmake -E chdir "${folder}" cmake -E tar xf "../${name}")
-  scfa_release_has_licences("${folder}/licenses" linux)
+  scfa_release_has_licences("${folder}/licenses" "${package}")
   scfa_release_has_typeface("${folder}" scfa-ui.nx2)
   scfa_release_made("${name}")
-  if(suffix STREQUAL "") # both run on every computer
-    scfa_run("" cmake -E copy "${build}/setup/scfa-re-setup" "${SCFA_RELEASES}/scfa-re-setup-linux")
-    scfa_run("" cmake -P tools/release/Release.cmake glibc report "${SCFA_RELEASES}/scfa-re-setup-linux")
+  if(suffix STREQUAL "") # both run on every computer with that processor
+    string(REPLACE "linux-x64" "linux" setup "scfa-re-setup-${package}") # its name from before there was a second one
+    scfa_run("" cmake -E copy "${build}/setup/scfa-re-setup" "${SCFA_RELEASES}/${setup}")
+    scfa_run("" cmake -P tools/release/Release.cmake glibc report "${SCFA_RELEASES}/${setup}")
     scfa_run("" cmake -E copy "${build}/release-sign/scfa-release-sign" "${SCFA_RELEASES}/scfa-release-sign")
-    scfa_release_made(scfa-re-setup-linux scfa-release-sign)
+    scfa_release_made("${setup}" scfa-release-sign)
   endif()
 endfunction()

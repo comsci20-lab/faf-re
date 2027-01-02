@@ -102,6 +102,12 @@
 #define SCFA_PLATFORM_MACOS_ARM64 (SCFA_PLATFORM_MACOS && SCFA_ARCH_ARM64)
 
 /**
+ * Whether the sound engine is Microsoft's XACT, which the DirectX runtime has for x86 and x64. Elsewhere, on Windows
+ * for ARM64 too, it is FAudio's (platform/fact).
+ */
+#define SCFA_SOUND_XACT (SCFA_PLATFORM_WINDOWS && SCFA_ARCH_X87)
+
+/**
  * The names before 2026-12-08 (FAFRE_<name>), for branches written before: each is its SCFA_ name, so an old
  * `#if FAFRE_PLATFORM_WINDOWS` builds the right side instead of reading an undefined name as 0. New code uses
  * the SCFA_ names; cmake/gates/PlatformMacros.h refuses the old ones.

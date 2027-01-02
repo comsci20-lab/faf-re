@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa-re's lobby screen (data/scfa/modules/lua/ui/room/roomview.lua) without a lobby: which seats Fill with AI fills,
-// and the chat's lines.
+// the chat's lines, where its cards stand in any window (arrange.lua), and the Classic look's frame (classic.lua).
 
 #include <fstream>
 #include <iterator>
@@ -21,6 +21,7 @@ namespace
       std::ifstream in(path, std::ios::binary);
       ASSERT_TRUE(in.good()) << path;
       source_ = {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+      LoadModule("arrange", SCFA_LAUNCHER_LUA_DIR "/../room/arrange.lua");
       Run(
         R"(
         function LOG() end
@@ -49,6 +50,8 @@ namespace
             return { FrameUnits = function() return window[1], window[2] end, OpenOver = function() return over end }
           elseif path == '/scfa/modules/lua/ui/launcher/anim.lua' then
             return { Quiet = function() quiet = true end }
+          elseif path == '/scfa/modules/lua/ui/room/arrange.lua' then
+            return arrange
           elseif path == '/lua/user/prefs.lua' then
             return { GetFromCurrentProfile = function() return false end }
           elseif path == '/scfa/modules/lua/ui/room/roomscreen.lua' then
@@ -452,6 +455,156 @@ namespace
     EXPECT_EQ(Str("return Fit(1536, 864, 16)"), "34 tabs");
   }
 
+  /**
+   * Every window and number of seats: the cards stand inside the window, none over another, and every seat has its
+   * line; or the window has no room for them, and the panels go under tabs.
+   */
+  TEST_F(
+    LuaLobbyRoom,
+    TheCardsOfARoomyWindowNeverOverlapAndShowEverySeat
+  )
+  {
+    Run(R"(
+      shown, tabs, wrong = 0, 0, ''
+      for _, finger in { false, true } do
+        touch = finger
+        for width = 1000, 5120, 88 do
+          for height = 560, 2160, 80 do
+            for _, seats in { 2, 4, 8, 12, 16 } do
+              local place = CardPlaces(width, height, seats)
+              if not place then
+                tabs = tabs + 1
+              else
+                shown = shown + 1
+                local boxes = { place.seats, place.chat, place.side, place.map, place.options }
+                for i, a in boxes do
+                  if a.w < 200 or a.h < 100 or place.across + a.x < 0 or place.across + a.x + a.w > width or a.y < 0 or
+                      a.y + a.h > height then
+                    wrong = width .. ' x ' .. height .. ', ' .. seats .. ' seats: card ' .. i
+                  end
+                  for j, b in boxes do
+                    if i < j and a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h then
+                      wrong = width .. ' x ' .. height .. ', ' .. seats .. ' seats: cards ' .. i .. ' and ' .. j
+                    end
+                  end
+                end
+                if place.row * seats > place.seats.h or place.row < (finger and 40 or 24) then
+                  wrong = width .. ' x ' .. height .. ', ' .. seats .. ' seats: lines of ' .. place.row
+                end
+              end
+            end
+          end
+        end
+      end
+      touch = false
+    )");
+    EXPECT_EQ(Str("return wrong"), "");
+    EXPECT_TRUE(Bool("return shown > 5000 and tabs > 500")) << Num("return shown") << " " << Num("return tabs");
+    // what players have: 1920 x 1080 at 100 %, 125 % and 150 %, and a wide display, whose options stand in a column
+    EXPECT_EQ(Num("return CardPlaces(1920, 1080, 16).row"), 40.0);
+    EXPECT_EQ(Num("return CardPlaces(1536, 864, 16).row"), 26.0);
+    EXPECT_TRUE(Bool("return CardPlaces(1280, 720, 8) ~= nil and CardPlaces(1280, 720, 16) == nil"));
+    EXPECT_EQ(Str("return CardPlaces(2560, 1080, 8).kind .. ' ' .. CardPlaces(1920, 1080, 8).kind"), "ultra full");
+    EXPECT_EQ(Num("return CardPlaces(5120, 1440, 8).across"), 616.0); // past 2.7 times the height both sides are free
+  }
+
+  /**
+   * The seat table's columns at any width: in order, apart, inside the table, and a narrow one still has who sits
+   * there, the colour, faction and team, and whether they are ready.
+   */
+  TEST_F(
+    LuaLobbyRoom,
+    ANarrowSeatTableDropsTheColumnsThatSayTheLeast
+  )
+  {
+    Run(R"(
+      function Keys(width, solo)
+        local keys, last = {}, 0
+        for _, column in arrange.SeatColumns(width, solo) do
+          if column.x < last or column.x + column.w > width or column.w < 20 then
+            error(column.key .. ' at ' .. column.x .. ' in ' .. width)
+          end
+          last = column.x + column.w
+          table.insert(keys, column.key)
+        end
+        return table.concat(keys, ' ')
+      end
+      for width = 560, 2400, 7 do Keys(width, false) Keys(width, true) end
+    )");
+    EXPECT_EQ(
+      Str("return Keys(1300, false)"), "number flag rating games name color faction team cpu link ping ready menu"
+    );
+    EXPECT_EQ(Str("return Keys(768, false)"), "number flag rating name color faction team link ping ready menu");
+    EXPECT_EQ(Str("return Keys(560, false)"), "number name color faction team ping ready menu");
+    EXPECT_EQ(Str("return Keys(900, true)"), "number name color faction team cpu menu");
+    Run(R"(
+      function TeamWidth(width)
+        for _, column in arrange.SeatColumns(width, false) do
+          if column.key == 'team' then return column.w end
+        end
+      end
+    )");
+    EXPECT_EQ(Num("return TeamWidth(1300)"), 108.0) << "room for a longer word than Team, with its number";
+    EXPECT_EQ(Num("return TeamWidth(560)"), 88.0) << "no room to spare";
+  }
+
+  /**
+   * The Classic look's frame: its eight pieces stand around a card of any size without a gap, and on a small one the
+   * corners shrink instead of crossing.
+   */
+  TEST_F(
+    LuaLobbyRoom,
+    TheGamesFrameFitsCardsOfAnySize
+  )
+  {
+    Run(R"(
+      local function Value(value)
+        local var = { value = value }
+        function var:Set(v) self.value = v end
+        return setmetatable(var, { __call = function(self)
+          if type(self.value) == 'table' then return self.value() end
+          return type(self.value) == 'function' and self.value() or self.value
+        end })
+      end
+      made = {}
+      local plain = import
+      function import(path)
+        if path == '/lua/maui/layouthelpers.lua' then return { ScaleNumber = function(n) return n end } end
+        if path == '/lua/ui/uiutil.lua' then return { UIFile = function(file) return file end } end
+        if path == '/lua/maui/bitmap.lua' then
+          return { Bitmap = function(parent, file)
+            local piece = { file = file, Left = Value(0), Top = Value(0), Right = Value(0), Bottom = Value(0),
+              Width = Value(0), Height = Value(0), Depth = Value(0), SetUV = function() end, DisableHitTest = function() end }
+            table.insert(made, piece)
+            return piece
+          end }
+        end
+        return plain(path)
+      end
+    )");
+    LoadModule("classic", SCFA_LAUNCHER_LUA_DIR "/classic.lua");
+    Run(R"(
+      -- The area of the pieces is the frame's less its middle, and none is turned inside out.
+      function Covered(width, height)
+        made = {}
+        local function At(value) return function() return value end end
+        local card = { Left = At(100), Top = At(100), Right = At(100 + width), Bottom = At(100 + height), Depth = At(1) }
+        classic.Frame(card)
+        local area, corner = 0, made[1].Right() - made[1].Left()
+        for _, piece in made do
+          local wide, high = piece.Right() - piece.Left(), piece.Bottom() - piece.Top()
+          if wide < 0 or high < 0 then return piece.file .. ' ' .. wide .. ' x ' .. high end
+          area = area + wide * high
+        end
+        local middle = (width + 26 - 2 * corner) * (height + 26 - 2 * corner)
+        return table.getn(made) .. ' ' .. (area + middle - (width + 26) * (height + 26)) .. ' ' .. corner
+      end
+    )");
+    EXPECT_EQ(Str("return Covered(800, 400)"), "8 0 58");
+    EXPECT_EQ(Str("return Covered(300, 40)"), "8 0 33");
+    EXPECT_EQ(Str("return Covered(20, 20)"), "8 0 23");
+  }
+
   TEST_F(
     LuaLobbyRoom,
     TheScreenIsLaidOutAgainOnceTheWindowKeepsANewSize
@@ -465,7 +618,8 @@ namespace
       end
       function IsDestroyed(control) return control.gone or false end
       seats = 8
-      room = setmetatable({ api = { NumSlots = function() return seats end }, low = false, tight = false,
+      room = setmetatable({ api = { NumSlots = function() return seats end,
+                                    IsSinglePlayer = function() return false end }, low = false, tight = false,
                             builtFor = WindowKey() }, Room)
       assert(not room:LayoutIsOld())
       window = { 1033, 750 }
@@ -494,6 +648,13 @@ namespace
       assert(room:LayoutIsOld())
       room.tight = true
       assert(not room:LayoutIsOld())
+      -- cards made for another number of seats
+      window, seats, room.tight = { 1920, 1080 }, 8, false
+      room.builtFor, room.place = WindowKey(), CardPlaces(1920, 1080, 8)
+      assert(not room:LayoutIsOld() and not room:LayoutIsOld())
+      seats = 4
+      assert(room:LayoutIsOld())
+      room.place = nil
 
       -- a phone's keyboard makes its low window lower
       window, touch, room.low, room.tight = { 900, 560 }, true, true, false

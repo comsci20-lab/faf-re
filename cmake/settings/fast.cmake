@@ -7,8 +7,11 @@
 # configure, so a system without a recording gets a "-- <reason>", and cmake/settings/released.cmake decides whether
 # people get it.
 scfa_stored_profile(
+  # On ARM64 as well: Microsoft's names of functions are not those of the Mac's profile. What only its software x87 has
+  # is compiled as without a profile.
   WINDOWS headless-windows-x64.profdata
   LINUX headless-linux-x64.profdata
+  LINUX+ARM64 headless-macos-arm64.profdata # the same software x87, and libc++ names its functions as on a Mac
   MACOS headless-macos-arm64.profdata
   ANDROID headless-macos-arm64.profdata # the same processor family and the same software x87
   ANDROID+X64 "-- only emulators run it (cmake/settings/processors.cmake)"
@@ -69,6 +72,7 @@ scfa_setting(profile-of-another-library compile "names of Apple's C++ library ar
   FOR everything WHEN PROFILE PROFILE_OF_APPLE
   WINDOWS "-- it has a profile of its own (cmake/pgo/headless-windows-x64.profdata)"
   LINUX "-- it has a profile of its own (cmake/pgo/headless-linux-x64.profdata)"
+  LINUX+ARM64 "-- its libc++ has the functions in std::__1, where Apple's has them (https://github.com/llvm/llvm-project/blob/llvmorg-23.1.7/libcxx/CMakeLists.txt#L229)"
   MACOS "-- the profile is its own (cmake/pgo)"
   ANDROID -fprofile-remapping-file=<profile-names>)
 
@@ -222,13 +226,16 @@ scfa_setting(fold-equal link "equal functions are one" FOR everything WHEN OPTIM
 # In `test memory` and `test races` too, whose other files have less: these are the simulation's most called routines.
 scfa_setting(x87-optimize compile "the software x87 is optimized for speed in every build but Debug" FOR x87 UNLESS AS_WRITTEN
   WINDOWS "-- it computes on the x87 unit (https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#compiler-settings)"
+  WINDOWS+ARM64 /clang:-O3
   LINUX -O3
   MACOS -O3
   ANDROID -O3)
 
-# Other files keep errno. A square root needs no call beside its instruction.
+# Other files keep errno, but on Windows ARM64 (sqrt-nan in exact.cmake). A square root needs no call beside its
+# instruction.
 scfa_setting(x87-errno compile "no routine of the software x87 reads errno" FOR x87
   WINDOWS "-- it computes on the x87 unit (https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#compiler-settings)"
+  WINDOWS+ARM64 /clang:-fno-math-errno
   LINUX -fno-math-errno
   MACOS -fno-math-errno
   ANDROID -fno-math-errno)
@@ -236,6 +243,9 @@ scfa_setting(x87-errno compile "no routine of the software x87 reads errno" FOR 
 # A routine and a loop start on a boundary that the processor fetches whole. No difference measured on an Apple M4.
 scfa_setting(x87-align compile "the routines and loops of the software x87 start on a fetch boundary" FOR x87
   WINDOWS "-- it computes on the x87 unit (https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#compiler-settings)"
+  # Not the loops: LLVM cannot write the table that unwinds the stack there around an aligned place inside a function, and
+  # stops with "Failed to evaluate function length" (https://github.com/llvm/llvm-project/issues/47432).
+  WINDOWS+ARM64 /clang:-falign-functions=64
   LINUX -falign-functions=64 -falign-loops=32
   MACOS -falign-functions=64 -falign-loops=32
   ANDROID -falign-functions=64 -falign-loops=32)
@@ -243,6 +253,7 @@ scfa_setting(x87-align compile "the routines and loops of the software x87 start
 # No difference measured: the fast paths have no loops. For the exact model's, on compilers that unroll less.
 scfa_setting(x87-unroll compile "the loops of the exact model are unrolled" FOR x87
   WINDOWS "-- it computes on the x87 unit (https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#compiler-settings)"
+  WINDOWS+ARM64 /clang:-funroll-loops
   LINUX -funroll-loops
   MACOS -funroll-loops
   ANDROID -funroll-loops)
@@ -250,6 +261,7 @@ scfa_setting(x87-unroll compile "the loops of the exact model are unrolled" FOR 
 # Calls between the routines stay direct. No difference in the code of an executable.
 scfa_setting(x87-visibility compile "calls between the routines of the software x87 stay direct" FOR x87
   WINDOWS "-- it computes on the x87 unit (https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#compiler-settings)"
+  WINDOWS+ARM64 "-- a function is hidden there unless it is exported (https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#compiler-settings)"
   LINUX -fvisibility=hidden
   MACOS -fvisibility=hidden
   ANDROID -fvisibility=hidden)
@@ -258,6 +270,7 @@ scfa_setting(x87-visibility compile "calls between the routines of the software 
 # numbers only: they have no buffer that input could overrun.
 scfa_setting(x87-no-guards compile "no check of buffers that the software x87 does not have" FOR x87
   WINDOWS "-- it computes on the x87 unit (https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#compiler-settings)"
+  WINDOWS+ARM64 /GS- /clang:-ftrivial-auto-var-init=uninitialized
   LINUX -fno-stack-protector -ftrivial-auto-var-init=uninitialized
   MACOS -fno-stack-protector -ftrivial-auto-var-init=uninitialized
   ANDROID -fno-stack-protector -ftrivial-auto-var-init=uninitialized)
@@ -265,6 +278,7 @@ scfa_setting(x87-no-guards compile "no check of buffers that the software x87 do
 # The exact model in few functions, in the cold section. A smaller value is slower, a larger one no faster.
 scfa_setting(x87-inline compile "the exact model of the software x87 is in few functions" FOR x87
   WINDOWS "-- it computes on the x87 unit (https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#compiler-settings)"
+  WINDOWS+ARM64 "-mllvm -inline-threshold=5000"
   LINUX "-mllvm -inline-threshold=5000"
   MACOS "-mllvm -inline-threshold=5000"
   ANDROID "-mllvm -inline-threshold=5000")
@@ -272,6 +286,7 @@ scfa_setting(x87-inline compile "the exact model of the software x87 is in few f
 # Shared instruction sequences would become calls inside the fast paths. No difference at -O3 today.
 scfa_setting(x87-outline compile "no piece of a fast path becomes a call" FOR x87
   WINDOWS "-- it computes on the x87 unit (https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#compiler-settings)"
+  WINDOWS+ARM64 /clang:-mno-outline
   LINUX "-- it is for ARM64 only (https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#compiler-settings)"
   LINUX+ARM64 -mno-outline
   MACOS -mno-outline
@@ -281,6 +296,7 @@ scfa_setting(x87-outline compile "no piece of a fast path becomes a call" FOR x8
 # ELF: a function of the files is never replaced by another library's of that name, so it can be inlined.
 scfa_setting(x87-interposition compile "a routine of the software x87 may be inlined into another" FOR x87
   WINDOWS "-- it computes on the x87 unit (https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#compiler-settings)"
+  WINDOWS+ARM64 "-- the compiler does it for ELF programs only (https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#compiler-settings)"
   LINUX -fno-semantic-interposition
   MACOS "-- the compiler does it for ELF programs only (https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#compiler-settings)"
   ANDROID -fno-semantic-interposition)
@@ -288,6 +304,7 @@ scfa_setting(x87-interposition compile "a routine of the software x87 may be inl
 # x86-64: the compiler runtime is called through its address, without a jump in between.
 scfa_setting(x87-plt compile "the software x87 calls the compiler runtime directly" FOR x87
   WINDOWS "-- it computes on the x87 unit (https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#compiler-settings)"
+  WINDOWS+ARM64 "-- the compiler does it for ELF programs only (https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#compiler-settings)"
   LINUX -fno-plt
   LINUX+ARM64 "-- a call there would load an address first (https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#compiler-settings)"
   MACOS "-- the compiler does it for ELF programs only (https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#compiler-settings)"

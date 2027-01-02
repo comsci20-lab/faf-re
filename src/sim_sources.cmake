@@ -79,7 +79,9 @@ set(_scfa_client_only_patterns
   "^platform/touch/"
   # What the client asks of the system while a match runs (issue #931).
   "^platform/speed/"
-  "^platform/windows/(WindowSdl|Speed)Windows\\.cpp$")
+  # The display that the window is on (issue #1113).
+  "^platform/Edid\\.cpp$"
+  "^platform/windows/(WindowSdl|Speed|Display)Windows\\.cpp$")
 
 set(_scfa_sim_patterns
   # Decals the sim creates and expires (CDecalBuffer::CleanupTick runs on

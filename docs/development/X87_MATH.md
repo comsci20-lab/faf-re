@@ -437,12 +437,12 @@ The rows `FOR x87` in [`cmake/settings`](https://github.com/Draiget/scfa-re/blob
 
 | Build | x87 math |
 |---|---|
-| macOS and Android on ARM64 | The software, with its fast paths |
+| macOS, Linux, Windows and Android on ARM64 | The software, with its fast paths |
 | Windows, Linux and Android on x86 | The processor's x87 unit |
 | Windows, Linux and Android on x86-64 | The x87 unit, and the software's fast paths on a processor with a fused multiply-add: [x86-64 with FMA](#x86-64-with-fma) |
 | Linux and Android on x86-64 with `SCFA_SOFT_X87=ON` ([`ScfaX87.cmake`](https://github.com/Draiget/scfa-re/blob/master/cmake/ScfaX87.cmake)) | The software without its fast paths, because baseline x86-64 has no fused multiply-add. For comparisons, not for play |
 
-The Windows build never computes on the software alone, so it refuses `SCFA_SOFT_X87`. On x86-64 it compiles the software's files into the engine, beside the unit's routines, for the fast paths. Options that change floating-point results stop the configuration of every other build: [`ScfaCodegen.cmake`](https://github.com/Draiget/scfa-re/blob/master/cmake/ScfaCodegen.cmake).
+The Windows builds for x86-64 and x86 never compute on the software alone, so they refuse `SCFA_SOFT_X87`. The one for x86-64 compiles the software's files into the engine, beside the unit's routines, for the fast paths. Options that change floating-point results stop the configuration of every other build: [`ScfaCodegen.cmake`](https://github.com/Draiget/scfa-re/blob/master/cmake/ScfaCodegen.cmake).
 
 Measured on an Apple M4 with the best of repeated, interleaved runs, on the fast paths of [`43069fd`](https://github.com/Draiget/scfa-re/commit/43069fdbb9536a6ea7d38a00575184da957fb011). The kernels that replaced those take about half the time, so the share a setting saves can differ now. "None" means that the machine code is the same or the time differs by less than the noise of about 2 %.
 
@@ -460,7 +460,7 @@ Measured on an Apple M4 with the best of repeated, interleaved runs, on the fast
 | `-mllvm -inline-threshold=5000` | The exact model in few functions, in the cold section | Against the compiler's own limit, the exact routines that use a transcendental instruction take 4 to 11 % fewer cycles: `IntrinsicLn` 363 to 344, `IntrinsicExp` 479 to 428, `Pow` 788 to 734. A limit of 2500 gains less, one of 10000 no more. The fast paths: none | commands |
 | `-gline-tables-only` (release) | A profiler tells the kernels inlined into a routine apart | none: the code is the same byte for byte, also with ThinLTO and for Windows. Shipped programs stay as they are: the Android package is stripped, the Linux one has the x87 unit's routines | commands |
 | `-fno-math-errno` | No call beside a square root's instruction | none: the kernels use builtins without `errno` | commands |
-| `-falign-functions=64`, `-falign-loops=32` | Code starts on a fetch boundary | none | commands |
+| `-falign-functions=64`, `-falign-loops=32` | Code starts on a fetch boundary. Loops stay as they fall on Windows on ARM64, where [LLVM cannot unwind such a function](https://github.com/llvm/llvm-project/issues/47432) | none | commands |
 | `-funroll-loops` | For the exact model's loops | none | commands |
 | `-fvisibility=hidden`, `-fno-semantic-interposition` (ELF) | Calls between the files are direct, and those inside one can be inlined | none | commands |
 | `-fno-plt` (ELF, x86-64) | The compiler runtime is called without a jump in between | not measured | commands |

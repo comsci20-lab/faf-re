@@ -27,6 +27,7 @@
 #include "scfa/core/diagnostics/BuildInfo.h"
 #include "scfa/core/diagnostics/CommandLineRedact.h"
 #include "scfa/core/diagnostics/CrashHooks.h"
+#include "scfa/core/diagnostics/CpuContext.h"
 #include "scfa/core/diagnostics/CrashReport.h"
 #include "scfa/core/diagnostics/FirstUseText.h"
 #include "scfa/core/diagnostics/ReportNames.h"
@@ -352,6 +353,7 @@ namespace scfa::diag
 
       // Added in our engine implementation (issue #216): the CPU model and the instruction-set
       // extensions that can change how a build's floating-point code runs.
+#if SCFA_ARCH_X87
       int regs[4] = {};
       __cpuid(regs, static_cast<int>(0x80000000u));
       if (static_cast<unsigned>(regs[0]) >= 0x80000004u) {
@@ -384,6 +386,23 @@ namespace scfa::diag
         (ebx7 >> 16) & 1u ? " avx512f" : "",
         (ecx1 >> 29) & 1u ? " f16c" : ""
       );
+#else
+      char model[128] = {};
+      DWORD size = sizeof(model);
+      if (
+        ::RegGetValueA(
+          HKEY_LOCAL_MACHINE,
+          "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
+          "ProcessorNameString",
+          RRF_RT_REG_SZ,
+          nullptr,
+          model,
+          &size
+        ) == ERROR_SUCCESS
+      ) {
+        ReportLine(sink, "CPU model : %s", model);
+      }
+#endif
 
       MEMORYSTATUSEX mem{};
       mem.dwLength = sizeof(mem);
@@ -529,7 +548,23 @@ namespace scfa::diag
       ReportLine(sink, "R12=%016llX R13=%016llX R14=%016llX R15=%016llX", c->R12, c->R13, c->R14, c->R15);
       ReportLine(sink, "RIP=%016llX EFLAGS=%08lX", c->Rip, c->EFlags);
 #else
-      ReportLine(sink, "unsupported architecture");
+      const CONTEXT* const c = context.exceptionInfo->ContextRecord;
+      for (int i = 0; i < 28; i += 4) {
+        ReportLine(
+          sink,
+          "X%-2d=%016llX X%-2d=%016llX X%-2d=%016llX X%-2d=%016llX",
+          i,
+          c->X[i],
+          i + 1,
+          c->X[i + 1],
+          i + 2,
+          c->X[i + 2],
+          i + 3,
+          c->X[i + 3]
+        );
+      }
+      ReportLine(sink, "X28=%016llX FP =%016llX LR =%016llX SP =%016llX", c->X[28], c->Fp, c->Lr, c->Sp);
+      ReportLine(sink, "PC =%016llX CPSR=%08lX", c->Pc, c->Cpsr);
 #endif
     }
 
@@ -553,11 +588,7 @@ namespace scfa::diag
       const CONTEXT& context
     )
     {
-#if SCFA_ARCH_X86
-      sStackBegin = context.Esp;
-#else
-      sStackBegin = context.Rsp;
-#endif
+      sStackBegin = StackPointer(context);
       sStackEnd = sStackBegin;
       sStackCopied = 0;
       MEMORY_BASIC_INFORMATION region{};
@@ -679,29 +710,17 @@ namespace scfa::diag
     {
       std::uint32_t count = 0;
       STACKFRAME64 frame{};
-#if SCFA_ARCH_X86
-      const DWORD machine = IMAGE_FILE_MACHINE_I386;
-      frame.AddrPC.Offset = context.Eip;
-      frame.AddrStack.Offset = context.Esp;
-      frame.AddrFrame.Offset = context.Ebp;
-#elif SCFA_ARCH_X64
-      const DWORD machine = IMAGE_FILE_MACHINE_AMD64;
-      frame.AddrPC.Offset = context.Rip;
-      frame.AddrStack.Offset = context.Rsp;
-      frame.AddrFrame.Offset = context.Rbp;
-#else
-      const DWORD machine = 0;
-      (void)frame;
-      (void)context;
-#endif
+      frame.AddrPC.Offset = ProgramCounter(context);
+      frame.AddrStack.Offset = StackPointer(context);
+      frame.AddrFrame.Offset = FramePointer(context);
       frame.AddrPC.Mode = AddrModeFlat;
       frame.AddrStack.Mode = AddrModeFlat;
       frame.AddrFrame.Mode = AddrModeFlat;
 
-      while (count < kMaxFramesPerThread && machine != 0) {
+      while (count < kMaxFramesPerThread) {
         if (
           ::StackWalk64(
-            machine,
+            kCpuOfContext,
             ::GetCurrentProcess(),
             thread,
             &frame,
@@ -1397,13 +1416,7 @@ namespace scfa::diag
       ::RtlCaptureContext(&context);
       EXCEPTION_RECORD record{};
       record.ExceptionCode = 0xE0000001; // synthetic: engine fatal
-#if SCFA_ARCH_X86
-      record.ExceptionAddress = reinterpret_cast<PVOID>(context.Eip);
-#elif SCFA_ARCH_X64
-      record.ExceptionAddress = reinterpret_cast<PVOID>(context.Rip);
-#else
-      record.ExceptionAddress = nullptr;
-#endif
+      record.ExceptionAddress = reinterpret_cast<PVOID>(ProgramCounter(context));
       EXCEPTION_POINTERS pointers{};
       pointers.ExceptionRecord = &record;
       pointers.ContextRecord = &context;

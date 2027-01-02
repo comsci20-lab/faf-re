@@ -57,6 +57,58 @@ namespace scfa::replays
     {
       return value.tag == kTagNumber && std::isfinite(value.number) && value.number == std::trunc(value.number);
     }
+
+    [[nodiscard]] Failure CutOff(
+      std::size_t at
+    )
+    {
+      return Failure(std::format("byte {} of the table: it is cut off", at));
+    }
+
+    /**
+     * The value behind <tag> when it is no table; <at> goes behind it.
+     */
+    [[nodiscard]] SyncValue PlainValue(
+      std::uint8_t tag,
+      std::string_view bytes,
+      std::size_t& at
+    )
+    {
+      SyncValue value{.tag = tag};
+      switch (tag) {
+      case kTagNumber:
+        if (bytes.size() - at < sizeof(float)) {
+          throw CutOff(at);
+        }
+        std::memcpy(&value.number, bytes.data() + at, sizeof(float));
+        at += sizeof(float);
+        value.digest = Mix(tag, std::bit_cast<std::uint32_t>(value.number));
+        break;
+      case kTagString: {
+        const std::size_t end = bytes.find('\0', at);
+        if (end == std::string_view::npos) {
+          throw Failure(std::format("byte {} of the table: a text without an end", at));
+        }
+        value.text = bytes.substr(at, end - at);
+        at = end + 1;
+        value.digest = TextDigest(value.text);
+        break;
+      }
+      case kTagNil:
+        value.digest = Mix(tag);
+        break;
+      case kTagBool:
+        if (at == bytes.size()) {
+          throw CutOff(at);
+        }
+        value.boolean = bytes[at++] != '\0';
+        value.digest = Mix(tag, value.boolean ? 1 : 0);
+        break;
+      default:
+        throw Failure(std::format("byte {} of the table: no value begins with {}", at - 1, tag));
+      }
+      return value;
+    }
   } // namespace
 
   void EntrySum::Add(
@@ -86,7 +138,7 @@ namespace scfa::replays
       return;
     }
     std::size_t at = 0;
-    ReadValue(bytes, at, 0);
+    ReadValues(bytes, at);
     if (at != bytes.size()) {
       throw Failure(std::format("byte {} of the table: something stands behind its end", at));
     }
@@ -101,69 +153,46 @@ namespace scfa::replays
     std::ranges::sort(fields_);
   }
 
-  void SyncTable::ReadValue(
+  void SyncTable::ReadValues(
     std::string_view bytes,
-    std::size_t& at,
-    unsigned depth
+    std::size_t& at
   )
   {
-    const auto need = [&](std::size_t count) {
-      if (bytes.size() - at < count) {
-        throw Failure(std::format("byte {} of the table: it is cut off", at));
+    open_.clear();
+    while (true) {
+      const auto place = static_cast<std::uint32_t>(values_.size());
+      if (at == bytes.size()) {
+        throw CutOff(at);
       }
-    };
-    need(1);
-    const auto place = static_cast<std::uint32_t>(values_.size());
-    const auto tag = static_cast<std::uint8_t>(bytes[at++]);
-    SyncValue value{.tag = tag};
-    switch (tag) {
-    case kTagNumber:
-      need(sizeof(float));
-      std::memcpy(&value.number, bytes.data() + at, sizeof(float));
-      at += sizeof(float);
-      value.digest = Mix(tag, std::bit_cast<std::uint32_t>(value.number));
-      break;
-    case kTagString: {
-      const std::size_t end = bytes.find('\0', at);
-      if (end == std::string_view::npos) {
-        throw Failure(std::format("byte {} of the table: a text without an end", at));
+      const auto tag = static_cast<std::uint8_t>(bytes[at++]);
+      std::uint32_t whole = place; // the value that is read to its end now
+      if (tag == kTagTableEnd && !open_.empty() && !open_.back().key) {
+        whole = open_.back().place;
+        values_[whole].end = place;
+        values_[whole].digest = open_.back().sum.Digest();
+        open_.pop_back();
+      } else if (tag == kTagTableBegin) {
+        if (open_.size() >= kMaxTableDepth) {
+          throw Failure(std::format("byte {} of the table: more tables in each other than Lua writes", at));
+        }
+        values_.push_back({.tag = tag});
+        open_.push_back({.place = place, .key = {}, .sum = {}});
+        continue;
+      } else {
+        values_.push_back(PlainValue(tag, bytes, at));
+        values_.back().end = place + 1;
       }
-      value.text = bytes.substr(at, end - at);
-      at = end + 1;
-      value.digest = TextDigest(value.text);
-      break;
+      if (open_.empty()) {
+        return;
+      }
+      OpenTable& table = open_.back();
+      if (table.key) {
+        table.sum.Add(values_[*table.key], values_[whole]);
+        table.key.reset();
+      } else {
+        table.key = whole;
+      }
     }
-    case kTagNil:
-      value.digest = Mix(tag);
-      break;
-    case kTagBool:
-      need(1);
-      value.boolean = bytes[at++] != '\0';
-      value.digest = Mix(tag, value.boolean ? 1 : 0);
-      break;
-    case kTagTableBegin: {
-      if (depth >= kMaxTableDepth) {
-        throw Failure(std::format("byte {} of the table: more tables in each other than Lua writes", at));
-      }
-      values_.push_back(value);
-      EntrySum sum;
-      for (need(1); static_cast<std::uint8_t>(bytes[at]) != kTagTableEnd; need(1)) {
-        const auto key = static_cast<std::uint32_t>(values_.size());
-        ReadValue(bytes, at, depth + 1);
-        const auto entry = static_cast<std::uint32_t>(values_.size());
-        ReadValue(bytes, at, depth + 1);
-        sum.Add(values_[key], values_[entry]);
-      }
-      ++at;
-      values_[place].end = static_cast<std::uint32_t>(values_.size());
-      values_[place].digest = sum.Digest();
-      return;
-    }
-    default:
-      throw Failure(std::format("byte {} of the table: no value begins with {}", at - 1, tag));
-    }
-    value.end = place + 1;
-    values_.push_back(value);
   }
 
   std::optional<std::uint32_t> SyncTable::Find(

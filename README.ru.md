@@ -13,7 +13,7 @@
 Нужна своя копия Forged Alliance (Steam или GOG) и учетная запись FAF. Клиент FAF не обязателен.
 
 1. **Скачайте установщик** для [Windows](https://github.com/Draiget/scfa-re/releases/latest/download/scfa-re-setup.exe) или [Linux](https://github.com/Draiget/scfa-re/releases/latest/download/scfa-re-setup-linux). Файлы для macOS и Android есть на [странице последней версии](https://github.com/Draiget/scfa-re/releases/latest).
-2. **Запустите его.** Если Windows покажет предупреждение, нажмите **Подробнее**, затем **Выполнить в любом случае**: у установщика нет цифровой подписи. В Linux: `chmod +x scfa-re-setup-linux && ./scfa-re-setup-linux`. Папку с игрой установщик найдёт сам.
+2. **Запустите его.** Если Windows покажет предупреждение, нажмите **Подробнее**, затем **Выполнить в любом случае**: у установщика нет цифровой подписи. В Linux: `chmod +x scfa-re-setup-linux && ./scfa-re-setup-linux`. На компьютере с ARM64 нужен файл `scfa-re-setup-linux-arm64`, он есть в версиях после 2027.01.001. Папку с игрой установщик найдёт сам.
 3. **Войдите в FAF.** Установщик покажет код и откроет страницу входа в браузере, затем скачает файлы FAF и сам движок.
 4. **Играйте.** В Windows запускайте игру ярлыком, в Linux из меню приложений. Если в игре выбран русский язык, меню лаунчера тоже будут на русском.
 

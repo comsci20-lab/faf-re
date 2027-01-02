@@ -50,17 +50,11 @@
 #include "scfa/core/containers/FastVectorEntIdReflection.h"
 #include "scfa/core/containers/ReadArchive.h"
 #include "scfa/core/containers/WriteArchive.h"
+#include "../TemporaryFile.h"
 
 namespace
 {
-  std::shared_ptr<std::FILE> TemporaryFile()
-  {
-    return std::shared_ptr<std::FILE>(std::tmpfile(), [](std::FILE* const f) {
-      if (f != nullptr) {
-        std::fclose(f);
-      }
-    });
-  }
+  using scfa::test::TemporaryFile;
 } // namespace
 
 #if SCFA_ARCH_64BIT
@@ -121,12 +115,7 @@ namespace
       moho::Unit& to
     )
     {
-      const std::shared_ptr<std::FILE> file(std::tmpfile(), [](std::FILE* const f) {
-        if (f != nullptr) {
-          std::fclose(f);
-        }
-      });
-      ASSERT_NE(file, nullptr);
+      const std::shared_ptr<std::FILE> file = TemporaryFile();
       moho::gSimExactArchive.store(true);
       {
         const std::unique_ptr<scfa::WriteArchive> archive(scfa::CreateBinaryWriteArchive(file));
@@ -382,7 +371,6 @@ TEST_F(
   ASSERT_EQ(list.size(), 6u);
 
   const std::shared_ptr<std::FILE> file = TemporaryFile();
-  ASSERT_NE(file, nullptr);
   moho::gSimExactArchive.store(true);
   {
     const std::unique_ptr<scfa::WriteArchive> archive(scfa::CreateBinaryWriteArchive(file));
@@ -453,7 +441,6 @@ TEST_F(
 
   const auto saveAndLoad = [](std::unique_ptr<moho::CDecalHandle>& decal) {
     const std::shared_ptr<std::FILE> file = TemporaryFile();
-    ASSERT_NE(file, nullptr);
     const std::unique_ptr<scfa::WriteArchive> out(scfa::CreateBinaryWriteArchive(file));
     decal->MemberSerialize(out.get());
     out->Close();
@@ -783,7 +770,6 @@ TEST_F(
   units.resize(200u, 7);
   scfa::RType* const type = scfa::RTypeOf<scfa::fastvector<moho::EntId>>();
   const auto file = TemporaryFile();
-  ASSERT_NE(file, nullptr);
   {
     const std::unique_ptr<scfa::WriteArchive> archive(scfa::CreateBinaryWriteArchive(file));
     archive->Write(type, &units, scfa::RRef{});
@@ -826,7 +812,6 @@ TEST(
 
   const auto plain = TemporaryFile();
   const auto exact = TemporaryFile();
-  ASSERT_TRUE(plain != nullptr && exact != nullptr);
   constexpr long kRoomAndNumber = 4 + 8;
   EXPECT_EQ(write(exact, set, true), write(plain, set, false) + kRoomAndNumber);
   std::uint32_t room = 0u;
@@ -866,7 +851,6 @@ TEST(
       saved.mWalked = walked;
       saved.mCreatedAtTick = 77u;
       const auto file = TemporaryFile();
-      ASSERT_NE(file, nullptr);
       moho::gSimExactArchive.store(exact);
       {
         const std::unique_ptr<scfa::WriteArchive> archive(scfa::CreateBinaryWriteArchive(file));

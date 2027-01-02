@@ -9,6 +9,7 @@ add_library(scfa_online STATIC
   DiscordPresence.cpp
   FafAuth.cpp
   FafChat.cpp
+  FafMatchmaker.cpp
   FafServerSession.cpp
   FafSocial.cpp
   FafUid.cpp

@@ -546,9 +546,11 @@ namespace
       "\t\t0000000000000008:  IMAGE_REL_AMD64_REL32\t__imp_hypotf\n"
       "0000000000000010 <_f>:\n\t\t00000012:  IMAGE_REL_I386_REL32\t_cos\n"
       "\t\t00000018:  IMAGE_REL_I386_DIR32\t__imp___hypot\n\t\t00000020:  IMAGE_REL_I386_REL32\t_floor\n"
-      "0000000000000030 <__GLOBAL__sub_I_A.cpp>:\n\t\t00000032:  IMAGE_REL_I386_REL32\t_tan\n",
+      "0000000000000030 <__GLOBAL__sub_I_A.cpp>:\n\t\t00000032:  IMAGE_REL_I386_REL32\t_tan\n"
+      "0000000000000040 <double __cdecl g(void)>:\n\t\t0000000000000044:  IMAGE_REL_ARM64_BRANCH26\texp\n",
       "RELOCATION RECORDS FOR [.text]:\nOFFSET TYPE VALUE\n0000000000000001 IMAGE_REL_AMD64_REL32 sinf\n\n"
-      "RELOCATION RECORDS FOR [.rdata]:\nOFFSET TYPE VALUE\n0000000000000000 IMAGE_REL_AMD64_ADDR64 pow\n",
+      "RELOCATION RECORDS FOR [.rdata]:\nOFFSET TYPE VALUE\n0000000000000000 IMAGE_REL_AMD64_ADDR64 pow\n"
+      "0000000000000008 IMAGE_REL_ARM64_ADDR64 log\n",
       scfa::gates::math::Format::Coff,
       [](std::string_view) {
       return std::string{};
@@ -562,7 +564,9 @@ namespace
         {"cos", "_f"},
         {"hypot", "_f"},
         {"tan", "_GLOBAL__sub_I_A.cpp"},
-        {"pow", "(an address in data)"}
+        {"exp", "g()"},
+        {"pow", "(an address in data)"},
+        {"log", "(an address in data)"}
       })
     );
   }

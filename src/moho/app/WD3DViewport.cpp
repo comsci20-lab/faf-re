@@ -5,6 +5,7 @@
 #include "moho/app/FrameSpaces.h"
 #include "moho/app/NetworkPanel.h"
 #include "moho/render/PerformanceHooks.h"
+#include "moho/ui/UiPlacement.h"
 #include "moho/render/GeometryDebug.h"
 #include "platform/Window.h"
 
@@ -308,12 +309,16 @@ namespace
     // to the panel, with the release that ends them; the game never sees them. Moves still
     // reach the game.
     if (const unsigned message = MouseMessageOf(event); message != 0) {
+      // Both panels know their places as they were drawn: with the interface, in the window's pixels (issue #1113).
+      const float drawn = moho::UI_PictureEnlargement();
+      const float x = static_cast<float>(event.x) * drawn;
+      const float y = static_cast<float>(event.y) * drawn;
       // Added in our engine implementation (ren_PerformancePanel): its tabs and its keys, and nothing else of it.
-      if (moho::perfpanel::OnMouse(message, static_cast<float>(event.x), static_cast<float>(event.y))) {
+      if (moho::perfpanel::OnMouse(message, x, y)) {
         return true;
       }
       return moho::NETPANEL_OnMouse(
-        platform::window::NativeHandle(event.window), message, event.x, event.y, event.wheel
+        platform::window::NativeHandle(event.window), message, static_cast<int>(x), static_cast<int>(y), event.wheel
       );
     }
     return false;

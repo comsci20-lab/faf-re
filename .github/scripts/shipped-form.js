@@ -36,6 +36,8 @@ const WORKFLOWS = {
   'android-client.yml': /^build$/,
   'android-sim.yml': /^(build \(.+\)|test-arm64)$/,
   'shipped-tests.yml': /^(linux|windows \(.+\)|macos)$/, // ALL_TESTS: every test, at night
+  'linux-arm64.yml': /^(tests|package|check-package)$/, // the same on ARM64, and its package. A release does not ask for it
+  'windows-arm64.yml': /^tests$/, // nor for this one
 };
 const ALL_TESTS = 'shipped-tests.yml'; // what a release asks for
 const OLDEST_DAYS = 7; // an older result says nothing about a release of today

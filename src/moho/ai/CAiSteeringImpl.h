@@ -113,6 +113,8 @@ namespace moho
     std::uint8_t mTopSpeedFromCalc2;
     std::uint8_t mForceTopSpeed;
     std::uint8_t mPausedForStateTransition;
+    std::uint32_t mAheadSlot = 0;  // added in our engine implementation (sim_SteeringAhead): its turn in the stage
+    std::uint32_t mAheadEarly = 0; // and its place in the work given out while the navigators run
   };
 
   /**

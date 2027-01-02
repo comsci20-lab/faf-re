@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/AmbientOcclusion.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <string>
@@ -11,6 +12,7 @@
 #include "scfa/gal/Device.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/StartupHelpers.h"
+#include "moho/render/AmbientOcclusionRenderer.h"
 #include "moho/render/RenderFeatures.h"
 #include "moho/render/camera/GeomCamera3.h"
 
@@ -102,7 +104,8 @@ namespace moho
      * stored (0 and -1), so a profile that holds one of them keeps its meaning. Applied live (the renderer reads the
      * console variable every frame). GTAO needs the scene depth as a texture and the GPU programs (GpuDriven.h):
      * Direct3D 11, 12 and Vulkan. Direct3D 9 draws with the shipped shader model 2 techniques, which write no depth the
-     * pass could read; Direct3D 10 does not start.
+     * pass could read; Direct3D 10 does not start. Ray traced is High with ren_RayAo on, which then takes the kernel's
+     * place; only a device that traces rays offers it.
      */
     const bool gRegisteredFeature = [] {
       using render::Api;
@@ -110,15 +113,20 @@ namespace moho
       feature.key = "ambient_occlusion";
       feature.after = "hill_shadows";
       feature.title = "Ambient Occlusion";
-      feature.tip = "Darkens the creases and the places where terrain, buildings and units meet, which gives the scene "
-                    "depth. Standard is the "
-                    "engine's own ambient occlusion with contact shadows and terrain shadows (Direct3D 12 and Vulkan; "
-                    "on Direct3D 11 it "
-                    "draws Low); Low, Medium and High are a more accurate method that also works on Direct3D 11, half "
-                    "resolution at Low and "
-                    "Medium. Render only, never affects the game. Takes effect at once.";
+      feature.tip =
+        "Darkens corners, creases and the ground under units and buildings. Standard is the engine's own; Low, "
+        "Medium and High are more exact and also work on Direct3D 11. \"Ray traced\" follows rays into the scene, so "
+        "things off the screen shade too; it costs frame rate and needs a graphics card that traces rays, on "
+        "Direct3D 12 or Vulkan.";
       feature.console = "ren_AmbientOcclusion";
-      feature.states = {{"Off", "0"}, {"Standard", "-1"}, {"Low", "low"}, {"Medium", "medium"}, {"High", "high"}};
+      feature.states = {
+        {"Off", "0", "0", nullptr, "ren_RayAo 0"},
+        {"Standard", "-1", "1", nullptr, "ren_RayAo 0"},
+        {"Low", "low", "2", nullptr, "ren_RayAo 0"},
+        {"Medium", "medium", "3", nullptr, "ren_RayAo 0"},
+        {"High", "high", "4", nullptr, "ren_RayAo 0"},
+        {"Ray traced", "rays", "4", nullptr, "ren_RayAo 1", render::StateNeeds::RayTracing}
+      };
       feature.defaultLevel = 1;
       feature.needsRestart = false;
       feature.apis[static_cast<int>(Api::D3D9)].reason =
@@ -131,7 +139,8 @@ namespace moho
       feature.apis[static_cast<int>(Api::D3D12)].supported = true;
       feature.apis[static_cast<int>(Api::Vulkan)].supported = true;
       feature.apply = [](const int level) {
-        ren_AmbientOcclusion = level;
+        ren_AmbientOcclusion = std::min(level, 4);
+        ren_RayAo = level > 4 ? 1 : 0;
       };
       render::RegisterFeature(feature);
       return true;

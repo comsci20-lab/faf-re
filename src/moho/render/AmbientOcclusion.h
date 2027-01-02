@@ -30,6 +30,7 @@ namespace moho
    *                  (Direct3D 12 and Vulkan; Direct3D 11 draws Low instead); the default there
    *   2 Low, 3 Medium, 4 High   the GTAO kernel (half resolution at Low and Medium), with the same contact and terrain
    *   shadows
+   * The option's last level, Ray traced, is High with ren_RayAo on.
    * /ao off|standard|low|medium|high on the command line sets it at start. At most one occlusion kernel runs at a time:
    * GTAO, ren_Ao's, or the traced one while the frame has a ray-traced scene (ren_RayAo).
    */

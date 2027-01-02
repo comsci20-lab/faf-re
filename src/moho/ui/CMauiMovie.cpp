@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ui/UiPrivate.h"
+#include "moho/ui/UiPlacement.h"
 
 namespace
 {
@@ -211,10 +212,11 @@ void moho::CMauiMovie::DoRender(
     return;
   }
 
-  const float left = Layout(kLayoutLeft);
-  const float top = Layout(kLayoutTop);
-  const float right = Layout(kLayoutRight);
-  const float bottom = Layout(kLayoutBottom);
+  const UiReach reach = UI_ReachOfPicture(*this); // behind the whole interface: to the window's edge
+  const float left = Layout(kLayoutLeft) - reach.left;
+  const float top = Layout(kLayoutTop) - reach.top;
+  const float right = Layout(kLayoutRight) + reach.right;
+  const float bottom = Layout(kLayoutBottom) + reach.bottom;
 
   // Slot 14 hands back a retained (px, pi) pair - not the CD3DBatchTexture
   // overload.

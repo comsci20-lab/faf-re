@@ -19,6 +19,7 @@
 #include "moho/render/d3d/CD3DFont.h"
 #include "moho/render/font/MsdfTextGpuRenderer.h"
 #include "moho/ui/UiPrivate.h"
+#include "moho/ui/UiPlacement.h"
 #include "moho/ui/UiShape.h"
 #include "moho/script/CScriptEvent.h"
 
@@ -165,7 +166,7 @@ namespace moho
     float cx = std::floor(width * 0.5f);
     float top = std::floor(80.0f * scale);
     if (CMauiControl* const anchor = spec.mAnchor.GetObjectPtr(); anchor != nullptr) {
-      const UiPlacement placement = UI_PlacementOf(anchor);
+      const UiPlacement placement = UI_PlacementInUnits(anchor);
       const float left = anchor->Layout(moho::CMauiControl::kLayoutLeft) * placement.mScale + placement.mX;
       const float right = anchor->Layout(moho::CMauiControl::kLayoutRight) * placement.mScale + placement.mX;
       const float bottom = anchor->Layout(moho::CMauiControl::kLayoutBottom) * placement.mScale + placement.mY;

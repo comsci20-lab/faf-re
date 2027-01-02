@@ -76,7 +76,7 @@ do
     end
 end
 
--- Issue #566: where and on which card the game draws. Display (key display_monitor): the display full screen and
+-- Issue #566: where and on which card the game draws. Display (key display_monitor): the display Full screen and
 -- Borderless window go on, applied at once (SC_Display); Automatic keeps the display the window is on. Graphics card
 -- (key graphics_adapter): the card the renderer draws on, by name, after a restart; Automatic takes the fastest (a
 -- discrete card before an integrated one on Vulkan; on Windows' Direct3D the card Windows gives the game). The engine
@@ -114,37 +114,76 @@ do
                 },
             },
         }
-        -- A new profile starts in a borderless window at the display's own resolution, not in FAF's (and retail's)
-        -- 1024x768 full screen, which changes the display's mode. The engine sets the same default with the list.
-        for _, item in video.items do
+        -- Issue #1113: Display mode and Resolution in the place of FAF's Primary Adapter, which was both
+        -- (/scfa/modules/lua/ui/screenmode.lua). The engine fills in the resolutions. A new profile starts in Full
+        -- screen at the display's own resolution, not at FAF's (and retail's) 1024x768. 'overridden' is the one state
+        -- while the command line sets the mode; what a new profile then saves is the default.
+        local function SetsScreen(key, value, startup)
+            if startup then
+                if key == 'display_mode' then
+                    ConExecute("SC_SecondaryAdapter " .. tostring(value == 'windowed'))
+                end
+            else
+                import('/scfa/modules/lua/ui/screenmode.lua').OnRowSet(key, value)
+            end
+        end
+        local rows = {
+            {
+                title = "Display mode",
+                key = 'display_mode',
+                type = 'toggle',
+                default = 'fullscreen',
+                verify = true,
+                populate = function(value)
+                    -- a second adapter goes with full screen only
+                    ConExecute("SC_SecondaryAdapter " .. tostring(value == 'windowed'))
+                end,
+                update = function(control, value)
+                    ConExecute("SC_SecondaryAdapter " .. tostring(value == 'windowed'))
+                end,
+                ignore = function(value)
+                    return value == 'overridden' and 'fullscreen' or nil
+                end,
+                set = SetsScreen,
+                custom = {
+                    states = {
+                        { text = "<LOC OPTIONS_0070>Windowed", key = 'windowed' },
+                        { text = "Borderless window", key = 'borderless' },
+                        { text = "Full screen", key = 'fullscreen' },
+                    },
+                },
+            },
+            {
+                title = "Resolution",
+                key = 'picture_resolution',
+                quantity = 'resolution',
+                type = 'toggle',
+                default = 'display',
+                verify = true,
+                ignore = function(value)
+                    return value == 'overridden' and 'display' or nil
+                end,
+                set = SetsScreen,
+                custom = {
+                    states = {
+                        { text = "The display's own", key = 'display' },
+                    },
+                },
+            },
+        }
+        local position = 1
+        for index, item in video.items do
             if item.key == 'primary_adapter' then
-                item.default = 'borderless'
-                -- What FAF saves in place of 'overridden', the default while the command line sets the mode: 1024x768.
-                item.ignore = function(value)
-                    if value == 'overridden' then
-                        return 'borderless'
-                    end
-                end
-                local states = item.custom and item.custom.states
-                local listed = false
-                for _, state in states or {} do
-                    listed = listed or state.key == 'borderless'
-                end
-                if states and not listed then
-                    table.insert(states, 1, { text = "Borderless window (desktop resolution)", key = 'borderless' })
-                end
+                position = index
+                table.remove(video.items, index)
                 break
             end
         end
-        -- Display before Primary Adapter: a change of both moves the game first, then sets the mode there.
+        for offset, row in rows do
+            table.insert(video.items, position + offset - 1, row)
+        end
+        -- Display before them: a change of both moves the game first, then sets the mode there.
         if not HasOptionKey(video.items, display.key) then
-            local position = 1
-            for index, item in video.items do
-                if item.key == 'primary_adapter' then
-                    position = index
-                    break
-                end
-            end
             table.insert(video.items, position, display)
         end
         -- The card next to the Graphics API, which also takes a restart.
@@ -735,87 +774,6 @@ do
     end
 end
 
--- Ray-traced ambient occlusion (ren_RayAo), on Direct3D 12 and Vulkan devices that can trace rays, and the explosion
--- and weapon lights (ren_DynamicLights). Shown only by an engine that has the commands, as the others. Both are off
--- until the player turns them on. Their keys changed when the default went from on to off: the options screen saves
--- every value, defaults too, so the old keys hold 1 for everyone who ran a build that had them on. Sun shadows always
--- come from the shadow map: the ray-traced shadows' rows (ray_traced_shadows_optin, ray_soft_shadows_optin) are gone.
-do
-    local function Supported(command)
-        -- The engine's Lua reports C functions as 'cfunction'.
-        local kind = type(ConTextMatches)
-        if kind ~= 'function' and kind ~= 'cfunction' then
-            return false
-        end
-        local ok, matches = pcall(ConTextMatches, command)
-        if not ok or type(matches) ~= 'table' then
-            return false
-        end
-        for _, name in ipairs(matches) do
-            if name == command then
-                return true
-            end
-        end
-        return false
-    end
-
-    local video = options and options.video
-    if video and video.items then
-        local position = table.getn(video.items) + 1
-        for index, item in ipairs(video.items) do
-            if item.key == 'shadow_cascades' or item.key == 'shadow_resolution' then
-                position = index + 1
-            end
-        end
-        if Supported('ren_RayAo') then
-            table.insert(video.items, position, {
-                title = 'Ray-traced ambient light',
-                key = 'ray_traced_ao_optin',
-                advanced = true,
-                requiresRayTracing = true,
-                type = 'toggle',
-                default = 0,
-                -- the Visual preset's keys for this row (optionslogic.lua ScfaApplyVisualPreset): only High turns it on
-                presetKeys = { original = 0, balanced = 0, enhanced = 0, high = 1 },
-                tip = 'The shading of nooks, the ground around buildings and units under each other, traced by ray '
-                    .. 'instead of read from the screen. Needs a graphics card that can trace rays, on Direct3D 12 or '
-                    .. 'Vulkan, and Ambient Occlusion on.',
-                set = function(key, value, startup)
-                    ConExecute('ren_RayAo ' .. tostring(value))
-                end,
-                custom = {
-                    states = {
-                        { text = '<LOC _On>', key = 1 },
-                        { text = '<LOC _Off>', key = 0 },
-                    },
-                },
-            })
-            position = position + 1
-        end
-        if Supported('ren_DynamicLights') then
-            table.insert(video.items, math.min(position, table.getn(video.items) + 1), {
-                title = 'Explosion and weapon lights',
-                key = 'dynamic_lights_optin',
-                advanced = true,
-                type = 'toggle',
-                default = 0,
-                tip = 'Direct3D 12 and Vulkan: explosions, muzzle flashes, engines, projectiles and beams light the '
-                    .. 'ground and the units around them (a simple screen-space version). It does nothing while the '
-                    .. '"Dynamic Lights" option is not Off: those lights, with shadows, replace it and the two never run together.',
-                set = function(key, value, startup)
-                    ConExecute('ren_DynamicLights ' .. tostring(value))
-                end,
-                custom = {
-                    states = {
-                        { text = '<LOC _On>', key = 1 },
-                        { text = '<LOC _Off>', key = 0 },
-                    },
-                },
-            })
-        end
-    end
-end
-
 -- Fast enlarging (ren_RenderScaleFast), on Android: with 3D resolution on Automatic or below 100 %, one pass brings the
 -- world to the screen in place of the upscale, sharpening, FXAA and Post passes. On until the player turns it off.
 do
@@ -952,7 +910,7 @@ do
             end
         end
         table.insert(video.items, position, {
-            title = 'Sky',
+            title = 'Sky look',
             key = 'sky_sim',
             advanced = true,
             follows = 'hdr',
@@ -985,7 +943,7 @@ do
                 follows = 'sky_sim',
                 type = 'toggle',
                 default = 0,
-                tip = 'Direct3D 12 and Vulkan, with the Sky option on With clouds: the clouds\' shadows drift over '
+                tip = 'Direct3D 12 and Vulkan, with Sky look on With clouds: the clouds\' shadows drift over '
                     .. 'the ground and the units, darkening the picture where they pass.',
                 set = function(key, value, startup)
                     local level = tonumber(value) or 0
@@ -1039,14 +997,15 @@ end
 
 -- Texture filtering (texture_anisotropy), anti-aliasing (fxaa_on), temporal anti-aliasing (taa), sharpening
 -- (sharpen_level), colour grading (grade_on), the wide glow (bloom_wide_level), the render scale (render_scale), sun
--- shafts and height fog (atmosphere) and the ray-traced bounce light and water reflections (ray_bounce_optin,
--- ray_water_optin) are Options > Video entries of the render feature registry (src/moho/render/ImageQualityFeatures.cpp, optionslogic.lua), which lists each for the graphics
+-- shafts and height fog (atmosphere) and the ray-traced bounce light (ray_bounce_optin) are Options > Video entries of the render feature registry (src/moho/render/ImageQualityFeatures.cpp, optionslogic.lua), which lists each for the graphics
 -- API that is running. The ones that were Lua blocks here keep their option keys and number keys, so saved profiles keep working.
 
 -- Ambient occlusion: the entry (key 'ambient_occlusion') is built from the engine's render feature registry
 -- (src/moho/render/AmbientOcclusion.cpp, optionslogic.lua) for the graphics API that runs, one option for every
--- occlusion kernel: Off, Standard (ren_Ao's own, the old On), and the GTAO levels Low, Medium and High. The keys of
--- Off ("0") and Standard ("-1") are the values the old On / Off toggle stored.
+-- occlusion kernel: Off, Standard (ren_Ao's own, the old On), the GTAO levels Low, Medium and High, and Ray traced
+-- (ren_RayAo) where the graphics card traces rays. The keys of Off ("0") and Standard ("-1") are the values the old
+-- On / Off toggle stored. Rows that other rows took in (the ray-traced ambient light and water reflections, the simple
+-- lights, the HDR bloom) are moved over by MigrateSavedDefaults (/scfa/modules/lua/ui/fafstart.lua).
 
 -- Interface text (ren_MsdfText), on every renderer: MSDF fonts (multi-channel signed distance fields: one atlas per
 -- font, sharp at any size and scale) or the original Windows (GDI) glyphs. A mod's own font has no GDI version and keeps
@@ -1143,7 +1102,15 @@ do
                                 end,
                                 custom = {
                                     states = {
-                                        { text = "<LOC _On>", key = true },
+                                        {
+                                            text = "<LOC _On>",
+                                            key = true,
+                                            -- the size that it comes to on this display (optionspage.lua, StateName)
+                                            scfaNote = function()
+                                                local scale = UiScale.FollowedScale and UiScale.FollowedScale()
+                                                return scale and math.floor(scale * 100 + 0.5) .. '%'
+                                            end,
+                                        },
                                         { text = "<LOC _Off>", key = false },
                                     },
                                 },
@@ -1238,6 +1205,7 @@ do
                     custom = {
                         states = {
                             { text = "<LOC _Off>", key = false },
+                            { text = "Auto", key = 'auto' },
                             { text = "In replays", key = 'replay' },
                             { text = "<LOC _On>", key = true },
                         },
@@ -1382,6 +1350,7 @@ do
                         states = {
                             { text = "Auto", key = 'auto' },
                             { text = "Metal", key = 'metal' },
+                            { text = "Classic", key = 'classic' },
                             { text = "Modern", key = 'modern' },
                         },
                     },
@@ -1446,7 +1415,8 @@ do
                         import('/scfa/modules/lua/ui/remaster/remaster.lua').OnPingsChosen(value, startup)
                     end,
                     locked = function(pending)
-                        if pending and pending.scfa_ui_remaster == false then
+                        local Remaster = import('/scfa/modules/lua/ui/remaster/remaster.lua')
+                        if pending and Remaster.OffEverywhere(pending.scfa_ui_remaster) then
                             return "Without Remastered UI look the game's own pings are shown (Options > Interface).", false
                         end
                         return nil
@@ -1980,7 +1950,7 @@ do
             custom = {
                 states = {
                     { text = "Griff", key = 'griff' },
-                    { text = german and "Griff - Befehlsrad" or "Griff - Command wheel", key = 'griff_radial' },
+                    { text = "Griff - Command wheel", key = 'griff_radial' },
                     { text = "Griff Enhanced", key = 'griff_enhanced' },
                     { text = "A finger as the mouse", key = 'mouse' },
                     { text = "<LOC _Off>", key = 'off' },
@@ -1991,29 +1961,10 @@ do
 end
 
 -- Windowed Menu & Lobby: switches to windowed mode in the launcher, main menu, and lobby,
--- restoring Primary Adapter when a real match starts.
+-- restoring Display mode when a real match starts.
 do
     local video = options and options.video
     if video and video.items then
-        local adapter
-        for _, item in video.items do
-            if item.key == 'primary_adapter' and item.set then
-                adapter = item
-                break
-            end
-        end
-        -- Wrapped after the loop: older builds didn't close a local captured inside a loop at `break`, so oldSet, taken
-        -- inside the loop, became whatever the next loop put in its place.
-        if adapter then
-            local oldSet = adapter.set
-            adapter.set = function(key, value, startup)
-                oldSet(key, value, startup)
-                if not startup then
-                    import('/scfa/modules/lua/ui/windowedmenu.lua').OnPrimaryAdapterChanged(value)
-                end
-            end
-        end
-
         if not HasOptionKey(video.items, 'windowed_menu') then
             local position = table.getn(video.items) + 1
             for index, item in video.items do
@@ -2027,7 +1978,7 @@ do
                 key = 'windowed_menu',
                 type = 'toggle',
                 default = 0,
-                tip = "Automatically switches to windowed mode in the menu and lobby, restoring your Primary Adapter display mode when a match starts.",
+                tip = "Automatically switches to windowed mode in the menu and lobby, and back to your Display mode when a match starts.",
                 set = function(key, value, startup)
                     import('/scfa/modules/lua/ui/windowedmenu.lua').OnOptionSet(value, startup)
                 end,
@@ -2081,7 +2032,8 @@ do
                     Level().Restore(part)
                 end,
                 locked = part ~= 'windows' and function(pending)
-                    if pending.scfa_ui_remaster == false then
+                    local Remaster = import('/scfa/modules/lua/ui/remaster/remaster.lua')
+                    if Remaster.OffEverywhere(pending.scfa_ui_remaster) then
                         return 'The battle panels have glass only with Remastered UI look on (Options > Interface).'
                     end
                     return nil

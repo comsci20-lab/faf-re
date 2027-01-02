@@ -1,12 +1,33 @@
 # The room and the launcher's windows: one design
 
-> **This page is a proposal and waits for the maintainer's yes in [#1429](https://github.com/Draiget/scfa-re/issues/1429).** Nothing of it is built, and no screen changes before that. [Open questions](#open-questions) lists what has to be decided.
+> **This page is a proposal and waits for the maintainer's yes in [#1429](https://github.com/Draiget/scfa-re/issues/1429).** Of it only the room's arrangement is built, in another form than proposed here: see [What is built](#what-is-built). [Open questions](#open-questions) lists what has to be decided.
 
 ## What it is for
 
 A player sees the room before every game. The map should be the largest thing in it, what belongs to one decision should stand together, and every window of the launcher should open, move and close by the same few rules, on a phone as on a television.
 
 All sizes here are units of the interface: one unit is one pixel at an interface size of 100 %.
+
+## What is built
+
+The room shows everything at once in cards, where the window has room for them. Its arrangement follows the lobby proposed in [FAForever/fa #7580](https://github.com/FAForever/fa/pull/7580).
+
+| Card | Place | Size |
+|---|---|---|
+| Players | top left | as high as all places need; a line has 24 to 44 units, 40 to 48 for a finger |
+| Chat; in Skirmish the list of maps | under the players | what is left, at least 190 high |
+| Observers, mods, restrictions | beside the chat | 264 to 340 wide |
+| Map, with its name, *Change map*, weather and start positions | top right | as large as the options under it allow; the card is at least 330 wide |
+| Options | under the map; on a display more than twice as wide as high, in a column at the right edge | at least 190 high |
+
+- **Where the players or the options have no room**, the map, the options and the chat take turns under tabs, as before. So it is with sixteen places at 1280x720, and on phones.
+- **Skirmish from 1500 units of width on** keeps its three columns with the list of maps.
+- **A narrow table of players** drops its columns in this order: games, simulation speed, link, flag, rating.
+- **Past 2.7 times the height** both sides stay free.
+
+The numbers are in [arrange.lua](../../data/scfa/modules/lua/ui/room/arrange.lua), which knows no controls, so [the tests](../../tests/lua/LuaLobbyRoomTests.cpp) go through thousands of windows.
+
+*Options > Interface > Launcher look* chooses how it is drawn. **Classic** has the frames, buttons, letters and faction picture of the game's own lobby, read from the player's installed game ([classic.lua](../../data/scfa/modules/lua/ui/launcher/classic.lua)). **Metal** and **Modern** are this project's own. All three use the same arrangement.
 
 ## The room
 

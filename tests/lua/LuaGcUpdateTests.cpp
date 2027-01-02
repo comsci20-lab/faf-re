@@ -372,6 +372,7 @@ namespace
       moho::lua_GcUpdateAlone = mAlone;
       moho::lua_GcSetFinalizers = mSets;
       moho::lua_GcSweepAfter = mAfter;
+      moho::lua_GcMarkAtLoad = mMarkAtLoad;
       moho::gLuaGcSweepAfterFails = 0;
       moho::lua_GcSideMarks = mSideMarks;
       moho::gLuaGcUpdateListSegments = mSegments;
@@ -413,6 +414,7 @@ namespace
     const bool mAlone = moho::lua_GcUpdateAlone;
     const bool mSets = moho::lua_GcSetFinalizers;
     const int mAfter = moho::lua_GcSweepAfter;
+    const bool mMarkAtLoad = moho::lua_GcMarkAtLoad;
     const bool mSideMarks = moho::lua_GcSideMarks;
     const unsigned mSegments = moho::gLuaGcUpdateListSegments;
     moho::SLuaGcUpdateStats mStart{};
@@ -1360,6 +1362,205 @@ namespace
   }
 
   /**
+   * lua_GcMarkAtLoad: marks made once in a heap's life, before its first collection or after some, as at the end of a
+   * load, change nothing that a script, a count or a finalizer can tell.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    MarksMadeOutsideACollectionLeaveTheSameHeap
+  )
+  {
+    constexpr int kHeaps = 8;
+    std::vector<int> heap[2][std::size(kSweepWays)];
+    for (const bool marks : {false, true}) {
+      for (std::size_t way = 0; way < std::size(kSweepWays); ++way) {
+        moho::lua_GcSweepAfter = kSweepWays[way].after;
+        moho::lua_GcWorkers = kSweepWays[way].collectors;
+        moho::lua_GcCheck = kSweepWays[way].check;
+        std::vector<int>& counts = heap[marks ? 1 : 0][way];
+        int made = 0;
+        for (int number = 0; number < kHeaps; ++number) {
+          sFinalized.clear();
+          EXPECT_EQ(
+            Compared([&](LuaState& state) {
+            const auto hold = [&state](const int turn) {
+              LuaObject held = state.GetGlobal("held");
+              for (int id = 0; id < 12; ++id) { // the last turn's die, two collections before their memory
+                LuaObject userdata;
+                static_cast<Counted*>(userdata.AssignNewUserData(&state, &CountedType::Instance()).mObj)->id =
+                  turn * 100 + id;
+                held.SetObject(id + 1, userdata);
+              }
+            };
+            Run(state, kSizedProgram);
+            Run(state, "held = {} for i = 1, 400 do slots[i] = { i, n = i } end");
+            for (int before = 0; before < number % 4; ++before) {
+              hold(1000 + before);
+              Run(state, "round(250) collectgarbage()");
+            }
+            hold(2000);
+            Run(
+              state, "for i = 1, 200 do weak[1]['w' .. i] = { i } weak[2][i] = slots[i * 2] slots[i * 2] = { i } end"
+            );
+            StepEnds(state);
+            lua::FinishSweepAfter(state.GetCState()->l_G); // a load leaves none
+            if (marks) {
+              made += lua::MarkLoadedHeap(&state) ? 1 : 0;
+            }
+            for (int turn = 0; turn < 24; ++turn) {
+              hold(turn);
+              Run(state, (turn + number) % 3 == 0 ? "round(3)" : "round(250)");
+              for (int step = 0; step < turn % 4; ++step) {
+                Run(state, "slots[1] = { { 1 }, n = 1 } slots[2] = nil");
+                StepEnds(state);
+              }
+              if (turn % 2 == 0) {
+                AddCounts(state, counts);
+              }
+            }
+            AddCounts(state, counts);
+          }),
+            0
+          ) << first;
+          counts.insert(counts.end(), sFinalized.begin(), sFinalized.end());
+        }
+        EXPECT_EQ(made, marks ? kHeaps : 0) << way;
+        EXPECT_TRUE(Same(heap[0][0], counts)) << way << (marks ? " with marks" : "");
+      }
+    }
+    EXPECT_EQ(Stats().failures, 0);
+  }
+
+  /**
+   * lua_GcMarkAtLoad: what a collection keeps beside its marks is there after them as well: functions whose local is
+   * still on a stack, weak tables by their mode, removed keys, default metatables. Each changes before the next
+   * collection, which lua_GcCheck compares with a walk of its own.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    TheMarksOfALoadFollowWhatChangesAfterThem
+  )
+  {
+    moho::lua_GcUpdateAlone = true;
+    for (const int workers : {0, 3}) {
+      for (const int after : {0, 2, 3}) {
+        const bool modeGoes = after == 2; // such a collection starts over in full
+        SCOPED_TRACE(testing::Message() << workers << " workers, lua_GcSweepAfter " << after);
+        moho::sim_Workers = workers;
+        moho::lua_GcSweepAfter = after;
+        const moho::SLuaGcUpdateStats before = Stats();
+        EXPECT_EQ(
+          Compared([&](LuaState& state) {
+          Run(state, R"(
+            collectgarbage(1000000)
+            keys = {} gone = {}
+            for i = 1, 200 do gone[i] = { i } keys[i] = { [gone[i]] = i, n = i } end
+            for i = 1, 200 do keys[i][gone[i]] = nil end
+            gone = nil
+            reads = {} waits = {}
+            for i = 1, 60 do
+              local number = i -- the loop has one variable for all its turns
+              waits[i] = coroutine.create(function()
+                local kept = { number }
+                reads[i] = function() return kept[1] end
+                coroutine.yield()
+                kept = { number + 1000 }
+              end)
+              coroutine.resume(waits[i])
+            end
+            meta = { __mode = 'k' }
+            modes = setmetatable({}, meta)
+            for i = 1, 20 do modes[{}] = i end
+            first = {} second = {}
+          )");
+          LuaPlus::TObject& ofNumbers = state.GetCState()->l_G->_defaultmetatypes[LUA_TNUMBER];
+          LuaPlus::TObject shipped = ofNumbers;
+          state.GetGlobals().SetObject("shipped", LuaObject(&state, &shipped));
+          ofNumbers = state.GetGlobal("first").m_object;
+          Run(state, "first = nil"); // nothing else holds it
+          StepEnds(state);
+          ASSERT_TRUE(lua::MarkLoadedHeap(&state));
+          ofNumbers = state.GetGlobal("second").m_object;
+          Run(state, modeGoes ? "meta.__mode = nil held = 20" : "held = 0");
+          Run(state, R"(
+            second = nil
+            for i = 1, 60 do
+              if math.mod(i, 3) == 1 then coroutine.resume(waits[i]) end
+              if math.mod(i, 30) == 0 then waits[i] = nil end -- few: the check logs 200 at most
+            end
+            collectgarbage()
+            for i = 1, 300 do local other = { { i } } end
+            collectgarbage()
+            for i = 1, 60 do assert(reads[i]() == (math.mod(i, 3) == 1 and i + 1000 or i)) end
+            local count = 0
+            for _ in modes do count = count + 1 end
+            assert(count == held)
+          )");
+          int removed = 0;
+          const LuaObject keys = state.GetGlobal("keys");
+          for (int i = 1; i <= 200; ++i) {
+            const Table& table = *static_cast<const Table*>(keys[i].m_object.value.p);
+            for (int slot = 0; slot < 1 << table.lsizenode; ++slot) {
+              removed += table.node[slot].i_val.tt == LUA_TNIL && table.node[slot].KeyTag() >= LUA_TSTRING ? 1 : 0;
+            }
+          }
+          EXPECT_EQ(removed, 0) << "slots name keys that were freed";
+          ofNumbers = shipped;
+          Run(state, "collectgarbage() collectgarbage()");
+        }),
+          0
+        ) << first;
+        EXPECT_GE(Stats().checked - before.checked, 2); // every other one ends its sweep at once
+        EXPECT_EQ(Stats().failures, 0);
+      }
+    }
+  }
+
+  /**
+   * lua_GcMarkAtLoad: after the marks no collection marks in full, and the first one already leaves its sweep to the
+   * steps after it, though it knows of no object that it stays.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    AMarkedHeapNeedsNoFullMark
+  )
+  {
+    moho::lua_GcCheck = false;
+    moho::lua_GcSweepAfter = 2;
+    for (const bool marks : {false, true}) {
+      moho::lua_GcMarkAtLoad = marks;
+      moho::SLuaGcUpdateStats before;
+      int waiting = 0;
+      EXPECT_EQ(
+        Compared([&](LuaState& state) {
+        lua_setgcthreshold(state.GetCState(), 1 << 20);
+        Run(state, "all = {} for i = 1, 30000 do all[i] = { i } end for i = 1, 9000 do local t = { i } end");
+        StepEnds(state);
+        EXPECT_EQ(lua::MarkLoadedHeap(&state), marks);
+        before = Stats();
+        for (int turn = 0; turn < 3; ++turn) {
+          Run(state, "for i = 1, 900 do all[i] = { i } end collectgarbage()");
+          if (SweepWaits(state)) {
+            EXPECT_FALSE(lua::MarkLoadedHeap(&state)); // part of the heap is on no list: not a loaded one's state
+          }
+          Run(state, "for i = 1, 200 do all[i] = { i } end");
+          waiting += SweepWaits(state) ? 1 : 0;
+          StepEnds(state);
+          StepEnds(state);
+        }
+      }),
+        0
+      ) << first;
+      EXPECT_EQ(Stats().fullMarks - before.fullMarks, marks ? 0 : 1);
+      if (marks) { // without them the first is the shipped mark, unless the last test's heap was at this one's address
+        EXPECT_EQ(Stats().collections - before.collections, 3);
+        EXPECT_EQ(Stats().rereads, before.rereads) << "what was linked after the marks was not logged";
+        EXPECT_EQ(waiting, 3);
+      }
+    }
+  }
+
+  /**
    * What a function remembers of its reads of globals (lua_GlobalCache) goes with it, once, also when lua_GcCheck has
    * tried the sweep before. A function in its place reads its own.
    */
@@ -1438,6 +1639,51 @@ namespace
       EXPECT_GT(made[way].front(), 1000);
       EXPECT_TRUE(Same(made[0], made[way])) << way;
     }
+  }
+
+  /**
+   * lua_GcMarkAtLoad: the first collection after the marks knows of no object that it stays, and takes the lower limit
+   * from the count of the marks. Nearly all of them died since: the next collection still comes at the true limit.
+   */
+  TEST_F(
+    LuaGcUpdate,
+    TheLimitAfterTheMarksOfALoadCountsNoDeadOnes
+  )
+  {
+    std::vector<int> made[2];
+    moho::lua_GcCheck = false;
+    for (const bool marks : {false, true}) {
+      moho::lua_GcSweepAfter = marks ? 2 : 0;
+      EXPECT_EQ(
+        Compared([&](LuaState& state) {
+        Run(state, R"(
+          collectgarbage(1000000)
+          ballast = {} for i = 1, 40000 do ballast[i] = { i } end
+          watch = setmetatable({}, { __mode = 'k' })
+          function fill() -- how many tables until the next collection
+            watch[{}] = true
+            local n = 0
+            while next(watch) do n = n + 1 local gone = { n } end
+            return n
+          end
+        )");
+        StepEnds(state);
+        if (marks) {
+          ASSERT_TRUE(lua::MarkLoadedHeap(&state));
+        }
+        Run(state, R"(
+          ballast = nil
+          collectgarbage()
+          made = fill()
+        )");
+        made[marks ? 1 : 0].push_back(state.GetGlobal("made").GetInteger());
+        AddCounts(state, made[marks ? 1 : 0]);
+      }),
+        0
+      ) << first;
+    }
+    EXPECT_GT(made[0].front(), 100);
+    EXPECT_TRUE(Same(made[0], made[1]));
   }
 
   /**

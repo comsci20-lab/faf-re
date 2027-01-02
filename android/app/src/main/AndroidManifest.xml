@@ -152,10 +152,12 @@
             android:alwaysRetainTaskState="true"
             android:launchMode="singleTask"
             android:screenOrientation="sensorLandscape"
-            android:resizeableActivity="false"
+            android:resizeableActivity="true"
             android:preferMinimalPostProcessing="true"
             android:windowSoftInputMode="adjustPan"
-            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
+            android:configChanges="colorMode|density|touchscreen|layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation">
+            <layout android:minWidth="480dp" android:minHeight="270dp" />
+        </activity>
 
         <!-- A signed launcher can ask for game data and hand over one replay for a result. -->
         <provider
@@ -187,10 +189,12 @@
             android:exported="false"
             android:theme="@style/Game"
             android:screenOrientation="sensorLandscape"
-            android:resizeableActivity="false"
+            android:resizeableActivity="true"
             android:preferMinimalPostProcessing="true"
             android:windowSoftInputMode="adjustPan"
-            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
+            android:configChanges="colorMode|density|touchscreen|layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation">
+            <layout android:minWidth="480dp" android:minHeight="270dp" />
+        </activity>
     </application>
 
 </manifest>

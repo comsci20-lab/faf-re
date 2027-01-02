@@ -28,14 +28,14 @@ A run whose jobs ran out of time leaves replays `not-run`. Start another with `a
 
 A cancelled run is resumed with `after_run` set to it, `resume` ticked, `set=all` and `batch=1/1`: the new run plays only the replays the cancelled one scheduled (its own `after_run` and `batch` already applied) and did not play to a verdict. Give `ref` the commit the cancelled run built (its `build` job's summary line), not a branch that has moved since.
 
-**Replay check** (the `replay check` label on a pull request, or by hand; [replay-check.yml](../../.github/workflows/replay-check.yml)): the core set, one replay per job, on Linux x64, Windows x64 and Windows x86, once for each engine flag set (default `/simworkers 1` and `/simworkers 8`), for a pull request's check rather than a parity survey.
+**Replay check** (the `replay check` label on a pull request, or by hand; [replay-check.yml](../../.github/workflows/replay-check.yml)): the core set, one replay per job, on Linux x64 and ARM64, Windows x64 and Windows x86, once for each engine flag set (default `/simworkers 1` and `/simworkers 8`), for a pull request's check rather than a parity survey.
 
 | Job | What it does |
 |---|---|
 | `plan` | The commit (the pull request's head, or `ref`), the core set one replay a shard (`scfa_replays plan --slots 1`), and the program itself for the other jobs, and the matrix of builds, flag sets and shards |
 | `data` | Restores the caches and gathers the core set's replays, maps and M28AI versions with the game files and the encrypted retail file into one artifact (`scfa_replays stage`): a cache saved on a Linux runner does not restore on a Windows one |
 | `build-linux`, `build-windows` | Build `headless` from the commit: Linux and Windows with the clang of [`cmake/settings/tools.cmake`](../../cmake/settings/tools.cmake). They only restore caches; `windows-downloads`, which runs the workflow's own commit, saves the Windows dependency downloads and the LLVM installer |
-| `replays-windows` | Builds `scfa_replays` for the jobs on Windows, from the workflow's own commit |
+| `replays-windows`, `replays-linux-arm64`, `replays-windows-arm64` | Build `scfa_replays` for the jobs on Windows and on ARM64, from the workflow's own commit |
 | `play` | One job per build, flag set and replay: decrypts the retail file and plays with `scfa_replays shard` (`--simworkers`, `--engine-args`) |
 | `report` | One per build and flag set, failing on any new desync, crash, early stop or error |
 

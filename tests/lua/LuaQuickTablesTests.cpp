@@ -2,7 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // lua_QuickTables: a list that grows by its next element, and a number that the engine changes in it, leave the same
 // table as the general way: the sizes of both parts, the free node and every key and value in its place. Also the slot
-// that a name of the engine finds, when the string found last is not that name any more.
+// that a name of the engine finds, when the string found last is not that name any more. lua_QuickRehash: a table that
+// gets another size has every node where the search for each entry puts it.
 
 #include <gtest/gtest.h>
 
@@ -18,6 +19,7 @@
 namespace moho
 {
   extern bool lua_QuickTables; // LuaObjectBaseLib.inl
+  extern bool lua_QuickRehash; // LuaObjectBaseLib.inl
   extern bool lua_NameRecords; // LuaObjectBaseLib.inl
 } // namespace moho
 
@@ -29,6 +31,7 @@ namespace
     void TearDown() override
     {
       moho::lua_QuickTables = quick_;
+      moho::lua_QuickRehash = true;
       moho::lua_NameRecords = records_;
       LuaFixture::TearDown();
     }
@@ -144,6 +147,123 @@ namespace
           }
           ++at;
         }
+      }
+    }
+  }
+
+  /**
+   * Whether both tables have the same keys, values and links in the same nodes.
+   */
+  void ExpectSameNodes(
+    const LuaPlus::LuaObject& first,
+    const LuaPlus::LuaObject& second
+  )
+  {
+    const Table* const a = static_cast<const Table*>(first.m_object.value.p);
+    const Table* const b = static_cast<const Table*>(second.m_object.value.p);
+    ASSERT_EQ(a->sizearray, b->sizearray);
+    ASSERT_EQ(a->lsizenode, b->lsizenode);
+    ASSERT_EQ(a->flags, b->flags);
+    const Node* const nodesA = a->node;
+    const Node* const nodesB = b->node;
+    ASSERT_EQ(static_cast<const Node*>(a->firstfree) - nodesA, static_cast<const Node*>(b->firstfree) - nodesB);
+    for (int at = 0; at < a->sizearray; ++at) {
+      ASSERT_EQ(a->array[at].tt, b->array[at].tt) << at;
+      ASSERT_EQ(a->array[at].value.p, b->array[at].value.p) << at;
+    }
+    for (int at = 0; at < 1 << a->lsizenode; ++at) {
+      const Node& left = nodesA[at];
+      const Node& right = nodesB[at];
+      ASSERT_EQ(left.KeyTag(), right.KeyTag()) << at;
+      if (left.KeyTag() == LUA_TNIL) {
+        ASSERT_EQ(left.i_val.tt, right.i_val.tt) << at;
+        continue;
+      }
+      ASSERT_EQ(left.KeyValue().p, right.KeyValue().p) << at;
+      ASSERT_EQ(left.i_val.tt, right.i_val.tt) << at;
+      ASSERT_EQ(
+        left.i_val.tt == LUA_TNUMBER ? left.i_val.value.n : 0.0f,
+        right.i_val.tt == LUA_TNUMBER ? right.i_val.value.n : 0.0f
+      ) << at;
+      ASSERT_EQ(
+        left.Next() != nullptr ? left.Next() - nodesA : -1, right.Next() != nullptr ? right.Next() - nodesB : -1
+      ) << at;
+    }
+  }
+
+  /**
+   * Tables with keys of every kind, of a few entries and of thousands, which lose entries and grow again: at their
+   * size, at a larger or a smaller one, and with elements that go to the array part and back.
+   */
+  TEST_F(
+    LuaQuickTables,
+    ATableOfAnotherSizeHasTheSameNodes
+  )
+  {
+    lua_State* const raw = L();
+    std::mt19937 random(23u);
+    const auto below = [&](const int end) {
+      return static_cast<int>(random() % static_cast<unsigned int>(end));
+    };
+    LuaPlus::LuaObject keys = Run(R"lua(
+      local keys = {}
+      for i = 1, 9000 do
+        local kind = math.mod(i, 9)
+        if kind < 3 then keys[i] = {} elseif kind < 5 then keys[i] = 'key' .. i elseif kind == 5 then keys[i] = i / 3
+        elseif kind == 6 then keys[i] = function() return i end elseif kind == 7 then keys[i] = i else keys[i] = -i end
+      end
+      keys[1], keys[2], keys[3] = true, false, math.sin
+      return keys
+    )lua");
+    LuaPlus::LuaObject tables[2];
+    const auto empty = [&] {
+      for (LuaPlus::LuaObject& table : tables) {
+        table.AssignNewTable(&state, 0, 0u);
+      }
+    };
+    const auto store = [&](const int key, const bool present, const float value) {
+      for (const bool quick : {false, true}) {
+        moho::lua_QuickRehash = quick;
+        tables[quick ? 1 : 0].PushStack(&state);
+        keys.PushStack(&state);
+        lua_rawgeti(raw, -1, key);
+        if (present) {
+          lua_pushnumber(raw, value);
+        } else {
+          lua_pushnil(raw);
+        }
+        lua_rawset(raw, -4);
+        lua_settop(raw, -3);
+      }
+    };
+
+    // Each size on purpose. Which nodes the keys get, and how large a table is that loses entries, depends on where
+    // the keys lie in memory; a table that only gains keys without an array part doubles whenever its last node goes.
+    for (int bits = 2; bits <= 13; ++bits) {
+      empty();
+      int key = 0;
+      for (int entry = 0; entry < 3 << (bits - 2); ++entry) {
+        ++key;
+        key += key % 9 == 7 ? 1 : 0; // the whole numbers from 1 on, which go to the array part
+        store(key, true, static_cast<float>(entry));
+      }
+      ASSERT_EQ(static_cast<const Table*>(tables[0].m_object.value.p)->lsizenode, bits);
+      ASSERT_NO_FATAL_FAILURE(ExpectSameNodes(tables[0], tables[1])) << "bits " << bits;
+    }
+
+    for (const int most : {3, 20, 200, 700, 3000, 9000}) {
+      for (int round = 0; round < (most < 1000 ? 40 : 6); ++round) {
+        empty();
+        for (int pass = 0; pass < 3; ++pass) {
+          for (int entry = most / 2 + below(most); entry > 0; --entry) {
+            store(1 + below(most), true, static_cast<float>(below(5000)));
+          }
+          ASSERT_NO_FATAL_FAILURE(ExpectSameNodes(tables[0], tables[1])) << "most " << most << " round " << round;
+          for (int entry = below(most); entry > 0; --entry) {
+            store(1 + below(most), false, 0.0f);
+          }
+        }
+        lua_setgcthreshold(raw, 0); // nothing keeps the names of entries that are gone but the nodes
       }
     }
   }

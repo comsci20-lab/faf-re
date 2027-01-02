@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 
 #include "LuaTestSupport.h"
+#include "ScreenModeModule.h"
 
 namespace
 {
@@ -20,7 +21,10 @@ namespace
     {
       Run(R"(
         function LOG(text) logged = text end
-        function import() return {} end
+        function import(path)
+          return path == '/scfa/modules/lua/ui/screenmode.lua' and ScreenMode
+            or path == '/scfa/modules/lua/ui/presetfollow.lua' and PresetFollow or {}
+        end
         -- The preferences: one profile, and how often it was written to disk.
         profile = {}
         saves = 0
@@ -35,7 +39,9 @@ namespace
           GetFromCurrentProfile = function(field) return profile and Copy(profile[field]) end,
           SetToCurrentProfile = function(field, data) if profile then profile[field] = Copy(data) end end,
         }
-        function GetPreference(path) return path == 'profile.current' and profile and 1 or nil end
+        preferences = {}
+        function GetPreference(path) return path == 'profile.current' and profile and 1 or preferences[path] end
+        function SetPreference(path, value) preferences[path] = value end
         -- What applies the options, the start arguments, and what one Lua state leaves the next.
         function SetCurrent(wanted) Prefs.SetToCurrentProfile('options', wanted) end
         applied = 0
@@ -47,7 +53,8 @@ namespace
         -- FAF's optionslogic.lua: the options, their items by key, and GetCurrent, which stores missing defaults.
         local options = {
           video = { items = {
-            { key = 'primary_adapter', title = 'display', type = 'toggle', default = '1024,768,60' },
+            { key = 'display_mode', title = 'mode', type = 'toggle', default = 'fullscreen' },
+            { key = 'picture_resolution', title = 'resolution', type = 'toggle', default = 'display' },
             { key = 'display_monitor', title = 'monitor', type = 'toggle', default = 0 },
             { key = 'graphics_api', title = 'api', type = 'toggle', default = 'd3d12' },
             { key = 'fidelity', title = 'fidelity', type = 'toggle', default = 1 },
@@ -119,6 +126,13 @@ namespace
             .. tostring(held.mainmenu_bgmovie) .. ' ' .. tostring(held.scfa_menu_battle) .. ' '
             .. tostring(held.fidelity)
         end)");
+      Run(scfa_lua_tests::ScreenModeModule());
+      std::ifstream follow(std::string(SCFA_LAUNCHER_LUA_DIR) + "/../presetfollow.lua", std::ios::binary);
+      ASSERT_TRUE(follow.good());
+      Run(
+        "PresetFollow = setmetatable({}, { __index = _G }) setfenv(1, PresetFollow)\n" +
+        std::string{std::istreambuf_iterator<char>(follow), std::istreambuf_iterator<char>()}
+      );
       std::ifstream in(std::string(SCFA_HOOK_LUA_DIR) + "/options/optionslogic.lua", std::ios::binary);
       ASSERT_TRUE(in.good());
       Run(std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()});
@@ -429,7 +443,7 @@ namespace
     const std::string chosen = R"(
       local held = GetCurrent()
       held.render_scale, held.fps_limit, held.fidelity, held.scfa_menu_battle = 75, 'off', 2, true
-      held.primary_adapter, held.display_monitor = 'windowed', 2
+      held.display_mode, held.primary_adapter, held.display_monitor = 'windowed', 'windowed', 2
       Prefs.SetToCurrentProfile('options', held))";
     Run(chosen);
     Run("Apply(true)");
@@ -447,6 +461,51 @@ namespace
     EXPECT_EQ(Str("return Held()"), "0 fps60 false true 1");
     EXPECT_EQ(Str("return GetCurrent().primary_adapter"), "windowed");
     EXPECT_EQ(Num("return applied"), 4.0);
+  }
+
+  /**
+   * A profile from before Display mode and Resolution, or that another build of the game changed since: FAF's
+   * GetCurrent must not fill in the two rows' defaults before primary_adapter was read.
+   */
+  TEST_F(
+    LuaOptionsDeviceClass,
+    DisplayModeAndResolutionComeFromAnOlderProfile
+  )
+  {
+    const std::string keys = "local held = GetCurrent() return held.display_mode .. ' ' .. held.picture_resolution .. "
+                             "' ' .. held.primary_adapter";
+    Run("profile = { options = {} }");
+    EXPECT_EQ(Str(keys), "fullscreen display borderless") << "one that says nothing";
+    Run("profile = { options = { primary_adapter = 'borderless' } }");
+    EXPECT_EQ(Str(keys), "borderless display borderless");
+    EXPECT_EQ(Str("return profile.options.display_mode"), "borderless") << "saved";
+    Run("profile.options.primary_adapter = '2560,1440,60'");
+    EXPECT_EQ(Str(keys), "fullscreen 2560,1440,60 2560,1440,60");
+    Run("profile.options.primary_adapter = 'windowed'");
+    EXPECT_EQ(Str(keys), "windowed display windowed");
+    // Applied together with the other options, they save primary_adapter for those builds.
+    Run(
+      "local wanted = GetCurrent() wanted.display_mode, wanted.picture_resolution = 'borderless', '1920,1080,60' "
+      "SetCurrent(wanted)"
+    );
+    EXPECT_EQ(Str(keys), "borderless 1920,1080,60 1920,1080,60");
+  }
+
+  /**
+   * FAF's AdjustFrameRate (gamemain.lua) goes through the list of the row that Resolution replaced.
+   */
+  TEST_F(
+    LuaOptionsDeviceClass,
+    TheGamesInterfaceStillFindsTheListOfRates
+  )
+  {
+    Run(
+      "SetCustomData('picture_resolution', { states = { { key = 'display' }, { key = '1920,1080,144' } } }, 'display')"
+    );
+    EXPECT_EQ(Str("return preferences.options_overrides.primary_adapter.custom.states[2].key"), "1920,1080,144");
+    EXPECT_EQ(Str("return preferences.options_overrides.primary_adapter.default"), "borderless");
+    Run("SetCustomData('picture_resolution', { states = { { key = 'overridden' } } }, 'overridden')");
+    EXPECT_EQ(Str("return preferences.options_overrides.primary_adapter.default"), "overridden");
   }
 
   /**
@@ -476,15 +535,247 @@ namespace
     Run("profile.options.primary_adapter = 'windowed' executed = {} ScfaToggleFullscreen(false, true)");
     EXPECT_EQ(Str("return executed[1]"), "SC_PrimaryAdapter borderless");
     // The command line set the window (/windowed): the profile's mode was not asked for, and stays as it is.
-    Run("profile.options.primary_adapter = '1024,768,60' executed = {} ScfaToggleFullscreen(false, false)");
+    Run("profile.options.primary_adapter = '1024,768,0' executed = {} ScfaToggleFullscreen(false, false)");
     EXPECT_EQ(Str("return executed[1]"), "SC_PrimaryAdapter borderless");
-    EXPECT_EQ(Str("return profile.options.primary_adapter"), "1024,768,60");
+    EXPECT_EQ(Str("return profile.options.primary_adapter"), "1024,768,0");
     // Tiling switches the same option to Windowed. Going fullscreen again restores the previous resolution.
     Run("executed = {} ScfaToggleFullscreen(true, true)");
     EXPECT_EQ(Str("return executed[1]"), "SC_PrimaryAdapter windowed");
     EXPECT_EQ(Str("return profile.options.primary_adapter"), "windowed");
     Run("executed = {} ScfaToggleFullscreen(false, true)");
-    EXPECT_EQ(Str("return executed[1]"), "SC_PrimaryAdapter 1024,768,60");
-    EXPECT_EQ(Str("return profile.options.primary_adapter"), "1024,768,60");
+    EXPECT_EQ(Str("return executed[1]"), "SC_PrimaryAdapter 1024,768,0");
+    EXPECT_EQ(Str("return profile.options.primary_adapter"), "1024,768,0");
+  }
+  /**
+   * Ray traced, chosen on a card that traces rays, shows and runs as High on one that doesn't, and is still the
+   * player's choice when that card is back.
+   */
+  TEST_F(
+    LuaOptionsDeviceClass,
+    AStateTheDeviceLacksWaitsForTheDeviceThatHasIt
+  )
+  {
+    Run(R"(
+      class = 'high'
+      rays = true
+      local features = GetRenderFeatures
+      function GetRenderFeatures(options)
+        local out = features(options)
+        local states = {}
+        for index, key in { '0', '1', '2', 'rays' } do
+          if key ~= 'rays' or rays then
+            table.insert(states, { text = key, key = key, value = '', level = index - 1 })
+          end
+        end
+        table.insert(out.features, { key = 'ambient_occlusion', title = 'ao', tip = '', console = '', after = '',
+          numericKeys = false, restart = false, formerKey = '', default = '0', states = states,
+          standIns = rays and {} or { rays = '2' } })
+        return out
+      end
+      function Kept() return tostring(profile.options.ambient_occlusion) end
+      GetOptionsData()
+      local options = GetCurrent()
+      options.ambient_occlusion = 'rays'
+      SetCurrent(options))");
+    EXPECT_EQ(Str("return Kept()"), "rays");
+    // Another card, in another session: the list is made for it.
+    Run("rays = false api = 'd3d11' GetOptionsData()");
+    EXPECT_EQ(Str("return tostring(GetCurrent().ambient_occlusion)"), "2");
+    Run("local options = GetCurrent() options.fps_limit = 'fps120' SetCurrent(options)");
+    EXPECT_EQ(Str("return Kept() .. ' ' .. profile.options.fps_limit"), "rays fps120");
+    Run("rays = true api = 'vulkan' GetOptionsData()");
+    EXPECT_EQ(Str("return tostring(GetCurrent().ambient_occlusion)"), "rays");
+    // What the player picks on the other card instead is the new choice.
+    Run(
+      "rays = false api = 'd3d11' GetOptionsData() "
+      "local options = GetCurrent() options.ambient_occlusion = '1' SetCurrent(options)"
+    );
+    EXPECT_EQ(Str("return Kept()"), "1");
+  }
+
+  /**
+   * A new release on a saved profile: the rows of the Graphics presets, as the engine lists them, on a computer.
+   */
+  class LuaOptionsNewRelease : public LuaOptionsDeviceClass
+  {
+  protected:
+    void SetUp() override
+    {
+      LuaOptionsDeviceClass::SetUp();
+      Run(R"(
+        class = 'high'
+        -- key = original, balanced, enhanced, high
+        rows = {
+          ambient_occlusion = { '0', '0', '-1', 'rays' }, shadow_cascades = { '0', '0', '3', '3' },
+          sharpen_level = { '0', '1', '2', '2' }, texture_anisotropy = { '0', '1', '2', '3' },
+          water_detail = { '0', '0', '1', '1' }, water_caustics = { '0', '0', '2', '3' },
+          grass_tufts = { '0', '0', '0', '1' }, grade_on = { '0', '1', '1', '2' },
+        }
+        scale = '-1' -- what 3D resolution starts on
+        local features = GetRenderFeatures
+        local function States(keys)
+          local states, listed = {}, {}
+          for index, key in keys do
+            if not listed[key] then
+              listed[key] = true
+              table.insert(states, { text = key, key = key, value = '', level = index - 1 })
+            end
+          end
+          return states
+        end
+        function GetRenderFeatures(options)
+          local out = features(options)
+          out.startingPreset = 'balanced'
+          out.device.options.fidelity = { lowest = '0', low = '1', medium = '2', high = '2', former = {} }
+          out.device.options.texture_level = { lowest = '2', low = '1', medium = '0', high = '0', former = {} }
+          for _, feature in out.features do
+            if feature.key == 'render_scale' then feature.default = scale end
+          end
+          table.insert(out.features, { key = 'scfa_visual_preset', title = 'preset', tip = '', console = '',
+            after = '', numericKeys = false, restart = false, formerKey = '', visualPreset = true,
+            default = options and next(options) and 'custom' or 'balanced',
+            states = States({ 'original', 'balanced', 'enhanced', 'high', 'custom' }) })
+          for key, keys in rows do
+            table.insert(out.features, { key = key, title = key, tip = '', console = '', after = '',
+              numericKeys = false, restart = false, formerKey = '', default = keys[2], states = States(keys),
+              presets = { original = keys[1], balanced = keys[2], enhanced = keys[3], high = keys[4] } })
+          end
+          return out
+        end
+        optionItemMap.fidelity.presetKeys = { original = 0, balanced = 2, enhanced = 2, high = 2 }
+        optionItemMap.texture_level = { key = 'texture_level', title = 'textures', type = 'toggle', default = 1 }
+        table.insert(GetOptionsData().video.items, optionItemMap.texture_level)
+        optionItemMap.texture_level.presetKeys = { original = 2, balanced = 0, enhanced = 0, high = 0 }
+        -- As an untouched profile of release 2026.11.016 is written: no Graphics preset.
+        function OldProfile()
+          profile = { options = { ambient_occlusion = -1, shadow_cascades = 3, sharpen_level = 2,
+            texture_anisotropy = 2, water_detail = 1, water_caustics = 2, grade_on = 1, fidelity = 1, texture_level = 1,
+            render_scale = 100 } }
+        end
+        -- The next start of the game: the options are listed anew.
+        function Start()
+          api = api == 'vulkan' and 'd3d12' or 'vulkan'
+          return GetCurrent()
+        end
+        function Rows()
+          local held = Start()
+          local text = held.scfa_visual_preset
+          for _, key in { 'ambient_occlusion', 'shadow_cascades', 'sharpen_level', 'texture_anisotropy', 'water_detail',
+            'water_caustics', 'grass_tufts', 'grade_on', 'fidelity', 'texture_level' } do
+            text = text .. ' ' .. tostring(held[key])
+          end
+          return text
+        end)");
+    }
+  };
+
+  TEST_F(
+    LuaOptionsNewRelease,
+    AnUntouchedProfileFromBeforeThePresetsGetsWhatANewOneDoes
+  )
+  {
+    Run("profile = {}");
+    const std::string fresh = Str("return Rows()");
+    EXPECT_EQ(fresh, "balanced 0 0 1 1 0 0 0 1 2 0");
+    Run("OldProfile()");
+    EXPECT_EQ(Str("return Rows()"), fresh);
+    EXPECT_EQ(Str("return profile.options.scfa_visual_preset"), "balanced") << "saved";
+    // A release in between had named it Custom already, and given it that release's Medium.
+    Run(
+      "OldProfile() profile.scfa_medium_look = 1 local held = profile.options held.scfa_visual_preset = 'custom' "
+      "held.grass_tufts = 0 held.fidelity = 2 held.texture_level = 0 held.water_caustics = 0"
+    );
+    EXPECT_EQ(Str("return Rows()"), fresh);
+  }
+
+  TEST_F(
+    LuaOptionsNewRelease,
+    AProfileWithAChoiceOfItsOwnStaysCustom
+  )
+  {
+    Run("OldProfile() profile.options.shadow_cascades = 0");
+    EXPECT_EQ(Str("return Rows()"), "custom -1 0 2 2 1 2 0 1 2 0");
+    EXPECT_EQ(Str("return Rows()"), "custom -1 0 2 2 1 2 0 1 2 0") << "and at the next start";
+    Run("OldProfile() profile.options.scfa_visual_preset = 'custom' profile.options.grass_tufts = 1");
+    EXPECT_EQ(Str("return Rows()"), "custom -1 3 2 2 1 2 1 1 2 0");
+    // The same values, chosen as the preset High.
+    Run("OldProfile() profile.options.scfa_visual_preset = 'enhanced'");
+    EXPECT_EQ(Str("return Rows()"), "enhanced -1 3 2 2 1 2 0 1 2 0");
+    // Custom that was chosen later than this release stays too, with any values.
+    Run("profile.options.scfa_visual_preset = 'custom'");
+    EXPECT_EQ(Str("return Rows()"), "custom -1 3 2 2 1 2 0 1 2 0");
+  }
+
+  /**
+   * A release changes what Medium and Ultra give, and adds a row that is on in Ultra only.
+   */
+  TEST_F(
+    LuaOptionsNewRelease,
+    AProfileOnAPresetFollowsThePreset
+  )
+  {
+    Run("profile = {} Start()");
+    Run("rows.water_caustics = { '0', '1', '2', '3' } rows.sharpen_level = { '0', '2', '2', '3' }");
+    EXPECT_EQ(Str("return Rows()"), "balanced 0 0 2 1 0 1 0 1 2 0");
+
+    Run(
+      "local held = GetCurrent() for key, keys in rows do held[key] = keys[4] end "
+      "held.scfa_visual_preset = 'high' SetCurrent(held)"
+    );
+    Run("rows.sun_disc = { '0', '0', '0', '1' } rows.texture_anisotropy = { '0', '1', '2', '4' }");
+    EXPECT_EQ(Str("return Rows() .. ' ' .. tostring(GetCurrent().sun_disc)"), "high rays 3 3 4 1 3 1 2 2 0 1");
+
+    // On Custom the rows are the player's, whatever the presets become.
+    Run("local held = GetCurrent() held.sun_disc = 0 held.scfa_visual_preset = 'custom' SetCurrent(held) GetCurrent()");
+    Run("rows.sun_disc = { '1', '1', '1', '2' } rows.water_caustics = { '0', '2', '2', '4' }");
+    EXPECT_EQ(Str("return Rows() .. ' ' .. tostring(GetCurrent().sun_disc)"), "custom rays 3 3 4 1 3 1 2 2 0 0");
+  }
+
+  /**
+   * Nothing is written at a start that changes nothing.
+   */
+  TEST_F(
+    LuaOptionsNewRelease,
+    ADefaultMovesOnlyWhereThePlayerLeftIt
+  )
+  {
+    Run("profile = {} Start() scale = '75'");
+    EXPECT_EQ(Str("return tostring(Start().render_scale)"), "75");
+    Run("local held = GetCurrent() held.render_scale = 100 SetCurrent(held) scale = '-1'");
+    EXPECT_EQ(Str("return tostring(Start().render_scale)"), "100");
+    Run("Start() saves = 0 Start() GetCurrent()");
+    EXPECT_EQ(Num("return saves"), 0.0);
+    // 100 % from before this release could be the player's: it stays.
+    Run("OldProfile() Start()");
+    EXPECT_EQ(Str("return tostring(Start().render_scale)"), "100");
+  }
+
+  TEST_F(
+    LuaOptionsNewRelease,
+    ADamagedRecordCountsAsNone
+  )
+  {
+    for (const char* const record : {"'text'", "7", "{}", "{ given = 'text' }", "{ given = { grade_on = 3 } }"}) {
+      Run(std::string("profile = {} Start() profile.scfa_option_starts = ") + record);
+      EXPECT_EQ(Str("return Rows()"), "balanced 0 0 1 1 0 0 0 1 2 0") << record;
+      EXPECT_EQ(Str("return type(profile.scfa_option_starts.given.grade_on)"), "table") << record;
+    }
+  }
+
+  /**
+   * Low got FAF's rows later than its profiles, and 2026.12.006 gave them Medium's shaders and textures.
+   */
+  TEST_F(
+    LuaOptionsNewRelease,
+    LowKeepsItsLightShadersAndTextures
+  )
+  {
+    const std::string low = "profile = { scfa_device_class = 'high', options = { scfa_visual_preset = 'original', "
+                            "ambient_occlusion = 0, shadow_cascades = 0, sharpen_level = 0, texture_anisotropy = 0, "
+                            "water_detail = 0, water_caustics = 0, grade_on = 0, fidelity = 1, texture_level = 1 } }";
+    Run(low);
+    EXPECT_EQ(Str("return Rows()"), "original 0 0 0 0 0 0 0 0 0 2");
+    Run(low + " profile.scfa_medium_look = 1 profile.options.fidelity = 2 profile.options.texture_level = 0");
+    EXPECT_EQ(Str("return Rows()"), "original 0 0 0 0 0 0 0 0 0 2");
   }
 } // namespace

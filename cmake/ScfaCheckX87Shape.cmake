@@ -114,7 +114,8 @@ foreach(_object IN LISTS OBJECTS)
 endforeach()
 
 # Sets _symbol to the whole name of the function whose name begins with _mangled, and _body to its code; both to
-# nothing when no object has it.
+# nothing when no object has it. With a profile an ELF compiler can set the blocks that no recorded game ran apart
+# (cold-code, cmake/settings/fast.cmake), as <name>.cold: they are still the function's, and stand behind its others.
 macro(scfa_x87_find_function _mangled)
   set(_symbol "")
   set(_body "")
@@ -124,8 +125,37 @@ macro(scfa_x87_find_function _mangled)
     string(SUBSTRING "${_code}" ${_begin} -1 _body)
     string(FIND "${_body}" "\n\n" _end)
     string(SUBSTRING "${_body}" 0 ${_end} _body)
+    string(FIND "${_code}" "<${_symbol}.cold>:\n" _begin)
+    if(NOT _begin EQUAL -1)
+      string(SUBSTRING "${_code}" ${_begin} -1 _apart)
+      string(FIND "${_apart}" "\n\n" _end)
+      string(SUBSTRING "${_apart}" 0 ${_end} _apart)
+      string(APPEND _body "\n${_apart}")
+    endif()
   endif()
 endmacro()
+
+# Sets <out> to whether a jump of the function <symbol> to <target> stays in it: to its blocks that stand apart, or from
+# there back into its middle. To its beginning is a call of itself.
+function(scfa_x87_is_own out target symbol)
+  set(own OFF)
+  if(target MATCHES "^(\\.text\\.split\\.${symbol}|${symbol}\\.cold)([+]0x[0-9a-f]+)?$"
+      OR target MATCHES "^(\\.text\\.(hot|unlikely)\\.)?${symbol}[+]0x[0-9a-f]+$")
+    set(own ON)
+  endif()
+  set(${out} ${own} PARENT_SCOPE)
+endfunction()
+# Planted: <whether it is the function's own>|<target>
+foreach(_case IN ITEMS "ON|.text.split._ZN1fEv" "ON|.text.split._ZN1fEv+0x2c" "ON|_ZN1fEv.cold" "ON|.text.hot._ZN1fEv+0x18"
+    "OFF|_ZN1fEv" "OFF|.text.hot._ZN1fEv" "OFF|.text.split._ZN1gEv" "OFF|.text.split._ZN1fEvi" "OFF|.text.unlikely._ZN1gEv+0x8")
+  string(REPLACE "|" ";" _case "${_case}")
+  list(GET _case 0 _expected)
+  list(GET _case 1 _target)
+  scfa_x87_is_own(_own "${_target}" _ZN1fEv)
+  if(NOT _own STREQUAL _expected)
+    message(FATAL_ERROR "ScfaCheckX87Shape.cmake says of a jump of _ZN1fEv to ${_target}: its own ${_own}")
+  endif()
+endforeach()
 
 # The fallbacks by their marks in the sources.
 #
@@ -217,6 +247,18 @@ foreach(_row IN LISTS _routines)
   string(REGEX MATCHALL "\n +[0-9a-f]+:[ \t]+[a-z][^\n]*" _instructions "${_body}")
   list(FILTER _instructions EXCLUDE REGEX ":[ \t]+(nop|udf)")
   list(LENGTH _instructions _count)
+  string(REGEX MATCHALL "(BRANCH26|CALL26|JUMP26)[ \t]+[^\n]*" _jumps "${_body}")
+  list(TRANSFORM _jumps REPLACE "^[A-Z0-9]+[ \t]+" "")
+  set(_calls "")
+  foreach(_jump IN LISTS _jumps)
+    scfa_x87_is_own(_own "${_jump}" "${_symbol}")
+    if(_own)
+      math(EXPR _count "${_count} - 1") # a function in one piece has no such jump
+    else()
+      list(APPEND _calls "${_jump}")
+    endif()
+  endforeach()
+  list(REMOVE_DUPLICATES _calls)
   if(_count GREATER _most)
     list(APPEND _errors "${_name}: ${_count} instructions, at most ${_most}")
   endif()
@@ -250,9 +292,6 @@ foreach(_row IN LISTS _routines)
     list(APPEND _errors "${_name}: not in the hot section: the hot mark of X87Soft.h is gone")
   endif()
 
-  string(REGEX MATCHALL "(BRANCH26|CALL26|JUMP26)[ \t]+[^\n]*" _calls "${_body}")
-  list(TRANSFORM _calls REPLACE "^[A-Z0-9]+[ \t]+" "")
-  list(REMOVE_DUPLICATES _calls)
   foreach(_callee IN LISTS _calls)
     if(APPLE_NAMES)
       string(REGEX MATCH "\\[cold func\\] ${_callee}\n" _cold "${_symbols}")

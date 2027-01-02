@@ -106,10 +106,7 @@ namespace moho
     constexpr float kRecoilImpulseBlendFactor = 0.1f;
     constexpr float kFuelTickScale = 0.1f;
     constexpr float kFuelRefuelDoneThreshold = 0.99f;
-    constexpr float kRollHackRetention = 0.75f;
-    constexpr float kRollHackBlend = 0.25f;
     constexpr float kRollHackAxisScale = 4.0f;
-    constexpr float kWaterSnapSurfaceBias = 0.25f;
     constexpr float kCommonMoveVelocityStopThresholdSq = surface_motion::kVelocityStopThresholdSq;
     constexpr float kCommonMoveTickScale = surface_motion::kTickScale;
     constexpr float kLayerTransitionTickScale = 10.0f;
@@ -1582,10 +1579,7 @@ namespace moho
     // Re-roll the wobble target every fifth tick, in the horizontal plane only.
     Sim* const sim = mUnit->SimulationRef;
     if ((sim->mCurTick % surface_motion::kHoverWobbleReRollPeriodTicks) == 0u) {
-      CMersenneTwister& twister = sim->mRngState->twister;
-      const float wobbleAmplitude = physics.WobbleFactor;
-      mWobbleTarget.x = RandomInRange(twister, platform::Minus(wobbleAmplitude), wobbleAmplitude);
-      mWobbleTarget.z = RandomInRange(twister, platform::Minus(wobbleAmplitude), wobbleAmplitude);
+      DrawWobbleTarget(sim->mRngState->twister, physics, mWobbleTarget);
     }
 
     surface_motion::WobbleToward(physics, mWobbleTarget, mWobbleOffset, mWobbleVelocity);
@@ -1598,6 +1592,20 @@ namespace moho
 
     mProcessSurfaceCollision = false;
     ProcessCommonMotionState(moveSucceeded);
+  }
+
+  /**
+   * see header.
+   */
+  void CUnitMotion::DrawWobbleTarget(
+    CMersenneTwister& twister,
+    const RUnitBlueprintPhysics& physics,
+    moho::math::Vector3f& target
+  )
+  {
+    const float amplitude = physics.WobbleFactor;
+    target.x = RandomInRange(twister, platform::Minus(amplitude), amplitude);
+    target.z = RandomInRange(twister, platform::Minus(amplitude), amplitude);
   }
 
   /**
@@ -2002,8 +2010,9 @@ namespace moho
   void CUnitMotion::ProcessSurfaceCollisionFromLastMove()
   {
 #if SCFA_ARCH_64BIT // sim_UnitTicksAhead
-    gUnitsMoved += (mUnit->mVarDat.mLayerMask & (LAYER_Land | LAYER_Seabed)) != 0 &&
-        mUnit->GetBlueprint()->Physics.MotionType != RULEUMT_Hover
+    const int groundLayers = LAYER_Land | LAYER_Seabed | (sim_UnitTicksAheadNaval ? LAYER_Water | LAYER_Sub : 0);
+    gUnitsMoved +=
+      (mUnit->mVarDat.mLayerMask & groundLayers) != 0 && mUnit->GetBlueprint()->Physics.MotionType != RULEUMT_Hover
       ? 1u
       : 0u;
 #endif
@@ -3742,54 +3751,29 @@ namespace moho
    */
   moho::math::Vector3f CUnitMotion::CalcRollHack()
   {
-    const RUnitBlueprint* const blueprint = mUnit->GetBlueprint();
-
-    mBodyTiltOffset.y = 0.0f;
-    mRecoilImpulse.y = 0.0f;
-
-    const float rollDampingScale = 1.0f - blueprint->Physics.RollDamping;
-    mRecoilImpulse.x *= rollDampingScale;
-    mRecoilImpulse.y *= rollDampingScale;
-    mRecoilImpulse.z *= rollDampingScale;
-
-    mBodyTiltOffset.x += mRecoilImpulse.x;
-    mBodyTiltOffset.y += mRecoilImpulse.y;
-    mBodyTiltOffset.z += mRecoilImpulse.z;
-
-    const float rollStability = blueprint->Physics.RollStability;
-    mRecoilImpulse.x -= mBodyTiltOffset.x * rollStability;
-    mRecoilImpulse.y -= mBodyTiltOffset.y * rollStability;
-    mRecoilImpulse.z -= mBodyTiltOffset.z * rollStability;
-
-    float rollTargetX = 0.0f;
-    float rollTargetY = 0.0f;
-    float rollTargetZ = 0.0f;
+    moho::math::Vector3f diveTarget{0.0f, 0.0f, 0.0f};
 
     // MovingUp (state 11) is tested first and pitches against the nose,
     // `(-0.0 - vZ) * diving * 4` (the y lane is -0.0 * diving * 4); MovingDown
     // (state 10) pitches along it.
     if (mUnit->IsUnitState(UNITSTATE_MovingUp)) {
       const VAxes3 axes(mUnit->mVarDat.mCurTransform.orient_);
-      rollTargetX = (platform::Minus(axes.vZ.x) * mDivingSpeed) * kRollHackAxisScale;
-      rollTargetY = (mDivingSpeed * -0.0f) * kRollHackAxisScale;
-      rollTargetZ = (platform::Minus(axes.vZ.z) * mDivingSpeed) * kRollHackAxisScale;
+      diveTarget.x = (platform::Minus(axes.vZ.x) * mDivingSpeed) * kRollHackAxisScale;
+      diveTarget.y = (mDivingSpeed * -0.0f) * kRollHackAxisScale;
+      diveTarget.z = (platform::Minus(axes.vZ.z) * mDivingSpeed) * kRollHackAxisScale;
     } else if (mUnit->IsUnitState(UNITSTATE_MovingDown)) {
       const VAxes3 axes(mUnit->mVarDat.mCurTransform.orient_);
-      rollTargetX = (axes.vZ.x * mDivingSpeed) * kRollHackAxisScale;
-      rollTargetY = (mDivingSpeed * 0.0f) * kRollHackAxisScale;
-      rollTargetZ = (axes.vZ.z * mDivingSpeed) * kRollHackAxisScale;
+      diveTarget.x = (axes.vZ.x * mDivingSpeed) * kRollHackAxisScale;
+      diveTarget.y = (mDivingSpeed * 0.0f) * kRollHackAxisScale;
+      diveTarget.z = (axes.vZ.z * mDivingSpeed) * kRollHackAxisScale;
     }
 
-    mDiveRoll.x = (rollTargetX * kRollHackBlend) + (mDiveRoll.x * kRollHackRetention);
-    mDiveRoll.y = (rollTargetY * kRollHackBlend) + (mDiveRoll.y * kRollHackRetention);
-    mDiveRoll.z = (rollTargetZ * kRollHackBlend) + (mDiveRoll.z * kRollHackRetention);
-
-    moho::math::Vector3f rollNormal{};
-    rollNormal.x = mDiveRoll.x + mBodyTiltOffset.x;
-    rollNormal.y = mDiveRoll.y + (mBodyTiltOffset.y + 1.0f);
-    rollNormal.z = mDiveRoll.z + mBodyTiltOffset.z;
-    moho::math::Vector3f::Normalize(&rollNormal);
-    return rollNormal;
+    surface_motion::SWaterRoll roll{mBodyTiltOffset, mRecoilImpulse, mDiveRoll};
+    const moho::math::Vector3f up = surface_motion::RollOnWater(mUnit->GetBlueprint()->Physics, diveTarget, roll);
+    mBodyTiltOffset = roll.mTilt;
+    mRecoilImpulse = roll.mRecoil;
+    mDiveRoll = roll.mDive;
+    return up;
   }
 
   /**
@@ -3809,31 +3793,17 @@ namespace moho
     const float terrainElevation = heightField->GetElevation(snapped.pos_.x, snapped.pos_.z);
 
     Unit* const raisedPlatformUnit = mRaisedPlatformUnit.GetObjectPtr();
-    const float occupiedRectElevation = terrainElevation;
-    float footprintElevation = occupiedRectElevation;
+    float footprintElevation = terrainElevation;
     if (raisedPlatformUnit != nullptr) {
       footprintElevation += raisedPlatformUnit->DistanceToOccupiedRect(&snapped.pos_);
     }
 
-    float waterElevation =
-      mapData->GetWaterElevationAt(snapped.pos_.x, snapped.pos_.z); // Added in our engine implementation: per position
-    if (footprintElevation > terrainElevation) {
-      waterElevation += footprintElevation - terrainElevation;
-    }
-
-    float snappedElevation = terrainElevation + kWaterSnapSurfaceBias;
-    const float submergedElevation = waterElevation + mSubElevation;
-    if (submergedElevation > snappedElevation) {
-      snappedElevation = submergedElevation;
-    }
-
-    snapped.pos_.y = snappedElevation;
-
-    if (mSubElevation < 0.0f) {
-      const float clampedElevation = (snappedElevation > waterElevation) ? waterElevation : snappedElevation;
-      snapped.pos_.y = clampedElevation;
-      mSubElevation = clampedElevation - waterElevation;
-    }
+    snapped.pos_.y = surface_motion::HeightInWater(
+      terrainElevation,
+      footprintElevation,
+      mapData->GetWaterElevationAt(snapped.pos_.x, snapped.pos_.z), // Added in our engine implementation: per position
+      mSubElevation
+    );
 
     COORDS_Tilt(&snapped.orient_, rollNormal);
     return snapped;

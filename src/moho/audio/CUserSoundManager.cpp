@@ -358,7 +358,7 @@ namespace
     [[maybe_unused]] moho::IXACTCue* const cue
   )
   {
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_SOUND_XACT
     (void)cue->Destroy();
 #endif
   }

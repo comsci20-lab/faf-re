@@ -43,6 +43,7 @@ void scfa::diag::FrameSamplerMark(
 #include <utility>
 #include <vector>
 
+#include "scfa/core/diagnostics/CpuContext.h"
 #include "scfa/core/diagnostics/CrashHooks.h"
 #include "scfa/core/diagnostics/CrashReport.h"
 #include "scfa/core/diagnostics/FrameSampler.h"
@@ -239,7 +240,7 @@ namespace scfa::diag
         );
       }
 #else
-      frames[0] = static_cast<std::uintptr_t>(context.Eip);
+      frames[0] = ProgramCounter(context); // the function that runs, without its callers
       depth = 1U;
 #endif
     }

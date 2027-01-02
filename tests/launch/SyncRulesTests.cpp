@@ -374,6 +374,25 @@ namespace
     }),
       ""
     );
+    // As many tables in each other as Lua writes, each with the next one for the key 1, and one more.
+    std::string deepest("\x04\x05", 2);
+    std::string one("\x00\x00\x00\x80\x3F", 5);
+    for (unsigned depth = 1; depth < scfa::lua_bytes::kMaxTableDepth; ++depth) {
+      deepest = std::string("\x04", 1) + one + deepest + "\x05";
+    }
+    EXPECT_EQ(
+      Thrown([&] {
+      table.Read(deepest);
+    }),
+      ""
+    );
+    EXPECT_TRUE(table.Written(0, 40).starts_with("{[1] = {[1] = {[1] = ")) << table.Written(0, 40);
+    EXPECT_NE(
+      Thrown([&] {
+      table.Read(std::string("\x04", 1) + one + deepest + "\x05");
+    }),
+      ""
+    );
     EXPECT_EQ(
       Thrown([&] {
       table.Read("");

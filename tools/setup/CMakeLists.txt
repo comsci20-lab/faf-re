@@ -1,7 +1,7 @@
 # scfa-re-setup (issue #648): installs the engine from a GitHub release, and swaps the files for the game's updater.
 # It links the code it shares with the game (scfa_update, scfa_online); scfa_setup_core is everything but main, for
 # its tests (tests/setup). The nightly release builds it with the engine (Windows x64: scfa-re-setup.exe, which
-# installs either Windows engine; Linux: scfa-re-setup-linux).
+# installs each Windows engine; Linux: scfa-re-setup-linux).
 
 add_library(scfa_setup_core STATIC
   Checks.cpp
@@ -51,7 +51,7 @@ endif()
 
 if(SCFA_PLATFORM_WINDOWS)
   # What FAF's Java client starts in place of its game (FafWrap.h, docs/network/LEGACY_GPGNET.md): the engine beside it
-  # or FAF's exe. In the x64 package.
+  # or FAF's exe. In the packages for x64 and ARM64.
   add_executable(scfa_faf_wrap WIN32 FafWrapMain.cpp)
   scfa_ours(scfa_faf_wrap)
   target_link_libraries(scfa_faf_wrap PRIVATE scfa_setup_core scfa_codegen version user32)

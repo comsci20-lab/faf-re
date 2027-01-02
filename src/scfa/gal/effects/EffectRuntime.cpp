@@ -175,6 +175,14 @@ namespace scfa::gal::effects
   } // namespace
 
   bool gBackgroundShaders = true;
+  int gSettledShaders = 1;
+
+  void RunOnShaderWorker(
+    ShaderJobQueue::Job job
+  )
+  {
+    Workers().Submit(ShaderTurn::Rest, std::move(job));
+  }
 
   void StopShaderWorkers()
   {
@@ -464,6 +472,114 @@ namespace scfa::gal::effects
     return prepared ? &mCompiled[entry] : nullptr;
   }
 
+  void EffectProgram::CompileSettled(
+    const std::uint32_t entry,
+    const std::span<const SettledScalar> settled,
+    CompiledEntry& result
+  ) const
+  {
+    const ShaderEntry& shaderEntry = mModern.entries[entry];
+    const std::vector<ConstantVector>& vectors = mCompiled[entry].constants;
+    Fnv1a64 key;
+    const std::uint64_t general = EntryKey(entry);
+    key.Add(&general, sizeof(general));
+    key.Add("settled 1");
+    for (const SettledScalar& scalar : settled) {
+      key.Add(vectors[scalar.vector].name);
+      key.Add(&scalar.column, sizeof(scalar.column));
+      key.Add(&scalar.bits, sizeof(scalar.bits));
+    }
+    result.key = key.Value();
+    result.entryName = shaderEntry.name;
+    result.textureSlots = mCompiled[entry].textureSlots;
+    result.attempted = true;
+    const std::string path = CachePath(result.key, mTarget);
+    if (ReadCache(path, result.key, result.code)) {
+      result.succeeded = true;
+      return;
+    }
+    const DWORD started = ::GetTickCount();
+    const std::string source = WriteSettled(mModern.hlsl, {}, vectors, settled);
+    if (source.empty()) {
+      result.messages = "none of the constants is declared where it was looked for";
+    } else {
+      CompiledShader compiled = ShaderCompiler::Instance().Compile(source, shaderEntry, mTarget);
+      result.succeeded = compiled.succeeded;
+      result.code = std::move(compiled.code);
+      result.messages = std::move(compiled.messages);
+    }
+    static std::atomic<int> logged{0};
+    if (!result.succeeded) {
+      scfa::Warnf(
+        "effects: %s: %s with %zu settled constants failed to compile:\n%s",
+        mName.c_str(),
+        shaderEntry.name.c_str(),
+        settled.size(),
+        result.messages.substr(0U, 2000U).c_str()
+      );
+      return;
+    }
+    WriteCache(path, result.key, result.code);
+    if (logged++ < 32) {
+      scfa::Logf(
+        "effects: %s: compiled %s (%s) with %zu settled constants in %lu ms, %zu bytes instead of %zu",
+        mName.c_str(),
+        shaderEntry.name.c_str(),
+        shaderEntry.function.c_str(),
+        settled.size(),
+        ::GetTickCount() - started,
+        result.code.size(),
+        mCompiled[entry].code.size()
+      );
+    }
+  }
+
+  const CompiledEntry* EffectProgram::SettledPixel(
+    const std::uint32_t entry,
+    const std::uint64_t frame
+  )
+  {
+    if (entry >= mCompiled.size() || mCompiled[entry].constants.empty()) {
+      return nullptr;
+    }
+    mSettled.resize(mCompiled.size());
+    if (mSettled[entry] == nullptr) {
+      mSettled[entry] = std::make_unique<SettledPixelState>();
+      mSettled[entry]->choice.SetVectors(mCompiled[entry].constants);
+    }
+    SettledPixelState& state = *mSettled[entry];
+    if (state.frame == frame && state.version == mParameters.Version()) {
+      return state.latest;
+    }
+    state.frame = frame;
+    state.version = mParameters.Version();
+    for (std::size_t index = 0U; index < state.versions.size(); ++index) {
+      SettledEntry& made = *state.versions[index];
+      if (!made.counted && made.done.load(std::memory_order_acquire)) {
+        made.counted = true;
+        if (made.entry.succeeded) {
+          state.choice.SetFinished(index);
+        }
+      }
+    }
+    const int version = state.choice.Look(mParameters.Constants(), frame);
+    if (const int due = state.choice.TakeDue(); due >= 0) {
+      state.versions.push_back(std::make_shared<SettledEntry>());
+      const std::span<const SettledScalar> scalars = state.choice.Scalars(static_cast<std::size_t>(due));
+      RunOnShaderWorker([program = weak_from_this(),
+                         made = state.versions.back(),
+                         settled = std::vector<SettledScalar>(scalars.begin(), scalars.end()),
+                         entry] {
+        if (const std::shared_ptr<EffectProgram> owner = program.lock()) {
+          owner->CompileSettled(entry, settled, made->entry);
+          made->done.store(true, std::memory_order_release);
+        }
+      });
+    }
+    state.latest = (version >= 0) ? &state.versions[static_cast<std::size_t>(version)]->entry : nullptr;
+    return state.latest;
+  }
+
   void EffectProgram::CompileAll()
   {
     for (std::uint32_t entry = 0U; entry < mCompiled.size(); ++entry) {
@@ -558,6 +674,10 @@ namespace scfa::gal::effects
     }
     if (prepared.succeeded && shaderEntry.stage == ShaderStage::Vertex && mTarget == ShaderTarget::Dxil) {
       prepared.inputs = compiler.ReflectInputs(prepared.code);
+    }
+    if (prepared.succeeded && shaderEntry.stage == ShaderStage::Pixel && mTarget == ShaderTarget::Dxil) {
+      std::string buffer;
+      prepared.constants = compiler.ReflectConstants(prepared.code, buffer);
     }
     // Added in our engine implementation (ren_UsedTextureTable): the texture
     // registers the code reads.

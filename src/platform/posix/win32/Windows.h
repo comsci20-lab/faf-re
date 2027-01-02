@@ -534,34 +534,6 @@ struct BITMAPINFOHEADER
 static_assert(sizeof(BITMAPFILEHEADER) == 14, "BITMAPFILEHEADER has its Windows size");
 static_assert(sizeof(BITMAPINFOHEADER) == 40, "BITMAPINFOHEADER has its Windows size");
 
-/**
- * GetFileInformationByHandleEx(FileStorageInfo): the sector sizes unbuffered reads align to. The
- * POSIX files read through the page cache, so there is no sector size to report: it fails, and
- * callers keep their defaults.
- */
-enum FILE_INFO_BY_HANDLE_CLASS
-{
-  FileStorageInfo = 16
-};
-struct FILE_STORAGE_INFO
-{
-  ULONG LogicalBytesPerSector;
-  ULONG PhysicalBytesPerSectorForAtomicity;
-  ULONG PhysicalBytesPerSectorForPerformance;
-  ULONG FileSystemEffectivePhysicalBytesPerSectorForAtomicity;
-  ULONG Flags;
-  ULONG ByteOffsetForSectorAlignment;
-  ULONG ByteOffsetForPartitionAlignment;
-};
-inline BOOL GetFileInformationByHandleEx(
-  HANDLE,
-  FILE_INFO_BY_HANDLE_CLASS,
-  void*,
-  DWORD
-) noexcept
-{
-  return FALSE;
-}
 #define FILE_FLAG_BACKUP_SEMANTICS 0x02000000u
 #define FILE_BEGIN 0u
 #define FILE_CURRENT 1u

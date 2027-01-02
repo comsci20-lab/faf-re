@@ -729,6 +729,20 @@ namespace moho
       inputs.mMotionYawTorque = after.mYawTorque;
       inputs.mUnitBits = POSE_SleepUnitBits(unit.IsDead(), after.mStunned, unit.IsBeingBuilt());
     }
+
+    /**
+     * Whether a pose that sleeps goes on sleeping, seen from a plan.
+     */
+    [[nodiscard]] bool SleepsOn(
+      const CAniActor& actor,
+      const SPoseSleepInputs& inputs,
+      const VTransform& world
+    ) noexcept
+    {
+      return actor.mPoseAsleep && actor.mPoseWatched && actor.mPoseEdited == 0u &&
+        SameSleepInputs(inputs, actor.mPoseSleepInputs) &&
+        std::memcmp(&actor.mSteadyWorld, &world, sizeof(VTransform)) == 0;
+    }
   } // namespace
 
   EPosePlan POSE_PlanUpdate(
@@ -748,11 +762,7 @@ namespace moho
     }
     SPoseSleepInputs inputs{};
     CapturePlannedSleepInputs(unit, after, inputs);
-    if (
-      actor->mPoseAsleep && actor->mPoseWatched && actor->mPoseEdited == 0u &&
-      SameSleepInputs(inputs, actor->mPoseSleepInputs) &&
-      std::memcmp(&actor->mSteadyWorld, &after.mWorld, sizeof(VTransform)) == 0
-    ) {
+    if (after.mWorldKnown && SleepsOn(*actor, inputs, after.mWorld)) {
       return EPosePlan::Asleep;
     }
     if (!CanQueue(unit) || sSawStorage) {
@@ -787,6 +797,27 @@ namespace moho
     ++sPoseJobs.mQueued;
     RememberTicket(plan.mJob.mActor, ticket);
     SetGate();
+  }
+
+  void POSE_RunPlanFrom(
+    void* const memory,
+    const VTransform& world
+  )
+  {
+    SPosePlan& plan = *static_cast<SPosePlan*>(memory);
+    plan.mJob.mTransform = world;
+    if (SleepsOn(*plan.mJob.mActor, plan.mSleepInputs, world)) {
+      return;
+    }
+    POSE_RunPlan(memory);
+  }
+
+  bool POSE_RanFrom(
+    const void* const memory,
+    const VTransform& world
+  ) noexcept
+  {
+    return std::memcmp(&static_cast<const SPosePlan*>(memory)->mJob.mTransform, &world, sizeof(VTransform)) == 0;
   }
 
   const char* POSE_PlanDiffers(

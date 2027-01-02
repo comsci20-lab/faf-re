@@ -218,7 +218,8 @@ namespace moho
       const int texelsY =
         static_cast<int>(mRgba && texture->mPixelHeight != 0u ? texture->mPixelHeight : texture->mHeight);
       // 32-bit: one texel of gutter on each side repeats the picture's edge, so filtering never reads a neighbour
-      const int gutter = mRgba ? 1 : 0;
+      // BC3: a letter has one clear block on each side, for the same reason
+      const int gutter = mRgba ? 1 : (texture->mClearMargin ? 4 : 0);
       const int requiredWidth = (texelsX + (2 * border) + (2 * gutter) + 3) & ~3;
       const int requiredHeight = (texelsY + (2 * border) + (2 * gutter) + 3) & ~3;
 
@@ -237,10 +238,10 @@ namespace moho
       BatchTextureHandle insertionScratch;
       (void)AssignBatchTextureHandle(&insertionScratch, texture);
       (void)AssignBatchTextureHandle(&insertedEntry.mTexture, insertionScratch);
-      insertedEntry.mUvRect.x0 = static_cast<float>(border + allocatedRect.x0) / static_cast<float>(mWidth);
-      insertedEntry.mUvRect.z0 = static_cast<float>(border + allocatedRect.z0) / static_cast<float>(mHeight);
-      insertedEntry.mUvRect.x1 = static_cast<float>(allocatedRect.x1 - border) / static_cast<float>(mWidth);
-      insertedEntry.mUvRect.z1 = static_cast<float>(allocatedRect.z1 - border) / static_cast<float>(mHeight);
+      insertedEntry.mUvRect.x0 = static_cast<float>(border + pictureRect.x0) / static_cast<float>(mWidth);
+      insertedEntry.mUvRect.z0 = static_cast<float>(border + pictureRect.z0) / static_cast<float>(mHeight);
+      insertedEntry.mUvRect.x1 = static_cast<float>(allocatedRect.x1 - gutter - border) / static_cast<float>(mWidth);
+      insertedEntry.mUvRect.z1 = static_cast<float>(allocatedRect.z1 - gutter - border) / static_cast<float>(mHeight);
       if (mRgba) { // the picture's own texels, not the rounding after them
         insertedEntry.mUvRect.x0 = static_cast<float>(pictureRect.x0 + border) / static_cast<float>(mWidth);
         insertedEntry.mUvRect.z0 = static_cast<float>(pictureRect.z0 + border) / static_cast<float>(mHeight);
@@ -256,8 +257,8 @@ namespace moho
         ? ((static_cast<std::size_t>(mWidth) * static_cast<std::size_t>(pictureRect.z0)) +
            static_cast<std::size_t>(pictureRect.x0)) *
           4u
-        : (static_cast<std::size_t>(mWidth) * static_cast<std::size_t>(allocatedRect.z0)) +
-          (static_cast<std::size_t>(allocatedRect.x0) * 4u);
+        : (static_cast<std::size_t>(mWidth) * static_cast<std::size_t>(pictureRect.z0)) +
+          (static_cast<std::size_t>(pictureRect.x0) * 4u);
       texture->BuildTextureData(mPixels.begin() + destinationOffset, static_cast<std::uint32_t>(4 * mWidth));
       if (mRgba) {
         RepeatEdgesIntoGutter(pictureRect.x0, pictureRect.z0, texelsX + (2 * border), texelsY + (2 * border));

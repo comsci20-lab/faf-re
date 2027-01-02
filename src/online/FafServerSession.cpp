@@ -319,6 +319,24 @@ namespace scfa::online
     mCounts.clear();
   }
 
+  void FafServerSession::TakeJoinRefusalLocked(
+    const JsonNode& message
+  )
+  {
+    const JsonNode* const uid = message.Get("uid");
+    const auto listed = uid != nullptr ? mGames.find(uid->text) : mGames.end();
+    if (listed == mGames.end() || listed->second.state != "open") {
+      return;
+    }
+    // FAF's server starts a game first and tells the players once its database has it, which can take long. The game is
+    // listed again, as running and since when, with that message.
+    const std::string reason = message.String("reason");
+    if (reason == "game_not_ready" || reason == "host_left_game") {
+      mGames.erase(listed);
+      ++mOpenGamesRevision;
+    }
+  }
+
   void FafServerSession::RetireRun(
     std::shared_ptr<RunState> run,
     std::thread thread
@@ -1022,6 +1040,9 @@ namespace scfa::online
     std::lock_guard<std::mutex> lock(mLock);
     if (run->stop.load() || mRun != run) {
       return;
+    }
+    if (command == "game_join_failed") {
+      TakeJoinRefusalLocked(message);
     }
     if (refused) {
       mRestored.clear();

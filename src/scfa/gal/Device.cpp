@@ -14,10 +14,14 @@
 #include "scfa/gal/backends/d3d10/DeviceD3D10.hpp"
 #include "scfa/gal/backends/d3d9/DeviceD3D9.hpp"
 #endif
+#include "scfa/gal/effects/EffectRuntime.h"
 #include "legacy/containers/AutoPtr.h"
 
 #include <Windows.h>
+#include <condition_variable>
+#include <mutex>
 #include <new>
+#include <utility>
 
 namespace scfa::gal
 {
@@ -402,7 +406,8 @@ namespace scfa::gal
   std::shared_ptr<RenderTarget> Device::CreateWritableTarget(
     std::uint32_t,
     std::uint32_t,
-    GpuTargetFormat
+    GpuTargetFormat,
+    std::uint32_t
   )
   {
     return {};
@@ -417,6 +422,66 @@ namespace scfa::gal
     const GpuDispatch&
   )
   {}
+
+  void Device::DispatchManyTextures(
+    const GpuTextureDispatch&
+  )
+  {}
+
+  struct Device::BackgroundWork
+  {
+    std::mutex mutex; // not held while a job runs
+    std::condition_variable ended;
+    Device* device = nullptr; // none once it ends
+    int running = 0;
+  };
+
+  void Device::RunInBackground(
+    std::function<void(Device&)> job
+  )
+  {
+    if (mBackgroundWork == nullptr) {
+      mBackgroundWork = std::make_shared<BackgroundWork>();
+      mBackgroundWork->device = this;
+    }
+    effects::RunOnShaderWorker([work = mBackgroundWork, job = std::move(job)] {
+      Device* device = nullptr;
+      {
+        const std::lock_guard<std::mutex> lock(work->mutex);
+        device = work->device;
+        if (device == nullptr) {
+          return;
+        }
+        ++work->running;
+      }
+      const auto end = [&work] {
+        {
+          const std::lock_guard<std::mutex> lock(work->mutex);
+          --work->running;
+        }
+        work->ended.notify_all();
+      };
+      try {
+        job(*device);
+      } catch (...) {
+        end();
+        throw;
+      }
+      end();
+    });
+  }
+
+  void Device::EndBackgroundWork() noexcept
+  {
+    if (mBackgroundWork == nullptr) {
+      return;
+    }
+    std::unique_lock<std::mutex> lock(mBackgroundWork->mutex);
+    mBackgroundWork->device = nullptr;
+    mBackgroundWork->ended.wait(lock, [this] {
+      return mBackgroundWork->running == 0;
+    });
+  }
 
   std::uint32_t Device::GetShadingRateTile() const
   {

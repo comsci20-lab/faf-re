@@ -57,6 +57,7 @@ namespace moho::water
   static int ren_WaterAbsorb = 1;
   static int ren_WaterAbsorbDepth = 10;
   static int ren_WaterDepthLook = -1;
+  static int ren_WaterDepthHue = 100;
   static int ren_WaterUnitShapes = -1;
   static int ren_WaterUnitShapesSkip = 1;
   static int ren_WaterSkipUnseen = 2;
@@ -110,6 +111,12 @@ namespace moho::water
     "ren_ModernLighting. "
     "ren_WaterAbsorbDepth sets how far one sees. Direct3D 11, 12 and Vulkan.",
     &ren_WaterDepthLook
+  );
+  static TConVar<int> gTConVar_ren_WaterDepthHue(
+    "ren_WaterDepthHue",
+    "With ren_WaterDepthLook: a sea is navy where it is deep and turquoise over a bed, in percent (100 the default). "
+    "0: its colour goes toward a pale grey with depth. Direct3D 11, 12 and Vulkan.",
+    &ren_WaterDepthHue
   );
   static TConVar<int> gTConVar_ren_WaterUnitShapes(
     "ren_WaterUnitShapes",
@@ -388,7 +395,7 @@ namespace moho::water
     {
       const float absorb[4] = {
         !depthBound     ? 0.0f
-          : DepthLook() ? 3.0f
+          : DepthLook() ? 3.0f + 0.01f * static_cast<float>(std::clamp(ren_WaterDepthHue, 0, 100))
                         : static_cast<float>(std::clamp(ren_WaterAbsorb, 0, 2)),
         static_cast<float>(std::max(ren_WaterAbsorbDepth, 1)),
         0.005f * static_cast<float>(std::max(ren_WaterCaustics, 0)),

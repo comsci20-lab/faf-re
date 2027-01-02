@@ -6,7 +6,7 @@
 //
 // GUARDED(speed): the engine includes this header of the panel and no other. With the panel closed and no dump asked
 //   for, nothing is called, counted, read, kept or drawn. The frame sync checks both measurement and visibility for
-//   transitions. The other hooks each check one flag.
+//   transitions, and whether somebody asked for the panel's own place. The other hooks each check one flag.
 //   - Why: these places are passed with every frame or mouse move.
 //   - Evidence:
 //   https://github.com/Draiget/scfa-re/blob/master/docs/playing/PERFORMANCE_PANEL.md#how-it-is-measured
@@ -15,6 +15,8 @@
 //   - To change it: a new place gets its inline function here, its counter there and its row on that page.
 //
 // The renderer and the timing hooks share gFrameCounters.on. PACE_KeepRecentTicks mirrors it on the sim thread.
+
+#include <atomic>
 
 #include "scfa/gal/FrameCounters.h"
 
@@ -30,11 +32,17 @@ namespace moho::perfpanel
    */
   extern bool ren_PerformancePanel;
 
+  /**
+   * ren_PerformancePanelReset was called, on any thread, and the window's has not done it yet.
+   */
+  inline constinit std::atomic<bool> gPlaceResetAsked{false};
+
   namespace measured
   {
     void Sample();
     void HeldByLimit() noexcept;
     void FrameStart() noexcept;
+    void ResetPlace();
   } // namespace measured
 
   namespace opened
@@ -44,10 +52,21 @@ namespace moho::perfpanel
   } // namespace opened
 
   /**
+   * On the window's thread: does what ren_PerformancePanelReset asked for, whether the panel is open or not.
+   */
+  inline void ApplyPlaceReset()
+  {
+    if (gPlaceResetAsked.load(std::memory_order_relaxed)) [[unlikely]] {
+      measured::ResetPlace();
+    }
+  }
+
+  /**
    * Before each rendered frame: sample the completed frame and reconcile changes in visibility.
    */
   inline void Sync()
   {
+    ApplyPlaceReset();
     if (scfa::gal::gFrameCounters.on || ren_PerformancePanel) [[unlikely]] {
       measured::Sample();
     }

@@ -17,8 +17,7 @@ extern "C++" {
     [[maybe_unused]] Instruction i
 #define SCFA_LEAN_ARGS L, pc, base, k, cl, dispatch, i
 // Never one inside another: a rare handler in a short one makes that keep values on the C stack.
-#define SCFA_LEAN_FUNCTION(name)                                                                                       \
-  [[clang::preserve_none, gnu::noinline]] static TObject* LeanTail##name(SCFA_LEAN_PARAMS)
+#define SCFA_LEAN_FUNCTION(name) SCFA_PRESERVE_NONE [[gnu::noinline]] static TObject* LeanTail##name(SCFA_LEAN_PARAMS)
 
 SCFA_LEAN_FUNCTION(Move);
 SCFA_LEAN_FUNCTION(LoadK);

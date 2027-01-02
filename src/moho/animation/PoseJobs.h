@@ -124,6 +124,7 @@ namespace moho
     moho::math::Vector3f mForce;
     float mYawTorque;
     bool mStunned;
+    bool mWorldKnown; // false: `mWorld` is not final yet, and `POSE_RunPlanFrom` gives it
   };
 
   /**
@@ -136,6 +137,16 @@ namespace moho
    * Queues a planned `Job`, whose memory has to last until the stage is finished.
    */
   void POSE_RunPlan(void* memory);
+
+  /**
+   * Queues a `Job` that was planned before the unit's place was known, from `world`; nothing if the pose sleeps there.
+   */
+  void POSE_RunPlanFrom(void* memory, const VTransform& world);
+
+  /**
+   * For the check of a tick computed ahead: whether the update planned in `memory` was run from `world`.
+   */
+  [[nodiscard]] bool POSE_RanFrom(const void* memory, const VTransform& world) noexcept;
 
   /**
    * Names what a plan made now would do otherwise, or gives null.

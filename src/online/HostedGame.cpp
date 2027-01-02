@@ -15,6 +15,7 @@
 #include "online/SeatMeeting.h"
 #include "online/SimulatingProgram.h"
 #include "online/SteamInvites.h"
+#include "platform/ProgramEnding.h"
 #include "update/Utf8Path.h"
 
 // Added in our engine implementation: see HostedGame.h.
@@ -26,13 +27,7 @@ namespace scfa::online
     constexpr std::int32_t kFirstOpenUid = 1001; // as tools/cmd/server-host numbers open seats
     constexpr std::uint32_t kFactions = 4;       // UEF, Aeon, Cybran, Seraphim: Faction 1..4
     constexpr int kMostSeats = 16;
-#if SCFA_PLATFORM_WINDOWS && SCFA_ARCH_X64
-    constexpr const char* kServerProgram = "server_x64.exe";
-#elif SCFA_PLATFORM_WINDOWS
-    constexpr const char* kServerProgram = "server.exe";
-#else
-    constexpr const char* kServerProgram = "server";
-#endif
+    constexpr const char* kServerProgram = "server" SCFA_PROGRAM_ENDING;
 
     [[nodiscard]] std::string RandomHex(
       const std::size_t bytes

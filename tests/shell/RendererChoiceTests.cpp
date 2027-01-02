@@ -24,11 +24,13 @@ namespace
     EXPECT_EQ(RendererByKey(moho::kPosixRenderers, "vulkan"), DeviceApi::Vulkan);
     EXPECT_EQ(RendererByKey(moho::kWindowsRenderers, "d3d12"), DeviceApi::Direct3D12);
     EXPECT_EQ(RendererByKey(moho::kWindowsRenderers, "auto"), DeviceApi::Unset);
+    EXPECT_EQ(RendererByKey(moho::kWindowsArm64Renderers, "d3d9"), DeviceApi::Unset);
+    EXPECT_EQ(RendererByKey(moho::kWindowsArm64Renderers, "d3d11"), DeviceApi::Unset);
   }
 
   TEST(
     RendererChoice,
-    AChoiceFallsBackToDirect3D9OnlyWhereThatIs
+    AChoiceFallsBackToDirect3D9OrToTheOthers
   )
   {
     using Apis = std::vector<DeviceApi>;
@@ -38,6 +40,14 @@ namespace
       (Apis{DeviceApi::Vulkan, DeviceApi::Direct3D9})
     );
     EXPECT_EQ(moho::RenderersForChoice(moho::kWindowsRenderers, DeviceApi::Direct3D9), (Apis{DeviceApi::Direct3D9}));
+    EXPECT_EQ(
+      moho::RenderersForChoice(moho::kWindowsArm64Renderers, DeviceApi::Vulkan),
+      (Apis{DeviceApi::Vulkan, DeviceApi::Direct3D12})
+    );
+    EXPECT_EQ(
+      moho::RenderersForChoice(moho::kWindowsArm64Renderers, DeviceApi::Direct3D12),
+      (Apis{DeviceApi::Direct3D12, DeviceApi::Vulkan})
+    );
   }
 
   TEST(

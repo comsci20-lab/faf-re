@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/app/FrameSpaces.h"
 
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <utility>
@@ -9,6 +10,14 @@
 #include <Windows.h>
 
 #include "moho/app/AppRuntimeTypes.h"
+#include "moho/app/CScApp.h"
+#include "moho/app/MainDisplay.h"
+#include "moho/console/CConCommand.h"
+#include "moho/render/InterfaceInWindow.h"
+#include "moho/render/RenderScale.h"
+#include "moho/ui/CUIManager.h"
+#include "moho/ui/UiPlacement.h"
+#include "platform/Display.h"
 #include "platform/shell/gdicmn.h"
 #include "platform/shell/window.h"
 #include "scfa/core/utils/Logging.h"
@@ -16,10 +25,23 @@
 #include "scfa/gal/DeviceContext.hpp"
 #include "scfa/gal/Head.hpp"
 
+namespace moho
+{
+  fa::string ui_SafeArea{"system"};
+
+  TConVar<fa::string> gTConVar_ui_SafeArea(
+    "ui_SafeArea",
+    "Which edges of the window the interface keeps off: system (default) what the system says a camera hole takes, on "
+    "Android; off none; left,top,right,bottom that many of the window's pixels.",
+    &ui_SafeArea
+  );
+} // namespace moho
+
 namespace
 {
   using scfa::view::Area;
   using scfa::view::Extent;
+  using scfa::view::Insets;
   using scfa::view::Point;
   using scfa::view::ScreenSpaces;
 
@@ -31,16 +53,12 @@ namespace
   std::uint32_t sPressedOnBar = 0;
 
   /**
-   * The spaces of head 0 as the device and the window are now; no value while the window has no area (minimized).
+   * The spaces of a head as its window is now; no value while the window has no area (minimized).
    */
-  [[nodiscard]] std::optional<ScreenSpaces> SpacesNow()
+  [[nodiscard]] std::optional<ScreenSpaces> SpacesOf(
+    const scfa::gal::Head& head
+  )
   {
-    const scfa::gal::DeviceContext* const context =
-      scfa::gal::Device::IsReady() ? scfa::gal::Device::GetInstance()->GetDeviceContext() : nullptr;
-    if (context == nullptr || context->GetHeadCount() < 1) {
-      return ScreenSpaces{};
-    }
-    const scfa::gal::Head& head = context->GetHead(0);
     const Extent picture{static_cast<int>(head.mWidth), static_cast<int>(head.mHeight)};
     if (!head.mFitted) {
       return ScreenSpaces(picture, picture);
@@ -51,6 +69,98 @@ namespace
       return std::nullopt;
     }
     return ScreenSpaces({static_cast<int>(client.right), static_cast<int>(client.bottom)}, picture);
+  }
+
+  /**
+   * Those of head 0 as the device is now.
+   */
+  [[nodiscard]] std::optional<ScreenSpaces> SpacesNow()
+  {
+    const scfa::gal::DeviceContext* const context =
+      scfa::gal::Device::IsReady() ? scfa::gal::Device::GetInstance()->GetDeviceContext() : nullptr;
+    return context == nullptr || context->GetHeadCount() < 1 ? ScreenSpaces{} : SpacesOf(context->GetHead(0));
+  }
+
+  /**
+   * The interface keeps its size on the screen, whatever the picture in `spaces` is enlarged by.
+   */
+  void EnlargeInterfaceFor(
+    const ScreenSpaces& spaces
+  )
+  {
+    const float enlargement = moho::REN_DrawsInterfaceInWindow() ? spaces.Enlargement() : 1.0f;
+    if (enlargement == moho::UI_PictureEnlargement()) {
+      return;
+    }
+    if (moho::g_UIManager != nullptr) {
+      moho::g_UIManager->SetPictureEnlargement(enlargement);
+    } else {
+      moho::UI_SetPictureEnlargement(enlargement);
+    }
+  }
+
+  /**
+   * What ui_SafeArea says of the window's edges.
+   */
+  [[nodiscard]] Insets WindowInsets()
+  {
+    if (moho::ui_SafeArea.equals_no_case("system")) {
+      return moho::sMainWindow != nullptr ? platform::window::CutOuts(moho::sMainWindow->GetPlatformWindow())
+                                          : Insets{};
+    }
+    return scfa::view::ReadInsets(moho::ui_SafeArea.view()).value_or(Insets{});
+  }
+
+  /**
+   * The interface keeps off what the safe area takes of the picture in `spaces`.
+   */
+  void KeepInterfaceSafe(
+    const ScreenSpaces& spaces
+  )
+  {
+    Insets insets;
+    if (const Insets window = WindowInsets(); window != insets) {
+      insets = spaces.InsetsOfPicture(window);
+      if (!moho::REN_DrawsInterfaceInWindow() && spaces.Fitted()) { // in the picture's pixels
+        const auto inPicture = [&spaces](const int pixels) {
+          return static_cast<int>(std::ceil(static_cast<float>(pixels) / spaces.Enlargement()));
+        };
+        insets = {inPicture(insets.left), inPicture(insets.top), inPicture(insets.right), inPicture(insets.bottom)};
+      }
+    }
+    if (insets == moho::UI_SafeInsets()) {
+      return;
+    }
+    scfa::Logf(
+      "display: the interface keeps %d, %d, %d and %d pixels off the left, top, right and bottom edge",
+      insets.left,
+      insets.top,
+      insets.right,
+      insets.bottom
+    );
+    if (moho::g_UIManager != nullptr) {
+      moho::g_UIManager->SetSafeInsets(insets);
+    } else {
+      moho::UI_SetSafeInsets(insets);
+    }
+  }
+
+  /**
+   * Logs a plan once it has held for 30 frames: a window that is being resized has another one in each.
+   */
+  void LogPlan(
+    const scfa::view::ScreenPlan& plan
+  )
+  {
+    static std::optional<scfa::view::ScreenPlan> sLast;
+    static std::optional<scfa::view::ScreenPlan> sLogged;
+    static int sFrames = 0;
+    sFrames = sLast == plan ? sFrames + 1 : 0;
+    sLast = plan;
+    if (sFrames >= 30 && sLogged != plan && plan.spaces.Window().width > 0) {
+      sLogged = plan;
+      scfa::Logf("display: %s", scfa::view::Describe(plan).c_str());
+    }
   }
 
   [[nodiscard]] std::uint32_t DownBit(
@@ -96,27 +206,35 @@ namespace moho
     return sSpaces;
   }
 
+  void APP_ExpectPicture(
+    const scfa::gal::Head& head
+  )
+  {
+    if (const std::optional<ScreenSpaces> spaces = SpacesOf(head); spaces) {
+      EnlargeInterfaceFor(*spaces);
+    }
+  }
+
   void APP_MakeScreenSpaces()
   {
     const std::optional<ScreenSpaces> now = SpacesNow();
-    if (!now || *now == sSpaces) {
-      return;
+    EnlargeInterfaceFor(now ? *now : sSpaces);
+    KeepInterfaceSafe(now ? *now : sSpaces);
+    if (now) {
+      sSpaces = *now;
     }
-    sSpaces = *now;
-    if (sSpaces.Fitted()) {
-      const Area area = sSpaces.PictureArea();
-      scfa::Logf(
-        "display: a picture of %dx%d stands at %d,%d %dx%d in the window of %dx%d; the display keeps its mode",
-        sSpaces.Picture().width,
-        sSpaces.Picture().height,
-        area.x,
-        area.y,
-        area.width,
-        area.height,
-        sSpaces.Window().width,
-        sSpaces.Window().height
-      );
+    LogPlan(APP_ScreenPlan());
+  }
+
+  scfa::view::ScreenPlan APP_ScreenPlan()
+  {
+    scfa::view::ScreenChoices choices;
+    scfa::view::ScreenAbilities can;
+    APP_AddResolution(choices, can);
+    if (scfa::gal::Device::IsReady()) {
+      REN_AddWorld(choices, can, sSpaces.Picture());
     }
+    return scfa::view::ResolveScreen(choices, APP_MainDisplay().record, can, sSpaces.Window());
   }
 
   bool APP_MouseToPicture(

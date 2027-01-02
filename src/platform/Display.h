@@ -7,6 +7,7 @@
 
 #include "platform/Window.h"
 #include "scfa/view/DisplayRecord.h"
+#include "scfa/view/ScreenSpaces.h"
 
 namespace platform::window
 {
@@ -16,4 +17,13 @@ namespace platform::window
    * It asks the system for everything anew; APP_MainDisplay keeps the answer for the game's window.
    */
   [[nodiscard]] scfa::view::DisplayRecord DescribeDisplay(Handle window);
+
+  /**
+   * @brief How many of the window's pixels a camera hole or the like takes at each of its edges; cheap enough to ask in
+   * each frame.
+   *
+   * Android alone says so here. On macOS SDL gives the whole screen's numbers, also where the window starts below the
+   * camera's strip, and nobody tried which of the two holds for ours.
+   */
+  [[nodiscard]] scfa::view::Insets CutOuts(Handle window);
 } // namespace platform::window

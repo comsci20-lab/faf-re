@@ -157,7 +157,7 @@ namespace moho
     mView.zoom = zoom;
     mView.mapWidth = static_cast<float>(terrain->mMap->mHeightField->Width() - 1);
     mView.mapDepth = static_cast<float>(terrain->mMap->mHeightField->Height() - 1);
-    if (storm > 0.5f) { // the rain has set in
+    if (storm > 0.5f) { // the storm is well on
       mStorm.Watch(seed, mView);
     }
     if (mStorm.AnyAlight()) {

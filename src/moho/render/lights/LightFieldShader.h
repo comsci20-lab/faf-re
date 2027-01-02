@@ -247,6 +247,7 @@ void FieldCS(uint3 gid : SV_GroupID, uint3 tid : SV_GroupThreadID, uint index : 
     uint before = known && shadows ? VisPrev[layer * cells * cells + oldAt] : 0u;
     // Every other tile tests its lights in a frame, the rest keep what they found unless their light changed (FieldTestsNow).
     bool turn = ((tile.x + tile.y + layer + frame) & 1u) == 0u;
+    float most = gMisc.z;
     if (index == 0)
     {
         sAnyRay = 0;
@@ -439,7 +440,7 @@ void FieldCS(uint3 gid : SV_GroupID, uint3 tid : SV_GroupThreadID, uint index : 
         }
         vis = used > 0.0 ? sum / used : 1.0;
         // the shadow, not the light, is averaged over time: the lights of the cell are exact every frame
-        kept = test ? KeepFieldVisibility(before, known, vis, W, gMisc.z) : FieldUntested(before, W);
+        kept = test ? KeepFieldVisibility(before, known, vis, W, most) : FieldUntested(before, W);
         vis = FieldKeptVisibility(kept);
     }
 )HLSL";
@@ -526,6 +527,7 @@ void FieldTilesCS(uint3 gid : SV_GroupID, uint3 tid : SV_GroupThreadID, uint ind
     bool lit = ((word >> 17) & 1u) != 0u;
     // Every other tile tests its lights in a frame, the rest keep what they found unless their light changed (FieldTestsNow).
     bool turn = ((word >> 18) & 1u) != 0u;
+    float most = ((word >> 19) & 1u) != 0u ? 255.0 : gMisc.z; // nothing near changes: all its frames count
     uint block = ((place.y >> 2) * 16u + (place.x >> 2)) * 4u;
 
     uint cells = (uint)gDims.x;

@@ -217,11 +217,13 @@ namespace
 #else
     GTEST_FLAG_SET(death_test_style, "threadsafe");
     const std::string file = scfa::LocalCacheDirectory() + "script-chunks.bin";
-    std::ofstream(file, std::ios::binary) << std::string(3u << 20, 'x');
+    constexpr std::size_t kFileBytes = std::size_t{64} << 20;
+    std::ofstream(file, std::ios::binary) << 'x';
+    std::filesystem::resize_file(file, kFileBytes);
     EXPECT_EXIT(
       {
         LuaPlus::LuaState state(LuaPlus::LuaState::LIB_BASE);
-        const NoMemoryLeft none(scfa::RefusalRule::kLarge);
+        const CommitLimit limit(kFileBytes / 4); // room for the scripts and for the other threads, not for the file
         try {
           for (int batch = 0; batch < 2; ++batch) {
             const moho::ScriptChunkCacheBatch open;
@@ -231,13 +233,14 @@ namespace
           std::_Exit(2);
         }
         const bool asked = scfa::RefusedCount(scfa::RefusableRequest::CacheFile) == 2u; // by each of them
-        std::_Exit(none.Holds() && asked ? 0 : 3);
+        // Not 3: on Windows a program ends with that when another thread's exception meets no handler.
+        std::_Exit(!limit.Holds() ? 4 : asked ? 0 : 5);
       },
       ::testing::ExitedWithCode(0),
       ""
     );
     std::error_code error;
-    EXPECT_EQ(std::filesystem::file_size(file, error), 3u << 20) << "the file is left as it is";
+    EXPECT_EQ(std::filesystem::file_size(file, error), kFileBytes) << "the file is left as it is";
     std::filesystem::remove(file, error);
 #endif
   }

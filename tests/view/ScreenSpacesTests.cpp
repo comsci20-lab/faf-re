@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdlib>
+#include <optional>
 #include <ostream>
 #include <vector>
 
@@ -34,6 +35,7 @@ namespace
 {
   using scfa::view::Area;
   using scfa::view::Extent;
+  using scfa::view::Insets;
   using scfa::view::Point;
   using scfa::view::ScreenSpaces;
 
@@ -274,4 +276,34 @@ TEST(
   EXPECT_EQ(ToScreenUnits(whole, {100, 50}, 1.0f), (Area{100, 50, 3024, 1964}));
   EXPECT_EQ(ToScreenUnits({480, 0, 2880, 2160}, {0, 0}, 2.0f), (Area{240, 0, 1440, 1080})) << "between two bars";
   EXPECT_EQ(ToScreenUnits(whole, {7, 9}, 0.0f), (Area{7, 9, 3024, 1964})) << "a density that is not known";
+}
+
+TEST(
+  ScreenSpaces,
+  ABarBesideThePictureTakesItsPartOfACameraHole
+)
+{
+  const Insets hole{120, 0, 0, 40};
+  EXPECT_EQ(ScreenSpaces({2400, 1080}, {2400, 1080}).InsetsOfPicture(hole), hole);
+  // 1600 x 900 is 1920 wide there, between two bars of 240 pixels: the hole lies on one of them
+  EXPECT_EQ(ScreenSpaces({2400, 1080}, {1600, 900}).InsetsOfPicture(hole), (Insets{0, 0, 0, 40}));
+  // 1440 x 680 is 2287 wide, with bars of 56 and 57
+  EXPECT_EQ(ScreenSpaces({2400, 1080}, {1440, 680}).InsetsOfPicture(hole), (Insets{64, 0, 0, 40}));
+  EXPECT_EQ(ScreenSpaces({2400, 1080}, {2400, 1080}).InsetsOfPicture({9000, 9000, -5, 0}), (Insets{600, 270, 0, 0}))
+    << "half of the picture always stays";
+  EXPECT_EQ(ScreenSpaces({0, 0}, {2400, 1080}).InsetsOfPicture(hole), Insets{});
+}
+
+TEST(
+  ScreenSpaces,
+  InsetsAreFourNumbers
+)
+{
+  using scfa::view::ReadInsets;
+  EXPECT_EQ(ReadInsets("120,0,30,40"), (Insets{120, 0, 30, 40}));
+  EXPECT_EQ(ReadInsets("0,0,0,0"), Insets{});
+  for (const char* const text :
+       {"", "off", "120", "1,2,3", "1,2,3,", "1,2,3,4,", "1,2,3,4,5", "1,2,3,-4", "1, 2,3,4"}) {
+    EXPECT_EQ(ReadInsets(text), std::nullopt) << text;
+  }
 }

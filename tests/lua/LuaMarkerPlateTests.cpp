@@ -139,9 +139,16 @@ namespace
       saved = {}
       modules['/lua/user/prefs.lua'] = { GetOption = function(key) return saved[key] end }
       modules['/scfa/modules/lua/ui/launcher/look.lua'] = { Platform = function() return 'windows' end }
+      modules['/scfa/modules/lua/ui/fafstart.lua'] = { FromFafClient = function() return fafClient end }
       function SessionIsActive() return false end
     )");
     const std::string file = SCFA_LAUNCHER_LUA_DIR "/../remaster/remaster.lua";
+    LoadModule("Unset", file);
+    EXPECT_TRUE(Bool("return Unset.MapPings()")) << "the look is on by default";
+    Run("fafClient = true");
+    LoadModule("FafStart", file);
+    EXPECT_FALSE(Bool("return FafStart.MapPings()")) << "but not in a game that FAF's client started";
+    Run("fafClient, saved.scfa_ui_remaster = false, false");
     LoadModule("Off", file);
     EXPECT_FALSE(Bool("return Off.MapPings()"));
     Run("saved.scfa_ui_remaster = true");

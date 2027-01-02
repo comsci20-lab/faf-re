@@ -440,8 +440,10 @@ namespace platform::window::touch
     platform::window::sdl::Buzz();
   }
 
-  float ScreenMillimetres()
+  float GlassMillimetres(
+    const int pixels
+  )
   {
-    return platform::window::sdl::ScreenMillimetres();
+    return platform::window::sdl::GlassMillimetres(pixels);
   }
 } // namespace platform::window::touch

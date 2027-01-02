@@ -36,11 +36,13 @@
 #include "moho/render/d3d/CD3DPrimBatcher.h"
 #include "moho/render/d3d/ShaderVar.h"
 #include "moho/render/font/InterfaceLineBox.h"
+#include "moho/render/font/LetterPlaces.h"
 #include "moho/render/font/MsdfFontRegistry.h"
 #include "moho/render/font/MsdfGlyphGeometry.h"
 #include "moho/render/font/MsdfTextGpuRenderer.h"
 #include "moho/render/textures/CD3DDynamicTextureSheet.h"
 #include "moho/render/textures/DXTCodec.h"
+#include "moho/ui/UiPlacement.h"
 
 namespace moho
 {
@@ -858,6 +860,94 @@ namespace moho
     void DestroyGlyphPageCache(CD3DFont::SCharInfoPages& pages);
 
     /**
+     * Screen pixels to a unit of what `batcher` draws: the interface's own size (UiPlacement.h) where it draws the
+     * interface enlarged, else 1.
+     */
+    [[nodiscard]] float InterfaceSizeOf(
+      const CD3DPrimBatcher& batcher
+    )
+    {
+      const float pixels = UI_PixelsPerUnit();
+      if (pixels == 1.0f) {
+        return 1.0f;
+      }
+      const VMatrix4& view = batcher.mViewMatrix;
+      const bool flat = view.r[0].x == view.r[1].y && view.r[0].y == 0.0f && view.r[0].z == 0.0f &&
+        view.r[1].x == 0.0f && view.r[1].z == 0.0f && view.r[2].x == 0.0f && view.r[2].y == 0.0f &&
+        view.r[2].z == 1.0f && view.r[3].z == 0.0f;
+      return flat && view.r[0].x != 1.0f ? pixels : 1.0f;
+    }
+
+    /**
+     * The font of GDI that draws `font`'s text in an interface of `units` pixels a unit, or null.
+     */
+    [[nodiscard]] CountedPtr<CD3DFont> SharpFontOf(
+      CD3DFont& font,
+      const float units
+    )
+    {
+      const auto bound = sMsdfBindings.find(&font);
+      return bound != sMsdfBindings.end()
+        ? CD3DFont::Create(
+            std::max(1, static_cast<int>(std::lround(static_cast<float>(bound->second.mPointSize) * units))),
+            bound->second.mFace.c_str()
+          )
+        : CountedPtr<CD3DFont>{};
+    }
+
+    /**
+     * Where the letters of `text` stand that `font` measures and `sharp` draws, up to `maxAdvance`. Good until the next
+     * call.
+     */
+    [[nodiscard]] const LetterPlaces& PlaceLetters(
+      CD3DFont& font,
+      CD3DFont& sharp,
+      const char* const text,
+      const float maxAdvance = std::numeric_limits<float>::infinity()
+    )
+    {
+      static LetterPlaces sPlaces;
+      sPlaces.Clear();
+      float advanced = 0.0f;
+      char32_t glyph = 0;
+      for (const char* next = scfa::STR_DecodeUtf8Char(text, glyph); glyph != 0;
+           next = scfa::STR_DecodeUtf8Char(next, glyph)) {
+        const float advance = font.GetCharAdvance(glyph);
+        advanced += advance;
+        if (std::isfinite(maxAdvance) && advanced > maxAdvance) {
+          break;
+        }
+        sPlaces.Add(glyph, advance, sharp.GetCharAdvance(glyph));
+      }
+      sPlaces.EndWord();
+      return sPlaces;
+    }
+
+    /**
+     * The places of `text`'s letters where the enlarged interface draws them by GDI; null where they stand at their
+     * advances.
+     */
+    [[nodiscard]] const LetterPlaces* InterfacePlacesOf(
+      CD3DFont& font,
+      const char* const text
+    )
+    {
+      const float units = UI_WindowPixelsPerUnit(); // as it is drawn, also where a click is placed outside the frame
+      if (units == 1.0f || font.IsModFont()) {
+        return nullptr;
+      }
+      if (
+        const auto bound = sMsdfBindings.find(&font); ren_MsdfText && bound != sMsdfBindings.end() &&
+        static_cast<float>(bound->second.mPointSize) * units >= static_cast<float>(ren_MsdfTextMinSize) &&
+        MSDF_FindAtlas(bound->second.mFace.c_str())
+      ) {
+        return nullptr;
+      }
+      const CountedPtr<CD3DFont> sharp = SharpFontOf(font, units);
+      return sharp.tex != nullptr ? &PlaceLetters(font, *sharp.tex, text) : nullptr;
+    }
+
+    /**
      * Draws a string from its font's MSDF atlas, at any uniform scale of the screen plane (the axes' length), so text
      * that grows or shrinks stays sharp and costs no new font.
      */
@@ -875,7 +965,14 @@ namespace moho
     {
       const auto bound = sMsdfBindings.find(&font);
       // A mod's font has no GDI version, so the switches for the game's fonts don't send it there.
-      if (bound == sMsdfBindings.end() || (bound->second.mPointSize < ren_MsdfTextMinSize && !bound->second.mIsMod)) {
+      if (bound == sMsdfBindings.end()) {
+        return false;
+      }
+      const float units = InterfaceSizeOf(primBatcher);
+      if (
+        static_cast<float>(bound->second.mPointSize) * units < static_cast<float>(ren_MsdfTextMinSize) &&
+        !bound->second.mIsMod
+      ) {
         return false;
       }
       const float textScale = xAxis.x;
@@ -889,7 +986,7 @@ namespace moho
       if (binding.mIsMod) {
         PollModFontBinding(font, binding);
         // Its small sizes have bitmaps, which GetCharInfo draws; scaled, they'd blur, and the atlas doesn't.
-        if (binding.mStrike != nullptr && textScale == 1.0f) {
+        if (binding.mStrike != nullptr && textScale == 1.0f && units == 1.0f) {
           return false;
         }
       } else if (!binding.mAtlas) {
@@ -1755,8 +1852,13 @@ namespace moho
 
   std::uint32_t CD3DFont::DrawSwitches()
   {
-    return (ren_MsdfText ? 1u : 0u) | (ren_MsdfAdvances ? 2u : 0u) | (ren_GlyphAdvanceOnly ? 4u : 0u) |
-      (static_cast<std::uint32_t>(ren_MsdfTextMinSize) << 3u);
+    const std::uint32_t switches = (ren_MsdfText ? 1u : 0u) | (ren_MsdfAdvances ? 2u : 0u) |
+      (ren_GlyphAdvanceOnly ? 4u : 0u) | (static_cast<std::uint32_t>(ren_MsdfTextMinSize) << 3u);
+    const scfa::view::Insets& kept = UI_SafeInsets(); // what the safe area takes changes what is drawn up to the edge
+    const std::uint32_t edges = (static_cast<std::uint32_t>(kept.left) * 0x9E3779B1u) ^
+      (static_cast<std::uint32_t>(kept.top) * 0x85EBCA77u) ^ (static_cast<std::uint32_t>(kept.right) * 0xC2B2AE3Du) ^
+      (static_cast<std::uint32_t>(kept.bottom) * 0x27D4EB2Fu);
+    return switches ^ std::bit_cast<std::uint32_t>(UI_PixelsPerUnit()) ^ edges;
   }
 
   void CD3DFont::PollModFont()
@@ -2363,12 +2465,36 @@ namespace moho
       return cursor;
     }
 
-    // Added in our engine implementation (ren_TextPixelSnap): glyph corners are whole pixels from the pen, so a whole
-    // starting pixel puts each glyph texel on one screen pixel.
-    if (
-      ren_TextPixelSnap && xAxis.x == 1.0f && xAxis.y == 0.0f && xAxis.z == 0.0f && yAxis.x == 0.0f &&
-      yAxis.y == -1.0f && yAxis.z == 0.0f
-    ) {
+    // Added in our engine implementation (issue #1113): glyphs of GDI in an enlarged interface are made at their size
+    // on the screen. Each word stands where the unit font's would, as the text was measured by that one.
+    if (const float units = InterfaceSizeOf(*primBatcher); units != 1.0f) {
+      if (const CountedPtr<CD3DFont> sharp = SharpFontOf(*this, units); sharp.tex != nullptr) {
+        const VMatrix4& view = primBatcher->mViewMatrix;
+        const bool snap = ren_TextPixelSnap && view.r[0].x == units;
+        const auto wholePixel = [units](const float pen, const float moved) {
+          return (std::floor(pen * units + moved + 0.5f) - moved) / units;
+        };
+        const float texel = 1.0f / units;
+        const LetterPlaces& places = PlaceLetters(*this, *sharp.tex, text, maxAdvance);
+        for (const LetterPlaces::Letter& letter : places.Letters()) {
+          Vector3f pen = origin + (xAxis * letter.place);
+          if (snap) {
+            pen.x = wholePixel(pen.x, view.r[3].x);
+            pen.y = wholePixel(pen.y, view.r[3].y);
+          }
+          primBatcher->DrawChar(xAxis * texel, yAxis * texel, sharp.tex->GetCharInfo(letter.glyph), pen, color);
+        }
+        return origin + (xAxis * places.Advance());
+      }
+    }
+
+    // Added in our engine implementation (ren_TextPixelSnap): glyph corners are whole pixels from the pen, so a pen on
+    // a whole pixel puts each glyph texel on one screen pixel. The pen itself moves on by widths that may be fractions
+    // (Courier New's), so each glyph is drawn at the whole pixel nearest to it: between pixels a glyph is blurred and
+    // shows the edge of the one beside it in the atlas.
+    const bool snap = ren_TextPixelSnap && xAxis.x == 1.0f && xAxis.y == 0.0f && xAxis.z == 0.0f && yAxis.x == 0.0f &&
+      yAxis.y == -1.0f && yAxis.z == 0.0f;
+    if (snap) {
       cursor.x = std::floor(cursor.x + 0.5f);
       cursor.y = std::floor(cursor.y + 0.5f);
     }
@@ -2384,7 +2510,11 @@ namespace moho
         break;
       }
 
-      primBatcher->DrawChar(xAxis, yAxis, charInfo, cursor, color);
+      Vector3f pen = cursor;
+      if (snap) {
+        pen.x = std::floor(pen.x + 0.5f);
+      }
+      primBatcher->DrawChar(xAxis, yAxis, charInfo, pen, color);
 
       cursor.x += xAxis.x * charInfo.mAdvance;
       cursor.y += xAxis.y * charInfo.mAdvance;
@@ -2424,7 +2554,7 @@ namespace moho
     const auto pointer = [](const void* const value) {
       return static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(value) >> 4u);
     };
-    const std::uint32_t inputs[16] = {
+    const std::uint32_t inputs[17] = {
       word(origin.x),
       word(origin.y),
       word(origin.z),
@@ -2441,7 +2571,8 @@ namespace moho
       binding != nullptr ? static_cast<std::uint32_t>(binding->mPointSize) : 0u,
       (ren_MsdfText ? 1u : 0u) | (ren_MsdfAdvances ? 2u : 0u) | (ren_GlyphAdvanceOnly ? 4u : 0u) |
         (binding != nullptr && binding->mNoPage ? 8u : 0u),
-      static_cast<std::uint32_t>(ren_MsdfTextMinSize)
+      static_cast<std::uint32_t>(ren_MsdfTextMinSize),
+      word(InterfaceSizeOf(*primBatcher))
     };
     MsdfTextGpuRenderer& renderer = MsdfTextGpuRenderer::Get();
     if (
@@ -2545,6 +2676,28 @@ namespace moho
       encoded = scfa::STR_DecodeUtf8Char(encoded, codepoint);
     }
     return index;
+  }
+
+  float CD3DFont::PlaceInInterface(
+    const scfa::StrArg text,
+    const std::int32_t index
+  )
+  {
+    if (const LetterPlaces* const places = InterfacePlacesOf(*this, text)) {
+      return places->PlaceAfter(static_cast<std::size_t>(std::max(index, 0)));
+    }
+    return GetAdvance(scfa::STR_Utf8SubString(text, 0, index).c_str(), 0);
+  }
+
+  std::int32_t CD3DFont::CharacterInInterface(
+    const scfa::StrArg text,
+    const float place
+  )
+  {
+    if (const LetterPlaces* const places = InterfacePlacesOf(*this, text)) {
+      return static_cast<std::int32_t>(places->CountUntil(place));
+    }
+    return GetNearestCharacterIndex(text, place);
   }
 
   void REN_SaveGlyphCache(

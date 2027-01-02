@@ -71,6 +71,12 @@ namespace moho
     bool RenderClouds();
 
     /**
+     * How much light comes through the clouds the last `Render` was for, from `direction` to the camera, 0 to 1. Worked
+     * out here from the clouds' large shapes, for the glow round the sun (SunDisc).
+     */
+    [[nodiscard]] float LightThroughClouds(const std::array<float, 3>& direction) const;
+
+    /**
      * `ren_CloudShadows`: the clouds' shadows over the bound colour target from the bound depth, with this frame's sky
      * constants. Call it after the opaque meshes, before effects and water, with the view's viewport set.
      */

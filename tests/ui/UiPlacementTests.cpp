@@ -55,4 +55,20 @@ namespace
     EXPECT_FLOAT_EQ(both.ToScreen(30.0f, 40.0f).y, expected.y);
     EXPECT_TRUE(UiPlacement{}.Under(UiPlacement{}).IsHome());
   }
+
+  /**
+   * A panel the player moved keeps its place when the interface is drawn larger: both are 30 units from the corner.
+   */
+  TEST(
+    UiPlacement,
+    TheInterfacesSizeComesAfterAPanelsOwnPlace
+  )
+  {
+    const UiPlacement panel{0.8f, 30.0f, 10.0f};
+    const UiPlacement onScreen = panel.Under(UiPlacement{1.5f, 0.0f, 0.0f});
+    EXPECT_FLOAT_EQ(onScreen.ToScreen(0.0f, 0.0f).x, 45.0f);
+    EXPECT_FLOAT_EQ(onScreen.ToScreen(0.0f, 0.0f).y, 15.0f);
+    EXPECT_FLOAT_EQ(onScreen.ToScreen(100.0f, 0.0f).x, 45.0f + 120.0f);
+    EXPECT_FLOAT_EQ(onScreen.ToLayout(165.0f, 15.0f).x, 100.0f);
+  }
 } // namespace

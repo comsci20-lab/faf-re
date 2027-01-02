@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interface stage</title>
+<link rel="stylesheet" href="design/fonts.css">
+<link rel="stylesheet" href="design/design.css">
+<style data-page>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #020405; }
+  body { display: grid; place-items: center; }
+  #stage { display: block; touch-action: none; user-select: none; }
+  #press { position: absolute; left: -9999px; top: 0; width: 1920px; height: 1080px; visibility: hidden; }
+</style>
+</head>
+<body>
+<svg id="stage" xmlns="http://www.w3.org/2000/svg"></svg>
+<svg id="press" viewBox="0 0 1920 1080" aria-hidden="true"></svg>
+<!-- The design is plain scripts that share their names, loaded in this order. check.js reads the order from here. -->
+<script src="design/state.js"></script>
+<script src="art/index.js"></script>
+<script src="design/art.js"></script>
+<script src="design/data/maps.js"></script>
+<script src="design/data/units.js"></script>
+<script src="design/data/patch-notes.js"></script>
+<script src="design/keymaps.js"></script>
+<script src="design/kit.js"></script>
+<script src="design/scroll.js"></script>
+<script src="design/metal.js"></script>
+<script src="design/screens.js"></script>
+<script src="design/replay.js"></script>
+<script src="design/endscore.js"></script>
+<script src="design/dialogs.js"></script>
+<script src="design/hotbuild.js"></script>
+<script src="design/social.js"></script>
+<script src="design/anim.js"></script>
+<script src="design/confirm.js"></script>
+<script src="design/transmission.js"></script>
+<script src="design/lobby.js"></script>
+<script src="design/frontend.js"></script>
+<script src="design/netgraph.js"></script>
+<script src="design/launcher.js"></script>
+<script src="design/launcher_more.js"></script>
+<script src="design/windows.js"></script>
+<script src="design/restrict.js"></script>
+<script src="design/camp.js"></script>
+<script src="design/stage.js"></script>
+<script src="design/screens-table.js"></script>
+<script src="design/input.js"></script>
+<script src="design/flow.js"></script>
+<script src="design/survival.js"></script>
+<script src="design/patchnotes.js"></script>
+<script src="design/rejoin.js"></script>
+<script src="design/states.js"></script>
+<script src="design/in-game.js"></script>
+<script src="design/parts.js"></script>
+<script src="design/start.js"></script>
+</body>
+</html>

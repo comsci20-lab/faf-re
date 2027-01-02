@@ -331,7 +331,9 @@ namespace platform::window::sdl
   )
   {}
 
-  float ScreenMillimetres()
+  float GlassMillimetres(
+    int
+  )
   {
     return 0.0f; // the touch host runs where the system half takes SDL's mouse from the fingers, not on Windows
   }

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 
 #include "lua/LuaObject.h"
@@ -25,6 +26,8 @@ namespace moho
   float ren_DayNightHour = -1.0f;
   float ren_DayNightMinutes = 0.0f;
   float ren_DayNightStep = 0.25f;
+  int ren_WeatherHold = -1;
+  float ren_WeatherChangeSeconds = 25.0f;
   int ren_MapEnvironment = 1;
   int ren_LobbyEnvironment = 1;
 
@@ -55,6 +58,19 @@ namespace moho
       "the fog's shafts and the hills' shadows are worked out again for each new direction; its colour changes "
       "every frame.",
       &ren_DayNightStep
+    );
+    TConVar<int> gTConVar_ren_WeatherHold(
+      "ren_WeatherHold",
+      "Weather: holds it at 0 none, 1 rain, 2 snow or 3 storm, whatever ren_Weather, the map or the lobby's host say; "
+      "-1 (the default) leaves it to them.",
+      &ren_WeatherHold
+    );
+    TConVar<float> gTConVar_ren_WeatherChangeSeconds(
+      "ren_WeatherChangeSeconds",
+      "Weather and the map environment: seconds of real time for a storm to come out of a clear sky or to go, 25 the "
+      "default; rain and snow take about 0.7 of it. Fog, haze and exposure that a map or a script asks for change over "
+      "the same time. 0 at once.",
+      &ren_WeatherChangeSeconds
     );
     TConVar<int> gTConVar_ren_MapEnvironment(
       "ren_MapEnvironment",
@@ -87,6 +103,21 @@ namespace moho
     std::atomic<const IWldTerrainRes*> gTarget{nullptr};
     std::atomic<const environment::Sky*> gSky{nullptr};
     thread_local int tOwnLight = 0;
+
+    /**
+     * The sun's way to an hour that was picked, in seconds, and the steps it goes in: at most so many a second, of at
+     * least so many degrees, since the fog's shafts and the computed sky are worked out again at each.
+     */
+    constexpr float kTravelSeconds = 6.0f;
+    constexpr float kTravelStepDegrees = 0.5f;
+    constexpr float kTravelStepsASecond = 30.0f;
+    /**
+     * After a start or a jump in the game's time the scripts ask anew within so many seconds, and all of it counts at
+     * once; a game's own first seconds too.
+     */
+    constexpr float kAtOnceSeconds = 1.0f;
+    constexpr double kFirstSeconds = 1.0;
+    constexpr double kLeapSeconds = 20.0; // more game time than the fastest replay plays in a frame
 
     [[nodiscard]] float Dot(
       const float a[3],
@@ -222,6 +253,77 @@ namespace moho
   {
     mSim = environment::Spec{};
     mSimSeen = false;
+    mAtOnceLeft = kAtOnceSeconds;
+  }
+
+  void Environment::FollowTime() noexcept
+  {
+    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    mStep = mLastFrame < 0.0 ? 0.0f : static_cast<float>(std::clamp(now - mLastFrame, 0.0, 0.25));
+    mLastFrame = now;
+    if (mGameSeconds < mLastGameSeconds - 1.0 || mGameSeconds > mLastGameSeconds + kLeapSeconds) {
+      mAtOnceLeft = kAtOnceSeconds;
+    }
+    mLastGameSeconds = mGameSeconds;
+    mAtOnce = mAtOnceLeft > 0.0f || mGameSeconds < kFirstSeconds;
+    mAtOnceLeft = std::max(mAtOnceLeft - mStep, 0.0f);
+  }
+
+  void Environment::GlideWishes(
+    environment::Spec& spec,
+    const float seconds
+  ) noexcept
+  {
+    std::size_t next = 0U;
+    const auto follow = [&](float& wish) {
+      wish = mGlides[next++].To(wish, mStep, seconds);
+    };
+    for (float* const wish :
+         {&spec.fogDensity,
+          &spec.fogDawn,
+          &spec.haze,
+          &spec.exposureBias,
+          &spec.exposureKey,
+          &spec.nightLight,
+          &spec.dayShare}) {
+      follow(*wish);
+    }
+    for (std::size_t k = 0U; k < 3U; ++k) {
+      follow(spec.fogColour[k]);
+      follow(spec.nightColour[k]);
+      follow(spec.duskColour[k]);
+    }
+    // A height of 0 is the player's own, which only the fog's pass knows: how far the map's goes before it glides, and
+    // the map's height starts where it is asked for.
+    mFogHeightShare = mFogHeightGiven.To(spec.fogHeight > 0.0f ? 1.0f : 0.0f, mStep, seconds);
+    if (spec.fogHeight > 0.0f) {
+      mFogHeight = mFogHeightGlide.To(spec.fogHeight, mStep, mFogHeightWas ? seconds : 0.0f);
+    }
+    mFogHeightWas = mFogHeightShare > 0.0f;
+  }
+
+  float Environment::HourToShow(
+    const environment::Spec& day,
+    const bool held,
+    const bool wanted
+  ) noexcept
+  {
+    const float hour = !wanted ? 12.0f
+      : held                   ? environment::WrapHour(std::fmod(std::max(ren_DayNightHour, 0.0f), 24.0f))
+                               : environment::HourAt(day, mGameSeconds);
+    // What the hour comes from: a change of any of it is a pick, and else the day just goes on.
+    const std::array<float, 4> source = {
+      !wanted  ? -2.0f
+        : held ? ren_DayNightHour
+               : -1.0f,
+      wanted && !held ? day.hour : 0.0f,
+      wanted && !held ? day.dayMinutes : 0.0f,
+      wanted && !held ? static_cast<float>(day.cycle) : 0.0f
+    };
+    const bool picked = source != mHourSource;
+    mHourSource = source;
+    const float seconds = mAtOnce || ren_WeatherChangeSeconds <= 0.0f ? 0.0f : kTravelSeconds;
+    return mHourTravel.To(hour, picked, mStep, seconds);
   }
 
   void Environment::LoadMapFile(
@@ -335,7 +437,7 @@ namespace moho
       mTimeOn = false;
       mHour = 12.0f;
       mFogDensity = 1.0f;
-      mFogHeight = 0.0f;
+      mFogHeightShare = 0.0f;
       std::fill(mFogColour, mFogColour + 3, 1.0f);
       mHaze = 1.0f;
       mExposureGain = 1.0f;
@@ -356,6 +458,8 @@ namespace moho
     mGameSeconds =
       (static_cast<double>(session->mGameTick) + static_cast<double>(MeshInstance::sCurrentInterpolant)) * 0.1;
 
+    FollowTime();
+
     environment::Spec asked;
     if (mHasMap) {
       asked = environment::Merge(asked, mMap);
@@ -372,7 +476,7 @@ namespace moho
     // The time of day: the player's option decides whether it runs, the map and scripts how.
     const bool held = ren_DayNightHour >= 0.0f;
     const bool timeAsked = (asked.given & environment::kTimeFields) != 0U;
-    mTimeOn = held || dayNight >= 2 || (dayNight == 1 && timeAsked);
+    const bool wanted = held || dayNight >= 2 || (dayNight == 1 && timeAsked);
     environment::Spec day = asked;
     if (hostTime) {
       // The host's hours, with the map's own colours of dusk and night.
@@ -397,12 +501,14 @@ namespace moho
       day.exposureBias = own.exposureBias;
       day.exposureKey = own.exposureKey;
     }
-    if (held) {
-      mHour = std::fmod(std::max(ren_DayNightHour, 0.0f), 24.0f);
-    } else {
-      mHour = mTimeOn ? environment::HourAt(day, mGameSeconds) : 12.0f;
+    if (!wanted) {
+      day.fogDawn = 1.0f; // no sunrise, no mist
     }
-    const int mode = mTimeOn ? (held ? 3 : hostTime ? 4 : dayNight) : 0;
+    GlideWishes(day, mAtOnce ? 0.0f : ren_WeatherChangeSeconds);
+    // A day that is switched off goes to noon, which is the map's own light, and ends there.
+    mHour = HourToShow(day, held, wanted);
+    mTimeOn = wanted || mHourTravel.Travels();
+    const int mode = wanted ? (held ? 3 : hostTime ? 4 : dayNight) : 0;
     if (mode != mLoggedMode) {
       mLoggedMode = mode;
       scfa::Logf(
@@ -439,9 +545,17 @@ namespace moho
       environment::Sky sky = environment::SkyAt(day, map, mHour, sums);
       // The direction moves in steps: the passes that work something out per direction do it once a step.
       const environment::Sky& last = mSky[mPublished];
-      const float step = std::clamp(ren_DayNightStep, 0.02f, 5.0f) * 0.0174532925f;
-      if (mSkyValid && last.moon == sky.moon && Dot(last.light.direction, sky.light.direction) > std::cos(step)) {
+      const bool travels = mHourTravel.Travels();
+      const float degrees = std::clamp(ren_DayNightStep, 0.02f, 5.0f);
+      const float step = (travels ? std::max(degrees, kTravelStepDegrees) : degrees) * 0.0174532925f;
+      mSinceSunMoved += mStep;
+      const bool soon = travels && mSinceSunMoved * kTravelStepsASecond < 0.99f;
+      if (
+        mSkyValid && last.moon == sky.moon && (soon || Dot(last.light.direction, sky.light.direction) > std::cos(step))
+      ) {
         std::copy(last.light.direction, last.light.direction + 3, sky.light.direction);
+      } else {
+        mSinceSunMoved = 0.0f;
       }
       const int next = 1 - mPublished;
       mSky[next] = sky;
@@ -476,7 +590,6 @@ namespace moho
 
     // The fog and the exposure.
     mFogDensity = mTimeOn ? environment::FogDensityAt(day, mHour) : day.fogDensity;
-    mFogHeight = day.fogHeight;
     std::copy(day.fogColour, day.fogColour + 3, mFogColour);
     mHaze = day.haze;
     mExposureGain = environment::ExposureGain(day);
@@ -527,6 +640,9 @@ namespace moho
     const int own
   ) const noexcept
   {
+    if (ren_WeatherHold >= 0) {
+      return std::min(ren_WeatherHold, kWeatherFromMap - 1);
+    }
     if (mHostWeather == environment::LobbyWeather::Fixed || mHostWeather == environment::LobbyWeather::Changing) {
       return static_cast<int>(mHostNow.kind);
     }
@@ -558,6 +674,9 @@ namespace moho
     const int own
   ) const noexcept
   {
+    if (ren_WeatherHold >= 0) {
+      return 1.0f;
+    }
     if (mHostWeather == environment::LobbyWeather::Fixed || mHostWeather == environment::LobbyWeather::Changing) {
       return mHostNow.amount;
     }

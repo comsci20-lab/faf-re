@@ -23,6 +23,17 @@ do
         return line._scfaTime:GetStringAdvance('00:00') + LayoutHelpers.ScaleNumber(28)
     end
 
+    -- FAF puts the camera sign of a message with a place right of the name, where the tag stands: the tag then starts
+    -- after the sign.
+    local function ScfaCamera(line, shown)
+        local s = LayoutHelpers.ScaleNumber
+        if shown then
+            line._scfaTag.Left:Set(function() return line.CamIcon.Right() + s(4) end)
+        else
+            line._scfaTag.Left:Set(function() return line.Name.Right() + s(6) end)
+        end
+    end
+
     ChatLineInterface.__post_init = function(self, parent)
         fafPostInit(self, parent)
         if not Remaster.Enabled() then
@@ -61,7 +72,7 @@ do
         Layouter(self._scfaDot):AtVerticalCenterIn(self):Width(4):Height(4):Over(self, 10):End()
         self._scfaDot.Left:Set(function() return row.Left() + ScfaIndent(row) - s(9) end)
         Layouter(self._scfaTag):AtVerticalCenterIn(self):Over(self, 10):End()
-        self._scfaTag.Left:Set(function() return row.Name.Right() + s(6) end)
+        ScfaCamera(self, false)
     end
 
     ChatLineInterface.SetHeader = function(self, entry, wrappedText)
@@ -69,6 +80,8 @@ do
         if not self._scfa then
             return
         end
+        local camera = (entry.Camera or entry.Location) and true or false
+        ScfaCamera(self, camera)
         -- FAF's name is "<sender> to allies:"; the design shows the sender in their colour and the rest apart.
         local name = entry.Name or ''
         local descriptor = ChatUtils.ToStrings and (ChatUtils.ToStrings[entry.Recipient] or ChatUtils.ToStrings.private)
@@ -91,7 +104,11 @@ do
             self.Text:SetFont(kNotice, self._scfaSize - 2)
             self.Text:SetText(wrappedText or '')
             self.Text:SetColor(entry.BodyColor or 'ff8ed3de')
-            self.Text.Left:Set(function() return self.Left() + ScfaIndent(self) end)
+            if camera then
+                self.Text.Left:Set(function() return self.CamIcon.Right() + LayoutHelpers.ScaleNumber(4) end)
+            else
+                self.Text.Left:Set(function() return self.Left() + ScfaIndent(self) end)
+            end
             return
         end
         self._scfaDot:SetSolidColor('00000000')

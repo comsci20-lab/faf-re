@@ -29,10 +29,10 @@
 #include <mmsystem.h>
 #include <dsound.h>
 #include "scfa/core/utils/SharedPtrUtils.h"
-#if !SCFA_PLATFORM_WINDOWS
-// The Linux client's XACT and X3DAudio: FAudio (issue #258).
+#if !SCFA_SOUND_XACT
+// XACT and X3DAudio by FAudio (issue #258).
 #include <F3DAudio.h>
-#include "platform/posix/XactOverFact.h"
+#include "platform/fact/XactOverFact.h"
 #endif
 
 #include "scfa/core/algorithms/MD5.h"
@@ -96,7 +96,7 @@ namespace
 
   const X3DAudioFunctions& X3DAudio()
   {
-#if !SCFA_PLATFORM_WINDOWS
+#if !SCFA_SOUND_XACT
     // The Linux client (issue #258): FAudio's F3DAudio, built in, with X3DAudio's structures.
     static const X3DAudioFunctions functions = [] {
       X3DAudioFunctions linked;
@@ -192,7 +192,7 @@ namespace
     1.57079637f,
   };
 
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_SOUND_XACT
   /**
    * Added in our engine implementation (defined with its state below): keeps a
    * copy of a sound bank's bytes as read from its file.
@@ -383,7 +383,7 @@ namespace
 
     mName = moho::FILE_Base(soundBankPath, true);
     scfa::Debugf("SND: SoundBank '%s' is now loaded", mName.c_str());
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_SOUND_XACT
     // Added in our engine implementation: the bank's bytes as read, to make it
     // again later.
     KeepSoundBankFile(mEngine, this, mBuffer.mBegin, mBuffer.mEnd);
@@ -409,6 +409,7 @@ namespace
 #endif
   }
 
+#if SCFA_SOUND_XACT
   constexpr DWORD kStreamingWaveBankOpenFlags = FILE_FLAG_OVERLAPPED | FILE_FLAG_NO_BUFFERING;
   static_assert(kStreamingWaveBankOpenFlags == 0x60000000u, "streaming wave-bank open flags must match retail");
 
@@ -459,6 +460,19 @@ namespace
     (void)::CloseHandle(file);
     return openFlags;
   }
+#else
+  /**
+   * XactOverFact.cpp reads each piece with a plain ReadFile, which Windows refuses on a file opened for overlapped
+   * reads.
+   */
+  [[nodiscard]] DWORD ResolveStreamingWaveBankOpenFlags(
+    const char*,
+    scfa::StrArg
+  )
+  {
+    return FILE_ATTRIBUTE_NORMAL;
+  }
+#endif
 
   /**
    * Resolves one streaming wave-bank path, opens its backing file handle, creates one XACT streaming wave-bank
@@ -868,7 +882,7 @@ namespace
     return QuaternionFromBasis(right, up, forward);
   }
 
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_SOUND_XACT
   /**
    * Added in our engine implementation (see `SND_RecoverOutput`): what an
    * engine needs, besides its fields, to come back on a new sound output.
@@ -1008,7 +1022,7 @@ namespace moho
 {
   namespace
   {
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_SOUND_XACT
     /**
      * XACT's COM class and interface ids, for CoCreateInstance; the Linux client has FAudio (#258).
      */
@@ -1034,10 +1048,10 @@ namespace moho
   )
   {
     *outEngineClass = nullptr;
-#if !SCFA_PLATFORM_WINDOWS
+#if !SCFA_SOUND_XACT
     // The Linux client (issue #258): XACT on FAudio's FACT; it has no debug or audition engine.
     (void)mode;
-    return platform::posix::CreateXactEngineOverFact(outEngine);
+    return platform::fact::CreateXactEngineOverFact(outEngine);
 #else
     std::uint32_t debug = (mode >> 1u) & 1u;
     const std::uint32_t audition = mode & 1u;
@@ -1626,7 +1640,7 @@ namespace moho
    */
   SoundConfiguration::~SoundConfiguration()
   {
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_SOUND_XACT
     KeepAliveLeavesTheEngines();
 #endif
     for (const std::shared_ptr<AudioEngine>& entry : mEngines) {
@@ -1754,7 +1768,7 @@ namespace moho
       }
     }
 
-#if !SCFA_PLATFORM_WINDOWS
+#if !SCFA_SOUND_XACT
     // The Linux client (issue #258) has no DirectSound to ask: stereo, the default the Windows
     // code falls back to as well. The cues' matrices follow FAudio's final mix format.
     sSoundConfiguration->mSpeakerConfiguration = 3u;
@@ -1828,7 +1842,7 @@ namespace moho
         AudioEngineImpl* const impl = configuration->EngineImplAt(index); impl != nullptr && impl->mInstance != nullptr
       ) {
         const int workResult = impl->mInstance->DoWork();
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_SOUND_XACT
         if (IsOutputLostResult(workResult)) {
           sOutputLost.store(true, std::memory_order_release);
           break;
@@ -1863,7 +1877,7 @@ namespace moho
     const bool active
   )
   {
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_SOUND_XACT
     const std::lock_guard<std::mutex> guard(sKeepAliveLifecycleLock);
     if (active) {
       {
@@ -2070,7 +2084,7 @@ namespace moho
     if (engine->mImpl->mInstance->SetGlobalVariable(varIndex, value) < 0) {
       scfa::Warnf("SND: Failed to set global variable [index:%i]", varIndex);
     }
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_SOUND_XACT
     // Added in our engine implementation: a rebuilt engine starts from the
     // defaults again.
     const std::lock_guard<std::mutex> guard(sOutputRecoveryLock);
@@ -2321,7 +2335,7 @@ namespace moho
    */
   AudioEngineImpl::~AudioEngineImpl()
   {
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_SOUND_XACT
     {
       const std::lock_guard<std::mutex> guard(sOutputRecoveryLock);
       if (const auto found = OutputRecovery().find(this); found != OutputRecovery().end()) {
@@ -2397,7 +2411,7 @@ namespace moho
     const int result =
       preloadOnly != 0 ? loader->mBank->Prepare(cueId, 0u, 0u, outCue) : loader->mBank->Play(cueId, 0u, 0u, outCue);
     if (result >= 0) {
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_SOUND_XACT
       // Added in our engine implementation: the caller keeps a cue that outlives a rebuild of this
       // engine on another output (SND_RecoverOutput). A play with no cue back has nothing to keep.
       if (outCue != nullptr && *outCue != nullptr) {
@@ -2796,7 +2810,7 @@ namespace moho
     return cueState == 0x20;
   }
 
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_SOUND_XACT
   namespace
   {
     /**

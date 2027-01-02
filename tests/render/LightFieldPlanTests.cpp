@@ -681,64 +681,174 @@ namespace
     };
     const FieldView views[2] = {Camera(100.0f, 40.0f, 80.0f, 1.2f), Camera(170.0f, 40.0f, 130.0f, 1.2f)};
     // how far the second view's window lies from the first's: none, a part of it, all of it
-    for (const float apart : {0.0f, 64.0f, 128.0f}) {
-      SCOPED_TRACE(apart);
-      FieldPlanInput in = Still();
-      in.lights = lights;
-      in.casters = caster;
-      in.shadows = true;
-      in.heights = &bounds;
-      in.lean = kFieldLeanView;
-      const FieldWindow windows[2] = {{64.0f, 64.0f, 1.0f, kCells}, {64.0f + apart, 64.0f, 1.0f, kCells}};
-      FieldPlan plan;
-      std::size_t shared = 0;
-      for (int frame = 0; frame < 6; ++frame) {
-        SCOPED_TRACE(frame);
-        // the tiles of the first view that tested their lights, in its run or in the other view's
-        std::vector<bool> tested(kAllGroups, false);
-        FieldTileRows first{};
-        for (int number = 0; number < 2; ++number) {
-          in.window = windows[number];
-          in.view = &views[number];
-          ++in.frame;
-          const FieldTileRows shown = FieldTilesInView(views[number], in.window, 0.0f, 1.0f);
-          const FieldTileRows wide = FieldTilesInView(views[number], in.window, 0.0f, 1.0f + kFieldViewMargin);
-          first = number == 0 ? wide : first;
-          std::vector<bool> ran(kAllGroups, false);
-          const std::uint32_t groups = plan.Make(in);
-          for (std::uint32_t group = 0; group < groups; ++group) {
-            const Item item = Read(plan, group);
-            const std::size_t at = static_cast<std::size_t>(item.layer * kTiles + item.z) * kTiles + item.x;
-            ran[at] = true;
-            const float x = in.window.originX + static_cast<float>(item.x) * 8.0f;
-            const std::int64_t inFirst = std::lround((x - windows[0].originX) / 8.0f);
-            if (item.turn && inFirst >= 0 && inFirst < static_cast<std::int64_t>(kTiles)) {
-              const std::size_t tile = static_cast<std::size_t>(item.layer * kTiles + item.z) * kTiles;
-              tested[tile + static_cast<std::size_t>(inFirst)] = true;
+    for (const int lean : {kFieldLeanView, kFieldLeanRest}) {
+      SCOPED_TRACE(lean);
+      for (const float apart : {0.0f, 64.0f, 128.0f}) {
+        SCOPED_TRACE(apart);
+        FieldPlanInput in = Still();
+        in.lights = lights;
+        in.casters = caster;
+        in.shadows = true;
+        in.heights = &bounds;
+        in.lean = lean;
+        const FieldWindow windows[2] = {{64.0f, 64.0f, 1.0f, kCells}, {64.0f + apart, 64.0f, 1.0f, kCells}};
+        FieldPlan plan;
+        std::vector<bool> ranBefore(kAllGroups, false); // in the other view's run
+        std::size_t shared = 0;
+        for (int frame = 0; frame < 6; ++frame) {
+          SCOPED_TRACE(frame);
+          // the tiles of the first view that tested their lights, in its run or in the other view's
+          std::vector<bool> tested(kAllGroups, false);
+          FieldTileRows first{};
+          for (int number = 0; number < 2; ++number) {
+            in.window = windows[number];
+            in.view = &views[number];
+            ++in.frame;
+            const FieldTileRows shown = FieldTilesInView(views[number], in.window, 0.0f, 1.0f);
+            const FieldTileRows wide = FieldTilesInView(views[number], in.window, 0.0f, 1.0f + kFieldViewMargin);
+            first = number == 0 ? wide : first;
+            std::vector<bool> ran(kAllGroups, false);
+            const std::uint32_t groups = plan.Make(in);
+            for (std::uint32_t group = 0; group < groups; ++group) {
+              const Item item = Read(plan, group);
+              const std::size_t at = static_cast<std::size_t>(item.layer * kTiles + item.z) * kTiles + item.x;
+              ran[at] = true;
+              const float x = in.window.originX + static_cast<float>(item.x) * 8.0f;
+              const std::int64_t inFirst = std::lround((x - windows[0].originX) / 8.0f);
+              if (item.turn && inFirst >= 0 && inFirst < static_cast<std::int64_t>(kTiles)) {
+                const std::size_t tile = static_cast<std::size_t>(item.layer * kTiles + item.z) * kTiles;
+                tested[tile + static_cast<std::size_t>(inFirst)] = true;
+              }
+              // a tile of both windows keeps its shadow whatever the other view shows
+              if (frame > 0 && x >= windows[1].originX && x < windows[0].originX + static_cast<float>(kCells)) {
+                EXPECT_TRUE(item.known) << item.x << ", " << item.z << ", layer " << item.layer;
+                ++shared;
+              }
             }
-            // a tile of both windows keeps its shadow whatever the other view shows
-            if (frame > 0 && x >= windows[1].originX && x < windows[0].originX + static_cast<float>(kCells)) {
-              EXPECT_TRUE(item.known) << item.x << ", " << item.z << ", layer " << item.layer;
-              ++shared;
+            for (std::size_t at = 0; at < ran.size(); ++at) {
+              const std::uint64_t column = std::uint64_t{1} << (at % kTiles);
+              const std::size_t row = at / kTiles % kTiles;
+              // each window moved since the last run, so all of what is round the view ran
+              if ((shown[row] & column) != 0U || (apart > 0.0f && (wide[row] & column) != 0U)) {
+                // one that rests, as both views show it and nothing changes, takes turns with the other view's run
+                EXPECT_TRUE(ran[at] || (lean == kFieldLeanRest && ranBefore[at]))
+                  << "view " << number << ", tile " << at;
+              }
             }
+            ranBefore = ran;
           }
-          for (std::size_t at = 0; at < ran.size(); ++at) {
-            const std::uint64_t column = std::uint64_t{1} << (at % kTiles);
-            const std::size_t row = at / kTiles % kTiles;
-            // each window moved since the last run, so all of what is round the view ran
-            if ((shown[row] & column) != 0U || (apart > 0.0f && (wide[row] & column) != 0U)) {
-              EXPECT_TRUE(ran[at]) << "view " << number << ", tile " << at;
+          for (std::size_t at = 0; at < tested.size(); ++at) {
+            if ((first[at / kTiles % kTiles] >> (at % kTiles) & 1U) != 0U) {
+              EXPECT_TRUE(tested[at]) << "tile " << at << " of the first view never has its turn";
             }
           }
         }
-        for (std::size_t at = 0; at < tested.size(); ++at) {
-          if ((first[at / kTiles % kTiles] >> (at % kTiles) & 1U) != 0U) {
-            EXPECT_TRUE(tested[at]) << "tile " << at << " of the first view never has its turn";
-          }
-        }
+        EXPECT_EQ(shared != 0U, apart < 128.0f);
       }
-      EXPECT_EQ(shared != 0U, apart < 128.0f);
     }
+  }
+
+  TEST(
+    LightFieldPlan,
+    OnlyTheTilesALightReachesWakeUpWithIt
+  )
+  {
+    const std::vector<std::uint32_t> words = Hills();
+    HeightBounds bounds;
+    bounds.Build(words, kSamples, kSamples);
+    FieldPlanInput in = Still();
+    in.heights = &bounds;
+    in.lean = kFieldLeanRest;
+    std::vector<float> lights;
+    AddLight(lights, 80.0f, Ground(words, 80.0f, 80.0f) + 2.0f, 80.0f, 6.0f);
+    AddLight(lights, 170.0f, Ground(words, 170.0f, 170.0f) + 2.0f, 170.0f, 6.0f); // tiles 12 to 14
+    AddLight(lights, 188.0f, Ground(words, 188.0f, 188.0f) + 2.0f, 188.0f, 3.0f); // tile 15, of the same block
+    const auto lit = [](const FieldPlan& plan, const std::uint32_t groups) {
+      std::uint32_t count = 0;
+      for (std::uint32_t group = 0; group < groups; ++group) {
+        count += Read(plan, group).lit ? 1U : 0U;
+      }
+      return count;
+    };
+    FieldPlan plan;
+    in.lights = lights;
+    ++in.frame;
+    const std::uint32_t all = lit(plan, plan.Make(in));
+    ASSERT_GT(all, 0U);
+    ++in.frame;
+    const std::uint32_t half = lit(plan, plan.Make(in));
+    ++in.frame;
+    EXPECT_EQ(half + lit(plan, plan.Make(in)), all) << "each layer of a tile on its turn";
+    for (int frame = 0; frame < kFieldRunsToRest; ++frame) {
+      ++in.frame;
+      static_cast<void>(plan.Make(in));
+    }
+    ++in.frame;
+    EXPECT_EQ(plan.Make(in), 0U);
+    // the same lights in another order are no change; one that flickers wakes the tiles it reaches
+    std::rotate(lights.begin(), lights.begin() + 12, lights.end());
+    in.lights = lights;
+    ++in.frame;
+    EXPECT_EQ(plan.Make(in), 0U);
+    lights[4] = 0.5f;
+    ++in.frame;
+    const std::uint32_t groups = plan.Make(in);
+    ASSERT_GT(groups, 0U);
+    for (std::uint32_t group = 0; group < groups; ++group) {
+      const Item item = Read(plan, group);
+      EXPECT_TRUE(item.x >= 12U && item.x <= 14U && item.z >= 12U && item.z <= 14U) << item.x << ", " << item.z;
+    }
+    ++in.frame;
+    in.groundChanged = true;
+    EXPECT_EQ(lit(plan, plan.Make(in)), all);
+  }
+
+  TEST(
+    LightFieldPlan,
+    ATileThatComesBackIsWorkedOutAnew
+  )
+  {
+    const std::vector<std::uint32_t> flat((static_cast<std::size_t>(kSamples) * kSamples + 1U) / 2U, 0U);
+    HeightBounds bounds;
+    bounds.Build(flat, kSamples, kSamples);
+    std::vector<float> lights;
+    AddLight(lights, 128.0f, 2.0f, 128.0f, 900.0f); // everything
+    FieldPlanInput in = Still();
+    in.lights = lights;
+    in.heights = &bounds;
+    in.lean = kFieldLeanRest;
+    const FieldView here = Camera(80.0f, 16.0f, 70.0f, 1.2f);
+    const FieldView away = Camera(175.0f, 16.0f, 170.0f, 1.2f);
+    const FieldTileRows shown = FieldTilesInView(here, in.window, 0.0f, 1.0f);
+    const FieldTileRows other = FieldTilesInView(away, in.window, 0.0f, 1.0f + kFieldViewMargin);
+    FieldPlan plan;
+    const auto runs = [&](const FieldView& view) {
+      in.view = &view;
+      ++in.frame;
+      FieldTileRows rows{}; // the tiles whose five layers all ran
+      std::array<std::uint32_t, static_cast<std::size_t>(kTiles) * kTiles> layers{};
+      const std::uint32_t groups = plan.Make(in);
+      for (std::uint32_t group = 0; group < groups; ++group) {
+        const Item item = Read(plan, group);
+        std::uint32_t& count = layers[static_cast<std::size_t>(item.z) * kTiles + item.x];
+        rows[item.z] |= ++count == kFieldLayers ? std::uint64_t{1} << item.x : 0U;
+      }
+      return rows;
+    };
+    for (int frame = 0; frame < kFieldRunsToRest + 2; ++frame) { // until they rest on their turn too
+      static_cast<void>(runs(here));
+    }
+    in.groundChanged = true; // while the view is elsewhere
+    static_cast<void>(runs(away));
+    in.groundChanged = false;
+    const FieldTileRows back = runs(here);
+    std::uint32_t tiles = 0;
+    for (std::uint32_t row = 0; row < kTiles; ++row) {
+      const std::uint64_t left = shown[row] & ~other[row];
+      tiles += static_cast<std::uint32_t>(std::popcount(left));
+      EXPECT_EQ(back[row] & left, left) << "row " << row;
+    }
+    EXPECT_GT(tiles, 0U);
   }
 
   TEST(
@@ -746,6 +856,7 @@ namespace
     ALowCameraThatPansAndTurnsReadsNothingOld
   )
   {
+    constexpr int kFrames = 120;
     constexpr std::uint32_t kWide = 256U;
     constexpr std::uint32_t kWideTiles = kWide / kFieldTileCells;
     constexpr std::size_t kWideGroups = static_cast<std::size_t>(kWideTiles) * kWideTiles * kFieldLayers;
@@ -769,125 +880,149 @@ namespace
       const float z = 20.0f + 216.0f * share(random);
       sources.push_back({x, Ground(words, x, z) + 12.0f * share(random), z, 3.0f + 12.0f * share(random)});
     }
-    FieldPlanInput in = Still();
-    in.heights = &bounds;
-    in.lean = kFieldLeanView;
-    FieldPlan plan;
-    std::size_t ran = 0;
-    std::size_t kept = 0;
-    int changed = 0;
-    int sunChanged = 0;
-    for (int frame = 0; frame < 60; ++frame) {
-      SCOPED_TRACE(frame);
-      const auto now = static_cast<float>(frame);
-      // round the map, turning a little faster, with a jump to its other side
-      const float round = 0.07f * now + (frame >= 20 ? 3.0f : 0.0f);
-      const float yaw = 0.11f * now;
-      const float pitch = 0.32f + 0.08f * std::sin(now * 0.2f);
-      const float x = 128.0f + 60.0f * std::cos(round);
-      const float z = 128.0f + 60.0f * std::sin(round);
-      const float y = 72.0f;
-      const FieldView view = Camera(x, y, z, pitch, yaw);
-      std::vector<float> lights; // they drift, and some are out for a while
-      for (std::size_t light = 0; light < sources.size(); ++light) {
-        if ((static_cast<std::size_t>(frame) / 7U + light) % 3U != 0U) {
-          const std::array<float, 4>& source = sources[light];
-          AddLight(lights, source[0] + 0.4f * now, source[1], source[2], source[3]);
-        }
-      }
-      in.lights = lights;
-      in.view = &view;
-      in.window = {
-        std::floor((x + 80.0f * std::sin(yaw) - 128.0f) / 8.0f) * 8.0f,
-        std::floor((z + 80.0f * std::cos(yaw) - 128.0f) / 8.0f) * 8.0f,
-        1.0f,
-        kWide
-      };
-      const float span = static_cast<float>(kWide);
-      const float left = in.window.originX;
-      const float top = in.window.originZ;
-      in.viewLow = bounds.Over(left, top, left + span, top + span).low;
-      in.sun = frame == 0 || frame == 30 ? SunWork::March : SunWork::Keep;
-      in.groundChanged = frame == 45;
-      changed = frame == 30 || frame == 45 ? frame : changed;
-      sunChanged = frame == 30 ? frame : sunChanged;
-      ++in.frame;
-      const std::uint32_t groups = plan.Make(in);
-      ran += groups;
-      const auto firstX = static_cast<std::int32_t>(std::lround(left / 8.0f));
-      const auto firstZ = static_cast<std::int32_t>(std::lround(top / 8.0f));
-      for (std::uint32_t group = 0; group < groups; ++group) {
-        const Item item = Read(plan, group);
-        const Held tile{
-          firstX + static_cast<std::int32_t>(item.x), firstZ + static_cast<std::int32_t>(item.z), frame, !item.lit
-        };
-        atlas[static_cast<std::size_t>(item.layer * kWideTiles + item.z) * kWideTiles + item.x] = tile;
-        if (item.layer < 2U) {
-          const std::uint32_t homeX = (item.x * 8U + plan.HomeX()) % kWide / 8U;
-          const std::uint32_t homeZ = (item.z * 8U + plan.HomeZ()) % kWide / 8U;
-          Held& sun = suns[static_cast<std::size_t>(item.layer * kWideTiles + homeZ) * kWideTiles + homeX];
-          if (item.march) {
-            sun = tile;
+    for (const int lean : {kFieldLeanView, kFieldLeanRest}) {
+      SCOPED_TRACE(lean);
+      std::ranges::fill(atlas, Held{});
+      std::ranges::fill(suns, Held{});
+      FieldPlanInput in = Still();
+      in.heights = &bounds;
+      in.lean = lean;
+      FieldPlan plan;
+      std::size_t ran = 0;
+      std::size_t kept = 0;
+      int changed = 0;
+      int sunChanged = 0;
+      std::size_t rested = 0;
+      std::vector<std::vector<float>> played; // the lights of each frame
+      for (int frame = 0; frame < kFrames; ++frame) {
+        SCOPED_TRACE(frame);
+        // round the map, turning a little faster, with a jump to its other side; then the camera stands still, and at
+        // last it sways, so what is at the view's edge leaves it and comes back
+        const float now = frame < 60 ? static_cast<float>(frame)
+          : frame < 80               ? 60.0f
+                                     : 60.0f + 0.4f * std::sin(static_cast<float>(frame - 80) * 0.7f);
+        const float round = 0.07f * now + (frame >= 20 ? 3.0f : 0.0f);
+        const float yaw = 0.11f * now;
+        const float pitch = 0.32f + 0.08f * std::sin(now * 0.2f);
+        const float x = 128.0f + 60.0f * std::cos(round);
+        const float z = 128.0f + 60.0f * std::sin(round);
+        const float y = 72.0f;
+        const FieldView view = Camera(x, y, z, pitch, yaw);
+        std::vector<float> lights; // every other one drifts, and some are out for a while
+        for (std::size_t light = 0; light < sources.size(); ++light) {
+          if ((static_cast<std::size_t>(frame) / 7U + light) % 3U != 0U) {
+            const std::array<float, 4>& source = sources[light];
+            const float drift = light % 2U != 0U ? 0.4f * static_cast<float>(frame) : 0.0f;
+            AddLight(lights, source[0] + drift, source[1], source[2], source[3]);
           }
-          ASSERT_TRUE(sun.x == tile.x && sun.z == tile.z && sun.frame >= sunChanged) << "the sun of another tile";
         }
-      }
+        played.push_back(lights);
+        in.lights = lights;
+        in.view = &view;
+        in.window = {
+          std::floor((x + 80.0f * std::sin(yaw) - 128.0f) / 8.0f) * 8.0f,
+          std::floor((z + 80.0f * std::cos(yaw) - 128.0f) / 8.0f) * 8.0f,
+          1.0f,
+          kWide
+        };
+        const float span = static_cast<float>(kWide);
+        const float left = in.window.originX;
+        const float top = in.window.originZ;
+        in.viewLow = bounds.Over(left, top, left + span, top + span).low;
+        in.sun = frame == 0 || frame == 30 ? SunWork::March : SunWork::Keep;
+        in.groundChanged = frame == 45;
+        changed = frame == 30 || frame == 45 ? frame : changed;
+        sunChanged = frame == 30 ? frame : sunChanged;
+        ++in.frame;
+        const std::uint32_t groups = plan.Make(in);
+        ran += groups;
+        const auto firstX = static_cast<std::int32_t>(std::lround(left / 8.0f));
+        const auto firstZ = static_cast<std::int32_t>(std::lround(top / 8.0f));
+        for (std::uint32_t group = 0; group < groups; ++group) {
+          const Item item = Read(plan, group);
+          const Held tile{
+            firstX + static_cast<std::int32_t>(item.x), firstZ + static_cast<std::int32_t>(item.z), frame, !item.lit
+          };
+          atlas[static_cast<std::size_t>(item.layer * kWideTiles + item.z) * kWideTiles + item.x] = tile;
+          if (item.layer < 2U) {
+            const std::uint32_t homeX = (item.x * 8U + plan.HomeX()) % kWide / 8U;
+            const std::uint32_t homeZ = (item.z * 8U + plan.HomeZ()) % kWide / 8U;
+            Held& sun = suns[static_cast<std::size_t>(item.layer * kWideTiles + homeZ) * kWideTiles + homeX];
+            if (item.march) {
+              sun = tile;
+            }
+            ASSERT_TRUE(sun.x == tile.x && sun.z == tile.z && sun.frame >= sunChanged) << "the sun of another tile";
+          }
+        }
 
-      // the tiles that points of the view read, half a cell to each side of them
-      std::vector<bool> reads(static_cast<std::size_t>(kWideTiles) * kWideTiles, false);
-      for (int point = 0; point < 6000; ++point) {
-        const float u = share(random);
-        const float v = share(random);
-        const float along = share(random) * 330.0f;
-        float at[3];
-        for (int axis = 0; axis < 3; ++axis) {
-          const float upper = std::lerp(view.dir[0][axis], view.dir[1][axis], u);
-          const float lower = std::lerp(view.dir[3][axis], view.dir[2][axis], u);
-          at[axis] = view.pos[0][axis] + std::lerp(upper, lower, v) * along;
-        }
-        if (at[1] < Ground(words, at[0], at[2])) {
-          continue;
-        }
-        for (const float side : {-0.5f, 0.5f}) {
-          for (const float down : {-0.5f, 0.5f}) {
-            const float tileX = std::floor((at[0] + side - left) / 8.0f);
-            const float tileZ = std::floor((at[2] + down - top) / 8.0f);
-            if (std::min(tileX, tileZ) >= 0.0f && std::max(tileX, tileZ) < static_cast<float>(kWideTiles)) {
-              reads[static_cast<std::size_t>(tileZ) * kWideTiles + static_cast<std::size_t>(tileX)] = true;
+        // the tiles that points of the view read, half a cell to each side of them
+        std::vector<bool> reads(static_cast<std::size_t>(kWideTiles) * kWideTiles, false);
+        for (int point = 0; point < 6000; ++point) {
+          const float u = share(random);
+          const float v = share(random);
+          const float along = share(random) * 330.0f;
+          float at[3];
+          for (int axis = 0; axis < 3; ++axis) {
+            const float upper = std::lerp(view.dir[0][axis], view.dir[1][axis], u);
+            const float lower = std::lerp(view.dir[3][axis], view.dir[2][axis], u);
+            at[axis] = view.pos[0][axis] + std::lerp(upper, lower, v) * along;
+          }
+          if (at[1] < Ground(words, at[0], at[2])) {
+            continue;
+          }
+          for (const float side : {-0.5f, 0.5f}) {
+            for (const float down : {-0.5f, 0.5f}) {
+              const float tileX = std::floor((at[0] + side - left) / 8.0f);
+              const float tileZ = std::floor((at[2] + down - top) / 8.0f);
+              if (std::min(tileX, tileZ) >= 0.0f && std::max(tileX, tileZ) < static_cast<float>(kWideTiles)) {
+                reads[static_cast<std::size_t>(tileZ) * kWideTiles + static_cast<std::size_t>(tileX)] = true;
+              }
             }
           }
         }
-      }
-      for (std::uint32_t index = 0; index < reads.size() * kFieldLayers; ++index) {
-        const std::uint32_t tileX = index % kWideTiles;
-        const std::uint32_t tileZ = index / kWideTiles % kWideTiles;
-        const std::uint32_t layer = index / (kWideTiles * kWideTiles);
-        if (!reads[static_cast<std::size_t>(tileZ) * kWideTiles + tileX]) {
-          continue;
-        }
-        const Held& held = atlas[index];
-        ASSERT_GE(held.frame, 0) << "never worked out: " << tileX << ", " << tileZ << ", layer " << layer;
-        if (held.frame != frame) {
-          ++kept;
-          ASSERT_TRUE(held.dark) << "old light in " << tileX << ", " << tileZ << ", layer " << layer;
-          if (layer < 2U) { // the upper layers hold zeroes at any place
-            ASSERT_EQ(held.x, firstX + static_cast<std::int32_t>(tileX));
-            ASSERT_EQ(held.z, firstZ + static_cast<std::int32_t>(tileZ));
-            ASSERT_GE(held.frame, changed) << "old ground or sun";
+        for (std::uint32_t index = 0; index < reads.size() * kFieldLayers; ++index) {
+          const std::uint32_t tileX = index % kWideTiles;
+          const std::uint32_t tileZ = index / kWideTiles % kWideTiles;
+          const std::uint32_t layer = index / (kWideTiles * kWideTiles);
+          if (!reads[static_cast<std::size_t>(tileZ) * kWideTiles + tileX]) {
+            continue;
+          }
+          const Held& held = atlas[index];
+          ASSERT_GE(held.frame, 0) << "never worked out: " << tileX << ", " << tileZ << ", layer " << layer;
+          if (held.frame != frame) {
+            ++kept;
+            ASSERT_TRUE(held.dark || lean == kFieldLeanRest)
+              << "old light in " << tileX << ", " << tileZ << ", layer " << layer;
+            rested += held.dark ? 0U : 1U;
+            if (layer < 2U || !held.dark) { // the upper layers hold zeroes at any place
+              ASSERT_EQ(held.x, firstX + static_cast<std::int32_t>(tileX));
+              ASSERT_EQ(held.z, firstZ + static_cast<std::int32_t>(tileZ));
+              ASSERT_GE(held.frame, changed) << "old ground or sun";
+            }
+          }
+          for (std::uint32_t cell = 0; (held.dark || held.frame != frame) && cell < 64U; cell += 5U) {
+            const float cellX = left + static_cast<float>(tileX * 8U + cell % 8U) + 0.5f;
+            const float cellZ = top + static_cast<float>(tileZ * 8U + cell / 8U) + 0.5f;
+            const float cellY = Ground(words, cellX, cellZ) + kFieldLayerHeights[layer];
+            // the lights the cell has now: none, or those it had when the tile was worked out
+            const auto reaching = [&](const std::vector<float>& from) {
+              std::vector<float> found;
+              for (std::size_t light = 0; light < from.size(); light += 12U) {
+                if (Reaches(&from[light], cellX, cellY, cellZ)) {
+                  found.insert(found.end(), &from[light], &from[light] + 12);
+                }
+              }
+              return found;
+            };
+            const std::vector<float> had =
+              held.dark ? std::vector<float>() : reaching(played[static_cast<std::size_t>(held.frame)]);
+            ASSERT_EQ(reaching(lights), had) << "other lights in " << tileX << ", " << tileZ << ", layer " << layer;
           }
         }
-        for (std::uint32_t cell = 0; held.dark && cell < 64U; cell += 5U) {
-          const float cellX = left + static_cast<float>(tileX * 8U + cell % 8U) + 0.5f;
-          const float cellZ = top + static_cast<float>(tileZ * 8U + cell / 8U) + 0.5f;
-          const float cellY = Ground(words, cellX, cellZ) + kFieldLayerHeights[layer];
-          for (std::size_t light = 0; light < lights.size(); light += 12U) {
-            ASSERT_FALSE(Reaches(&lights[light], cellX, cellY, cellZ))
-              << "no light in " << tileX << ", " << tileZ << ", layer " << layer;
-          }
-        }
       }
+      EXPECT_GT(kept, 0U);
+      EXPECT_EQ(rested != 0U, lean == kFieldLeanRest);
+      EXPECT_LT(ran, kWideGroups * kFrames / 2U);
     }
-    EXPECT_GT(kept, 0U);
-    EXPECT_LT(ran, kWideGroups * 60U / 2U);
   }
 } // namespace

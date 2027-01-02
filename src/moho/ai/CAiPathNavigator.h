@@ -7,6 +7,7 @@
 
 #include "scfa/core/reflection/Reflection.h"
 #include "moho/ai/IAiNavigator.h"
+#include "moho/ai/NavigatorsAhead.h"
 #include "moho/misc/WeakPtr.h"
 #include "moho/sim/SOCellPos.h"
 #include "moho/unit/Broadcaster.h"
@@ -91,6 +92,14 @@ namespace moho
      */
     [[nodiscard]]
     bool WouldAsk(CAiPathNavigator& copy, CAiPathFinder& finder, std::int32_t stepsLeft) const;
+
+#if SCFA_ARCH_64BIT
+    /**
+     * Added in our engine implementation (sim_NavigatorsAhead): asks, on `copy`, what the turn in step `tick` will ask,
+     * as far as this shows now.
+     */
+    void ForeseeTurn(CAiPathNavigator& copy, std::uint32_t tick) const;
+#endif
 
     [[nodiscard]]
     bool IsCellInGoal(const SOCellPos& cellPos) const;
@@ -184,6 +193,10 @@ namespace moho
      */
     CAiPathFinder* mAskInto = nullptr; // set in the copy of `WouldAsk`: it only sets this finder up
     bool mAheadWatched = false;        // in the list of PATH_AheadWatch
+#if SCFA_ARCH_64BIT
+    std::uint32_t mAheadSlot = 0u;   // the same for sim_NavigatorsAhead: where it is in the order of the turns
+    CNavAnswers* mAnswers = nullptr; // in its turn, or in the copy of `ForeseeTurn`
+#endif
   };
 
   class CScrLuaInitForm;

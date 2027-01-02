@@ -1212,7 +1212,7 @@ namespace moho
 
   /**
    * Added in our engine implementation (`ui_StrategicIconsOnBody`): how far above its unit's feet a strategic icon
-   * sits, for everything that is drawn with the icons. 0 with the switch off.
+   * sits, for everything that is drawn with the icons. 0 for a building and with the switch off.
    */
   [[nodiscard]] float StrategicIconLift(const UserEntity& entity, const REntityBlueprint& blueprint);
 

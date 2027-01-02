@@ -45,6 +45,7 @@
 
 #include "editor/terrain/EdFieldFractal.h"
 #include "editor/terrain/EdFieldUtil.h"
+#include "editor/terrain/EdPower.h"
 
 #include <cmath>
 
@@ -177,9 +178,9 @@ namespace scfa::editor::field
           break;
         case kRidged: {
           const float r0 = 1.0f - std::fabs(n);
-          float r = s.sharp == 2.0f ? r0 * r0 : std::pow(r0, s.sharp);
+          float r = s.sharp == 2.0f ? r0 * r0 : Pow(r0, s.sharp);
           if (erosive) {
-            const float dr = -s.sharp * (s.sharp == 2.0f ? r0 : std::pow(std::max(r0, 1e-6f), s.sharp - 1.0f)) *
+            const float dr = -s.sharp * (s.sharp == 2.0f ? r0 : Pow(std::max(r0, 1e-6f), s.sharp - 1.0f)) *
               (n < 0.0f ? -1.0f : 1.0f) * 2.0f * weight;
             sgx *= dr;
             sgz *= dr;

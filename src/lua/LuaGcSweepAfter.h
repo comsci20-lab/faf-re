@@ -45,4 +45,10 @@ namespace lua
    * A step of the sim that runs `state`, if there is one, ends.
    */
   void SimStepEnded(const LuaPlus::LuaState* state) noexcept;
+
+  /**
+   * The heap of `state` was just loaded, all of it: with `lua_GcMarkAtLoad` its marks are made now, and nothing in it
+   * changes. Whether they were.
+   */
+  bool MarkLoadedHeap(const LuaPlus::LuaState* state);
 } // namespace lua

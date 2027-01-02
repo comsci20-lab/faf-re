@@ -134,6 +134,11 @@ void WalkThread(HANDLE process, DWORD threadId)
   const DWORD64 place = context.Rip;
   const DWORD64 base = context.Rbp;
   const DWORD64 top = context.Rsp;
+#elif defined(_M_ARM64)
+  const DWORD machine = IMAGE_FILE_MACHINE_ARM64;
+  const DWORD64 place = context.Pc;
+  const DWORD64 base = context.Fp;
+  const DWORD64 top = context.Sp;
 #else
   const DWORD machine = IMAGE_FILE_MACHINE_I386;
   const DWORD64 place = context.Eip;

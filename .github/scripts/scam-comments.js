@@ -156,16 +156,19 @@ if (require.main === module) {
   // The greatest length that GitHub takes, made to be slow. The first took hours before the gaps had their limits. With
   // them four times the text is about four times the work, on a fast computer and on a slow one; without one it is eight
   // times and more, which a part of the text shows already.
-  for (const slow of ['curl '.repeat(4400) + '|'.repeat(43500), 'curl '.repeat(200) + '|'.repeat(1000) + '\u3316'.repeat(63500), `${fill('<GET> a ')}`.repeat(10900), 'sudo -a '.repeat(8000), 'curl a.sh '.repeat(6500), 'curl a.sh; '.repeat(5900), 'https://a.zip '.repeat(4600), 'pass: '.repeat(10900)]) {
+  texts: for (const slow of ['curl '.repeat(4400) + '|'.repeat(43500), 'curl '.repeat(200) + '|'.repeat(1000) + '\u3316'.repeat(63500), `${fill('<GET> a ')}`.repeat(10900), 'sudo -a '.repeat(8000), 'curl a.sh '.repeat(6500), 'curl a.sh; '.repeat(5900), 'https://a.zip '.repeat(4600), 'pass: '.repeat(10900)]) {
     let before = Infinity;
     for (const share of [16, 4, 1]) {
       const part = slow.slice(0, slow.length / share);
-      const most = Math.max(500, before * 6.5);
       let took = work(part);
-      if (took > most) took = Math.min(took, work(part)); // something else may have disturbed the first
-      if (took > most) {
+      // A busy computer disturbs either of the two, so both are measured again, one right after the other.
+      for (let again = 0; again < 4 && took > Math.max(500, before * 6.5); again++) {
+        before = work(part.slice(0, part.length / 4));
+        took = work(part);
+      }
+      if (took > Math.max(500, before * 6.5)) {
         wrong.push(`1/${share} of "${slow.slice(0, 12)}..." is ${Math.round(took)} ms of work, and a quarter of that was ${Math.round(before)}`);
-        break;
+        break texts; // the others may take hours with the same gap
       }
       before = took;
     }

@@ -211,8 +211,33 @@ float4 SmallerPS(FitVertex v) : SV_Target0
     device.SetViewport(&boundViewport);
   }
 
+  void FitPass::DrawEarly(
+    Device& device,
+    const std::size_t head,
+    RenderTarget& picture,
+    const std::shared_ptr<RenderTarget>& window
+  )
+  {
+    Draw(device, picture, window);
+    mDrawnEarly |= 1U << head;
+  }
+
+  void FitPass::DrawLast(
+    Device& device,
+    const std::size_t head,
+    RenderTarget& picture,
+    const std::shared_ptr<RenderTarget>& window
+  )
+  {
+    if ((mDrawnEarly & (1U << head)) == 0U) {
+      Draw(device, picture, window);
+    }
+    mDrawnEarly &= ~(1U << head);
+  }
+
   void FitPass::Release() noexcept
   {
+    mDrawnEarly = 0U;
     mLarger.reset();
     mSmaller.reset();
   }

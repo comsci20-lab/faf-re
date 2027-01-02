@@ -300,9 +300,10 @@ namespace moho
       sim.mCommandSources[index].mTimeouts = header.timeouts[index];
     }
 
-    global_State* const lua = sim.mLuaState->m_state->l_G;
-    lua->nblocks = static_cast<lu_mem>(header.luaBlocks);
-    lua->GCthreshold = static_cast<lu_mem>(header.luaThreshold);
+    global_State* const heap = sim.mLuaState->m_state->l_G;
+    heap->nblocks = static_cast<lu_mem>(header.luaBlocks);
+    heap->GCthreshold = static_cast<lu_mem>(header.luaThreshold);
+    (void)lua::MarkLoadedHeap(sim.mLuaState); // lua_GcMarkAtLoad
 
     sFlattenLog = header.flattens;
     sRestore.reset();

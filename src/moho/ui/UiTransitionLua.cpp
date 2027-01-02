@@ -141,7 +141,7 @@ namespace
       return 0;
     }
     const scfa::Rect2f bounds = control->GetBoundsRect();
-    const moho::UiPlacement placement = moho::UI_PlacementOf(control);
+    const moho::UiPlacement placement = moho::UI_PlacementInUnits(control);
     const moho::math::Vector2f first = placement.ToScreen(bounds.x0, bounds.z0);
     const moho::math::Vector2f last = placement.ToScreen(bounds.x1, bounds.z1);
     for (const float value : {first.x, first.y, last.x, last.y}) {
@@ -198,7 +198,8 @@ moho::CScrLuaInitForm* moho::func_CMauiControlTransitions_LuaFuncDef()
     &Factory::Instance(),
     "CMauiControl",
     "Control:SetPlacement(scale, x, y) - the control and its children are drawn at their layout times scale plus x, y "
-    "(screen pixels), and the mouse finds them there, for good; 1, 0, 0 takes it back. Their layout stays: events and "
+    "(units of the interface), and the mouse finds them there, for good; 1, 0, 0 takes it back. Their layout stays: "
+    "events and "
     "drags reach them with points in it"
   );
   static CScrLuaBinder screenRect(
@@ -207,8 +208,8 @@ moho::CScrLuaInitForm* moho::func_CMauiControlTransitions_LuaFuncDef()
     &GetScreenRectBody,
     &Factory::Instance(),
     "CMauiControl",
-    "left, top, right, bottom = Control:GetScreenRect() - where the control is on the screen, its placement and those "
-    "of the controls above it included"
+    "left, top, right, bottom = Control:GetScreenRect() - where the control is on the screen, in units of the "
+    "interface, its placement and those of the controls above it included"
   );
   return &transition;
 }

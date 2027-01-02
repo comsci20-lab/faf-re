@@ -18,7 +18,7 @@
 #include "../StockEffects.h"
 #include "moho/render/HdrShader.h"
 #include "moho/render/lighting/ModernLighting.h"
-#include "moho/render/TemporalAAShader.h"
+#include "scfa/gal/upscale/TemporalUpscalerShader.h"
 #include "moho/render/WideBloomShader.h"
 #include "moho/render/WeatherD3D9.h"
 #include "moho/render/WeatherShader.h"
@@ -282,7 +282,7 @@ TEST(
   // With a share set, it fills that much of the room the exposed pixel leaves up to white, and no more.
   EXPECT_NE(hdr.find("room = Auto.w * max(1.0 - max(light.r, max(light.g, light.b)), 0.0);"), std::string_view::npos);
   // Bloom goes into the light before the curve, but the interface blends towards the picture without it.
-  EXPECT_LT(hdr.find("light += glow;"), hdr.find("mapped = AcesFit(light * 1.1)"));
+  EXPECT_LT(hdr.find("light += glow;"), hdr.find("mapped = FilmCurve(light)"));
   EXPECT_NE(hdr.find("const float3 plain = pow(display, 2.2) * Params.x;"), std::string_view::npos);
   EXPECT_NE(hdr.find("mapped = lerp(mapped, saturate(plain), Second.Load("), std::string_view::npos);
   EXPECT_EQ(hdr.find("plain +="), std::string_view::npos);
@@ -315,7 +315,7 @@ TEST(
   BlendsTheGlowAmount
 )
 {
-  const std::string_view taa(moho::kTemporalAAShaderSource);
+  const std::string_view taa(scfa::gal::kTemporalAAShaderSource);
   EXPECT_NE(taa.find("clamp(history.a, glowRange.x, glowRange.y)"), std::string_view::npos);
   EXPECT_EQ(taa.find("float4(result, drawn.a)"), std::string_view::npos);
 }
@@ -330,21 +330,22 @@ TEST(
 )
 {
   const std::string_view hdr(moho::kHdrShaderSource);
-  EXPECT_NE(hdr.find("(x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)"), std::string_view::npos);
-  EXPECT_NE(hdr.find("AcesFit(light * 1.1)"), std::string_view::npos);
+  EXPECT_NE(hdr.find("x * (8.7364 * x + 0.6491) / (x * (8.4619 * x + 2.0395) + 1.0)"), std::string_view::npos);
+  EXPECT_NE(hdr.find("mapped = FilmCurve(light);"), std::string_view::npos);
   EXPECT_NE(hdr.find("min(x, knee) + span * (1.0 - exp(-over / span))"), std::string_view::npos);
   const std::string_view snow(moho::kWeatherSnowSource);
-  for (const std::string_view inverse :
-       {"2.51 - 2.43 * t", "0.03 - 0.59 * t", "0.56 * a * t", "/ (2.0 * a) / 1.1", "- span * log(1.0 - over / span)"}) {
+  for (const std::string_view inverse : {
+         "8.7364 - 8.4619 * t", "0.6491 - 2.0395 * t", "4.0 * a * t", "/ (2.0 * a)", "- span * log(1.0 - over / span)"
+       }) {
     EXPECT_NE(snow.find(inverse), std::string_view::npos) << inverse;
   }
-  const auto aces = [](const double x) {
-    return x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14);
+  const auto film = [](const double x) {
+    return x * (8.7364 * x + 0.6491) / (x * (8.4619 * x + 2.0395) + 1.0);
   };
-  const auto acesInverse = [](const double t) {
-    const double a = 2.51 - 2.43 * t;
-    const double b = 0.03 - 0.59 * t;
-    return (-b + std::sqrt(b * b + 0.56 * a * t)) / (2.0 * a) / 1.1;
+  const auto filmInverse = [](const double t) {
+    const double a = 8.7364 - 8.4619 * t;
+    const double b = 0.6491 - 2.0395 * t;
+    return (-b + std::sqrt(b * b + 4.0 * a * t)) / (2.0 * a);
   };
   const double knee = 0.6;
   const double span = 1.0 - knee;
@@ -355,7 +356,7 @@ TEST(
     return std::min(t, knee) - span * std::log(1.0 - std::max(t - knee, 0.0) / span);
   };
   for (double t = 0.05; t < 0.97; t += 0.05) {
-    EXPECT_NEAR(aces(acesInverse(t) * 1.1), t, 1.0e-6) << t;
+    EXPECT_NEAR(film(filmInverse(t)), t, 1.0e-6) << t;
     EXPECT_NEAR(rollOff(rollOffInverse(t)), t, 1.0e-6) << t;
   }
 }
@@ -394,20 +395,18 @@ TEST(
   const std::string_view snow(moho::kWeatherSnowSource);
   for (const std::string_view line :
        {"slope = 1.0 - over / span;",
-        "slope = 1.1 * ((5.02 * y + 0.03) * d - n * (4.86 * y + 0.59)) / (d * d);",
+        "slope = ((17.4728 * y + 0.6491) * d - n * (16.9238 * y + 2.0395)) / (d * d);",
         "float gain = clamp(brightness / max(linearBrightness * slope, 1.0e-4), 1.0, 1.5);",
         "float3 tinted = max(brightness + (target - brightness) * gain, 0.0);"}) {
     EXPECT_NE(snow.find(line), std::string_view::npos) << line;
   }
-  const auto film = [](const double light) {
-    const double y = 1.1 * light;
-    return y * (2.51 * y + 0.03) / (y * (2.43 * y + 0.59) + 0.14);
+  const auto film = [](const double y) {
+    return y * (8.7364 * y + 0.6491) / (y * (8.4619 * y + 2.0395) + 1.0);
   };
-  const auto filmSlope = [](const double light) {
-    const double y = 1.1 * light;
-    const double n = y * (2.51 * y + 0.03);
-    const double d = y * (2.43 * y + 0.59) + 0.14;
-    return 1.1 * ((5.02 * y + 0.03) * d - n * (4.86 * y + 0.59)) / (d * d);
+  const auto filmSlope = [](const double y) {
+    const double n = y * (8.7364 * y + 0.6491);
+    const double d = y * (8.4619 * y + 2.0395) + 1.0;
+    return ((17.4728 * y + 0.6491) * d - n * (16.9238 * y + 2.0395)) / (d * d);
   };
   for (double light = 0.05; light < 3.0; light += 0.05) {
     const double h = 1.0e-5;
@@ -483,13 +482,13 @@ TEST(
       slope = 1.0 - over / span;
     } else {
       const double t = std::min(brightness, 0.98);
-      const double a = 2.51 - 2.43 * t;
-      const double b = 0.03 - 0.59 * t;
-      linear = (-b + std::sqrt(b * b + 0.56 * a * t)) / (2.0 * a) / 1.1;
-      const double y = 1.1 * linear;
-      const double n = y * (2.51 * y + 0.03);
-      const double d = y * (2.43 * y + 0.59) + 0.14;
-      slope = 1.1 * ((5.02 * y + 0.03) * d - n * (4.86 * y + 0.59)) / (d * d);
+      const double a = 8.7364 - 8.4619 * t;
+      const double b = 0.6491 - 2.0395 * t;
+      linear = (-b + std::sqrt(b * b + 4.0 * a * t)) / (2.0 * a);
+      const double y = linear;
+      const double n = y * (8.7364 * y + 0.6491);
+      const double d = y * (8.4619 * y + 2.0395) + 1.0;
+      slope = ((17.4728 * y + 0.6491) * d - n * (16.9238 * y + 2.0395)) / (d * d);
     }
     const double gain = std::clamp(brightness / std::max(linear * slope, 1.0e-4), 1.0, 1.5);
     Rgb out{};
@@ -506,8 +505,8 @@ TEST(
       const double span = std::max(1.0 - knee, 1.0e-3);
       mapped = std::min(light, knee) + span * (1.0 - std::exp(-std::max(light - knee, 0.0) / span));
     } else {
-      const double y = light * 1.1;
-      mapped = y * (2.51 * y + 0.03) / (y * (2.43 * y + 0.59) + 0.14);
+      const double y = light;
+      mapped = y * (8.7364 * y + 0.6491) / (y * (8.4619 * y + 2.0395) + 1.0);
     }
     return std::pow(std::clamp(mapped, 0.0, 1.0), 1.0 / 2.2);
   };

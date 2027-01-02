@@ -294,6 +294,10 @@ namespace scfa::online
     [[nodiscard]] bool IsActive(const std::shared_ptr<RunState>& run) const;
     [[nodiscard]] std::shared_ptr<RunState> CurrentRun() const;
     void ClearStateLocked();
+    /**
+     * FAF refused to join a game that it still lists as open: what the refusal says of the game is newer than the list.
+     */
+    void TakeJoinRefusalLocked(const JsonNode& message);
     void RetireRun(std::shared_ptr<RunState> run, std::thread thread);
     void PruneRetiring(bool waitAll);
 

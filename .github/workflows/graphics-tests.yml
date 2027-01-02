@@ -21,6 +21,7 @@ on:
       - "src/scfa/gal/**"
       # What these files include from the rest of the engine.
       - "src/scfa/core/**"
+      - "src/scfa/view/RenderShare.h"
       - "src/scfa/view/ScreenSpaces.*"
       - "src/legacy/containers/**"
       - "src/legacy/math/**"

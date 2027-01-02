@@ -163,7 +163,7 @@ function InMatch()
     return SessionIsActive() and not UiScale.InMenu()
 end
 
---- The pixels of a unit of the match's interface.
+--- What the sizes of the match's interface are multiplied by in the frame's own count, as the match has them.
 local function Unit()
     return InMatch() and LayoutHelpers.GetPixelScaleFactor() or UiScale.OfMatch()
 end
@@ -184,14 +184,15 @@ function Fixed(id)
     return arranging or PlaceOf(id) ~= nil
 end
 
---- What Control:SetPlacement takes for a place: the scale, and how far right and down in pixels, whole ones, as FAF's
---- pictures blur between two.
+--- What Control:SetPlacement takes for a place: the scale, and how far right and down, by whole pixels, as FAF's pictures
+--- blur between two.
 function Transform(place)
     local width, height = Window()
     local unit = Unit()
     local x = place.h * width * (1 - place.scale) + place.x * unit
     local y = place.v * height * (1 - place.scale) + place.y * unit
-    return place.scale, math.floor(x + 0.5), math.floor(y + 0.5)
+    local pixels = UiScale.PixelsPerUnit()
+    return place.scale, math.floor(x * pixels + 0.5) / pixels, math.floor(y * pixels + 0.5) / pixels
 end
 
 --- Whether the panel is slid out of the window by its arrow.

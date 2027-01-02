@@ -24,7 +24,7 @@ Four numbers at once give the bits of one after another.
 | **Right** | the scalar expression's bits, NaN included. |
 | **Use** | moho::math::simd |
 | **Never** | a fused product and sum, an estimate of a reciprocal or root, or a sum across the lanes. |
-| **Test** | [`MathTypes.SimdMatchesScalar`](../../../tests/math_types/MathTypesTests.cpp), [`NanSign.TheSizesOfFourLanesAreThoseOfOne`](../../../tests/platform/NanSignTests.cpp). GitHub runs `MathTypes.SimdMatchesScalar` on Linux x64, Windows x64, macOS ARM64; `NanSign.TheSizesOfFourLanesAreThoseOfOne` on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, macOS ARM64 |
+| **Test** | [`MathTypes.SimdMatchesScalar`](../../../tests/math_types/MathTypesTests.cpp), [`NanSign.TheSizesOfFourLanesAreThoseOfOne`](../../../tests/platform/NanSignTests.cpp). GitHub runs `MathTypes.SimdMatchesScalar` on Linux x64, Windows x64, Windows ARM64, macOS ARM64; `NanSign.TheSizesOfFourLanesAreThoseOfOne` on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, Windows ARM64, macOS ARM64 |
 
 ### Intrinsics beside the owner
 
@@ -37,7 +37,7 @@ Intrinsics of one processor stand beside moho::math::simd.
 | **Right** | the scalar loop's bits. |
 | **Use** | moho::math::simd |
 | **Never** | \_mm\_ functions in one more place. |
-| **Test** | [`MathTypes.TheTerrainsErrorHasOneResult`](../../../tests/math_types/MathTypesTests.cpp), [`MathTypes.AMatrixProductIsItsSumsInOrder`](../../../tests/math_types/MathTypesTests.cpp), [`MathTypes.FourBonesMoveAsEachAlone`](../../../tests/math_types/MathTypesTests.cpp). GitHub runs each on Linux x64, Windows x64, macOS ARM64 |
+| **Test** | [`MathTypes.TheTerrainsErrorHasOneResult`](../../../tests/math_types/MathTypesTests.cpp), [`MathTypes.AMatrixProductIsItsSumsInOrder`](../../../tests/math_types/MathTypesTests.cpp), [`MathTypes.FourBonesMoveAsEachAlone`](../../../tests/math_types/MathTypesTests.cpp). GitHub runs each on Linux x64, Windows x64, Windows ARM64, macOS ARM64 |
 
 ## Gaps
 

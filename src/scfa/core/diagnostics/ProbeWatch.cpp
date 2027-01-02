@@ -24,10 +24,13 @@
 #include <string_view>
 #include <utility>
 
+#include "scfa/core/diagnostics/CpuContext.h"
 #include "scfa/core/diagnostics/CrashHooks.h"
 #include "scfa/core/diagnostics/CrashReport.h"
 #include "scfa/core/diagnostics/ProbeWatch.h"
 
+// On ARM64 every watch and every probe is refused: the debug registers, the flag for a single step and the breakpoint
+// below are those of x86 and x64.
 namespace scfa::diag
 {
   namespace
@@ -171,7 +174,7 @@ namespace scfa::diag
 
     // ---- DR7 computation ----
 
-    std::uintptr_t ComputeDr7(
+    [[maybe_unused]] std::uintptr_t ComputeDr7(
       const Watches& watches
     )
     {
@@ -191,7 +194,7 @@ namespace scfa::diag
      */
     bool ApplyDebugRegsToThread(
       const DWORD threadId,
-      const Watches& watches
+      [[maybe_unused]] const Watches& watches
     )
     {
       const HANDLE thread =
@@ -203,6 +206,7 @@ namespace scfa::diag
       if (::SuspendThread(thread) != static_cast<DWORD>(-1)) {
         CONTEXT context{};
         context.ContextFlags = CONTEXT_DEBUG_REGISTERS;
+#if SCFA_ARCH_X87
         if (::GetThreadContext(thread, &context) != FALSE) {
           context.Dr0 = watches[0].armed ? watches[0].address : 0;
           context.Dr1 = watches[1].armed ? watches[1].address : 0;
@@ -213,6 +217,7 @@ namespace scfa::diag
           context.ContextFlags = CONTEXT_DEBUG_REGISTERS;
           applied = ::SetThreadContext(thread, &context) != FALSE;
         }
+#endif
         (void)::ResumeThread(thread);
       }
       applied = applied || ::WaitForSingleObject(thread, 0) == WAIT_OBJECT_0;
@@ -331,10 +336,11 @@ namespace scfa::diag
     // ---- software breakpoints ----
 
     bool InstallInt3(
-      const std::uintptr_t address,
-      unsigned char* const originalByte
+      [[maybe_unused]] const std::uintptr_t address,
+      [[maybe_unused]] unsigned char* const originalByte
     )
     {
+#if SCFA_ARCH_X87
       DWORD oldProtect = 0;
       if (::VirtualProtect(reinterpret_cast<void*>(address), 1, PAGE_EXECUTE_READWRITE, &oldProtect) == FALSE) {
         return false;
@@ -344,6 +350,9 @@ namespace scfa::diag
       (void)::VirtualProtect(reinterpret_cast<void*>(address), 1, oldProtect, &oldProtect);
       FlushInstructionCache(::GetCurrentProcess(), reinterpret_cast<void*>(address), 1);
       return true;
+#else
+      return false;
+#endif
     }
 
     void RestoreInt3(
@@ -363,16 +372,18 @@ namespace scfa::diag
     /**
      * The probe this thread is stepping over; DR6 does not say that a step is ours when no watch is armed.
      */
-    thread_local const Probe* tSteppingOver = nullptr;
+    [[maybe_unused]] thread_local const Probe* tSteppingOver = nullptr;
 
     void StepOverProbe(
       const Probe& probe,
-      CONTEXT& context
+      [[maybe_unused]] CONTEXT& context
     )
     {
       // Restore the original byte and trap after its instruction: the program counter is still on it.
       RestoreInt3(probe.address, probe.originalByte);
+#if SCFA_ARCH_X87
       context.EFlags |= 0x100; // TF
+#endif
       tSteppingOver = &probe;
     }
 
@@ -444,7 +455,7 @@ namespace scfa::diag
         {
           const char* name;
           std::uintptr_t value;
-        } const regs[] = {};
+        } const regs[] = {{"sp", context.Sp}, {"fp", context.Fp}, {"lr", context.Lr}};
 #endif
         for (const auto& reg : regs) {
           if (::strcmp(name, reg.name) == 0) {
@@ -522,7 +533,7 @@ namespace scfa::diag
 
     // ---- reports ----
 
-    void EmitWatchReport(
+    [[maybe_unused]] void EmitWatchReport(
       const std::uintptr_t address,
       const LONG report,
       const CONTEXT& context
@@ -534,13 +545,7 @@ namespace scfa::diag
         (void)::sprintf_s(valueText, sizeof(valueText), "%llX", static_cast<unsigned long long>(writtenValue));
       }
 
-#if SCFA_ARCH_X86
-      const std::uintptr_t pc = context.Eip;
-#elif SCFA_ARCH_X64
-      const std::uintptr_t pc = context.Rip;
-#else
-      const std::uintptr_t pc = 0;
-#endif
+      const std::uintptr_t pc = ProgramCounter(context);
 
       // The processor reports a watched write when it is done: <pc> is not the instruction that wrote.
       const std::lock_guard lock(gLogLock);
@@ -583,6 +588,7 @@ namespace scfa::diag
       const DWORD code = info->ExceptionRecord->ExceptionCode;
       ProbeWatchState& s = PwState();
 
+#if SCFA_ARCH_X87
       if (code == EXCEPTION_SINGLE_STEP) {
         const DWORD64 dr6 = context.Dr6;
         bool handled = false;
@@ -618,15 +624,10 @@ namespace scfa::diag
 
         return handled ? EXCEPTION_CONTINUE_EXECUTION : EXCEPTION_CONTINUE_SEARCH;
       }
+#endif
 
       if (code == EXCEPTION_BREAKPOINT) {
-#if SCFA_ARCH_X86
-        const std::uintptr_t site = context.Eip; // Windows gives the int3's own address
-#elif SCFA_ARCH_X64
-        const std::uintptr_t site = context.Rip;
-#else
-        const std::uintptr_t site = 0;
-#endif
+        const std::uintptr_t site = ProgramCounter(context); // Windows gives the int3's own address
         for (int i = 0; i < kMaxProbes; ++i) {
           if (!s.probes[i].armed || s.probes[i].address != site) {
             continue;

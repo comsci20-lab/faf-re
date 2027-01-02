@@ -147,6 +147,7 @@ namespace scfa::gal
     void BeginScene() override;
     void EndScene() override;
     void Present() override;
+    std::shared_ptr<RenderTarget> FitHead(std::uint32_t head) override;
     bool EndFrame(bool paced) override;
     void WaitForDisplay() override;
     /**
@@ -199,10 +200,15 @@ namespace scfa::gal
     std::shared_ptr<GpuBuffer> CreateGpuBuffer(const GpuBufferDesc& desc) override;
     void UpdateGpuBuffer(GpuBuffer& buffer, std::uint32_t firstElement, std::uint32_t count, const void* data) override;
     std::shared_ptr<GpuProgram> CreateGpuProgram(const GpuProgramDesc& desc) override;
-    std::shared_ptr<RenderTarget>
-    CreateWritableTarget(std::uint32_t width, std::uint32_t height, GpuTargetFormat format) override;
+    std::shared_ptr<RenderTarget> CreateWritableTarget(
+      std::uint32_t width,
+      std::uint32_t height,
+      GpuTargetFormat format,
+      std::uint32_t levels
+    ) override;
     void DrawGpuProgram(const GpuDrawCall& call) override;
     void DispatchGpuProgram(const GpuDispatch& dispatch) override;
+    void DispatchManyTextures(const GpuTextureDispatch& dispatch) override;
     [[nodiscard]] std::uint32_t GetShadingRateTile() const override;
     void SetShadingRates(GpuBuffer* rates, std::uint32_t tilesX, std::uint32_t tilesY, std::uint32_t rowBytes) override;
     void SetCoarseShading(CoarseShading how) override;
@@ -329,6 +335,7 @@ namespace scfa::gal
       effects::EffectProgram* program = nullptr;
       const effects::CompiledEntry* vertexShader = nullptr;
       const effects::CompiledEntry* pixelShader = nullptr;
+      const effects::CompiledEntry* settledPixel = nullptr; // it with this pass's settled constants, or null
       const effects::CompiledEntry* hullShader =
         nullptr; // Added in our engine implementation: a tessellated pass (both set)
       const effects::CompiledEntry* domainShader = nullptr;
@@ -481,7 +488,12 @@ namespace scfa::gal
 
     // ---- GPU-driven programs (GpuDrivenD3D12.cpp) ------------------------------
     void CreateGpuDrivenObjects();
+    void CreateManyTexturesRoot();
     void ReleaseGpuDrivenObjects() noexcept;
+    /**
+     * Before a compute program writes `resource`, one of CreateWritableTarget's.
+     */
+    void BeginTargetWrite(d3d12::TrackedResource& resource);
     /**
      * Uploads b0 and fills the SRV and UAV tables of one GPU-driven call; `targets`: with u2..u3.
      */
@@ -494,6 +506,11 @@ namespace scfa::gal
       D3D12_GPU_DESCRIPTOR_HANDLE& writeTable
     );
     [[nodiscard]] ID3D12PipelineState* GpuPipelineFor(GpuProgramD3D12& program);
+    /**
+     * What the pipelines of a draw program differ in for the bound targets, and the pipeline's description for it.
+     */
+    [[nodiscard]] std::tuple<DXGI_FORMAT, DXGI_FORMAT, std::uint64_t> GpuDrawKey(const GpuProgramD3D12& program) const;
+    [[nodiscard]] D3D12_GRAPHICS_PIPELINE_STATE_DESC GpuDrawDesc(const GpuProgramD3D12& program) const;
     /**
      * Closes the frame's timestamps (before Present) and collects finished frames.
      */
@@ -639,6 +656,21 @@ namespace scfa::gal
     MakePipelineJob(const PipelineInputs& inputs, const BoundPass& pass) const;
     [[nodiscard]] PipelineFuture BuildInBackground(std::shared_ptr<PipelineJob> job);
     [[nodiscard]] Microsoft::WRL::ComPtr<ID3D12PipelineState> BuildPipeline(const PipelineJob& job);
+    /**
+     * Added in our engine implementation (ren_SettledShaders): the pipeline of a pass with its settled pixel shader
+     * once a worker has built it, null until then. No draw waits for one.
+     */
+    [[nodiscard]] ID3D12PipelineState* SettledPipelineFor(const PipelineInputs& inputs, const BoundPass& pass);
+    /**
+     * The same for a GPU program and the constants of its next dispatch or draw.
+     */
+    [[nodiscard]] ID3D12PipelineState* SettledComputeFor(GpuProgramD3D12& program, const GpuBindings& bindings);
+    [[nodiscard]] ID3D12PipelineState* SettledDrawFor(GpuProgramD3D12& program, const GpuBindings& bindings);
+    /**
+     * Which of a GPU program's compiled versions fits these constants, -1 for none. Has one made when it is time.
+     */
+    [[nodiscard]] int SettledVersionFor(GpuProgramD3D12& program, const GpuBindings& bindings);
+    std::unordered_map<std::string, PipelineFuture> mSettledPipelines; // those being built
     /**
      * Added in our engine implementation (ren_PipelineList, scfa/gal/PipelineList.h): the listed pipelines are built
      * ahead of the draws that need them.
@@ -826,6 +858,7 @@ namespace scfa::gal
      * The same for programs that write targets (GpuProgramDesc::writesTargets).
      */
     Microsoft::WRL::ComPtr<ID3D12RootSignature> mGpuTargetRootSignatures[3];
+    Microsoft::WRL::ComPtr<ID3D12RootSignature> mGpuManyRootSignature; // GpuProgramDesc::manyTextures
     Microsoft::WRL::ComPtr<ID3D12CommandSignature> mDrawIndirectSignature;
     Microsoft::WRL::ComPtr<ID3D12CommandSignature> mDrawIndexedIndirectSignature;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> mGpuNullHeap;

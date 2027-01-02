@@ -39,15 +39,15 @@ float3 WeatherSnowDisplay(float3 c, float packedCurve)
             linearBrightness = min(brightness, knee) - span * log(1.0 - over / span);
             slope = 1.0 - over / span;
         } else {
-            // The film curve, x (2.51 x + 0.03) / (x (2.43 x + 0.59) + 0.14) of 1.1 x the light, solved for x.
+            // The film curve, x (8.7364 x + 0.6491) / (x (8.4619 x + 2.0395) + 1), solved for x.
             float t = min(brightness, 0.98);
-            float a = 2.51 - 2.43 * t;
-            float b = 0.03 - 0.59 * t;
-            linearBrightness = (-b + sqrt(b * b + 0.56 * a * t)) / (2.0 * a) / 1.1;
-            float y = 1.1 * linearBrightness;
-            float n = y * (2.51 * y + 0.03);
-            float d = y * (2.43 * y + 0.59) + 0.14;
-            slope = 1.1 * ((5.02 * y + 0.03) * d - n * (4.86 * y + 0.59)) / (d * d);
+            float a = 8.7364 - 8.4619 * t;
+            float b = 0.6491 - 2.0395 * t;
+            linearBrightness = (-b + sqrt(b * b + 4.0 * a * t)) / (2.0 * a);
+            float y = linearBrightness;
+            float n = y * (8.7364 * y + 0.6491);
+            float d = y * (8.4619 * y + 2.0395) + 1.0;
+            slope = ((17.4728 * y + 0.6491) * d - n * (16.9238 * y + 2.0395)) / (d * d);
         }
         float gain = clamp(brightness / max(linearBrightness * slope, 1.0e-4), 1.0, 1.5);
         float3 tinted = max(brightness + (target - brightness) * gain, 0.0);
@@ -101,13 +101,13 @@ namespace moho
       slope = 1.0f - over / span;
     } else {
       const float t = std::min(brightness, 0.98f);
-      const float a = 2.51f - 2.43f * t;
-      const float b = 0.03f - 0.59f * t;
-      linear = (-b + std::sqrt(b * b + 0.56f * a * t)) / (2.0f * a) / 1.1f;
-      const float y = 1.1f * linear;
-      const float n = y * (2.51f * y + 0.03f);
-      const float d = y * (2.43f * y + 0.59f) + 0.14f;
-      slope = 1.1f * ((5.02f * y + 0.03f) * d - n * (4.86f * y + 0.59f)) / (d * d);
+      const float a = 8.7364f - 8.4619f * t;
+      const float b = 0.6491f - 2.0395f * t;
+      linear = (-b + std::sqrt(b * b + 4.0f * a * t)) / (2.0f * a);
+      const float y = linear;
+      const float n = y * (8.7364f * y + 0.6491f);
+      const float d = y * (8.4619f * y + 2.0395f) + 1.0f;
+      slope = ((17.4728f * y + 0.6491f) * d - n * (16.9238f * y + 2.0395f)) / (d * d);
     }
     const float gain = std::clamp(brightness / std::max(linear * slope, 1.0e-4f), 1.0f, 1.5f);
     std::array<float, 3> written{};

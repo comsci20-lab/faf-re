@@ -9,6 +9,7 @@
 #include <gtest/gtest.h>
 
 #include "LuaTestSupport.h"
+#include "ScreenModeModule.h"
 
 namespace
 {
@@ -25,7 +26,6 @@ namespace
         cliArgs = {}
         prefsOverride = nil
         profileOptions = { windowed_menu = 1, primary_adapter = '1920,1080,60', secondary_adapter = 'disabled' }
-        fallbackPrimaryAdapter = nil
         legacyWindowedLobby = nil
         prefs = {}
         executed = {}
@@ -40,7 +40,7 @@ namespace
       Run(envSetup + R"(
         function HasCommandLineArg(flag) return cliArgs[flag] == true end
         function GetPreference(key)
-          if key == 'options_overrides.primary_adapter.default' then return prefsOverride end
+          if key == 'options_overrides.display_mode.default' then return prefsOverride end
           return prefs[key]
         end
         function SetPreference(key, value) prefs[key] = value end
@@ -58,15 +58,13 @@ namespace
                 if key == 'options' then profileOptions = value end
                 if key == 'WindowedLobby' then legacyWindowedLobby = value end
               end,
-              GetOption = function(key)
-                if key == 'primary_adapter' then return fallbackPrimaryAdapter end
-                return nil
-              end,
             }
           end
+          if path == '/scfa/modules/lua/ui/screenmode.lua' then return ScreenMode end
           return {}
         end
       )");
+      Run(scfa_lua_tests::ScreenModeModule());
       Run(moduleSource_);
     }
 
@@ -141,16 +139,33 @@ namespace
 
   TEST_F(
     LuaWindowedMenu,
-    FreshProfileFallsBackToDefaultBorderlessAndOptionLookup
+    TheMatchGetsTheProfilesDisplayModeAndResolution
   )
   {
     Run("profileOptions = { windowed_menu = 1 } ApplyIfInMenu()");
-    EXPECT_EQ(Str("return GetTargetAdapter()"), "borderless");
+    EXPECT_EQ(Str("return GetTargetAdapter()"), "fullscreen") << "a new profile";
     EXPECT_EQ(Str("return executed[1]"), "SC_PrimaryAdapter windowed");
 
-    Run("executed = {} fallbackPrimaryAdapter = 'windowed'");
+    Run(R"(
+      profileOptions.display_mode, profileOptions.picture_resolution = 'borderless', '1920,1080,60'
+      profileOptions.primary_adapter = '1920,1080,60'
+      RestoreForGame()
+    )");
+    EXPECT_EQ(Str("return executed[2]"), "SC_PrimaryAdapter borderless,1920,1080,60");
+
+    Run("executed = {} profileOptions.display_mode = 'windowed' profileOptions.primary_adapter = 'windowed'");
     EXPECT_TRUE(Bool("return GetTargetAdapter() == nil"));
-    Run("Apply(false)");
+    Run("Apply(true)");
+    EXPECT_EQ(Num("return table.getn(executed)"), 0);
+  }
+
+  TEST_F(
+    LuaWindowedMenu,
+    TheCommandLinesModeIsLeftAlone
+  )
+  {
+    Run("prefsOverride = 'overridden' ApplyIfInMenu()");
+    EXPECT_TRUE(Bool("return GetTargetAdapter() == nil"));
     EXPECT_EQ(Num("return table.getn(executed)"), 0);
   }
 

@@ -25,6 +25,8 @@ scfa_released(VTABLES "a virtual call with one target is a direct one"
 scfa_played(THINLTO
   WINDOWS+X86 "28013263 28016454 28063699 (https://github.com/Draiget/scfa-re/pull/863)"
   WINDOWS+X64 "28013263 28016454 28063699 (https://github.com/Draiget/scfa-re/pull/863)"
+  WINDOWS+ARM64 "28134984 28143496 28172409 28221755 28223242 28226258 28234073 28257003 (https://github.com/Draiget/scfa-re/actions/runs/53272902317)"
   LINUX+X64 "28013263 28016454 28063699 (https://github.com/Draiget/scfa-re/pull/863)"
+  LINUX+ARM64 "28134984 28143496 28172409 28221755 28223242 28226258 28234073 28257003 (https://github.com/Draiget/scfa-re/actions/runs/53218627202)"
   MACOS+ARM64 "28013263 28016454 28063699 (https://github.com/Draiget/scfa-re/pull/863)"
   ANDROID+ARM64 "28013263 28016454 28063699 (https://github.com/Draiget/scfa-re/pull/863)")

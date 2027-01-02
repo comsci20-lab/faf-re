@@ -38,7 +38,7 @@ A change of a file in a folder is reported.
 | **Right** | each file that was written, made or removed is reported once. |
 | **Use** | moho::CDiskWatch, for the files that a mod's author changes while the game runs. |
 | **Never** | a decision of the simulation by it. |
-| **Test** | [`DiskWatch.ReportsAFileWrittenIntoAWatchedDirectory`](../../../tests/core/DiskWatchTests.cpp). GitHub runs it on Linux x64, Windows x64, macOS ARM64 |
+| **Test** | [`DiskWatch.ReportsAFileWrittenIntoAWatchedDirectory`](../../../tests/core/DiskWatchTests.cpp). GitHub runs it on Linux x64, Windows x64, Windows ARM64, macOS ARM64 |
 
 ### Open a file
 
@@ -52,7 +52,7 @@ Fopen takes the name as text, and Windows reads that text in the code page of th
 | **Right** | every path that the system has can be opened. |
 | **Use** | platform::OpenFile, OpenSharedFile and OpenScratchFile, with a std::filesystem::path. |
 | **Never** | fopen or fopen\_s with path.string(), which throws for a letter that the code page lacks. |
-| **Test** | [`PlatformOpenFile.OpensANameWithLettersOfSeveralLanguages`](../../../tests/platform/OpenFileTests.cpp). GitHub runs it on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, macOS ARM64 |
+| **Test** | [`PlatformOpenFile.OpensANameWithLettersOfSeveralLanguages`](../../../tests/platform/OpenFileTests.cpp). GitHub runs it on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, Windows ARM64, macOS ARM64 |
 
 ### Order of a folder
 
@@ -65,7 +65,7 @@ The files of a folder come in one order.
 | **Right** | that of NTFS. |
 | **Use** | scfa::STR\_FileNameOrderLess on each list of files. |
 | **Never** | a list of files as the system gives it. |
-| **Test** | [`ScfaString.FileNameOrderIsCaseInsensitiveWithACaseTieBreak`](../../../tests/containers/ScfaStringTests.cpp). GitHub runs it on Linux x64, Windows x64, macOS ARM64 |
+| **Test** | [`ScfaString.FileNameOrderIsCaseInsensitiveWithACaseTieBreak`](../../../tests/containers/ScfaStringTests.cpp). GitHub runs it on Linux x64, Windows x64, Windows ARM64, macOS ARM64 |
 
 ### Text of a path
 
@@ -78,7 +78,7 @@ The text of a path is UTF-8 on every system.
 | **Right** | a file of any name is found. |
 | **Use** | moho::DISK\_PathText and moho::DISK\_PathFromText. scfa::STR\_PathTextToWide for a function of Windows. |
 | **Never** | path.string(), or a function of Windows whose name ends in A. |
-| **Test** | [`ScfaString.PathTextReadsUtf8ElseTheCodePage`](../../../tests/containers/ScfaStringTests.cpp), [`LuaBaseLibOsio.Utf8PathsOutsideTheCodePage`](../../../tests/lua/LuaBaseLibTests.cpp). GitHub runs `ScfaString.PathTextReadsUtf8ElseTheCodePage` on Linux x64, Windows x64, macOS ARM64; `LuaBaseLibOsio.Utf8PathsOutsideTheCodePage` on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, macOS ARM64 |
+| **Test** | [`ScfaString.PathTextReadsUtf8ElseTheCodePage`](../../../tests/containers/ScfaStringTests.cpp), [`LuaBaseLibOsio.Utf8PathsOutsideTheCodePage`](../../../tests/lua/LuaBaseLibTests.cpp). GitHub runs `ScfaString.PathTextReadsUtf8ElseTheCodePage` on Linux x64, Windows x64, Windows ARM64, macOS ARM64; `LuaBaseLibOsio.Utf8PathsOutsideTheCodePage` on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, Windows ARM64, macOS ARM64 |
 
 ## Gaps
 

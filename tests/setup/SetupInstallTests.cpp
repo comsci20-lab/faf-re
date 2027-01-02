@@ -79,6 +79,39 @@ TEST(
   EXPECT_FALSE(ParseArgs({"--wait-pid", "x"}).has_value());
 }
 
+/**
+ * One setup installs each of the packages for Windows, into folders of their own. Other systems refuse the two options.
+ */
+TEST(
+  SetupArgs,
+  EachWindowsPackageIsNamedByAnOption
+)
+{
+  const auto system = [](std::vector<std::string> args) {
+    args.push_back("--faf-data=" + moho::PathToUtf8(std::filesystem::temp_directory_path() / "faf"));
+    return NewSystem(*ParseArgs(args));
+  };
+#if SCFA_PLATFORM_WINDOWS // setup's own option there
+  const auto x64 = system({});
+  const auto x86 = system({"--x86"});
+  const auto arm64 = system({"--arm64"});
+  ASSERT_TRUE(x64 && x86 && arm64);
+  const auto named = [](const System& s) {
+    return s.exeName + " " + s.assetSuffix + " " + moho::PathToUtf8(s.installDir.filename());
+  };
+  EXPECT_EQ(named(*x64), "main_x64.exe -x64.zip bin_x64");
+  EXPECT_EQ(named(*x86), "main.exe -x86.zip bin");
+  EXPECT_EQ(named(*arm64), "main_arm64.exe -windows-arm64.zip bin_arm64");
+  EXPECT_FALSE(system({"--x86", "--arm64"}).has_value());
+#else
+  for (const std::string option : {"--x86", "--arm64"}) {
+    const auto other = system({option});
+    ASSERT_FALSE(other.has_value());
+    EXPECT_TRUE(other.error().starts_with(option + " is for Windows")) << other.error();
+  }
+#endif
+}
+
 TEST(
   SetupReaders,
   SteamLibraries
@@ -456,8 +489,11 @@ TEST_F(
     EXPECT_FALSE(moho::PathToUtf8(entry.path().filename()).starts_with(".scfa-re-setup")) << entry.path();
   }
 
-  // A tag the release has no package for, and a tampered download.
-  EXPECT_FALSE(ResolvePackage(FakeSystem("-x86.zip", "main.exe"), Options{}).has_value());
+  // A tag the release has no package for: the older releases are named. And a tampered download.
+  const auto none = ResolvePackage(FakeSystem("-x86.zip", "main.exe"), Options{});
+  ASSERT_FALSE(none.has_value());
+  EXPECT_TRUE(none.error().contains("release 9.9 has no scfa-engine-9.9-x86.zip. An older release may have it"))
+    << none.error();
   {
     std::lock_guard<std::mutex> guard(lock);
     sums = std::string(64, '1') + "  scfa-engine-9.9-x64.zip\n";
@@ -552,7 +588,9 @@ TEST_F(
   EXPECT_EQ(Read(s.installDir / "main_x64.exe"), "engine");
 
   // No package for this system, and a version that the links don't have.
-  EXPECT_FALSE(ResolvePackage(FakeSystem("-x86.zip", "main.exe"), Options{}).has_value());
+  const auto none = ResolvePackage(FakeSystem("-x86.zip", "main.exe"), Options{});
+  ASSERT_FALSE(none.has_value());
+  EXPECT_TRUE(none.error().contains("lists no package for this system. An older release may have it")) << none.error();
   EXPECT_FALSE(resolve("2026.12.005").has_value());
 
   // The checks hold: the two lists disagree, the signature is another's, release.json or its signature is missing.

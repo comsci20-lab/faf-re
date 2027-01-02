@@ -34,6 +34,7 @@
 #include "moho/render/d3d/CD3DFont.h"
 #include "moho/render/d3d/CD3DTextureBatcher.h"
 #include "moho/render/textures/CD3DDynamicTextureSheet.h"
+#include "moho/ui/UiPlacement.h"
 #include "moho/ui/UiVecLuaPictures.h"
 #include "moho/ui/UiVecPack.h"
 
@@ -525,8 +526,11 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     expected.r[1].y = view.scale;
     expected.r[3].x = view.x;
     expected.r[3].y = view.y;
+    // the interface's own size and place (UI_InterfacePlacement) move nothing
+    const UiPlacement home = UI_InterfacePlacement();
+    const bool rests = mViewRests || (view.scale == home.mScale && view.x == home.mX && view.y == home.mY);
     if (
-      !mViewRests || !ren_UiRasterCacheMoved || !(view.scale > 0.0f) ||
+      !rests || !ren_UiRasterCacheMoved || !(view.scale > 0.0f) ||
       std::memcmp(&batcher.mViewMatrix, &expected, sizeof(expected)) != 0
     ) {
       return std::nullopt;
@@ -782,10 +786,11 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
   )
   {
     // TechniqueAllowsQuads: the interface's technique, the one the text's own check asks for too
-    // blocks are noted under no view alone (CMauiFrame.cpp)
+    // blocks are noted under the interface's own view alone (CMauiFrame.cpp), and DrawSwitches says its size and place
+    const UiPlacement home = UI_InterfacePlacement();
     if (
       !IsActive() || !TechniqueAllowsQuads() || !ren_UiRasterCache || mCacheFailed ||
-      CacheView(batcher) != UiRestingView{}
+      CacheView(batcher) != UiRestingView{home.mScale, home.mX, home.mY}
     ) {
       return false;
     }
@@ -2460,8 +2465,14 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
   )
   {
     CD3DDevice* const d3d = D3D_GetDevice();
-    const int width = d3d->GetHeadWidth(static_cast<unsigned int>(mLayerHead));
-    const int height = d3d->GetHeadHeight(static_cast<unsigned int>(mLayerHead));
+    moho::math::Vector2i viewPos{};
+    moho::math::Vector2i viewSize{};
+    float minZ = 0.0f;
+    float maxZ = 1.0f;
+    d3d->GetView(&viewPos, &viewSize, &minZ, &maxZ);
+    // The view ends past the head's size where the interface stands between the bars of a window (InterfaceInWindow).
+    const int width = std::max(d3d->GetHeadWidth(static_cast<unsigned int>(mLayerHead)), viewPos.x + viewSize.x);
+    const int height = std::max(d3d->GetHeadHeight(static_cast<unsigned int>(mLayerHead)), viewPos.y + viewSize.y);
     if (width <= 0 || height <= 0) {
       return false;
     }
@@ -2500,11 +2511,6 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     }
 
     // the tiles the quads reach on the screen, from their corners through the composite and the viewport
-    moho::math::Vector2i viewPos{};
-    moho::math::Vector2i viewSize{};
-    float minZ = 0.0f;
-    float maxZ = 1.0f;
-    d3d->GetView(&viewPos, &viewSize, &minZ, &maxZ);
     const int tilesX = (width + 63) / 64;
     const int tilesY = (height + 63) / 64;
     static std::vector<std::uint8_t> sCovered; // the UI draws on one thread

@@ -671,6 +671,9 @@ namespace
           prefs['profile.current'] = table.getn(prefs['profile.profiles'])
           return true
         end }
+      used = {} -- the profiles whose sizes were looked at
+      modules['/scfa/modules/lua/ui/uiscale.lua'] = {
+        OnProfileUsed = function() table.insert(used, prefs['profile.profiles'][prefs['profile.current']].Name) end }
     )");
     Import("launcher/profilelist.lua");
     Run(R"(
@@ -685,6 +688,7 @@ namespace
       assert(model.Delete() == 'Cid' and State() == 'Ann,Bob 1')
       assert(model.Delete() == 'Ann' and State() == 'Bob 1')
       assert(model.Delete() == nil and State() == 'Bob 1') -- the last one stays
+      assert(table.concat(used, ',') == 'Bob,Ann,Bob')
       assert(model.Cancel())
       assert(table.getn(prefs['profile.profiles']) == 2 and prefs['profile.current'] == 1)
       assert(model.Finish(function() end) and applied == 'now over hers')

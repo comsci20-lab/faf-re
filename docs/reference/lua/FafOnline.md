@@ -2,7 +2,7 @@
 
 # Lua: `FafOnline_` functions
 
-65 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
+66 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
 
 ## FafOnline_Avatar
 
@@ -163,16 +163,17 @@ Drops a finished request once shown.
 ## FafOnline_GameListReady
 
 ```lua
-boolean FafOnline_GameListReady()
+boolean, boolean FafOnline_GameListReady()
 ```
 
 *Interface · since 2026.12.005 · [source](../../../src/moho/app/OnlineLauncher.cpp)*
 
-Whether FAF's lobby has supplied the first game list, even an empty one.
+Whether FAF's lobby has supplied the first game list, even an empty one; and whether the list is whole, so that a game that isn't in it is over.
 
 **Returns**
 
-1. `boolean`: true once the first list has come
+1. `boolean` **ready**: true once the first list has come
+2. `boolean` **whole**: true once the lobby has listed all its games: one that isn't in the list is over
 
 ## FafOnline_Games
 
@@ -563,7 +564,7 @@ FAF's matchmaker queues and this player's search.
 
 **Returns**
 
-1. `table`: the queues, and which of them this player searches in
+1. `table`: the queues: `name`, `teamSize`, `players`, `ratings` (about the rating of each search in it, highest first), `popIn` and whether this player searches in it
 
 ## FafOnline_ReplayFilesDone
 
@@ -722,6 +723,20 @@ In the player's room: 'ready', 'notready', 'start', 'leave' or 'forget'.
 **Arguments**
 
 1. `string` **what**
+
+## FafOnline_Roster
+
+```lua
+table FafOnline_Roster()
+```
+
+*Interface · since next release · [source](../../../src/moho/app/OnlineLauncher.cpp)*
+
+The friends, foes and clan members online, by login, and every game with its players.
+
+**Returns**
+
+1. `table`: `friends`, `foes` and `clan` (the members of your own clan): of the players online, each login to true; `games`: every game with its `uid`, `title`, `map`, `host`, `state`, `visibility`, `playingSeconds` once it runs, and the `logins` of its players
 
 ## FafOnline_RunningMatch
 

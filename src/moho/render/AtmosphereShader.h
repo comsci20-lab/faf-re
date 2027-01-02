@@ -78,7 +78,7 @@ cbuffer AtmosphereConstants : register(b0)
 {
     row_major float4x4 InverseViewProjection; // without the camera's position: world = p.xyz / p.w + Eye.xyz (EyeRelative.h)
     float4 ViewRect;   // origin and size of the view, in target pixels
-    float4 BufferSize; // samples across and down, then their reciprocals
+    float4 BufferSize; // samples across and down, then the samples from one row of the buffer to the next
     float4 Eye;        // camera position, then the farthest the march goes (the sky)
     float4 Sun;        // direction towards the sun, then the shafts' strength (0: no sun scattering)
     float4 SunColor;   // the sun's light, then the phase function's g
@@ -460,7 +460,7 @@ void WideTerms(uint2 id, const bool tiles, const bool lean)
     if (id.x >= (uint)BufferSize.x || id.y >= (uint)BufferSize.y) {
         return;
     }
-    const uint index = id.y * (uint)BufferSize.x + id.x;
+    const uint index = id.y * (uint)BufferSize.z + id.x;
     float3 light;
     float opacity;
     float distance;
@@ -488,7 +488,7 @@ void PackedTerms(uint2 id, const bool tiles, const bool lean)
     }
     term.redGreen = f32tof16(light.r) | (f32tof16(light.g) << 16);
     term.blueOpacity = f32tof16(light.b) | (f32tof16(opacity) << 16);
-    PackedTermsOut[id.y * (uint)BufferSize.x + id.x] = term;
+    PackedTermsOut[id.y * (uint)BufferSize.z + id.x] = term;
 }
 
 [numthreads(8, 8, 1)]
@@ -639,7 +639,7 @@ void FroxelApplyCS(uint3 id : SV_DispatchThreadID)
     if (id.x >= (uint)BufferSize.x || id.y >= (uint)BufferSize.y) {
         return;
     }
-    const uint index = id.y * (uint)BufferSize.x + id.x;
+    const uint index = id.y * (uint)BufferSize.z + id.x;
     const int2 pixel = int2(ViewRect.xy) + int2(id.xy) * 2;
     const float depth = SceneDepth.Load(int3(pixel, 0));
     const bool sky = depth <= 0.0 || depth >= 1.0;
@@ -713,7 +713,7 @@ float4 AtmosphereGlowPS(float4 position : SV_Position) : SV_Target
     const int2 size = int2(BufferSize.xy);
     const float2 at = (floor(position.xy) - ViewRect.xy) * 0.5;
     const int2 nearest = clamp(int2(at), int2(0, 0), size - 1);
-    const float reference = AtmosphereInput[(nearest.y * size.x + nearest.x) * 2 + 1].x;
+    const float reference = AtmosphereInput[(nearest.y * (int)BufferSize.z + nearest.x) * 2 + 1].x;
     float3 total = 0.0;
     float weight = 0.0;
     [unroll]
@@ -721,7 +721,7 @@ float4 AtmosphereGlowPS(float4 position : SV_Position) : SV_Target
         [unroll]
         for (int x = -1; x <= 2; ++x) {
             const int2 cell = clamp(int2(floor(at)) + int2(x, y), int2(0, 0), size - 1);
-            const float4 term = AtmosphereInput[(cell.y * size.x + cell.x) * 2 + 1];
+            const float4 term = AtmosphereInput[(cell.y * (int)BufferSize.z + cell.x) * 2 + 1];
             const float2 d = at - float2(cell);
             const float near = saturate(1.0 - abs(term.x - reference) / (min(reference, 1.0e6) * 0.03 + 0.05));
             const float w = exp(-0.5 * dot(d, d)) * near + 1.0e-4;
@@ -748,7 +748,7 @@ float4 AtmosphereCompositePS(float4 position : SV_Position) : SV_Target
     const float2 local = floor(position.xy) - ViewRect.xy;
     const float2 at = local * 0.5;
     const int2 nearest = clamp(int2(at), int2(0, 0), size - 1);
-    const float reference = AtmosphereInput[(nearest.y * size.x + nearest.x) * 2 + 1].x;
+    const float reference = AtmosphereInput[(nearest.y * (int)BufferSize.z + nearest.x) * 2 + 1].x;
 
     float4 total = 0.0;
     float weight = 0.0;
@@ -757,7 +757,7 @@ float4 AtmosphereCompositePS(float4 position : SV_Position) : SV_Target
         [unroll]
         for (int x = -1; x <= 2; ++x) {
             const int2 cell = clamp(int2(floor(at)) + int2(x, y), int2(0, 0), size - 1);
-            const uint slot = (cell.y * size.x + cell.x) * 2;
+            const uint slot = (cell.y * (int)BufferSize.z + cell.x) * 2;
             const float4 term = AtmosphereInput[slot];
             const float far = AtmosphereInput[slot + 1].x;
             const float2 d = at - float2(cell);
@@ -791,7 +791,7 @@ float4 AtmosphereCompositePackedPS(float4 position : SV_Position) : SV_Target
         gauss[i] = exp(-0.5 * d * d);
     }
     // the sample the pixel lies in decides how far away it is
-    const float reference = PackedTermsIn[cells[1].y * size.x + cells[1].x].distance;
+    const float reference = PackedTermsIn[cells[1].y * (int)BufferSize.z + cells[1].x].distance;
     const float perUnit = 1.0 / (min(reference, 1.0e6) * 0.03 + 0.05);
     float4 total = 0.0;
     float weight = 0.0;
@@ -799,7 +799,7 @@ float4 AtmosphereCompositePackedPS(float4 position : SV_Position) : SV_Target
     for (int y = 0; y < 4; ++y) {
         [unroll]
         for (int x = 0; x < 4; ++x) {
-            const PackedTerm term = PackedTermsIn[cells[y].y * size.x + cells[x].x];
+            const PackedTerm term = PackedTermsIn[cells[y].y * (int)BufferSize.z + cells[x].x];
             const float near = saturate(1.0 - abs(term.distance - reference) * perUnit);
             const float w = gauss[x].x * gauss[y].y * near + 1.0e-4;
             total += f16tof32(uint4(term.redGreen, term.redGreen >> 16, term.blueOpacity, term.blueOpacity >> 16)) * w;
@@ -829,7 +829,7 @@ float4 AtmosphereCompositeInQuadsPS(float4 position : SV_Position) : SV_Target
     // to trade
     const int2 base = (int2(position.xy) - int2(ViewRect.xy)) >> 1;
     const int2 nearest = clamp(base, int2(0, 0), size - 1);
-    const float reference = AtmosphereInput[(nearest.y * size.x + nearest.x) * 2 + 1].x;
+    const float reference = AtmosphereInput[(nearest.y * (int)BufferSize.z + nearest.x) * 2 + 1].x;
     const float perUnit = 1.0 / (min(reference, 1.0e6) * 0.03 + 0.05);
 
     const int2 first = base - 1 + int2(place) * 2;
@@ -857,7 +857,7 @@ float4 AtmosphereCompositeInQuadsPS(float4 position : SV_Position) : SV_Target
     for (uint y = 0; y < 2; ++y) {
         [unroll]
         for (uint x = 0; x < 2; ++x) {
-            const uint slot = (rows[y] * size.x + columns[x]) * 2;
+            const uint slot = (rows[y] * (int)BufferSize.z + columns[x]) * 2;
             const float4 term = AtmosphereInput[slot];
             const float near = saturate(1.0 - abs(AtmosphereInput[slot + 1].x - reference) * perUnit);
             [unroll]
@@ -892,7 +892,7 @@ float4 AtmosphereCompositePackedInQuadsPS(float4 position : SV_Position) : SV_Ta
     const float2 turn = QuadTurn(place);
     const int2 base = (int2(position.xy) - int2(ViewRect.xy)) >> 1;
     const int2 nearest = clamp(base, int2(0, 0), size - 1);
-    const float reference = PackedTermsIn[nearest.y * size.x + nearest.x].distance;
+    const float reference = PackedTermsIn[nearest.y * (int)BufferSize.z + nearest.x].distance;
     const float perUnit = 1.0 / (min(reference, 1.0e6) * 0.03 + 0.05);
 
     const int2 first = base - 1 + int2(place) * 2;
@@ -910,8 +910,8 @@ float4 AtmosphereCompositePackedInQuadsPS(float4 position : SV_Position) : SV_Ta
     float4 every = 0.0;
     [unroll]
     for (uint y = 0; y < 2; ++y) {
-        const PackedTerm left = PackedTermsIn[rows[y] * size.x + columns.x];
-        const PackedTerm right = PackedTermsIn[rows[y] * size.x + columns.y];
+        const PackedTerm left = PackedTermsIn[rows[y] * (int)BufferSize.z + columns.x];
+        const PackedTerm right = PackedTermsIn[rows[y] * (int)BufferSize.z + columns.y];
         const float4 a = UnpackedTerm(left);
         const float4 b = UnpackedTerm(right);
         const float2 near = saturate(1.0 - abs(float2(left.distance, right.distance) - reference) * perUnit);
@@ -965,7 +965,7 @@ float4 AtmosphereCompositePackedByRowsPS(float4 position : SV_Position) : SV_Tar
     const float2 turn = QuadTurn(place);
     const int2 base = (int2(position.xy) - int2(ViewRect.xy)) >> 1;
     const int2 nearest = clamp(base, int2(0, 0), size - 1);
-    const float reference = PackedTermsIn[nearest.y * size.x + nearest.x].distance;
+    const float reference = PackedTermsIn[nearest.y * (int)BufferSize.z + nearest.x].distance;
     const float perUnit = 1.0 / (min(reference, 1.0e6) * 0.03 + 0.05);
 
     const int2 first = base - 1 + int2(place) * 2;
@@ -978,8 +978,8 @@ float4 AtmosphereCompositePackedByRowsPS(float4 position : SV_Position) : SV_Tar
     float2 rowWeights = 0.0;
     [unroll]
     for (uint y = 0; y < 2; ++y) {
-        const PackedTerm left = PackedTermsIn[rows[y] * size.x + columns.x];
-        const PackedTerm right = PackedTermsIn[rows[y] * size.x + columns.y];
+        const PackedTerm left = PackedTermsIn[rows[y] * (int)BufferSize.z + columns.x];
+        const PackedTerm right = PackedTermsIn[rows[y] * (int)BufferSize.z + columns.y];
         const float4 a = UnpackedTerm(left);
         const float4 b = UnpackedTerm(right);
         const float2 near = saturate(1.0 - abs(float2(left.distance, right.distance) - reference) * perUnit);

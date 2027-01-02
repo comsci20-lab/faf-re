@@ -38,9 +38,9 @@ get_filename_component(ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 set(BUILD "${ROOT}/build/release-tool")
 
 # The programs that a player starts, by the names that they have in the packages, and those with the engine's data.
-set(GAMES main_x64.exe main.exe ForgedAlliance scfa_client libscfa_client.so)
-set(WINDOWS_GAMES main_x64.exe main.exe)
-set(WITH_DATA ${WINDOWS_GAMES} server_x64.exe)
+set(GAMES main_x64.exe main_arm64.exe main.exe ForgedAlliance scfa_client libscfa_client.so)
+set(WINDOWS_GAMES main_x64.exe main_arm64.exe main.exe)
+set(WITH_DATA ${WINDOWS_GAMES} server_x64.exe server_arm64.exe)
 
 # The words after this script's name.
 set(words "")
@@ -223,7 +223,7 @@ elseif(check STREQUAL "embedded-data")
       refuse("${shown}: carries ${loose} next to the exe")
     endif()
     set(games ${programs})
-    list(FILTER games EXCLUDE REGEX "server_x64\\.exe$")
+    list(FILTER games EXCLUDE REGEX "server_(x64|arm64)\\.exe$")
     if(NOT games)
       list(JOIN WINDOWS_GAMES " or " games)
       refuse("${shown}: has no ${games}")

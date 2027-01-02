@@ -192,34 +192,7 @@ foreach(_src IN LISTS SCFA_REMOTE_SOURCES SCFA_REMOTE_CLIENT_SOURCES)
   list(APPEND _scfa_sim_files "${PROJECT_SOURCE_DIR}/src/${_src}")
 endforeach()
 
-# On ARM64 one instruction joins a product and a minus, and turns the sign of a NaN that a PC leaves alone. No program has
-# one in the simulation: cmake/ScfaCheckNanSign.cmake looks at the linked machine code, in seconds. With SHARED_WITH_DRAWING
-# only at the functions that the objects of the simulation and of its software x87 define. Only an optimized build says it.
-function(scfa_check_nan_sign _target)
-  if(NOT SCFA_ARCH_ARM64)
-    return()
-  endif()
-  # On a Windows host Git brings it, beside the programs in PATH.
-  find_program(SCFA_GREP grep HINTS "$ENV{ProgramFiles}/Git/usr/bin")
-  mark_as_advanced(SCFA_GREP)
-  if(NOT SCFA_GREP OR NOT CMAKE_OBJDUMP OR NOT CMAKE_NM)
-    message(FATAL_ERROR "An ARM64 build looks at its machine code (cmake/ScfaCheckNanSign.cmake) with grep "
-      "('${SCFA_GREP}'), llvm-objdump ('${CMAKE_OBJDUMP}') and llvm-nm ('${CMAKE_NM}'). Install what is missing, or name "
-      "it: -DSCFA_GREP=<path>, -DCMAKE_OBJDUMP=<path>, -DCMAKE_NM=<path>. On Windows Git has grep in usr/bin.")
-  endif()
-  set(_options "-DOBJDUMP=${CMAKE_OBJDUMP}" "-DGREP=${SCFA_GREP}" "-DPROGRAM=$<TARGET_FILE:${_target}>")
-  if("${ARGN}" STREQUAL "SHARED_WITH_DRAWING")
-    set(_objects "${CMAKE_CURRENT_BINARY_DIR}/nan-sign-objects-$<CONFIG>.txt")
-    set(_simulation "$<TARGET_OBJECTS:scfa_sim>;$<TARGET_OBJECTS:scfa_x87_soft>")
-    file(GENERATE OUTPUT "${_objects}" CONTENT "\"$<JOIN:$<FILTER:${_simulation},EXCLUDE,[.]pch$>,\"\n\">\"\n")
-    list(APPEND _options "-DNM=${CMAKE_NM}" "-DSIMULATION=${_objects}")
-  endif()
-  add_custom_command(TARGET ${_target} POST_BUILD
-    COMMAND "$<IF:$<CONFIG:Debug>,${CMAKE_COMMAND};-E;true,${CMAKE_COMMAND};${_options};-P;${PROJECT_SOURCE_DIR}/cmake/ScfaCheckNanSign.cmake>"
-    COMMAND_EXPAND_LISTS
-    COMMENT "Checking the machine code of ${_target} for a joined product and minus"
-    VERBATIM)
-endfunction()
+include(ScfaCheckNanSign) # scfa_check_nan_sign
 
 add_library(scfa_sim OBJECT ${_scfa_sim_files})
 # Its compile and link settings, which targets built from a few sim sources
@@ -1014,9 +987,10 @@ set_target_properties(scfa_cluster_build_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME cluster_build COMMAND scfa_cluster_build_tests)
 set_tests_properties(cluster_build PROPERTIES TIMEOUT 30 LABELS "Sim")
 
-# A path search without the cluster edges that can't change it (sim_PathSkipReached), and a queue's pass run ahead of its
-# turn (sim_PathAheadAcrossTicks).
+# A path search without the cluster edges that can't change it (sim_PathSkipReached), a search that can only run to its
+# cap (sim_PathCapEarly), and a queue's pass run ahead of its turn (sim_PathAheadAcrossTicks).
 add_executable(scfa_path_reached_nodes_tests EXCLUDE_FROM_ALL
+  "${PROJECT_SOURCE_DIR}/tests/sim/PathCapProofTests.cpp"
   "${PROJECT_SOURCE_DIR}/tests/sim/PathPassAheadTests.cpp"
   "${PROJECT_SOURCE_DIR}/tests/sim/OccupancyRowsTests.cpp"
   "${PROJECT_SOURCE_DIR}/tests/sim/PathQueuePassTests.cpp"
@@ -1025,15 +999,17 @@ add_executable(scfa_path_reached_nodes_tests EXCLUDE_FROM_ALL
 target_link_libraries(scfa_path_reached_nodes_tests PRIVATE scfa_sim gtest_main)
 set_target_properties(scfa_path_reached_nodes_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME path_reached_nodes COMMAND scfa_path_reached_nodes_tests)
-set_tests_properties(path_reached_nodes PROPERTIES TIMEOUT 300 LABELS "Sim")
+set_tests_properties(path_reached_nodes PROPERTIES TIMEOUT 600 LABELS "Sim")
 
 # Same-walk retries for attached entities: a parked parent ends the child's retries at once (issue #672). Sleeping
-# tasks, and what wakes an idle steering (sim_SteeringSleep) and a weapon's fire task (sim_FireSleep).
+# tasks, and what wakes an idle steering (sim_SteeringSleep), a weapon's fire task (sim_FireSleep) and a fallen tree
+# (sim_FallenTreeSleep).
 add_executable(scfa_task_stage_tests EXCLUDE_FROM_ALL
   "${PROJECT_SOURCE_DIR}/tests/sim/ArmyStatsTests.cpp"
   "${PROJECT_SOURCE_DIR}/tests/sim/EffectInputsTests.cpp"
   "${PROJECT_SOURCE_DIR}/tests/sim/EffectStepsTests.cpp"
   "${PROJECT_SOURCE_DIR}/tests/sim/EndedOrderTests.cpp"
+  "${PROJECT_SOURCE_DIR}/tests/sim/FallenTreeSleepTests.cpp"
   "${PROJECT_SOURCE_DIR}/tests/sim/FireSleepTests.cpp"
   "${PROJECT_SOURCE_DIR}/tests/sim/ShieldDamageTests.cpp"
   "${PROJECT_SOURCE_DIR}/tests/sim/SimConVarTextTests.cpp"
@@ -1044,6 +1020,24 @@ target_link_libraries(scfa_task_stage_tests PRIVATE scfa_sim gtest_main)
 set_target_properties(scfa_task_stage_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME task_stage COMMAND scfa_task_stage_tests)
 set_tests_properties(task_stage PROPERTIES TIMEOUT 30 LABELS "Sim")
+
+# Paths and looks for collisions worked out on the workers while the navigators run (sim_SteeringAhead).
+add_executable(scfa_steering_ahead_tests EXCLUDE_FROM_ALL
+  "${PROJECT_SOURCE_DIR}/tests/sim/SteeringAheadTests.cpp"
+)
+target_link_libraries(scfa_steering_ahead_tests PRIVATE scfa_sim gtest_main)
+set_target_properties(scfa_steering_ahead_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME steering_ahead COMMAND scfa_steering_ahead_tests)
+set_tests_properties(steering_ahead PROPERTIES TIMEOUT 60 LABELS "Sim")
+
+# Questions of the navigators answered on the workers while the armies tick (sim_NavigatorsAhead).
+add_executable(scfa_navigators_ahead_tests EXCLUDE_FROM_ALL
+  "${PROJECT_SOURCE_DIR}/tests/sim/NavigatorsAheadTests.cpp"
+)
+target_link_libraries(scfa_navigators_ahead_tests PRIVATE scfa_sim gtest_main)
+set_target_properties(scfa_navigators_ahead_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME navigators_ahead COMMAND scfa_navigators_ahead_tests)
+set_tests_properties(navigators_ahead PROPERTIES TIMEOUT 60 LABELS "Sim")
 
 # The client's copy of the steering rule against the simulation's own (remote/client/PredictSteering.h).
 add_executable(scfa_predict_steering_tests EXCLUDE_FROM_ALL
@@ -1087,6 +1081,21 @@ target_link_libraries(scfa_sync_walk_chunks_tests PRIVATE scfa_sim gtest_main)
 set_target_properties(scfa_sync_walk_chunks_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME sync_walk_chunks COMMAND scfa_sync_walk_chunks_tests)
 set_tests_properties(sync_walk_chunks PROPERTIES TIMEOUT 30 LABELS "Sim")
+
+# When memory is asked for in 2 MB pages; the heap for larger blocks in such pages, and the engine's allocator over it.
+add_executable(scfa_large_page_tests EXCLUDE_FROM_ALL
+  "${PROJECT_SOURCE_DIR}/tests/memory/LargePageAdviceTests.cpp" "${PROJECT_SOURCE_DIR}/tests/memory/LargePageRegionTests.cpp")
+target_link_libraries(scfa_large_page_tests PRIVATE scfa_sim gtest_main)
+set_target_properties(scfa_large_page_tests PROPERTIES FOLDER "Tests/Core")
+add_test(NAME large_pages COMMAND scfa_large_page_tests)
+set_tests_properties(large_pages PROPERTIES TIMEOUT 60 LABELS "Core")
+
+# What the sim workers gather for the units that are about to search for targets (sim_TargetGatherSlots).
+add_executable(scfa_target_gathers_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/TargetGathersTests.cpp")
+target_link_libraries(scfa_target_gathers_tests PRIVATE scfa_sim gtest_main)
+set_target_properties(scfa_target_gathers_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME target_gathers COMMAND scfa_target_gathers_tests)
+set_tests_properties(target_gathers PROPERTIES TIMEOUT 30 LABELS "Sim")
 
 # A scenario whose map didn't load is loaded again on the next request.
 add_executable(scfa_wld_session_loader_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/WldSessionLoaderTests.cpp"
@@ -1151,6 +1160,8 @@ _scfa_linux_portable_test(scfa_long_frame_tests long_frame tests/gal/LongFrameTe
   src/scfa/gal/LongFrameLines.cpp)
 _scfa_linux_portable_test(scfa_append_capped_tests append_capped tests/render/AppendCappedTests.cpp)
 _scfa_linux_portable_test(scfa_shield_ripple_tests shield_ripple_math tests/render/ShieldRippleMathTests.cpp)
+_scfa_linux_portable_test(scfa_unit_wet_tests unit_wet_math tests/render/UnitWetMathTests.cpp)
+_scfa_linux_portable_test(scfa_sun_disc_tests sun_disc_math tests/render/SunDiscMathTests.cpp)
 # Bright effects over lit ground (ren_HdrEffectCover): the text patches of particle.fx, mesh.fx and frame.fx.
 _scfa_linux_portable_test(scfa_effect_cover_tests effect_cover_patch tests/render/EffectCoverPatchTests.cpp
   src/moho/render/EffectCoverPatch.cpp src/moho/particles/ParticleEffectPatch.cpp)
@@ -1318,12 +1329,13 @@ _scfa_linux_portable_test(scfa_vulkan_cache_schedule_tests vulkan_pipeline_cache
 
 scfa_glob_pattern(_scfa_root_pattern "${PROJECT_SOURCE_DIR}")
 file(GLOB _scfa_core_test_sources "${_scfa_root_pattern}/tests/core/*.cpp")
-# What a bug report packs (moho/app), the shader workers and where a replay is saved from are the client's; their
-# sources need only the zip writer and the launcher's paths beside the sim.
+# What a bug report packs (moho/app), the shader workers, where a replay is saved from and the performance panel's place
+# are the client's; their sources need only the zip writer and the launcher's paths beside the sim.
 add_executable(scfa_core_tests EXCLUDE_FROM_ALL ${_scfa_core_test_sources}
   "${PROJECT_SOURCE_DIR}/src/moho/app/BugReport.cpp" "${PROJECT_SOURCE_DIR}/src/online/Zip.cpp"
   "${PROJECT_SOURCE_DIR}/src/update/Utf8Path.cpp" "${PROJECT_SOURCE_DIR}/src/scfa/gal/effects/ShaderWorkers.cpp"
   "${PROJECT_SOURCE_DIR}/src/moho/misc/ReplaySource.cpp" "${PROJECT_SOURCE_DIR}/src/moho/app/LauncherPaths.cpp"
+  "${PROJECT_SOURCE_DIR}/src/moho/render/PerformancePanelPlace.cpp"
   "${PROJECT_SOURCE_DIR}/src/platform/NewFile.cpp" "${PROJECT_SOURCE_DIR}/src/platform/posix/NewFilePosix.cpp")
 target_compile_definitions(scfa_core_tests PRIVATE "SCFA_SAMPLES_DIR=\"${PROJECT_SOURCE_DIR}/tests/samples\"")
 target_link_libraries(scfa_core_tests PRIVATE scfa_sim gtest_main)

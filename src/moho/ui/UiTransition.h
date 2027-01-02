@@ -49,8 +49,8 @@ namespace moho
   struct UiTransitionSpec
   {
     UiTransitionTrack mAlpha;  // multiplies the drawn alpha (1 at rest)
-    UiTransitionTrack mX;      // screen pixels right of where layout puts it (0 at rest)
-    UiTransitionTrack mY;      // screen pixels down
+    UiTransitionTrack mX;      // units of the interface right of where layout puts it (0 at rest)
+    UiTransitionTrack mY;      // units down
     UiTransitionTrack mScale;  // about the control's centre (1 at rest)
     UiTransitionTrack mScaleX; // the width alone, on top of mScale (1 at rest): a title that unfolds
     UiTransitionTrack mScaleY; // the height alone, the same way: a panel that opens from a line
@@ -90,7 +90,7 @@ namespace moho
   struct UiDrawEffect
   {
     float mAlpha = 1.0f;
-    float mScaleX = 1.0f; // screen point p is drawn at p * (mScaleX, mScaleY) + (mX, mY)
+    float mScaleX = 1.0f; // a point p of the layout is drawn at p * (mScaleX, mScaleY) + (mX, mY)
     float mScaleY = 1.0f;
     float mX = 0.0f;
     float mY = 0.0f;

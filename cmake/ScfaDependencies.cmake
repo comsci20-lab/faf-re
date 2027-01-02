@@ -677,7 +677,6 @@ function(_scfa_dependencies)
   if(SCFA_DEPENDENCIES_ONLY OR SCFA_DEPENDENCIES_OF_ALL)
     # Not for Windows, dxc-linux for Linux alone (see their entries above): a run that doesn't name them skips them.
     scfa_dependency_download(DirectX-Headers)
-    scfa_dependency_download(FAudio)
     scfa_dependency_download(dxc-linux)
     scfa_dependency_download(DirectXMath)
     scfa_dependency_download(stb)
@@ -692,6 +691,10 @@ function(_scfa_dependencies)
     scfa_dependency_download(libarchive)
     # Only for our own checks (tools/architecture-guard), which name it.
     scfa_dependency_download(flatbuffers)
+  endif()
+  # Not for Windows on x86 and x64, which have XACT.
+  if(SCFA_DEPENDENCIES_ONLY OR SCFA_DEPENDENCIES_OF_ALL OR SCFA_ARCH_ARM64)
+    scfa_dependency_download(FAudio)
   endif()
   if(freetype)
     scfa_dependency_download(freetype)
@@ -717,8 +720,7 @@ function(_scfa_dependencies)
   if(freetype)
     scfa_dependency_patches(freetype download)
   endif()
-  if(SCFA_DEPENDENCIES_ONLY OR SCFA_DEPENDENCIES_OF_ALL)
-    # Not for Windows, as its download above.
+  if(SCFA_DEPENDENCIES_ONLY OR SCFA_DEPENDENCIES_OF_ALL OR SCFA_ARCH_ARM64) # as its download above
     scfa_dependency_patches(FAudio download)
   endif()
 endfunction()

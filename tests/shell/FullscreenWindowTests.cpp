@@ -29,6 +29,7 @@
 #include <iterator>
 #include <memory>
 #include <new>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -40,6 +41,7 @@
 #include "moho/render/WRenViewport.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/ui/UiDisplayScale.h"
+#include "moho/ui/UiPlacement.h"
 #include "moho/ui/UiRuntimeTypes.h"
 #include "platform/EnvNames.h"
 #include "platform/Window.h"
@@ -398,7 +400,7 @@ namespace
       platform::window::SetEventFilter(nullptr);
       moho::CON_Execute("wnd_SwitchDisplayMode 0");
       if (mFrame != nullptr) {
-        (void)moho::APP_TakeResolution({}, 0);
+        (void)moho::APP_TakeResolution({}, 0, false);
       }
       scfa::gal::Device::DestroyInstance();
       moho::APP_MakeScreenSpaces();
@@ -529,7 +531,7 @@ namespace
     }
 
     /**
-     * The game goes full screen at a resolution, or in Borderless window without one, as CScApp::CreateAppFrame has it
+     * The game goes full screen at a resolution, or at the display's own without one, as CScApp::CreateAppFrame has it
      * go. False, with the reason, where there is no Direct3D 11 device.
      */
     [[nodiscard]] bool StartFullscreen(
@@ -557,10 +559,11 @@ namespace
     }
 
     void AskFor(
-      const moho::ScreenExtent resolution
+      const moho::ScreenExtent resolution,
+      const bool givesWay = true
     ) const
     {
-      EXPECT_FALSE(moho::APP_TakeResolution(resolution, 120)) << "the display was switched";
+      EXPECT_FALSE(moho::APP_TakeResolution(resolution, 120, givesWay)) << "the display was switched";
       GoFullscreen();
       EXPECT_TRUE(moho::APP_FitFullscreenHeadToFrame());
       Dispatch();
@@ -952,18 +955,32 @@ TEST_F(
   AskFor({5120, 2880});
   ExpectHead({5120, 2880}, true);
   const float displayScale = platform::window::DisplayScale(mFrame->GetPlatformWindow());
+  EXPECT_FLOAT_EQ(moho::UI_GetDisplayScale(), displayScale) << "the interface is the window's, not the picture's";
+  EXPECT_FLOAT_EQ(moho::UI_PictureEnlargement(), 0.75f);
+  moho::UI_SetPixelsPerUnit(1.5f);
+  EXPECT_FLOAT_EQ(moho::UI_WindowPixelsPerUnit(), 1.5f);
+  EXPECT_FLOAT_EQ(moho::UI_PixelsPerUnit(), 2.0f);
+  moho::CON_Execute("ren_InterfaceInWindow 0");
+  moho::APP_MakeScreenSpaces(); // as each frame starts
   EXPECT_FLOAT_EQ(moho::UI_GetDisplayScale(), displayScale / 0.75f) << "the interface shrinks with the picture";
+  EXPECT_FLOAT_EQ(moho::UI_PixelsPerUnit(), 1.5f);
+  moho::CON_Execute("ren_InterfaceInWindow 1");
+  moho::APP_MakeScreenSpaces();
+  EXPECT_FLOAT_EQ(moho::UI_PixelsPerUnit(), 2.0f);
   AskFor({});
   ExpectHead({kDesktopWidth, kDesktopHeight}, false);
   EXPECT_FLOAT_EQ(moho::UI_GetDisplayScale(), displayScale);
+  EXPECT_FLOAT_EQ(moho::UI_PixelsPerUnit(), 1.5f) << "as large on the screen at any resolution";
+  moho::UI_SetPixelsPerUnit(std::nullopt);
+  EXPECT_FLOAT_EQ(moho::UI_PixelsPerUnit(), 1.0f);
   EXPECT_EQ(gDisplay.switches, 0);
 
   moho::CON_Execute("wnd_SwitchDisplayMode 1");
   EXPECT_FALSE(moho::APP_FitsResolution());
-  EXPECT_TRUE(moho::APP_TakeResolution({2560, 1440}, 120)) << "the display has to switch";
+  EXPECT_TRUE(moho::APP_TakeResolution({2560, 1440}, 120, true)) << "the display has to switch";
   EXPECT_EQ(gDisplay.width, 2560);
   EXPECT_EQ(gDisplay.switches, 1);
-  EXPECT_FALSE(moho::APP_TakeResolution({}, 0)) << "Borderless window never switches it";
+  EXPECT_FALSE(moho::APP_TakeResolution({}, 0, true)) << "the display's own resolution never switches it";
   moho::CON_Execute("wnd_SwitchDisplayMode 0");
   AskFor({2560, 1440});
   EXPECT_EQ(gDisplay.width, kDesktopWidth) << "the display has its own mode back";
@@ -1194,10 +1211,17 @@ TEST_F(
   ReportDisplayChange();
   RunMainLoop();
   AskFor({});
+  EXPECT_TRUE(givesWay(other)) << "without a resolution of its own";
+  AskFor({}, false);
   EXPECT_FALSE(givesWay(other)) << "Borderless window";
+  AskFor({2560, 1440}, false);
+  ExpectHead({2560, 1440}, true);
+  EXPECT_FALSE(givesWay(other)) << "Borderless window at a resolution";
   moho::CON_Execute("wnd_SwitchDisplayMode 1");
   AskFor({kDesktopWidth, kDesktopHeight});
-  EXPECT_FALSE(givesWay(other)) << "as before, where the display switches to a resolution";
+  EXPECT_TRUE(givesWay(other)) << "the display may switch, but has this resolution already";
+  AskFor({kDesktopWidth, kDesktopHeight}, false);
+  EXPECT_FALSE(givesWay(other)) << "Borderless window there";
   EXPECT_EQ(gDisplay.switches, 0);
 }
 

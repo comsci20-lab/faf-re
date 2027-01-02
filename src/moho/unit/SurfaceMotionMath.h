@@ -601,6 +601,85 @@ namespace moho::surface_motion
   }
 
   /**
+   * How a hull on the water rolls: by recoil, and by how it dives or comes up.
+   */
+  struct SWaterRoll
+  {
+    moho::math::Vector3f mTilt;
+    moho::math::Vector3f mRecoil; // how fast the tilt goes on
+    moho::math::Vector3f mDive;
+  };
+
+  /**
+   * Advances `roll` by one tick, with `diveTarget` what the dive part goes toward, and gives the hull's up axis.
+   */
+  [[nodiscard]] inline moho::math::Vector3f RollOnWater(
+    const RUnitBlueprintPhysics& physics,
+    const moho::math::Vector3f& diveTarget,
+    SWaterRoll& roll
+  ) noexcept
+  {
+    constexpr float kRetention = 0.75f;
+    constexpr float kBlend = 0.25f;
+    roll.mTilt.y = 0.0f;
+    roll.mRecoil.y = 0.0f;
+
+    const float damping = 1.0f - physics.RollDamping;
+    roll.mRecoil.x *= damping;
+    roll.mRecoil.y *= damping;
+    roll.mRecoil.z *= damping;
+
+    roll.mTilt.x += roll.mRecoil.x;
+    roll.mTilt.y += roll.mRecoil.y;
+    roll.mTilt.z += roll.mRecoil.z;
+
+    const float stability = physics.RollStability;
+    roll.mRecoil.x -= roll.mTilt.x * stability;
+    roll.mRecoil.y -= roll.mTilt.y * stability;
+    roll.mRecoil.z -= roll.mTilt.z * stability;
+
+    roll.mDive.x = (diveTarget.x * kBlend) + (roll.mDive.x * kRetention);
+    roll.mDive.y = (diveTarget.y * kBlend) + (roll.mDive.y * kRetention);
+    roll.mDive.z = (diveTarget.z * kBlend) + (roll.mDive.z * kRetention);
+
+    moho::math::Vector3f up{};
+    up.x = roll.mDive.x + roll.mTilt.x;
+    up.y = roll.mDive.y + (roll.mTilt.y + 1.0f);
+    up.z = roll.mDive.z + roll.mTilt.z;
+    moho::math::Vector3f::Normalize(&up);
+    return up;
+  }
+
+  /**
+   * The height of a hull over ground at `terrain` with the deck of a raised platform at `deck`, and how far under the
+   * surface it is (`depth`, negative), which the ground may limit.
+   */
+  [[nodiscard]] inline float HeightInWater(
+    const float terrain,
+    const float deck,
+    float surface,
+    float& depth
+  ) noexcept
+  {
+    constexpr float kOverGround = 0.25f;
+    if (deck > terrain) {
+      surface += deck - terrain;
+    }
+
+    float height = terrain + kOverGround;
+    const float submerged = surface + depth;
+    if (submerged > height) {
+      height = submerged;
+    }
+    if (depth < 0.0f) {
+      const float clamped = (height > surface) ? surface : height;
+      depth = clamped - surface;
+      return clamped;
+    }
+    return height;
+  }
+
+  /**
    * Turns a hovering unit on a waypoint: always, also by a fraction of a degree, unlike `TurnTowardDestination`.
    */
   inline void TurnOnWaypoint(

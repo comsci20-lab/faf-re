@@ -87,7 +87,8 @@ void Unit::SyncInterface(
 }
 
 void Unit::PrepareSyncWalk(
-  SSyncWalkResult& result
+  SSyncWalkResult& result,
+  const bool withAttached
 )
 {
   result.mKind = SSyncWalkResult::EKind::Serial;
@@ -100,9 +101,9 @@ void Unit::PrepareSyncWalk(
     }
     return;
   }
+  const bool attached = !mAttachedEntities.empty() || mVarDat.mAuxValueVector.size() != 0u;
   if (
-    mOnDestroyDispatched != 0u || mQueueRelinkBlocked == 0u || !mAttachedEntities.empty() ||
-    mVarDat.mAuxValueVector.size() != 0u ||
+    mOnDestroyDispatched != 0u || mQueueRelinkBlocked == 0u || (attached && !withAttached) ||
 #if SCFA_ARCH_64BIT
     QueueNeedsSyncRefresh() // sim_QueueHint
 #else
@@ -119,15 +120,20 @@ void Unit::PrepareSyncWalk(
 
   SSTIUnitVariableData& varData = VarDat();
   varData.mDidRefresh = false;
-  const Entity* const parent = mAttachInfo.GetAttachTargetEntity();
-  mVarDat.mAttachmentParentRef = parent != nullptr ? parent->id_ : ToRaw(EEntityIdSentinel::Invalid);
+  if (attached) {
+    result.mEntityHasIds = RefreshAttachmentIds();
+  } else {
+    const Entity* const parent = mAttachInfo.GetAttachTargetEntity();
+    mVarDat.mAttachmentParentRef = parent != nullptr ? parent->id_ : ToRaw(EEntityIdSentinel::Invalid);
+  }
 
   result.mKind = SSyncWalkResult::EKind::Records;
   result.mRequestRefreshUI = mVarDat.mRequestRefreshUI;
 #if SCFA_ARCH_64BIT
   result.mUnitHot = mSyncColdSent != 0u && SyncUnitDeltaForPacket(); // mDidRefresh is false here
-  // sim_SyncEntityDelta: no attachments in this lane; the whole-record flag is set when queued.
-  result.mEntityHot = result.mUnitHot && mEntityColdSent != 0u && SyncEntityDeltaForPacket();
+  // sim_SyncEntityDelta: the whole-record flag is set when queued. A record with attached entities' ids is whole.
+  result.mEntityHot =
+    (result.mUnitHot || attached) && !result.mEntityHasIds && mEntityColdSent != 0u && SyncEntityDeltaForPacket();
 #endif
   result.mEntityId = id_;
   result.mUnitData = &varData;

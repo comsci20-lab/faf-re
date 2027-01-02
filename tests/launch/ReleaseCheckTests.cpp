@@ -394,12 +394,19 @@ namespace
     const std::map<std::string, std::string> everybody{
       {"scfa-engine-1-x64.zip", "windows-x64"},
       {"scfa-engine-1-x86.zip", "windows-x86"},
+      {"scfa-engine-1-windows-arm64.zip", "windows-arm64"},
       {"scfa-engine-1-linux-x64.tar.gz", "linux-x64"},
+      {"scfa-engine-1-linux-arm64.tar.gz", "linux-arm64"},
       {"scfa-engine-1-android-arm64.apk", "android-arm64"},
       {"scfa-engine-1-macos-arm64.zip", "macos-arm64"},
     };
     Words names{
-      "scfa-engine-1-x64-x86-64-v3.zip", "scfa-engine-1-linux-x64-x86-64-v3.tar.gz", "main.exe", "scfa-re-setup.exe"
+      "scfa-engine-1-x64-x86-64-v3.zip",
+      "scfa-engine-1-linux-x64-x86-64-v3.tar.gz",
+      "main.exe",
+      "scfa-re-setup.exe",
+      "scfa-re-setup-linux",
+      "scfa-re-setup-linux-arm64"
     };
     for (const auto& [name, system] : everybody) {
       names.push_back(name);
@@ -417,6 +424,8 @@ namespace
     EXPECT_EQ(found, everybody);
     EXPECT_EQ(list.Get("files")->members.size(), names.size());
     EXPECT_EQ(list.Get("files")->Get("scfa-re-setup.exe")->String("setup"), "windows");
+    EXPECT_EQ(list.Get("files")->Get("scfa-re-setup-linux")->String("setup"), "linux");
+    EXPECT_EQ(list.Get("files")->Get("scfa-re-setup-linux-arm64")->String("setup"), "linux-arm64");
     EXPECT_EQ(list.Get("files")->Get("main.exe")->String("size"), "5000000000");
   }
 

@@ -304,7 +304,13 @@ namespace scfa::setup
     bool VulkanLoader()
     {
       for (const char* const dir :
-           {"/usr/lib/x86_64-linux-gnu", "/usr/lib64", "/usr/lib", "/lib/x86_64-linux-gnu", "/lib64"}) {
+           {"/usr/lib/x86_64-linux-gnu",
+            "/usr/lib/aarch64-linux-gnu",
+            "/usr/lib64",
+            "/usr/lib",
+            "/lib/x86_64-linux-gnu",
+            "/lib/aarch64-linux-gnu",
+            "/lib64"}) {
         if (FileExists(std::filesystem::path(dir) / "libvulkan.so.1")) {
           return true;
         }
@@ -390,6 +396,9 @@ namespace scfa::setup
   )
   {
 #if SCFA_PLATFORM_LINUX // _LINUX: releases carry a Linux package, none for macOS yet
+    if (o.arm64) {
+      return std::unexpected(std::string("--arm64 is for Windows; on Linux this setup installs its own processor's"));
+    }
     if (o.x86) {
       return std::unexpected(std::string("--x86 is for Windows; the Linux engine is 64-bit only"));
     }
@@ -407,17 +416,24 @@ namespace scfa::setup
     }
     std::error_code error;
     System s;
+#if SCFA_ARCH_ARM64
+    s.arch = "arm64";
+#else
     s.arch = "x64";
+#endif
     s.fafData = std::filesystem::absolute(faf, error);
     s.fafDataSet = !o.fafData.empty();
     s.installDir = std::filesystem::absolute(dir, error);
     s.exeName = "ForgedAlliance";
-    s.assetSuffix = "-linux-x64.tar.gz";
+    s.assetSuffix = "-linux-" + s.arch + ".tar.gz";
     if (error) {
       return std::unexpected(error.message());
     }
     return s;
 #elif SCFA_PLATFORM_MACOS // _MACOS: no release package; the app is built on the Mac and holds setup
+    if (o.arm64) {
+      return std::unexpected(std::string("--arm64 is for Windows; the macOS engine is for its processor already"));
+    }
     if (o.x86) {
       return std::unexpected(std::string("--x86 is for Windows; the macOS engine is 64-bit only"));
     }

@@ -70,6 +70,8 @@ jobs:
       skip: ${{ steps.plan.outputs.skip }}
       windows: ${{ steps.packages.outputs.windows }}
       linux: ${{ steps.packages.outputs.linux }}
+      linux_arm64: ${{ steps.packages.outputs.linux_arm64 }}
+      windows_arm64: ${{ steps.packages.outputs.windows_arm64 }}
       android: ${{ steps.packages.outputs.android }}
       macos: ${{ steps.packages.outputs.macos }}
     steps:
@@ -182,6 +184,12 @@ jobs:
           # An older commit does not name the words.
           packages=$(jq -c 'map(.words //= "game --target \(.package) --processor \(.processor)")' <<< "$packages")
           jq -e 'length > 0 and all(.package and .processor)' <<< "$packages" > /dev/null || { echo "::error::this commit does not say how its packages are made: scfa package --list"; exit 1; }
+          # ARM64 has jobs of its own, and an older commit has no package for it.
+          for system in linux windows; do
+            arm64=$(jq --arg package "$system-arm64" -c 'map(select(.package == $package))' <<< "$packages")
+            echo "${system}_arm64=$arm64" | tee -a "$GITHUB_OUTPUT"
+            packages=$(jq --arg package "$system-arm64" -c 'map(select(.package != $package))' <<< "$packages")
+          done
           for system in windows linux android macos; do
             jobs=$(jq --arg system "$system-" -ce 'map(select(.package | startswith($system))) | select(length > 0)' <<< "$packages")
             echo "$system=$jobs" | tee -a "$GITHUB_OUTPUT"
@@ -255,9 +263,9 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.windows) }}
-    env:
+    env: &windows-env
       LLVM_VERSION: ${{ needs.plan.outputs.windows-llvm }}
-    steps:
+    steps: &windows
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
@@ -300,6 +308,20 @@ jobs:
           if-no-files-found: error
           retention-days: 7 # a record: a release that stopped is finished from it, days later too
 
+  # Windows on ARM64: the same steps on GitHub's own ARM64 computer. As for Linux on ARM64 below, the release goes out
+  # without the package when this fails, and the run is marked as failed.
+  build-windows-arm64:
+    needs: [plan, fa-lua]
+    if: github.repository == 'Draiget/scfa-re' && (needs.plan.outputs.skip != 'true' && needs.plan.outputs.windows_arm64 != '[]')
+    runs-on: windows-11-arm
+    timeout-minutes: 240 # the release waits until it has ended
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.windows_arm64) }}
+    env: *windows-env
+    steps: *windows
+
   # The native Linux engine (the Linux client, SCFA_LINUX_CLIENT, issue #255) with the pinned toolchain
   # (cmake/settings/tools.cmake) and the headers SDL3 builds its X11,
   # Wayland and audio backends against. It links its libraries in and starts with the oldest glibc that players have
@@ -314,7 +336,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.linux) }}
     container: ${{ needs.plan.outputs.linux-image }} # zizmor: ignore[unpinned-images] # the row LINUX image of cmake/settings/tools.cmake has its digest
-    steps:
+    steps: &linux
       # git for the checkout, zstd for the caches the runner's own jobs compress with it.
       - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates zstd
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -352,16 +374,30 @@ jobs:
           name: zip-${{ matrix.name }}
           path: |
             tmp/release/scfa-engine-*.tar.gz
-            tmp/release/scfa-re-setup-linux
+            tmp/release/scfa-re-setup-linux*
           if-no-files-found: error
           retention-days: 7 # a record: a release that stopped is finished from it, days later too
-      - if: matrix.everybody
+      - if: matrix.everybody && matrix.package == 'linux-x64'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-tools
           path: tmp/release/scfa-release-sign
           if-no-files-found: error
           retention-days: 7 # a record: a release that stopped is finished from it, days later too
+
+  # The same on GitHub's ARM64 computers (#1159). As with the Mac, the release does not wait for it: when this job or its
+  # check fails, the release goes out without the package and the run is marked as failed.
+  build-linux-arm64:
+    needs: [plan, fa-lua]
+    if: github.repository == 'Draiget/scfa-re' && (needs.plan.outputs.skip != 'true' && needs.plan.outputs.linux_arm64 != '[]')
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 180 # the release waits until it has ended
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.linux_arm64) }}
+    container: ${{ needs.plan.outputs.linux-image }} # zizmor: ignore[unpinned-images] # as above
+    steps: *linux
 
   # The Android app (android/): the arm64 client with the pinned NDK, as in Android client, then its APK, signed with the
   # project's release key so that each release installs over the one before. The key is the PKCS12 keystore as base64
@@ -557,13 +593,28 @@ jobs:
           path: linux
       - run: bash tools/release/linux/check-package.sh linux/scfa-engine-*-linux-x64.tar.gz
 
+  check-linux-arm64:
+    if: github.repository == 'Draiget/scfa-re'
+    needs: [plan, build-linux-arm64]
+    runs-on: ubuntu-26.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: zip-linux-arm64
+          path: linux
+      - run: bash tools/release/linux/check-package.sh linux/scfa-engine-*-linux-arm64.tar.gz
+
   release:
-    # Everything but the Mac job must have succeeded; that one only must have ended.
+    # Everything but the jobs for the Mac and for ARM64 must have succeeded; those only must have ended.
     if: >
       !cancelled() && github.repository == 'Draiget/scfa-re' && needs.plan.result == 'success' &&
       needs.build.result == 'success' && needs.build-linux.result == 'success' &&
       needs.check-linux.result == 'success' && needs.build-android.result == 'success'
-    needs: [plan, build, build-linux, check-linux, build-android, build-macos]
+    needs: [plan, build, build-linux, check-linux, build-android, build-macos, check-linux-arm64, build-windows-arm64]
     runs-on: ubuntu-26.04
     permissions:
       contents: write # the release and its tag
@@ -582,6 +633,9 @@ jobs:
           pattern: zip-*
           path: zips
           merge-multiple: true
+      # Without its check nobody knows whether its programs find all their libraries.
+      - if: needs.check-linux-arm64.result != 'success'
+        run: rm -f zips/scfa-engine-*-linux-arm64* zips/scfa-re-setup-linux-arm64
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-tools
@@ -606,6 +660,8 @@ jobs:
       # FAF Develop takes the Windows exe alone, so each one must carry this commit's data/scfa and the interface
       # textures (issue #700), and its package no loose copy, which only a development build would use.
       - run: cmake -P tools/release/Release.cmake embedded-data zips/scfa-engine-*-x64*.zip zips/scfa-engine-*-x86*.zip
+      - if: needs.build-windows-arm64.result == 'success'
+        run: cmake -P tools/release/Release.cmake embedded-data zips/scfa-engine-*-windows-arm64*.zip
       - if: github.event_name == 'workflow_run' || inputs.parity_run != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -683,6 +739,12 @@ jobs:
           else
             echo "::error::The Mac job made no app: $TAG goes out without one"
           fi
+          if [ ! -f "zips/scfa-engine-$TAG-linux-arm64.tar.gz" ]; then
+            echo "::error::There is no checked package for Linux on ARM64: $TAG goes out without it"
+          fi
+          if [ ! -f "zips/scfa-engine-$TAG-windows-arm64.zip" ]; then
+            echo "::error::There is no package for Windows on ARM64: $TAG goes out without it"
+          fi
           gh release create "$TAG" zips/scfa-engine-*.zip zips/scfa-engine-*.tar.gz "${apk[@]}" zips/main*.exe zips/scfa-re-setup* zips/SHA256SUMS.txt zips/release.json* zips/faf-notes.* player-notes.md --target "$SHA" --latest \
             --title "$title" --notes-file notes.md
           gh release view "$TAG" --json tagName,isPrerelease,url | tee -a "$GITHUB_STEP_SUMMARY"
@@ -730,7 +792,7 @@ jobs:
 
   # A failed build or publish of a nightly is CI's: Nightly retry re-runs the failed jobs, twice at most.
   retry:
-    # Not for the Mac job alone: a second attempt of it would publish the same release again.
+    # Not for the Mac job or one for ARM64 alone: a second attempt of it would publish the same release again.
     needs: [plan, fa-lua, build, build-linux, check-linux, build-android, release]
     if: github.repository == 'Draiget/scfa-re' && (!cancelled() && contains(needs.*.result, 'failure') && github.run_attempt < 3 && (github.event_name == 'workflow_run' || inputs.publish))
     runs-on: ubuntu-26.04

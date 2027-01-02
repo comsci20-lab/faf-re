@@ -82,6 +82,18 @@ class Links(unittest.TestCase):
         self.assertEqual(link("../../CONTRIBUTING.md"), website.REPO + "/blob/master/CONTRIBUTING.md")
         self.assertEqual(link("../../tools/docs"), website.REPO + "/tree/master/tools/docs")
 
+    def test_the_interface_book_is_part_of_the_site_and_its_readme_is_not(self):
+        link = self.site.linker("reference/switches.md", "reference/switches.html")
+        self.assertEqual(link("../../tools/interface-book/index.html"), "../interface-book/index.html")
+        self.assertTrue(link("../../tools/interface-book/README.md").startswith(website.REPO))
+        with tempfile.TemporaryDirectory() as out:
+            self.site.out, self.site.made = out, set()
+            self.site.book()
+            self.assertIn("interface-book/stage.html", self.site.made)
+            self.assertIn("interface-book/design/kit.js", self.site.made)
+            self.assertNotIn("interface-book/serve.js", self.site.made)
+            self.assertEqual(website.broken(out, self.site.made), [])
+
     def test_a_picture_outside_docs_is_read_from_the_repository_as_a_file(self):
         link = self.site.linker("README.md", "index.html")
         self.assertEqual(link("../data/logo.png"), website.RAW + "/data/logo.png")

@@ -33,6 +33,12 @@ namespace moho::perfpanel
     }
   }
 
+  void measured::ResetPlace()
+  {
+    gPlaceResetAsked = false;
+    ++gCalls;
+  }
+
   void measured::HeldByLimit() noexcept
   {
     ++gCalls;
@@ -139,6 +145,61 @@ namespace
   }
 
   /**
+   * The command of the console, asked for on another thread: the next frame does it once, with the panel closed too.
+   */
+  TEST(
+    PerformanceHooks,
+    AnAskedResetIsDoneByTheNextFrame
+  )
+  {
+    ren_PerformancePanel = false;
+    scfa::gal::gFrameCounters = {};
+    gCalls = 0;
+    gPlaceResetAsked = true;
+    EXPECT_FALSE(Frame());
+    EXPECT_EQ(gCalls, 1);
+    EXPECT_FALSE(scfa::gal::gFrameCounters.on) << "nothing is measured for it";
+    EXPECT_FALSE(Frame());
+    EXPECT_EQ(gCalls, 1);
+  }
+
+  /**
+   * How many saves of the preferences in `text` come without a pending reset of the panel's place right before them.
+   */
+  [[nodiscard]] int SavesWithoutTheReset(
+    const std::string& text
+  )
+  {
+    const std::string save = "USER_SavePreferences();";
+    int without = 0;
+    for (std::size_t at = text.find(save); at != std::string::npos; at = text.find(save, at + 1)) {
+      const std::string above = text.substr(0, text.rfind('\n', at)); // a save on the first line has itself above
+      const std::size_t line = above.rfind('\n');                     // npos + 1 is 0: the first line
+      without += above.substr(line + 1).contains("perfpanel::ApplyPlaceReset();") ? 0 : 1;
+    }
+    return without;
+  }
+
+  /**
+   * Issue #1496: a reset that was asked for after the last frame is in the file all the same. These two files end the
+   * game, and no test can run that.
+   */
+  TEST(
+    PerformanceHooks,
+    EverySaveAtTheEndHasTheAskedReset
+  )
+  {
+    EXPECT_EQ(SavesWithoutTheReset("  a();\n  moho::USER_SavePreferences();\n"), 1);
+    EXPECT_EQ(SavesWithoutTheReset("  moho::perfpanel::ApplyPlaceReset();\n  moho::USER_SavePreferences();\n"), 0);
+    for (const char* const name : {"CScApp.cpp", "OnlineLauncher.cpp"}) {
+      std::ifstream file(std::string(SCFA_SOURCE_DIR "/src/moho/app/") + name, std::ios::binary);
+      const std::string text{std::istreambuf_iterator<char>(file), {}};
+      EXPECT_TRUE(text.contains("USER_SavePreferences();")) << name << " no longer saves, so this looks at nothing";
+      EXPECT_EQ(SavesWithoutTheReset(text), 0) << name;
+    }
+  }
+
+  /**
    * The words by which a file of the engine goes round the hooks; empty: it does not.
    */
   [[nodiscard]] std::string WayRound(
@@ -147,6 +208,7 @@ namespace
   {
     for (const char* const words :
          {"render/PerformancePanel.h",
+          "render/PerformancePanelPlace.h",
           "render/PerformanceReading.h",
           "render/PerformanceNetwork.h",
           "render/PerformancePlace.h",

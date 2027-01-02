@@ -34,7 +34,9 @@ namespace moho
   struct SEntAttachInfo;
   struct SPhysBody;
   enum ELayer : std::int32_t;
+  class CMersenneTwister;
   class Unit;
+  struct RUnitBlueprintPhysics;
   struct VAxes3;
 
   /**
@@ -58,6 +60,12 @@ namespace moho
     SCFA_PART_SLAB_ALLOCATED // Added in our engine implementation, sim_UnitParts
       static scfa::RType* sType;
     [[nodiscard]] static scfa::RType* StaticGetClass();
+
+    /**
+     * Draws where a hovering unit sways to next, in the horizontal plane: two numbers.
+     */
+    static void
+    DrawWobbleTarget(CMersenneTwister& twister, const RUnitBlueprintPhysics& physics, moho::math::Vector3f& target);
 
     /**
      * Initializes default motion lanes, identity transforms, and raised-platform

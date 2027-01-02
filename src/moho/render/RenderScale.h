@@ -8,6 +8,7 @@
 
 #include <memory>
 #include "scfa/gal/backends/common/RenderScale.h"
+#include "scfa/view/ResolveScreen.h"
 
 namespace scfa::gal
 {
@@ -96,6 +97,12 @@ namespace moho
    * the window's size goes through the resolve of temporal anti-aliasing (`temporal`, which scales that one itself).
    */
   [[nodiscard]] float REN_GetRenderScaleFactor(int windowWidth, int windowHeight, bool temporal);
+
+  /**
+   * @brief Adds the 3D resolution that was chosen, and what the graphics card takes of it for a picture of that
+   * size, to what the plan of the screen is made from (scfa/view/ResolveScreen.h).
+   */
+  void REN_AddWorld(scfa::view::ScreenChoices& choices, scfa::view::ScreenAbilities& can, scfa::view::Extent picture);
 
   /**
    * @brief The size Default gives the 3D picture in the window as it is now, as the options screen shows it after the

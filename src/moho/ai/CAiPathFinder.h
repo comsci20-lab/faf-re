@@ -324,5 +324,10 @@ namespace moho
     const SFootprint* mAltFootprint;
     std::int32_t mPathLayerSelector; // RUnitBlueprintPhysics::MotionType
     void* mPathQueueProxy;           // army path queue/pathfinder object
+    /**
+     * Added in our engine implementation (sim_ParallelPathJobLinks): 1 + the number of its newest search run ahead.
+     * Not saved; it says nothing unless that search names this finder.
+     */
+    std::uint32_t mAheadJob = 0;
   };
 } // namespace moho

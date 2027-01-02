@@ -71,7 +71,8 @@ namespace
             SetToCurrentProfile = function(key, value) profile[key] = value end },
           ['/lua/ui/uiutil.lua'] = setmetatable({}, { __index = function(_, key)
             return key == 'currentLayout' and layout or nil end }),
-          ['/scfa/modules/lua/ui/uiscale.lua'] = { InMenu = function() return menu end, OfMatch = function() return scale end },
+          ['/scfa/modules/lua/ui/uiscale.lua'] = { InMenu = function() return menu end,
+            OfMatch = function() return scale end, PixelsPerUnit = function() return pixels or 1 end },
           ['/scfa/modules/lua/ui/remaster/chrome.lua'] = { Follow = function(control, part) followed[control] = part end },
           ['/scfa/modules/lua/ui/launcher/lang.lua'] = { Mark = function(text) return text end },
         }
@@ -121,6 +122,19 @@ namespace
     Run("Bring('economy', 5, 0, 1)");
     EXPECT_TRUE(Bool("return Places.PlaceOf('economy') == nil"));
     EXPECT_EQ(Str("return economy.placed"), "1 0 0");
+  }
+
+  /**
+   * Where the engine draws a unit as a pixel and a half, a part still moves by whole pixels.
+   */
+  TEST_F(
+    LuaHudPlaces,
+    APartMovesByWholePixels
+  )
+  {
+    Run("pixels = 1.5 Bring('economy', 500, 300, 1) _, _, x, y = string.find(economy.placed, '^1 (%S+) (%S+)$')");
+    EXPECT_NEAR(Num("return tonumber(x) * 1.5"), 743, 0.01); // 495 units are 742.5 pixels
+    EXPECT_NEAR(Num("return tonumber(y) * 1.5"), 450, 0.01);
   }
 
   /**

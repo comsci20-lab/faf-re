@@ -3,6 +3,7 @@
 #include "moho/sim/CWldSessionPrivate.h"
 #include "platform/EnvNames.h"
 #include "moho/sim/PlannedFactoryProxy.h"
+#include "moho/ui/UiPlacement.h"
 #include "moho/ui/UnitBars.h"
 #include "moho/render/camera/StrategicIconGroup.h"
 #include "platform/NanSign.h"
@@ -124,8 +125,8 @@ namespace moho
 
   TConVar<bool> gTConVar_ui_StrategicIconsOnBody(
     "ui_StrategicIconsOnBody",
-    "Strategic icons sit on the middle of their unit's body, so they stay on it across the view. 0 puts them at its "
-    "feet, as in the original game.",
+    "Strategic icons sit on the middle of their unit's body, so they stay on it across the view; a building's icon is "
+    "always at its feet. 0 puts every icon there, as in the original game.",
     &ui_StrategicIconsOnBody
   );
 
@@ -1510,7 +1511,8 @@ namespace moho
 
     /**
      * Added in our engine implementation (`ui_StrategicIconsOnBody`): how high the middle of a unit's collision box is
-     * above its feet (where weapons aim). 0 for a radar contact that isn't identified: no body is drawn.
+     * above its feet (where weapons aim). 0 for a radar contact that isn't identified, as no body is drawn, and for a
+     * building: players line them up, so a tall one's icon must not leave the row or ring it stands in.
      */
     [[nodiscard]] float BodyMiddle(
       const UserEntity& entity,
@@ -1519,7 +1521,7 @@ namespace moho
     {
       const UserUnit* const asUnit = entity.IsUserUnit();
       constexpr std::uint32_t kHasBlueprintIconDataMask = 0x10u;
-      if (asUnit != nullptr && (asUnit->mIntelStateFlags & kHasBlueprintIconDataMask) == 0u) {
+      if (asUnit != nullptr && ((asUnit->mIntelStateFlags & kHasBlueprintIconDataMask) == 0u || !asUnit->IsMobile())) {
         return 0.0f;
       }
       return std::max(blueprint.mCollisionOffsetY + (blueprint.mSizeY * 0.5f), 0.0f);
@@ -3794,7 +3796,7 @@ namespace moho
     float gEconOverlayEnergyTopOffset = 0.0f;
     float gEconOverlayMassTopOffset = 14.0f;
 
-    bool gEconOverlayParamsImported = false;
+    float gEconOverlayPixels = 0.0f; // the interface's size that the parameters were read at; 0 before the first
     CD3DFont* gEconOverlayFont = nullptr;
 
     /**
@@ -3811,6 +3813,11 @@ namespace moho
       }
 
       LuaPlus::LuaObject params = module["EconOverlayParams"];
+      // Added in our engine implementation (issue #1113): the overlay is drawn in pixels, whose number for the
+      // interface's size our hook of that file tells.
+      if (const LuaPlus::LuaObject sized = module["ParamsInPixels"]; sized.IsFunction()) {
+        params = LuaPlus::LuaFunction<LuaPlus::LuaObject>(sized).Call_Obj();
+      }
       if (!params.IsTable()) {
         return;
       }
@@ -3912,9 +3919,13 @@ namespace moho
       return;
     }
 
-    if (!gEconOverlayParamsImported) {
+    if (const float pixels = UI_PixelsPerUnit(); gEconOverlayPixels != pixels) {
       ImportEconOverlayParams();
-      gEconOverlayParamsImported = true;
+      gEconOverlayPixels = pixels;
+      if (gEconOverlayFont != nullptr) {
+        (void)gEconOverlayFont->ReleaseReference();
+        gEconOverlayFont = nullptr;
+      }
     }
 
     if (gEconOverlayFont == nullptr) {

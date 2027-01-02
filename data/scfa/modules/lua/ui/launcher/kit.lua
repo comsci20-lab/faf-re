@@ -344,6 +344,7 @@ function Chart(parent)
                 low = math.min(low, points[i].rating, points[i].mean)
                 high = math.max(high, points[i].rating, points[i].mean)
             end
+            high = math.max(high, self.peak or high)
             -- Grid lines every 100, 200, 400... rating points, at most six of them.
             local step = 100
             while (high - low) / step > 6 do
@@ -358,6 +359,14 @@ function Chart(parent)
             for value = low, high, step do
                 Mark(C.line, left, Y(value), right - left, 1)
                 Label(tostring(value), left - Scale(8), Y(value) - Scale(7), true)
+            end
+            if self.peak then
+                -- The best rating of all games, also of those not shown now: a dashed line with its number.
+                local y = Y(self.peak)
+                for x = left, right - Scale(6), Scale(12) do
+                    Mark(Theme.WithAlpha(C.gold, 0.6), x, y, Scale(6), 1)
+                end
+                Label(T('Peak %s', math.floor(self.peak)), right, y - Scale(16), true)
             end
             -- One column per pixel pair: the games that fall into it average into one value.
             local shown = last - first + 1
@@ -461,9 +470,11 @@ function Chart(parent)
         end
     end
 
-    --- points: { {rating=, mean=, deviation=, when=, result=}, ... } oldest first; shows them all.
-    chart.Draw = function(self, points, legend)
+    --- points: { {rating=, mean=, deviation=, when=, result=}, ... } oldest first; shows them all. peak: a rating to
+    --- draw a dashed line at (nil: none).
+    chart.Draw = function(self, points, legend, peak)
         self.points = points or {}
+        self.peak = peak
         self.first, self.last = 1, table.getn(self.points)
         self.overIndex = nil
         HideOver()

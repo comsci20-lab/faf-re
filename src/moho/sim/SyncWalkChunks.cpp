@@ -4,6 +4,7 @@
 
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cstring>
 #include <memory>
 #include <span>
@@ -36,6 +37,14 @@ namespace moho
     "does their part of the walk, the sim thread only counts the records' places, and the workers write them, short "
     "ones too (64-bit; same packet).",
     &sim_SyncWalkChunks
+  );
+
+  bool sim_SyncWalkWide = true;
+  TConVar<bool> gTConVar_sim_SyncWalkWide(
+    "sim_SyncWalkWide",
+    "With sim_SyncWalkChunks: the workers also prepare and write the records of projectiles, shields, script entities "
+    "and units with entities attached to them (64-bit; same packet).",
+    &sim_SyncWalkWide
   );
 
   bool sim_SyncWalkCheck = false;
@@ -108,7 +117,7 @@ namespace moho
     using SLaneCounts = std::array<std::uint32_t, LANE_Count>;
 
     /**
-     * The records of one unit whose `Sync` touched nothing but itself.
+     * The records of one unit or other entity (no mUnitData) whose `Sync` touched nothing but itself.
      */
     struct SRecord
     {
@@ -138,13 +147,16 @@ namespace moho
     {
       std::uint32_t mEntities;
       std::uint32_t mStretches;
-      SLaneCounts mCounts; // records of its stretches, and room for one of each kind per entity synced after one
+      std::uint32_t mLeaving; // sim_SyncWalkWide: how many of its entities leave the dirty list now
+      SLaneCounts mCounts;    // records of its stretches, and room for one of each kind per entity synced after one
     };
 
     /**
-     * Kept from packet to packet: the records of chunk c start at c * kGrain, its stretches at c * (kGrain + 1).
+     * Kept from packet to packet: the records of chunk c start at c * kGrain, its stretches at c * (kGrain + 1), the
+     * entities that leave the dirty list at c * kGrain.
      */
     std::vector<SRecord> sRecords;
+    std::vector<Entity*> sLeaving;
     std::vector<SStretch> sStretches;
     std::vector<SChunk> sChunks;
     std::size_t sChunkCount = 0;
@@ -162,6 +174,7 @@ namespace moho
       SStretch* const stretches = &sStretches[chunkIndex * (kGrain + 1u)];
       const bool unitDelta = SyncUnitDeltaForPacket();
       const bool entityDelta = SyncEntityDeltaForPacket();
+      const bool wide = sim_SyncWalkWide;
 
       chunk = SChunk{};
       stretches[0] = SStretch{};
@@ -178,9 +191,14 @@ namespace moho
         Unit* const unit = entity->IsUnit();
         if (unit != nullptr) {
           unit->RefreshSyncBlock();
-          unit->PrepareSyncWalk(result);
+          unit->PrepareSyncWalk(result, wide);
         } else if (ReconBlip* const blip = entity->IsReconBlip(); blip != nullptr) {
           blip->PrepareSyncWalk(result);
+        } else if (wide && entity->IsProp() == nullptr) {
+          entity->PrepareEntitySyncWalk(result);
+          if (result.mKind != SSyncWalkResult::EKind::Serial && entity->mQueueRelinkBlocked == 0u) {
+            sLeaving[begin + chunk.mLeaving++] = entity;
+          }
         }
         if (result.mKind == SSyncWalkResult::EKind::Nothing) {
           continue;
@@ -194,11 +212,12 @@ namespace moho
           stretches[++chunk.mStretches] = SStretch{};
           continue;
         }
-        if (!result.mUnitHot && unitDelta) {
+        const bool entityOnly = result.mKind == SSyncWalkResult::EKind::EntityOnly;
+        if (!entityOnly && !result.mUnitHot && unitDelta) {
           unit->mSyncColdSent = 1u;
         }
         if (!result.mEntityHot && entityDelta) {
-          entity->mEntityColdSent = 1u;
+          entity->mEntityColdSent = result.mEntityHasIds ? 0u : 1u;
         }
         *record++ = SRecord{
           result.mUnitData,
@@ -208,13 +227,15 @@ namespace moho
           result.mUnitHot,
           result.mEntityHot
         };
-        const std::size_t unitLane = result.mUnitHot ? LANE_UnitShort : LANE_UnitWhole;
         const std::size_t entityLane = result.mEntityHot ? LANE_EntityShort : LANE_EntityWhole;
         ++stretch.mRecords;
-        ++stretch.mCounts[unitLane];
         ++stretch.mCounts[entityLane];
-        ++chunk.mCounts[unitLane];
         ++chunk.mCounts[entityLane];
+        if (!entityOnly) {
+          const std::size_t unitLane = result.mUnitHot ? LANE_UnitShort : LANE_UnitWhole;
+          ++stretch.mCounts[unitLane];
+          ++chunk.mCounts[unitLane];
+        }
       }
       ++chunk.mStretches;
     }
@@ -233,7 +254,9 @@ namespace moho
         }
         SLaneCounts place = stretch.mPlaces;
         for (const SRecord* const end = record + stretch.mRecords; record != end; ++record) {
-          if (record->mUnitShort) {
+          if (record->mUnitData == nullptr) {
+            // not a unit: the entity's record alone
+          } else if (record->mUnitShort) {
             SUnitHotUpdateEntry* const entry = std::construct_at(&syncData.mUnitHotUpdates[place[LANE_UnitShort]++]);
             entry->mEntityId = record->mEntityId;
             entry->mReconFlags = 28;
@@ -358,6 +381,58 @@ namespace moho
     }
 
     /**
+     * The first difference between a unit's record, short or whole, and the unit.
+     */
+    [[nodiscard]] const char* UnitRecordDifference(
+      const SUnitHotUpdateEntry* const unitShort,
+      const SUnitVariableUpdateEntry* const unitWhole,
+      const SExpected& expected
+    )
+    {
+      const SSTIUnitVariableData& unitData = expected.mUnit->VarDat();
+      if ((unitShort != nullptr) != (expected.mUnitMayBeShort && !unitData.mDidRefresh && SyncUnitDeltaForPacket())) {
+        return "a unit record is short or whole when it should not be";
+      }
+      if (unitShort != nullptr) {
+        return unitShort->mReconFlags != 28 ? "recon flags" : ShortUnitDifference(unitShort->mData, unitData);
+      }
+      if (unitWhole->mReconFlags != 28) {
+        return "recon flags";
+      }
+      SSTIUnitHotData sent{};
+      sent.CaptureFrom(unitWhole->mVariableData);
+      const char* difference = ShortUnitDifference(sent, unitData);
+      if (difference == nullptr) {
+        difference = UnitColdDifference(unitWhole->mVariableData, unitData);
+      }
+      if (difference == nullptr && unitWhole->mVariableData.mDidRefresh != unitData.mDidRefresh) {
+        difference = "mDidRefresh";
+      }
+      return difference;
+    }
+
+    /**
+     * Whether a whole record lists exactly the entities attached to `entity`.
+     */
+    [[nodiscard]] bool HasAttachedIds(
+      const SSTIEntityVariableData& sent,
+      const Entity& entity
+    )
+    {
+      if (sent.mAuxValueVector.size() != entity.mAttachedEntities.size()) {
+        return false;
+      }
+      for (std::size_t i = 0; i < entity.mAttachedEntities.size(); ++i) {
+        const Entity* const child = entity.mAttachedEntities[i];
+        const std::uint32_t id = child != nullptr ? child->id_ : ToRaw(EEntityIdSentinel::Invalid);
+        if (std::bit_cast<std::uint32_t>(sent.mAuxValueVector[i].mAttachedEntityId) != id) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    /**
      * Walks the packet's four lanes with the dirty list as it was before the walk.
      */
     void CheckPacket(
@@ -393,31 +468,18 @@ namespace moho
         if (!prop && entity.mVarDat.mRequestRefreshUI != 0u) {
           ReportDifference("the refresh request was not cleared", id);
         }
-        if (!published || expected.mUnit == nullptr) {
+        if (!published || blip || prop) {
           continue; // written by the entity's own Sync
         }
-        const SSTIUnitVariableData& unitData = expected.mUnit->VarDat();
         const char* difference = nullptr;
-        if ((unitShort != nullptr) != (expected.mUnitMayBeShort && !unitData.mDidRefresh && SyncUnitDeltaForPacket())) {
-          difference = "a unit record is short or whole when it should not be";
-        } else if (unitShort != nullptr) {
-          difference = unitShort->mReconFlags != 28 ? "recon flags" : ShortUnitDifference(unitShort->mData, unitData);
-        } else {
-          SSTIUnitHotData sent{};
-          sent.CaptureFrom(unitWhole->mVariableData);
-          difference = unitWhole->mReconFlags != 28 ? "recon flags" : ShortUnitDifference(sent, unitData);
-          if (difference == nullptr) {
-            difference = UnitColdDifference(unitWhole->mVariableData, unitData);
-          }
-          if (difference == nullptr && unitWhole->mVariableData.mDidRefresh != unitData.mDidRefresh) {
-            difference = "mDidRefresh";
-          }
+        if (expected.mUnit != nullptr) {
+          difference = UnitRecordDifference(unitShort, unitWhole, expected);
         }
         if (difference != nullptr) {
           ReportDifference(difference, id);
         }
         if (entityShort != nullptr) {
-          difference = !expected.mEntityMayBeShort
+          difference = !expected.mEntityMayBeShort || !entity.mAttachedEntities.empty()
             ? "an entity record is short when it should not be"
             : ShortEntityDifference(entityShort->mData, entity.mVarDat, expected.mRequestRefreshUI);
         } else {
@@ -426,6 +488,9 @@ namespace moho
           difference = ShortEntityDifference(sent, entity.mVarDat, expected.mRequestRefreshUI);
           if (difference == nullptr) {
             difference = EntityColdDifference(entityWhole->mVariableData, entity.mVarDat);
+          }
+          if (difference == nullptr && !HasAttachedIds(entityWhole->mVariableData, entity)) {
+            difference = "the ids of the attached entities differ";
           }
         }
         if (difference != nullptr) {
@@ -487,6 +552,7 @@ namespace moho
       const std::size_t room = sChunkCount + sChunkCount / 4u;
       sChunks.resize(room);
       sRecords.resize(room * kGrain);
+      sLeaving.resize(room * kGrain);
       sStretches.resize(room * (kGrain + 1u));
     }
     CSimWorkerPool::Get().ParallelFor(
@@ -533,6 +599,14 @@ namespace moho
           stretch.mNext->Sync(&syncData);
         }
       }
+      constexpr std::uint32_t kAhead = 4u;
+      Entity* const* const leaving = &sLeaving[c * kGrain];
+      for (std::uint32_t i = 0; i < sChunks[c].mLeaving; ++i) {
+        if (i + kAhead < sChunks[c].mLeaving) {
+          __builtin_prefetch(&leaving[i + kAhead]->mQueueRelinkBlocked, 1);
+        }
+        leaving[i]->UnlinkDirty();
+      }
     }
     return static_cast<std::int32_t>(entities);
   }
@@ -546,7 +620,7 @@ namespace moho
         const SRecord* record = &sRecords[c * kGrain];
         for (std::uint32_t s = 0; s < sChunks[c].mStretches; ++s) {
           for (std::uint32_t r = 0; r < sStretches[c * (kGrain + 1u) + s].mRecords; ++r, ++record) {
-            if (SyncUnitDeltaForPacket()) {
+            if (SyncUnitDeltaForPacket() && record->mUnitData != nullptr) {
               CheckSyncUnitDelta(record->mEntityId, *record->mUnitData, !record->mUnitShort);
             }
             if (SyncEntityDeltaForPacket()) {

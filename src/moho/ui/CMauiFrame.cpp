@@ -20,6 +20,7 @@
 #include "lua/LuaScriptWatch.h"
 #include "moho/render/d3d/CD3DPrimBatcher.h"
 #include "moho/render/font/MsdfTextGpuRenderer.h"
+#include "scfa/core/utils/Utf8.h"
 #include "scfa/gal/RenderProfiler.h"
 
 namespace
@@ -137,7 +138,7 @@ namespace
             }
           }
           if (source.size() > 70U) {
-            source = "..." + source.substr(source.size() - 67U);
+            source = "..." + source.substr(scfa::ClampToUtf8Boundary(source, source.size() - 67U));
           }
           site.name = source + ":" + std::to_string(info.linedefined);
         }
@@ -1360,18 +1361,18 @@ void moho::CMauiFrame::Dump()
 }
 
 /**
- * Resets frame origin to `(0,0)` and stores integer client-size bounds into
+ * Resets frame origin to `(0,0)` and stores the size, in units, into the
  * width/height lazy-var lanes.
  */
 void moho::CMauiFrame::SetBounds(
-  const int width,
-  const int height
+  const float width,
+  const float height
 )
 {
   CScriptLazyVar_float::SetValue(&mLeftLV, 0.0f);
   CScriptLazyVar_float::SetValue(&mTopLV, 0.0f);
-  CScriptLazyVar_float::SetValue(&mWidthLV, static_cast<float>(width));
-  CScriptLazyVar_float::SetValue(&mHeightLV, static_cast<float>(height));
+  CScriptLazyVar_float::SetValue(&mWidthLV, width);
+  CScriptLazyVar_float::SetValue(&mHeightLV, height);
 }
 
 /**

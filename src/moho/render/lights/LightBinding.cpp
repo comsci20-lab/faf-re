@@ -59,17 +59,34 @@ namespace moho::lights
   static TConVar<float> gTConVar_ren_DynLightsRelative(
     "ren_DynLightsRelative",
     "Dynamic Lights on the ground: how much brighter than its lit colour a light may make the ground, 0.8 by default "
-    "(up to 1.8 times as bright; dark ground in shadow counts as dim grey), 0.1 to 4. Keeps a light in step with the "
-    "scene's brightness and the exposure instead of glowing toward white.",
+    "(up to 1.8 times as bright; dark ground in shadow counts as dim grey), 0.1 to 4. Keeps a "
+    "light in step with the scene's brightness and the exposure instead of glowing toward white.",
     &ren_DynLightsRelative
+  );
+  static float ren_DynLightsWater = 0.4f;
+  static TConVar<float> gTConVar_ren_DynLightsWater(
+    "ren_DynLightsWater",
+    "Dynamic Lights on water: the part of what ren_DynLightsRelative allows on the ground that a light may add to the "
+    "colour of water by day, 0.4 by default, 0 to 1; by night all of it. Water scatters little light back, and what "
+    "its "
+    "waves mirror is not changed.",
+    &ren_DynLightsWater
   );
   static float ren_DynLightsBright = 0.7f;
   static TConVar<float> gTConVar_ren_DynLightsBright(
     "ren_DynLightsBright",
     "Dynamic Lights with ren_Hdr: the brightness of the lit ground (display value, 1 white) at which a light may add "
     "half of what ren_DynLightsRelative allows, 0.2 to 4 (0.7 by default). Sand and snow in the sun take less light "
-    "than dark ground, so many lights at once don't burn them to white. 0 turns it off.",
+    "than dark ground, so many lights at once don't burn them to white; bright water the same. 0 turns it off.",
     &ren_DynLightsBright
+  );
+  static float ren_DynLightsUnits = 1.0f;
+  static TConVar<float> gTConVar_ren_DynLightsUnits(
+    "ren_DynLightsUnits",
+    "Dynamic Lights on units and props: how much light a surface may take on, against its own colour (1 by default: "
+    "at most about twice as bright, a mirrored highlight a little more), 0.2 to 4. Keeps a hull between many build "
+    "beams or explosions from turning into one flat colour. 0: only what is over five times white is held back.",
+    &ren_DynLightsUnits
   );
   static float ren_DynLightsNight = 1.0f;
   static TConVar<float> gTConVar_ren_DynLightsNight(
@@ -104,6 +121,8 @@ namespace moho::lights
       ShaderVar ground{};
       ShaderVar groundBright{};
       ShaderVar groundNoon{};
+      ShaderVar waterOver{};
+      ShaderVar meshOver{};
 
       explicit EffectVars(
         const char* effectFile
@@ -125,6 +144,8 @@ namespace moho::lights
         RegisterShaderVar("dynGround", &ground, effectFile);
         RegisterShaderVar("dynGroundBright", &groundBright, effectFile);
         RegisterShaderVar("dynGroundNoon", &groundNoon, effectFile);
+        RegisterShaderVar("dynWater", &waterOver, effectFile);
+        RegisterShaderVar("dynMesh", &meshOver, effectFile);
       }
     };
 
@@ -443,6 +464,13 @@ namespace moho::lights
       RelativeLimit(),
     };
     (void)SetVec(GetState().terrain.ground, ground);
+    const float dark = std::clamp(Environment::Get().NightShare(), 0.0f, 1.0f);
+    const float onWater = std::lerp(std::clamp(ren_DynLightsWater, 0.0f, 1.0f), 1.0f, dark);
+    const float water[4] = {ground[3] * onWater, BrightFalloff(hdrCurve), ground[2], 0.5f};
+    (void)SetVec(GetState().water.waterOver, water);
+    const float units = ren_DynLightsUnits > 0.0f ? std::clamp(ren_DynLightsUnits, 0.2f, 4.0f) : 0.0f;
+    const float mesh[4] = {0.8f * units, 0.3f * units, 0.0f, 0.0f};
+    (void)SetVec(GetState().mesh.meshOver, mesh);
     const float night = std::clamp(ren_DynLightsNight, 0.0f, 2.0f);
     const float* const noon = Environment::Get().NightGround();
     const float bright[4] = {BrightFalloff(hdrCurve), night * noon[0], night * noon[1], night * noon[2]};

@@ -170,6 +170,16 @@ function Notifier:PlaceToasts()
     end
 end
 
+--- Whether a notice of this kind is on screen.
+function Notifier:Shows(kind)
+    for _, toast in self.toasts do
+        if toast.kind == kind then
+            return true
+        end
+    end
+    return false
+end
+
 function Notifier:ExpireToasts()
     local now = GetSystemTimeSeconds()
     local kept = {}

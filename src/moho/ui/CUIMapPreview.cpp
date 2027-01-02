@@ -17,6 +17,7 @@
 #include "moho/render/mappicture/MapPictureSharpen.h"
 #include "moho/render/mappicture/MapPictureWork.h"
 #include "moho/ui/UiMapPreviewCache.h"
+#include "moho/ui/UiPlacement.h"
 
 namespace
 {
@@ -387,7 +388,9 @@ void moho::CUIMapPreview::DoRender(
     bottom = bottom - pad;
   }
 
-  ChooseSharpPicture(static_cast<int>(dimensions.x), (std::max)(right - left, bottom - top));
+  ChooseSharpPicture(
+    static_cast<int>(dimensions.x), (std::max)(right - left, bottom - top) * UI_PlacementOf(this).mScale
+  );
   primBatcher->SetTexture(mSharp ? mSharp : mTexture);
 
   // The alpha byte comes from SetAlpha like every other control's; the colour stays white.

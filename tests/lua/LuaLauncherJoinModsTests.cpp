@@ -23,6 +23,8 @@ namespace
       Run(R"LUA(
         function LOG() end
         function WARN() end
+        function GetSystemTimeSeconds() return 0 end
+        function SetFrontEndData() end
         installed = { here = {} }
         mods = { AllMods = function() return installed end, ClearCache = function() cleared = true end }
         local files = {
@@ -64,7 +66,7 @@ namespace
         function FafOnline_Status() return { loadedMod = 'faf' } end
         joined = ''
         function FafOnline_Join(uid, password) joined = joined .. uid .. '/' .. tostring(password) .. ' ' return true end
-        function FafOnline_Games() return { { uid = '7', mods = { { uid = 'gone', name = 'Lost Mod' } } } } end
+        function FafOnline_Games() return { { uid = '7', state = state or 'open', mods = { { uid = 'gone', name = 'Lost Mod' } } } } end
         -- FAF's vault: a lookup by uid, then the download; `mode` says how it goes for each uid.
         vault, asked, got = { a = true, b = true }, '', ''
         local job
@@ -236,5 +238,98 @@ namespace
     Run("ready = true launcher:Resume(status)");
     EXPECT_EQ(Str("return Rows()"), "Lost Mod: not installed") << "asked, as the game's mods are known now";
     EXPECT_FALSE(Bool("return launcher.resume"));
+  }
+
+  /**
+   * A game that started or closed on the way to it (a restart onto its files, the check of the game files).
+   */
+  TEST_F(
+    LuaLauncherJoinMods,
+    AGameThatStartedMeanwhileIsNotJoined
+  )
+  {
+    Run(R"(
+      ready, whole, said, wish = true, true, '', '7'
+      function FafOnline_GameListReady() return ready, whole end
+      launcher.notify = { Add = function(self, kind, title, text) said = said .. text .. '|' end }
+      installed.gone = {}
+      state = 'playing'
+      launcher:Join({ uid = '7', source = 'faf' })
+    )");
+    EXPECT_EQ(Str("return joined .. said"), "The game has started.|");
+    EXPECT_EQ(Str("return launcher.lastError"), "The game has started.");
+    EXPECT_TRUE(Bool("return wish == nil"));
+    Run("said = '' launcher:Join({ uid = '8', source = 'faf' })");
+    EXPECT_EQ(Str("return joined .. said"), "The game is no longer open.|");
+    // One that is open goes on; so does any while the list is not here, or not whole: FAF answers then.
+    Run("said, state = '', 'open' launcher:Join({ uid = '7', source = 'faf' })");
+    Run("whole = false launcher:Join({ uid = '8', source = 'faf' })");
+    Run("ready, state = false, 'playing' launcher:Join({ uid = '7', source = 'faf' })");
+    EXPECT_EQ(Str("return joined .. said"), "7/nil 8/nil 7/nil ");
+  }
+
+  TEST_F(
+    LuaLauncherJoinMods,
+    AGameThatStartsWhileItsModsComeStopsThem
+  )
+  {
+    Run(R"(
+      state = 'open'
+      function FafOnline_GameListReady() return true, true end
+      function FafOnline_Games() return { { uid = '1', state = state } } end
+      function FafLibrary_InstallMod() return 2 end
+      launcher:Join(Game('a', 'b'))
+      working = { state = 'working', received = 40, total = 100 }
+      function FafLibrary_Job(id)
+        return id == 2 and working or { state = 'done', data = { data = { { attributes = { downloadUrl = 'zip' } } } } }
+      end
+      buttons['Get them and join']()
+    )");
+    EXPECT_EQ(Str("return Rows()"), "Mod a: 40 %, Mod b: not installed");
+    EXPECT_TRUE(Bool("return not cover.gone and stopped == nil"));
+    Run("state = 'playing' assert(coroutine.resume(thread))");
+    EXPECT_EQ(Num("return stopped"), 2);
+    Run("working = { state = 'failed', message = 'stopped' } assert(coroutine.resume(thread))");
+    EXPECT_TRUE(Bool("return cover.gone"));
+    EXPECT_EQ(Str("return coroutine.status(thread) .. joined"), "dead");
+    EXPECT_EQ(Str("return launcher.lastError"), "The game has started.");
+  }
+
+  /**
+   * The reported way: the join goes on after the change to co-op's files, and the game starts during the check of the
+   * game files. The launcher and its updates are both the real ones.
+   */
+  TEST_F(
+    LuaLauncherJoinMods,
+    AKeptJoinEndsWhenItsGameStartsDuringTheFileCheck
+  )
+  {
+    Run(R"(
+      frontEnd, checks, state = {}, { state = 'idle' }, 'open'
+      function GetFrontEndData(key) return frontEnd[key] end
+      function SetFrontEndData(key, value) frontEnd[key] = value end
+      function HasCommandLineArg() return false end
+      function FafOnline_GameListReady() return true, true end
+      function FafOnline_Games() return { { uid = '7', state = state } } end
+      function FafOnline_Status() return { loadedMod = 'coop', signIn = 'signedin', lobby = 'signedin' } end
+      function FafGameFiles_Update() checks = { state = 'working' } return true, '' end
+      function FafGameFiles_UpdateState() return checks end
+      said = ''
+      launcher.notify = { Add = function(self, kind, title, text) said = said .. text .. '|' end }
+    )");
+    LoadModule("updates", std::string(SCFA_LAUNCHER_LUA_DIR) + "/updates.lua");
+    Run(R"(
+      launcher.updates = updates.Create(launcher)
+      launcher.resume, launcher.resumeSince = { kind = 'join', uid = '7', mod = 'coop' }, 0
+      launcher:Resume(FafOnline_Status())
+      launcher.updates:PollGameFiles()
+    )");
+    EXPECT_TRUE(Bool("return launcher.updates:HoldsAction() and joined == ''"));
+    EXPECT_EQ(Str("return said"), "The game goes on once they are current.|");
+    Run("state = 'playing' launcher.updates:PollGameFiles()");
+    EXPECT_FALSE(Bool("return launcher.updates:HoldsAction()"));
+    EXPECT_EQ(Str("return said"), "The game goes on once they are current.|The game has started.|");
+    Run("checks = { state = 'ready', result = 'current 66' } launcher.updates:PollGameFiles()");
+    EXPECT_EQ(Str("return joined"), "");
   }
 } // namespace

@@ -255,13 +255,39 @@ namespace scfa::gal
     if (head >= std::size(mHeads)) {
       return false;
     }
-    HeadTargets& targets = mHeads[head];
-    if (
-      mFailed || targets.color == nullptr || mUpscale == nullptr || source.width < 1 || source.height < 1 ||
-      dest.width < 1 || dest.height < 1
-    ) {
+    const std::shared_ptr<RenderTarget> colour = mHeads[head].color;
+    return colour != nullptr && mUpscale != nullptr &&
+      DrawView(device, head, *colour, source, dest, sharpness, fast, grade);
+  }
+
+  bool RenderScalePass::Enlarge(
+    Device& device,
+    const std::uint32_t head,
+    RenderTarget& colour,
+    const RenderScaleRect& source,
+    const RenderScaleRect& dest,
+    const float sharpness
+  )
+  {
+    return head < std::size(mHeads) && !(mFailed && mDevice == &device) && EnsureProgram(device) &&
+      DrawView(device, head, colour, source, dest, sharpness, false, {});
+  }
+
+  bool RenderScalePass::DrawView(
+    Device& device,
+    const std::uint32_t head,
+    RenderTarget& colour,
+    const RenderScaleRect& source,
+    const RenderScaleRect& dest,
+    const float sharpness,
+    const bool fast,
+    const ColourGradeValues& grade
+  )
+  {
+    if (mFailed || source.width < 1 || source.height < 1 || dest.width < 1 || dest.height < 1) {
       return false;
     }
+    HeadTargets& targets = mHeads[head];
     const OutputContext* const headContext = device.GetHeadOutputContext(head);
     if (headContext == nullptr || headContext->surface == nullptr) {
       return false;
@@ -324,7 +350,7 @@ namespace scfa::gal
     };
 
     GpuProgram* const first = useFast ? mFast.get() : (shrink ? mShrink.get() : mUpscale.get());
-    draw(first, twoPasses ? targets.middle : back, targets.color.get());
+    draw(first, twoPasses ? targets.middle : back, &colour);
     if (twoPasses) {
       draw(mSharpen.get(), back, targets.middle.get());
     }

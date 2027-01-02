@@ -43,6 +43,11 @@ WorldView = ClassUI(WorldViewBase) {
         return WorldViewBase.HandleEvent(self, event)
     end,
 
+    -- The ping owner's icon in the score panel stays hidden while that panel is (/scfa/modules/lua/ui/game/pingflash.lua).
+    FlashScoreboardIconThread = function(self, icon, times, interval)
+        import('/scfa/modules/lua/ui/game/pingflash.lua').Flash(icon, times, interval)
+    end,
+
     -- Remastered UI look: a new marker takes the look that is on (/scfa/modules/lua/ui/remaster/markerlook.lua).
     DisplayPing = function(self, pingData)
         WorldViewBase.DisplayPing(self, pingData)

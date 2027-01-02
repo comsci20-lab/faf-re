@@ -207,3 +207,42 @@ TEST(
   ASSERT_NE(uv, nullptr);
   EXPECT_EQ(AtlasBgra(atlas, static_cast<int>(uv->x0 * kAtlas), static_cast<int>(uv->z0 * kAtlas))[3], 0u);
 }
+
+/**
+ * A font's letter has no border of its own: drawn between pixels or scaled, its edge mixes with the texels beside it,
+ * which must be clear ones and not the next letter.
+ */
+TEST(
+  UiRgbaAtlas,
+  LettersStandAClearBlockApart
+)
+{
+  constexpr int kSide = 64;
+  moho::CD3DTextureBatcher atlas(kSide, kSide);
+  const std::array<std::uint64_t, 2> full{0xFFFFFFFFFFFFFFFFull, 0xFFFFFFFFFFFFFFFFull};
+  const auto first = moho::CD3DBatchTexture::FromDXT5(4u, 4u, full.data(), 16u);
+  const auto second = moho::CD3DBatchTexture::FromDXT5(4u, 4u, full.data(), 16u);
+  const scfa::Rect2f* const a = atlas.AddTexture(first);
+  ASSERT_NE(a, nullptr);
+  const scfa::Rect2f firstPlace = *a;
+  const scfa::Rect2f* const b = atlas.AddTexture(second);
+  ASSERT_NE(b, nullptr);
+  const scfa::Rect2f secondPlace = *b;
+  // whether the block of 4 x 4 texels at this place, 16 bytes, has anything in it
+  const auto lit = [&atlas](int x, int y) {
+    return atlas.mPixels[static_cast<std::size_t>(y) * kSide + static_cast<std::size_t>(x) * 4u] != 0u;
+  };
+  for (const scfa::Rect2f& uv : {firstPlace, secondPlace}) {
+    EXPECT_FLOAT_EQ((uv.x1 - uv.x0) * kSide, 4.0f);
+    EXPECT_FLOAT_EQ((uv.z1 - uv.z0) * kSide, 4.0f);
+    const int x = static_cast<int>(uv.x0 * kSide + 0.5f);
+    const int y = static_cast<int>(uv.z0 * kSide + 0.5f);
+    ASSERT_GE(x, 4);
+    ASSERT_GE(y, 4);
+    EXPECT_TRUE(lit(x, y));
+    EXPECT_FALSE(lit(x - 4, y));
+    EXPECT_FALSE(lit(x + 4, y));
+    EXPECT_FALSE(lit(x, y - 4));
+    EXPECT_FALSE(lit(x, y + 4));
+  }
+}

@@ -43,6 +43,7 @@
 #endif
 
 #include "editor/terrain/EdFieldUtil.h"
+#include "editor/terrain/EdPower.h"
 
 #include <cmath>
 
@@ -78,7 +79,7 @@ namespace scfa::editor::field
       std::vector<float> amps(static_cast<std::size_t>(octaves));
       float ampSum = 0.0f;
       for (int o = 0; o < octaves; ++o) {
-        amps[static_cast<std::size_t>(o)] = std::pow(lac, -hExp * static_cast<float>(o));
+        amps[static_cast<std::size_t>(o)] = Pow(lac, -hExp * static_cast<float>(o));
         ampSum += amps[static_cast<std::size_t>(o)];
       }
       const Grid& g = out;
@@ -208,7 +209,7 @@ namespace scfa::editor::field
       case 2:
         return std::max(std::fabs(ex), std::fabs(ez));
       case 3:
-        return std::pow(std::pow(std::fabs(ex), s.p) + std::pow(std::fabs(ez), s.p), 1.0f / s.p);
+        return Pow(Pow(std::fabs(ex), s.p) + Pow(std::fabs(ez), s.p), 1.0f / s.p);
       default:
         return std::sqrt(ex * ex + ez * ez);
       }
@@ -427,7 +428,7 @@ namespace scfa::editor::field
             const float d = depth * (rr / rmax) * (0.7f + 0.3f * Unit(Hash32(h ^ 0x2545F491U)));
             float v = 0.0f;
             if (r < 1.0f)
-              v -= d * std::pow(1.0f - r * r, shape);
+              v -= d * Pow(1.0f - r * r, shape);
             const float t = (r - 1.0f) / 0.3f;
             v += d * rim * std::exp(-t * t);
             sum += v;
@@ -574,7 +575,7 @@ namespace scfa::editor::field
         if (mode == 2)
           return Clamp01(1.0f - q);
         const float land = 1.0f - SmoothStep(1.0f - edge, 1.0f, q);
-        return land * std::pow(Clamp01(1.0f - q * 0.9f), power);
+        return land * Pow(Clamp01(1.0f - q * 0.9f), power);
       });
       return {};
     }

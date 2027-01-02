@@ -28,6 +28,7 @@ function Model()
 
     function model.Use(index)
         SetPreference('profile.current', index)
+        import('/scfa/modules/lua/ui/uiscale.lua').OnProfileUsed()
         OptionsLogic.Repopulate()
         Read()
     end
@@ -62,6 +63,7 @@ function Model()
         SetPreference('profile.profiles', profiles)
         SetPreference('profile.current', 1)
         SavePreferences()
+        import('/scfa/modules/lua/ui/uiscale.lua').OnProfileUsed()
         Read()
         return name
     end

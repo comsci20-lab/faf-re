@@ -1,4 +1,4 @@
-# The engine executable: main_x64.exe (x64) / main.exe (x86).
+# The engine executable: main_x64.exe (x64) / main_arm64.exe (ARM64) / main.exe (x86).
 #
 # The translation units and their order are in sources.cmake; per-file
 # settings are below, each with its reason.
@@ -25,12 +25,7 @@ scfa_apply_external_launch_link()
 # The net channel, a library of its own (no engine dependency, see its CMakeLists).
 add_subdirectory(remote/net)
 
-if(SCFA_TARGET_ARCH STREQUAL "x64")
-  set(_scfa_default_name main_x64)
-else()
-  set(_scfa_default_name main)
-endif()
-set(SCFA_OUTPUT_NAME "${_scfa_default_name}" CACHE STRING "Engine executable name, without .exe")
+set(SCFA_OUTPUT_NAME "main${SCFA_PROGRAM_SUFFIX}" CACHE STRING "Engine executable name, without .exe")
 
 add_library(scfa_engine OBJECT ${SCFA_ENGINE_SOURCES})
 
@@ -106,10 +101,9 @@ target_sources(scfa_main PRIVATE "${_scfa_embed_dir}/EmbeddedFiles.rc")
 set_source_files_properties("${_scfa_embed_dir}/EmbeddedFiles.rc" PROPERTIES
   OBJECT_DEPENDS "${_scfa_embed_dir}/dxc.tar.zst;${_scfa_data_tar}")
 
-# The x64 half of legacy/math/X87Math.cpp: x64 has no inline assembly.
+# The x64 half of legacy/math/X87Math.cpp: x64 has no inline assembly. On ARM64 the software is the other half.
 set(_scfa_x87_runtime "")
-if(SCFA_TARGET_ARCH STREQUAL "x64")
-  target_sources(scfa_engine PRIVATE legacy/math/X87Math64.asm)
+if(NOT SCFA_ARCH_X86)
   # sim_FmaMath, sim_SseBoxRadius: the software x87 beside the unit's routines, as cmake/ScfaX87.cmake has it for the
   # other systems. X87Math.cpp takes its fast paths where the processor has a fused multiply-add, and its four box
   # axes at once everywhere. The files include what they need themselves, in an order that X87SoftFma.cpp depends on.
@@ -117,16 +111,38 @@ if(SCFA_TARGET_ARCH STREQUAL "x64")
     legacy/math/x87/X87SoftAngles.cpp
     legacy/math/x87/X87SoftArithmetic.cpp
     legacy/math/x87/X87SoftLogExp.cpp
-    legacy/math/x87/X87SoftTrig.cpp
-    legacy/math/x87/X87SoftFma.cpp)
+    legacy/math/x87/X87SoftTrig.cpp)
+  if(SCFA_ARCH_X64)
+    target_sources(scfa_engine PRIVATE legacy/math/X87Math64.asm)
+    list(APPEND _scfa_x87_soft legacy/math/x87/X87SoftFma.cpp)
+    target_compile_definitions(scfa_engine PUBLIC SCFA_X87_KERNELS=1)
+    set(_scfa_builtins "clang_rt.builtins-x86_64.lib")
+  else()
+    target_compile_definitions(scfa_engine PUBLIC SCFA_SOFT_X87=1)
+    set(_scfa_builtins "clang_rt.builtins-aarch64.lib")
+    include(ScfaX87Codegen)
+    scfa_x87_codegen_options() # the simulation computes with them there
+  endif()
   target_sources(scfa_engine PRIVATE ${_scfa_x87_soft})
   set_property(SOURCE ${_scfa_x87_soft} PROPERTY SKIP_PRECOMPILE_HEADERS ON)
-  target_compile_definitions(scfa_engine PUBLIC SCFA_X87_KERNELS=1)
+  if(SCFA_ARCH_ARM64)
+    target_sources(scfa_engine PRIVATE platform/windows/CompilerRuntimeArm64.cpp)
+  endif()
   # Their 128-bit integers divide and become doubles in the compiler's runtime, which the linker is not given by
   # itself.
-  scfa_compiler_library(_scfa_x87_runtime "clang_rt.builtins-x86_64.lib"
+  scfa_compiler_library(_scfa_x87_runtime "${_scfa_builtins}"
     "The software x87 (src/legacy/math/x87) needs its 128-bit division.")
   target_link_libraries(scfa_engine PUBLIC "${_scfa_x87_runtime}")
+endif()
+
+# --- Sound ----------------------------------------------------------------------------
+# XACT comes with the DirectX runtime for x86 and x64 alone: on ARM64 it is FAudio over SDL, as on the other systems
+# (cmake/ScfaPosixClient.cmake).
+if(SCFA_ARCH_ARM64)
+  add_subdirectory("${PROJECT_SOURCE_DIR}/cmake/deps/faudio" "${CMAKE_BINARY_DIR}/dependencies/faudio")
+  target_sources(scfa_engine PRIVATE platform/fact/XactOverFact.cpp)
+  target_include_directories(scfa_engine PUBLIC platform/fact/include) # <xact3.h>
+  target_link_libraries(scfa_engine PUBLIC FAudio-static)
 endif()
 
 # --- FFmpeg ---------------------------------------------------------------------------
@@ -166,6 +182,9 @@ target_link_libraries(scfa_engine PUBLIC scfa_monocypher scfa_zstd)
 target_link_libraries(scfa_engine PUBLIC scfa_freetype scfa_msdfgen scfa_lunasvg scfa_directxtex)
 # Coarser triangle lists for models (moho/mesh/MeshAutoLod.cpp): static, client only.
 target_link_libraries(scfa_engine PUBLIC scfa_meshoptimizer)
+# AMD's shaders of ren_Upscaler (scfa/gal/upscale/Fsr3Sources.cpp).
+include("${PROJECT_SOURCE_DIR}/cmake/ScfaFsr3.cmake")
+target_link_libraries(scfa_engine PRIVATE scfa_fsr3_shaders)
 
 # The DirectX SDK (June 2010) goes after the Windows SDK: d3d9.h, dxgi.h and d3d10.h must resolve to the Windows SDK
 # copies, d3dx9*.h and xact3.h to the DirectX SDK.
@@ -222,13 +241,34 @@ include(ScfaPrecompiledHeaders)
 scfa_precompile(scfa_engine)
 
 # --- Link -----------------------------------------------------------------------------
-if(SCFA_TARGET_ARCH STREQUAL "x64")
-  set(_scfa_dxsdk_lib "${SCFA_DXSDK_DIR}/Lib/x64")
-  set(_scfa_sdk_arch x64)
-else()
-  set(_scfa_dxsdk_lib "${SCFA_DXSDK_DIR}/Lib/x86")
-  set(_scfa_sdk_arch x86)
+set(_scfa_sdk_arch "${SCFA_TARGET_ARCH}")
+set(_scfa_dxsdk_lib "${SCFA_DXSDK_DIR}/Lib/${SCFA_TARGET_ARCH}")
+if(SCFA_ARCH_ARM64)
+  # The DirectX SDK of June 2010 knows no ARM64, and there is no d3dx9_43.dll for it. The linker only needs to know that
+  # the functions come from there: the game tries to load that file before it calls one, and says that it is missing.
+  set(_scfa_dxsdk_lib "${CMAKE_BINARY_DIR}/d3dx9")
+  file(CONFIGURE OUTPUT "${_scfa_dxsdk_lib}/d3dx9.def" @ONLY CONTENT "LIBRARY d3dx9_43.dll
+EXPORTS
+  D3DXCreateBuffer
+  D3DXCreateCubeTextureFromFileInMemoryEx
+  D3DXCreateEffect
+  D3DXCreateEffectCompiler
+  D3DXCreateTexture
+  D3DXCreateTextureFromFileInMemoryEx
+  D3DXCreateVolumeTextureFromFileInMemoryEx
+  D3DXGetImageInfoFromFileInMemory
+  D3DXGetPixelShaderProfile
+  D3DXGetVertexShaderProfile
+  D3DXLoadSurfaceFromSurface
+  D3DXSaveSurfaceToFileA
+  D3DXSaveSurfaceToFileInMemory
+  D3DXSaveTextureToFileA
+")
+  execute_process(
+    COMMAND "${CMAKE_AR}" /nologo /machine:arm64 "/def:${_scfa_dxsdk_lib}/d3dx9.def" "/out:${_scfa_dxsdk_lib}/d3dx9.lib"
+    COMMAND_ERROR_IS_FATAL ANY)
 endif()
+set(SCFA_D3DX9_LIBRARY "${_scfa_dxsdk_lib}/d3dx9.lib" CACHE INTERNAL "What the tests of the renderers link")
 set(_scfa_sdk_um_lib "${SCFA_WINSDK_DIR}/Lib/${SCFA_WINSDK_VERSION}/um/${_scfa_sdk_arch}")
 
 # The same zlib on both architectures (cmake/deps/zlib, issue #406).
@@ -338,6 +378,9 @@ if(SCFA_SERVER_MODE)
   list(APPEND _scfa_client_sources remote/client/ServerConnect.cpp remote/client/ServerRelayConnector.cpp
     remote/client/ServerViewClient.cpp remote/client/NetworkSimDriver.cpp)
 endif()
+if(SCFA_ARCH_ARM64)
+  list(APPEND _scfa_client_sources platform/fact/XactOverFact.cpp) # "Sound" above
+endif()
 set(_scfa_sim_objects "$<TARGET_OBJECTS:scfa_engine>")
 set(_scfa_client_regex "")
 set(_scfa_client_count 0)
@@ -446,7 +489,7 @@ if(SCFA_ENABLE_TRACY)
 endif()
 
 # --- headless -------------------------------------------------------------------------
-# headless_x64.exe (x64) / headless.exe (x86), the console replay runner
+# headless_x64.exe (x64) / headless_arm64.exe (ARM64) / headless.exe (x86), the console replay runner
 # (headless/sources.cmake, docs/reference/SWITCHES.md "headless"): plays a replay with no window,
 # render device or audio engine, on scfa_sim alone. Built by every Windows build (plan
 # WPR.12), so a simulation change that reaches for UI, graphics or audio code fails to
@@ -465,9 +508,7 @@ list(REMOVE_ITEM _scfa_main_replay_player headless/HeadlessEntry.cpp)
 # SimulateInGame.cpp: a simulating PC's part on threads of the game (net_CarryInProcess), empty without
 # SCFA_HEADLESS_LIVE.
 target_sources(scfa_main PRIVATE ${_scfa_main_replay_player} headless/GameEntry.cpp headless/SimulateInGame.cpp)
-if(SCFA_TARGET_ARCH STREQUAL "x64")
-  set_target_properties(headless PROPERTIES OUTPUT_NAME headless_x64)
-endif()
+set_target_properties(headless PROPERTIES OUTPUT_NAME "headless${SCFA_PROGRAM_SUFFIX}")
 target_link_libraries(headless PRIVATE scfa_sim)
 scfa_carry_commit(headless ${SCFA_TARGET_ARCH})
 scfa_check_start_order(headless)
@@ -498,7 +539,7 @@ endif()
 # --- server (docs/servers/CLIENT_SERVER.md "The master server") --------------------------------------
 # server_x64.exe / server.exe: the server program on Windows as well, for server games a player's own game hosts ("On my
 # PC" in the launcher starts it from the game's folder). The same sources as the Linux server (cmake/ScfaPosix.cmake), on
-# scfa_sim. Built by default on x64 (build.ps1 copies it beside the game); on x86 only when asked for by name.
+# scfa_sim. Built by default but on x86 (build.ps1 copies it beside the game); on x86 only when asked for by name.
 if(SCFA_SERVER_MODE)
   add_executable(server EXCLUDE_FROM_ALL
     server/ServerMain.cpp
@@ -533,8 +574,8 @@ if(SCFA_SERVER_MODE)
   # server without a `scfa` folder.
   target_sources(server PRIVATE "${_scfa_embed_dir}/EmbeddedFiles.rc")
   target_compile_definitions(server PRIVATE SCFA_SERVER_MODE=1)
-  if(SCFA_TARGET_ARCH STREQUAL "x64")
-    set_target_properties(server PROPERTIES OUTPUT_NAME server_x64 EXCLUDE_FROM_ALL OFF)
+  if(NOT SCFA_ARCH_X86)
+    set_target_properties(server PROPERTIES OUTPUT_NAME "server${SCFA_PROGRAM_SUFFIX}" EXCLUDE_FROM_ALL OFF)
   endif()
 endif()
 
@@ -558,9 +599,7 @@ if(SCFA_SERVER_MODE)
   target_sources(headless_live PRIVATE "${_scfa_embed_dir}/EmbeddedFiles.rc")
   target_compile_definitions(headless_live PRIVATE SCFA_SERVER_MODE=1 SCFA_HEADLESS_NET=1 SCFA_HEADLESS_LIVE=1)
   scfa_check_start_order(headless_live)
-  if(SCFA_TARGET_ARCH STREQUAL "x64")
-    set_target_properties(headless_live PROPERTIES OUTPUT_NAME headless_live_x64)
-  endif()
+  set_target_properties(headless_live PROPERTIES OUTPUT_NAME "headless_live${SCFA_PROGRAM_SUFFIX}")
 endif()
 
 # --- The simulation's calls of the system's math ---------------------------------------------
@@ -576,10 +615,12 @@ target_link_libraries(scfa_sim_matrix_checked PRIVATE scfa_sim_settings)
 set(_scfa_checked_objects ${_scfa_sim_objects} "$<TARGET_OBJECTS:scfa_sim_matrix_checked>")
 scfa_math_check(scfa_sim_libm_gate "${_scfa_llvm_bin}/llvm-nm.exe" "${_scfa_llvm_bin}/llvm-objdump.exe"
   "${_scfa_llvm_bin}/clang.exe" _scfa_checked_objects)
+include("${PROJECT_SOURCE_DIR}/cmake/ScfaCheckNanSign.cmake")
 set(_scfa_programs "")
 foreach(_scfa_program headless scfa_main server headless_live) # each alone: nobody builds headless for the others
   if(TARGET ${_scfa_program})
     list(APPEND _scfa_programs ${_scfa_program})
+    scfa_check_nan_sign(${_scfa_program} OBJECTS ${_scfa_checked_objects})
   endif()
 endforeach()
 scfa_need_math_check(scfa_sim_libm_gate ${_scfa_programs})

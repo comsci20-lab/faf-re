@@ -39,6 +39,8 @@ namespace
             return UiScale
           elseif path == '/lua/user/prefs.lua' then
             return Prefs
+          elseif path == '/scfa/modules/lua/ui/launcher/theme.lua' then
+            return { ApplyLook = function() lookIn = __language end } -- a look's letters depend on the language
           end
           return {}
         end
@@ -70,6 +72,7 @@ namespace
     EXPECT_EQ(Str("return Result()"), "us | loaded  | rebuilt 0"); // not before the options screen has saved
     Run("NextFrame()");
     EXPECT_EQ(Str("return Result()"), "ru | loaded ru | rebuilt 1");
+    EXPECT_EQ(Str("return lookIn"), "ru");
   }
 
   TEST_F(

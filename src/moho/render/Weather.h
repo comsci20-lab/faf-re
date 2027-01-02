@@ -6,11 +6,13 @@
 //
 // `ren_Weather`: rain, snow and storms drawn by the client on any map (WeatherShader.h): falling drops or flakes in
 // a box round the camera, wet ground with puddles, snow on upward-facing ground, lightning (Lightning.h) and dimmer
-// light in rain. Wetness and snow build up and fade over `ren_WeatherRampSeconds` of wall-clock time, and all of it
-// stands while the game is paused (WeatherClock.h). Nothing here changes the sim: its randomness comes from the
-// particle index, the wall clock and, for lightning, the map and game time. Direct3D 12 and Vulkan with compute, or
-// depth-tested geometry on Direct3D 9. Off by default. `ren_Weather` 4 and 5 take the kind from the map environment
-// (Environment.h): the map's or its scripts' weather, or weather that changes by itself.
+// light in rain. All of it comes and goes over `ren_WeatherChangeSeconds` of wall-clock time, one part after the other,
+// wetness and lying snow over `ren_WeatherRampSeconds`, and it stands while the game is paused (WeatherClock.h). How
+// far each part has come is the clock's to say: a pass that went by the kind of weather alone would change in one
+// frame. Nothing here changes the sim: its randomness comes from the particle index, the wall clock and, for lightning,
+// the map and game time. Direct3D 12 and Vulkan with compute, or depth-tested geometry on Direct3D 9. Off by default.
+// `ren_Weather` 4 and 5 take the kind from the map environment (Environment.h): the map's or its scripts' weather, or
+// weather that changes by itself.
 
 #include <array>
 #include <cstdint>
@@ -18,6 +20,7 @@
 #include <vector>
 
 #include "moho/render/WeatherClock.h"
+#include "moho/render/environment/Glide.h"
 #include "moho/render/environment/LowGround.h"
 #include "moho/render/lightning/Lightning.h"
 
@@ -56,11 +59,11 @@ namespace moho
     [[nodiscard]] static Weather& Get();
 
     /**
-     * `ren_Weather` is on, or wetness or snow from earlier weather is still fading; and the renderer can draw it.
+     * `ren_Weather` is on, or something of earlier weather is still fading; and the renderer can draw it.
      */
     [[nodiscard]] bool IsActive();
     /**
-     * Whether rain or a thunderstorm is active locally.
+     * Whether enough rain falls to lay the dust.
      */
     [[nodiscard]] bool Raining() const;
     /**
@@ -84,11 +87,42 @@ namespace moho
     }
 
     /**
-     * How much rain or snow is in the air now, 0 to 1, coming and going over a few seconds.
+     * How wet the rain made ground and units, 0 to 1.
      */
-    [[nodiscard]] float Falling() const noexcept
+    [[nodiscard]] float Wetness() const noexcept
     {
-      return mClock.Falling();
+      return mClock.Wetness();
+    }
+
+    /**
+     * The light that wet units are drawn in: towards the sun, its colour and the sky's, as display values.
+     */
+    struct HullLight
+    {
+      std::array<float, 3> sun{};
+      std::array<float, 3> sunColor{};
+      std::array<float, 3> sky{};
+    };
+    [[nodiscard]] static HullLight LightOnHulls();
+
+    /**
+     * How much the weather has thickened the air now, 0 to 1: it comes before the first drops and goes after the last.
+     */
+    [[nodiscard]] float Overcast() const noexcept
+    {
+      return mClock.Overcast();
+    }
+
+    /**
+     * How dark the clouds of rain or a storm are now, 0 to 1, and how much of a storm there is.
+     */
+    [[nodiscard]] float Gloom() const noexcept
+    {
+      return mClock.Gloom();
+    }
+    [[nodiscard]] float Storm() const noexcept
+    {
+      return mClock.Storm();
     }
 
     /**
@@ -220,6 +254,10 @@ namespace moho
     std::int32_t mFieldHeight = 1;
 
     WeatherClock mClock;
+    environment::Glide mAmount; // how much falls, as the environment asks
+    int mHold = -1;       // ren_WeatherHold as last seen
+    int mKind = 0;        // the weather as last seen
+    bool mPicked = false; // that weather came or went by a pick in the game
     Lightning mLightning;
   };
 } // namespace moho

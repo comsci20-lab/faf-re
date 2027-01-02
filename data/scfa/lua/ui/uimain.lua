@@ -210,6 +210,17 @@ if not rawget(getfenv(1), 'OnDisplayScaleChanged') then
     end
 end
 
+-- The engine calls this when its switch for who enlarges the interface changed, also from the command line, whose
+-- commands run after the menus were made.
+function OnEngineUnitsChanged()
+    import('/scfa/modules/lua/ui/uiscale.lua').OnEngineUnitsChanged()
+end
+
+-- The engine calls this when the game's picture has another size, `enlargement` times smaller than the window shows it.
+function OnPictureFitted(width, height, enlargement)
+    import('/scfa/modules/lua/ui/uiscale.lua').OnPictureFitted(width, height, enlargement)
+end
+
 if not DiskGetFileInfo('/lua/ui/game/replay_timeline.lua') then
     local OldEscapeHandler = EscapeHandler
     function EscapeHandler()

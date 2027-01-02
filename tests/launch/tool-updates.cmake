@@ -70,6 +70,8 @@ file(READ "${CMAKE_CURRENT_LIST_DIR}/../../cmake/settings/tools.cmake" now)
 _scfa_workflow_outputs(outputs "${now}")
 string(REGEX MATCH "zst-windows-x64 ([0-9a-f]+)" _ "${now}")
 has("this commit's file" "${outputs}" "windows-llvm-sha256=${CMAKE_MATCH_1}\n")
+string(REGEX MATCH "SHA256 windows-arm64 ([0-9a-f]+)" _ "${now}")
+has("this commit's file" "${outputs}" "windows-llvm-arm64-sha256=${CMAKE_MATCH_1}\n")
 
 # Only a commit that has no such file yet gets this one's versions, and no digest is left out: each of the rest stops.
 if(DEFINED STOPS)

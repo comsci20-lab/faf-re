@@ -126,6 +126,11 @@ namespace moho
      * can tell without a type check that it draws nothing or hides what lies under it.
      */
     bool mSolid = false;
+    /**
+     * Added in our engine implementation: a font's letter (FromDXT5). The atlas keeps a clear margin around it, as it
+     * has no border and a letter drawn between pixels or scaled also reads the texels beside it.
+     */
+    bool mClearMargin = false;
     std::uint32_t mSolidColor = 0;
   };
 

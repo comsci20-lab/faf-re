@@ -144,6 +144,44 @@ namespace
 
   TEST(
     EnvironmentSky,
+    TheSunItselfCrossesTheHorizonWhileItsLightStaysOverIt
+  )
+  {
+    Spec spec;
+    spec.dayShare = 0.5f; // sunrise at 6, sunset at 18
+    const Light map = MapLight();
+    float last = -1.0f;
+    for (float hour = 4.0f; hour <= 12.0f; hour += 0.25f) {
+      const Sky sky = SkyAt(spec, map, hour);
+      EXPECT_GT(sky.sun[1], last) << hour; // it climbs all morning
+      EXPECT_GT(sky.light.direction[1], 0.1f) << hour;
+      last = sky.sun[1];
+    }
+    EXPECT_NEAR(SkyAt(spec, map, 6.0f).sun[1], 0.0f, 1.0e-3f);
+    EXPECT_LT(SkyAt(spec, map, 5.0f).sun[1], -0.05f);
+    EXPECT_GT(SkyAt(spec, map, 7.0f).sun[1], 0.05f);
+    const Sky noon = SkyAt(spec, map, 12.0f);
+    for (int k = 0; k < 3; ++k) {
+      EXPECT_NEAR(noon.sun[k], noon.light.direction[k], 1.0e-3f);
+    }
+    // the sky is lit from both sides alike at the change, and from one well before and after it
+    EXPECT_NEAR(SkyAt(spec, map, 18.0f).otherSide, 0.5f, 1.0e-3f);
+    EXPECT_NEAR(SkyAt(spec, map, 17.99f).otherSide, SkyAt(spec, map, 18.01f).otherSide, 1.0e-3f);
+    EXPECT_FLOAT_EQ(SkyAt(spec, map, 16.0f).otherSide, 0.0f);
+    EXPECT_FLOAT_EQ(SkyAt(spec, map, 20.0f).otherSide, 0.0f);
+    EXPECT_FLOAT_EQ(noon.otherSide, 0.0f);
+    // the light is gone where sun and moon change places, the sun's own colour is not, nor does it turn to the moon's
+    const Sky setting = SkyAt(spec, map, 18.0f);
+    const Sky sunken = SkyAt(spec, map, 18.25f);
+    EXPECT_LT(setting.light.colour[0], 0.01f);
+    for (const Sky& sky : {setting, sunken}) {
+      EXPECT_FLOAT_EQ(sky.sunColour[0], 1.0f);
+      EXPECT_LT(sky.sunColour[2], sky.sunColour[1]);
+    }
+  }
+
+  TEST(
+    EnvironmentSky,
     MidnightIsDimmerThanNoonByTheNightLight
   )
   {
@@ -271,7 +309,9 @@ namespace
           EXPECT_GE(now.nightShare, share - 0.02f) << hour;
           EXPECT_GE(shone, gain - 0.02f) << hour;
           EXPECT_LE(now.nightShare - share, 0.12f) << hour; // no step anywhere
-          EXPECT_EQ(now.nightShare > 0.01f, shone > 0.005f) << hour;
+          // the room and the gain start together, give or take a step of this walk
+          EXPECT_TRUE(now.nightShare > 0.01f || shone < 0.01f) << hour;
+          EXPECT_TRUE(now.nightShare < 0.02f || shone > 0.005f) << hour;
           share = now.nightShare;
           gain = shone;
         }
@@ -490,7 +530,7 @@ namespace
     }
     EXPECT_NEAR(LightShare(0.5f, 1.0f, false), 0.5f, 1.0e-4f);
     EXPECT_NEAR(LightShare(0.5f, 2.2f, false), std::pow(0.5f, 2.2f), 1.0e-4f);
-    EXPECT_NEAR(LightShare(0.5f, 2.2f, true), 0.369f, 0.005f);
+    EXPECT_NEAR(LightShare(0.5f, 2.2f, true), 0.290f, 0.005f);
     spec.exposureBias = 1.0f;
     EXPECT_FLOAT_EQ(ExposureGain(spec), 2.0f);
     spec.exposureBias = -1.0f;

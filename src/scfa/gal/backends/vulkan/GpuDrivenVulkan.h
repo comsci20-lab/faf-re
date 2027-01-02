@@ -16,6 +16,9 @@
 //   9      s0, the program's sampler
 // Compute programs that write targets (GpuProgramDesc::writesTargets) have a second set, set 1, in a pipeline layout
 // of their own: storage images 0 and 1 for u2 and u3.
+// Programs with many textures (GpuProgramDesc::manyTextures) have one set and layout of their own, compiled with
+// shifts 0, 2, 14 and 23 for b, t, u and s, and with storage images whose format the code need not name:
+//   0..1    b0..b1     2..13   t0..t11, sampled images     14..22  u0..u8, storage images     23..24  s0..s1
 
 #include <cstdint>
 #include <map>

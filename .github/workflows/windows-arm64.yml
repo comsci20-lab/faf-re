@@ -1,0 +1,41 @@
+name: Windows ARM64
+
+# Every test on a Windows computer with an ARM64 processor, on the code that people will download: with the recorded
+# profile and ThinLTO. No release asks for it: one goes out without this package when its job fails (nightly-release.yml).
+# When it fails at night, shipped-form.yml opens an issue.
+on:
+  schedule:
+    - cron: '45 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-arm64-${{ github.ref }}
+  cancel-in-progress: false # a run at work ends, and the newest one waits
+
+cache-mode: read
+jobs:
+  tests:
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/windows-build
+      # Not ours, so they stay out of the repository (tests/StockEffects.h).
+      - run: |
+          cmake "-DFOLDER=$env:RUNNER_TEMP/effects" -P cmake/ScfaStockEffects.cmake
+          "SCFA_STOCK_FX_DIR=$env:RUNNER_TEMP/effects" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+        shell: pwsh
+      - run: ./scfa.cmd test shipped
+        timeout-minutes: 330 # below GitHub's own six hours, which end a job as cancelled: this one is a failure, and told
+        shell: pwsh
+      - if: failure()
+        uses: $/.github/actions/red-job
+        with:
+          build: build/windows-arm64-shipped
+          name: windows-arm64-tests
+          again: .\scfa test shipped

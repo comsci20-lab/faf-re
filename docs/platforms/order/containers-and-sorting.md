@@ -24,7 +24,7 @@ Items that compare equal come out in one order.
 | **Right** | the order of the original game's library. |
 | **Use** | fa::sort |
 | **Never** | std::sort in the simulation, unless no two items can be equal. |
-| **Test** | [`FaSort.KeyedSortIsAPermutationInKeyOrder`](../../../tests/containers/LegacyAlgorithmTests.cpp); which equal item comes first only recorded games show. GitHub runs it on Linux x64, Windows x64, macOS ARM64 |
+| **Test** | [`FaSort.KeyedSortIsAPermutationInKeyOrder`](../../../tests/containers/LegacyAlgorithmTests.cpp); which equal item comes first only recorded games show. GitHub runs it on Linux x64, Windows x64, Windows ARM64, macOS ARM64 |
 
 ### Pointers as keys of a map
 
@@ -37,7 +37,7 @@ A map with pointers as keys is walked in an order that no address decides.
 | **Right** | the order of the blueprints' numbers. |
 | **Use** | a copy sorted by the number, as here. |
 | **Never** | a walk over a std::map or fa::set of pointers whose order can be seen. |
-| **Test** | [`ArmyStats.ASumDoesNotDependOnAddresses`](../../../tests/sim/ArmyStatsTests.cpp). GitHub runs it on Linux x64, Android x64, ARM64 with Android's C library, Windows x64 |
+| **Test** | [`ArmyStats.ASumDoesNotDependOnAddresses`](../../../tests/sim/ArmyStatsTests.cpp). GitHub runs it on Linux x64, Android x64, ARM64 with Android's C library, Windows x64, Windows ARM64 |
 
 ### Pointers as keys of a script
 
@@ -50,7 +50,7 @@ An object of a script has the same 32 bits on each system.
 | **Right** | the bits of the other systems. |
 | **Use** | lua::PointerBits, lua::PointerFromBits |
 | **Never** | a cast of the pointer. |
-| **Test** | [`LuaGc.APointerIsTheSame32BitsBothWays`](../../../tests/lua/LuaGcTests.cpp). GitHub runs it on Linux x64, Android x64, Windows x64, macOS ARM64 |
+| **Test** | [`LuaGc.APointerIsTheSame32BitsBothWays`](../../../tests/lua/LuaGcTests.cpp). GitHub runs it on Linux x64, Android x64, Windows x64, Windows ARM64, macOS ARM64 |
 
 ### Start of static objects
 
@@ -63,7 +63,7 @@ Static objects are made in the order of the link.
 | **Right** | the order in which the files stand in the link. |
 | **Use** | scfa\_check\_start\_order for each program. |
 | **Never** | a program with the simulation that nobody looks at. |
-| **Test** | [`EffectRules.EachGameIsLookedAt`](../../../tests/launch/EffectRules.cpp). GitHub runs it on Linux x64, Windows x64 |
+| **Test** | [`EffectRules.EachGameIsLookedAt`](../../../tests/launch/EffectRules.cpp). GitHub runs it on Linux x64, Windows x64, Windows ARM64 |
 
 ### Walk of a hash map
 
@@ -76,7 +76,7 @@ A walk over a hash map visits the same items in the same order.
 | **Right** | the original game's library. |
 | **Use** | fa::hash\_map and fa::hash\_set |
 | **Never** | std::unordered\_map where the simulation walks it. |
-| **Test** | [`FaHashValue.IsTheParkMillerStep`](../../../tests/containers/LegacyHashMapTests.cpp), [`FaHashValue.CompareHashesIntegersAndPointersWithTheSeed`](../../../tests/containers/LegacyHashMapTests.cpp). GitHub runs each on Linux x64, Windows x64, macOS ARM64 |
+| **Test** | [`FaHashValue.IsTheParkMillerStep`](../../../tests/containers/LegacyHashMapTests.cpp), [`FaHashValue.CompareHashesIntegersAndPointersWithTheSeed`](../../../tests/containers/LegacyHashMapTests.cpp). GitHub runs each on Linux x64, Windows x64, Windows ARM64, macOS ARM64 |
 
 ## Gaps
 

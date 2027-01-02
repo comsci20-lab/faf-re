@@ -556,7 +556,7 @@ local function PingPicture(texture)
     end
     local skin = import('/lua/ui/uiutil.lua').GetCurrentSkinName() or 'uef'
     local scale = import('/lua/maui/layouthelpers.lua').GetPixelScaleFactor()
-    local key = texture .. '|' .. skin .. '|' .. scale
+    local key = texture .. '|' .. skin .. '|' .. scale * import('/scfa/modules/lua/ui/uiscale.lua').PixelsPerUnit()
     if pings[key] ~= nil then
         return pings[key] or nil
     end

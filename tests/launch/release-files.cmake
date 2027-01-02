@@ -76,7 +76,7 @@ file(WRITE "${WORK}/packages/half.zip" "PK")
 expect("a package that was cut off" 1 "half\\.zip" version ${TAG} half.zip)
 
 # The data of the engine is in the programs for Windows, and not beside them.
-expect("a package for Windows without the game" 1 "other\\.zip: has no main_x64\\.exe or main\\.exe" embedded-data other.zip)
+expect("a package for Windows without the game" 1 "other\\.zip: has no main_x64\\.exe or main_arm64\\.exe or main\\.exe" embedded-data other.zip)
 make_game("${WORK}/loose/main_x64.exe" ${TAG})
 file(WRITE "${WORK}/loose/scfa/lua/one.lua" "x")
 file(WRITE "${WORK}/loose/scfa-ui.nx2" "x")
@@ -84,6 +84,9 @@ make_package(loose.zip "${WORK}/loose" main_x64.exe scfa scfa-ui.nx2)
 expect("data beside the game" 1 "loose\\.zip: carries scfa/, scfa-ui\\.nx2 next to the exe" embedded-data loose.zip)
 make_package(empty.zip "${WORK}/loose" main_x64.exe)
 expect("no data in the game" 1 "empty\\.zip: main_x64\\.exe" embedded-data empty.zip)
+make_game("${WORK}/loose/main_arm64.exe" ${TAG})
+make_package(arm64.zip "${WORK}/loose" main_arm64.exe)
+expect("no data in the game for ARM64" 1 "arm64\\.zip: main_arm64\\.exe" embedded-data arm64.zip)
 
 # The gate has a number of its own for "no", so that a job tells it from a check that broke.
 set(replays "")

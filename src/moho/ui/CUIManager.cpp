@@ -438,10 +438,8 @@ bool moho::CUIManager::SetNewLuaState(
     const int width = D3D_GetDevice()->GetHeadWidth(static_cast<unsigned int>(head));
     const int height = D3D_GetDevice()->GetHeadHeight(static_cast<unsigned int>(head));
 
-    CScriptLazyVar_float::SetValue(&frameView->mLeftLV, 0.0f);
-    CScriptLazyVar_float::SetValue(&frameView->mTopLV, 0.0f);
-    CScriptLazyVar_float::SetValue(&frameView->mWidthLV, static_cast<float>(width));
-    CScriptLazyVar_float::SetValue(&frameView->mHeightLV, static_cast<float>(height));
+    const math::Vector2f units = UI_UnitsIn(static_cast<float>(width), static_cast<float>(height));
+    frameView->SetBounds(units.x, units.y);
 
     if (frameView->mEventHandler != nullptr) {
       // Pushed, then told which window it is on: wheel events arrive in screen
@@ -710,8 +708,60 @@ void moho::CUIManager::OnResize(
     return;
   }
 
-  frame->SetBounds(width, height);
-  MAUI_OnApplicationResize(frameIdx, width, height);
+  const math::Vector2f units = UI_UnitsIn(static_cast<float>(width), static_cast<float>(height));
+  frame->SetBounds(units.x, units.y);
+  MAUI_OnApplicationResize(
+    frameIdx, frame->Layout(CMauiControl::kLayoutWidth), frame->Layout(CMauiControl::kLayoutHeight)
+  );
+}
+
+void moho::CUIManager::SetPixelsPerUnit(
+  const std::optional<float> pixels
+)
+{
+  UI_SetPixelsPerUnit(pixels);
+  FitFramesToHeads();
+}
+
+void moho::CUIManager::SetPictureEnlargement(
+  const float enlargement
+)
+{
+  UI_SetPictureEnlargement(enlargement);
+  FitFramesToHeads();
+}
+
+void moho::CUIManager::SetSafeInsets(
+  const scfa::view::Insets& insets
+)
+{
+  UI_SetSafeInsets(insets);
+  FitFramesToHeads();
+}
+
+void moho::CUIManager::TellFrameSizes()
+{
+  for (std::size_t head = 0; head < mFrames.Size(); ++head) {
+    if (const std::shared_ptr<CMauiFrame> frame = mFrames[head]; frame) {
+      MAUI_OnApplicationResize(
+        static_cast<int>(head), frame->Layout(CMauiControl::kLayoutWidth), frame->Layout(CMauiControl::kLayoutHeight)
+      );
+    }
+  }
+}
+
+void moho::CUIManager::FitFramesToHeads()
+{
+  CD3DDevice* const device = D3D_GetDevice();
+  for (std::size_t head = 0; device != nullptr && head < mFrames.Size(); ++head) {
+    if (const std::shared_ptr<CMauiFrame>& frame = mFrames[head]; frame) {
+      const math::Vector2f units = UI_UnitsIn(
+        static_cast<float>(device->GetHeadWidth(static_cast<unsigned int>(head))),
+        static_cast<float>(device->GetHeadHeight(static_cast<unsigned int>(head)))
+      );
+      frame->SetBounds(units.x, units.y);
+    }
+  }
 }
 
 void moho::CUIManager::SetUIControlsAlpha(
@@ -819,12 +869,11 @@ void moho::CUIManager::DrawHead(
 
   // Added in our engine implementation: the busy spinner over everything while frames run long (UiBusy.h).
   CD3DDevice* const busyDevice = D3D_GetDevice();
-  UI_DrawBusyIndicator(
-    head,
-    *primBatcher,
+  const math::Vector2f units = UI_UnitsIn(
     static_cast<float>(busyDevice->GetHeadWidth(static_cast<unsigned int>(head))),
     static_cast<float>(busyDevice->GetHeadHeight(static_cast<unsigned int>(head)))
   );
+  UI_DrawBusyIndicator(head, *primBatcher, units.x, units.y);
 
   primBatcher->Flush();
 }
@@ -839,7 +888,9 @@ void moho::CUIManager::GetControlAtCursor(
   // The out-parameters are written only on a hit; the callers initialise
   // them (DebugMouseOverControl does).
   for (std::size_t head = 0; head < mInputWindows.Size(); ++head) {
-    const auto [x, y] = MouseInPicture(*mInputWindows[head]);
+    const auto [pictureX, pictureY] = MouseInPicture(*mInputWindows[head]);
+    const int x = static_cast<int>(static_cast<float>(pictureX) * UI_PicturePixelAsDrawn());
+    const int y = static_cast<int>(static_cast<float>(pictureY) * UI_PicturePixelAsDrawn());
     const int width = D3D_GetDevice()->GetHeadWidth(static_cast<unsigned int>(head));
     const int height = D3D_GetDevice()->GetHeadHeight(static_cast<unsigned int>(head));
 

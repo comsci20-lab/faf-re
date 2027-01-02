@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "editor/ui/EdHelp.h"
 #include "editor/ui/EdControls.h"
+#include "moho/ui/TextCut.h"
 
 #include <string>
 
@@ -39,11 +40,11 @@ namespace scfa::editor
     const float badge = size * 0.9f;
     const float avail = ImGui::GetContentRegionAvail().x - badge - size * 0.35f;
     // Cut to the width, with an ellipsis.
-    if (ImGui::CalcTextSize(line.c_str()).x > avail) {
-      while (!line.empty() && ImGui::CalcTextSize((line + "...").c_str()).x > avail) {
-        line.pop_back();
-      }
-      line += "...";
+    const auto widthOf = [](const std::string& tried) {
+      return ImGui::CalcTextSize(tried.c_str()).x;
+    };
+    if (widthOf(line) > avail) {
+      line = moho::CutToFit(line, avail, widthOf);
     } else if (more) {
       line += " ...";
       if (ImGui::CalcTextSize(line.c_str()).x > avail) {

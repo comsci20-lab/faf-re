@@ -494,7 +494,7 @@ namespace moho
       resource.Add("faf.engine.version", std::string(scfa::diag::BuildDescribe()));
       resource.AddBool("faf.engine.dirty", scfa::diag::BuildDirty());
       const std::string arch = scfa::diag::BuildArch();
-      resource.Add("host.arch", std::string(arch == "x86" ? "x86" : "amd64"));
+      resource.Add("host.arch", std::string(arch == "x64" ? "amd64" : arch));
       resource.Add("faf.arch", arch);
 #if SCFA_PLATFORM_WINDOWS // system/network#web-request
       resource.Add("os.type", std::string("windows"));

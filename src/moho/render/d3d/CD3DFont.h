@@ -123,6 +123,17 @@ namespace moho
     [[nodiscard]] std::int32_t GetNearestCharacterIndex(scfa::StrArg text, float targetAdvance);
 
     /**
+     * Added in our engine implementation (issue #1113): where the interface draws the character `index` of `text`, from
+     * the text's start: its advance, but for letters of GDI in an enlarged interface (LetterPlaces.h).
+     */
+    [[nodiscard]] float PlaceInInterface(scfa::StrArg text, std::int32_t index);
+
+    /**
+     * Added in our engine implementation (issue #1113): `GetNearestCharacterIndex` by the places of `PlaceInInterface`.
+     */
+    [[nodiscard]] std::int32_t CharacterInInterface(scfa::StrArg text, float place);
+
+    /**
      * Added in our engine implementation (issue #304): a family from `LoadFont`, whose metrics change when
      * its atlas arrives.
      */

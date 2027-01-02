@@ -39,9 +39,8 @@ namespace moho
 
     TConVar<int> gTConVar_ren_ShieldRipples(
       "ren_ShieldRipples",
-      "A hit on a shield dome sends a wave over it and the domes overlapping it (1); 0 off, the default. Direct3D 11, "
-      "12 "
-      "and Vulkan",
+      "A hit on a shield dome sends a wave over it and the domes overlapping it: 1 electric arcs, 2 a lightning ring, "
+      "3 bolts from the hit, 4 a ring of light; 0 off, the default. Direct3D 11, 12 and Vulkan",
       &ren_ShieldRipples
     );
     TConVar<float> gTConVar_ren_ShieldRipplesStrength(
@@ -609,6 +608,9 @@ namespace moho
       std::copy(tint.begin(), tint.end(), std::begin(record.tint));
       record.tint[3] = static_cast<float>(sWaves.size());
       record.more[0] = static_cast<float>(count);
+      record.more[1] = static_cast<float>(std::clamp(ren_ShieldRipples, 1, 4));
+      // in game time, so they stand still while the game is paused; short enough for a float to stay exact
+      record.more[2] = std::fmod(tick * 0.1f, 600.0f);
       sDomes.push_back(record);
       sWaves.insert(sWaves.end(), waves.begin(), waves.begin() + static_cast<std::ptrdiff_t>(count));
     }

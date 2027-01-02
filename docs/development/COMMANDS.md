@@ -174,23 +174,22 @@ A pull request is code that nobody has reviewed. Building it runs it already, wi
 
 Each command and each cache, for each system and processor that the engine is built for. The pairs come from [`support.cmake`](../../cmake/settings/support.cmake). Where one does without, the reason stands here.
 
-| | Windows x64 | Linux x64 | macOS ARM64 | Windows x86 (legacy) | Android ARM64 | Android x64 |
-|---|---|---|---|---|---|---|
-| `build`, `check`, `clean`, `clean all`, `clean cache`, `clean unused`, `test coverage`, `debug`, `format`, `health`, `hooks`, `path`, `perf`, `play`, `profile`, `test`, `test replays`, `test scripts`, `update`, `fetch` | yes | yes | yes | - | - | - |
-| `package` | yes | yes | yes | yes | yes | - |
-| `test memory` | yes | yes | yes | - | - | - |
-| `test shipped` | yes | yes | yes | yes | - | - |
-| `test races` | yes | yes | yes | - | - | - |
-| compiler cache | yes | yes | yes | - | - | - |
-| compiler cache of `test coverage` | no: the build leaves it out, as on the other systems ([where](../../cmake/ScfaCompilerCacheWindows.cmake)) | no: clang would count the lines of the text that the cache gives it, not those of the source ([Compiler cache](../reference/SWITCHES.md#compiler-cache)) | no: as Linux x64 | - | - | - |
-| compiler cache of `profile` | no: a recorded profile names each source by its whole path there ([why](../../cmake/ScfaPgoNames.cmake)) | yes | yes | - | - | - |
-| linker cache | yes | yes | yes | - | - | - |
-| downloads | yes | yes | yes | yes | yes | yes |
-| recorded profile | yes | yes | yes | - | - | - |
-| saved points | yes | yes | yes | - | - | - |
-| FFmpeg | no: there it is compiled with the engine, and comes from the compiler cache ([the movies](../graphics/SCFA_SFD_COMPATIBILITY.md)) | yes | yes | no: as Windows x64 | yes | yes |
-| DXC | no: Microsoft's release is downloaded ([its entry](../../cmake/ScfaDependencies.cmake)) | no: as Windows x64 | yes | no: as Windows x64 | yes | yes |
-| configure checks | no: only Apple's SDK is one version of all that a check reads ([why](../../cmake/ScfaKnownChecks.cmake)) | no: as Windows x64 | yes | no: as Windows x64 | no: as Windows x64 | no: as Windows x64 |
+| | Windows x64 | Windows ARM64 | Linux x64 | Linux ARM64 | macOS ARM64 | Windows x86 (legacy) | Android ARM64 | Android x64 |
+|---|---|---|---|---|---|---|---|---|
+| `build`, `check`, `clean`, `clean all`, `clean cache`, `clean unused`, `debug`, `format`, `health`, `hooks`, `path`, `perf`, `play`, `profile`, `test`, `test replays`, `test scripts`, `update`, `fetch` | yes | yes | yes | yes | yes | - | - | - |
+| `test coverage`, `test memory`, `test races` | yes | no: nobody has tried it there yet ([the port](https://github.com/Draiget/scfa-re/issues/1159)) | yes | yes | yes | - | - | - |
+| `package` | yes | yes | yes | yes | yes | yes | yes | - |
+| `test shipped` | yes | yes | yes | yes | yes | yes | - | - |
+| compiler cache | yes | yes | yes | yes | yes | - | - | - |
+| compiler cache of `test coverage` | no: the build leaves it out, as on the other systems ([where](../../cmake/ScfaCompilerCacheWindows.cmake)) | - | no: clang would count the lines of the text that the cache gives it, not those of the source ([Compiler cache](../reference/SWITCHES.md#compiler-cache)) | no: as Linux x64 | no: as Linux x64 | - | - | - |
+| compiler cache of `profile` | no: a recorded profile names each source by its whole path there ([why](../../cmake/ScfaPgoNames.cmake)) | no: as Windows x64 | yes | yes | yes | - | - | - |
+| linker cache | yes | yes | yes | yes | yes | - | - | - |
+| downloads | yes | yes | yes | yes | yes | yes | yes | yes |
+| recorded profile | yes | yes | yes | yes | yes | - | - | - |
+| saved points | yes | yes | yes | yes | yes | - | - | - |
+| FFmpeg | no: there it is compiled with the engine, and comes from the compiler cache ([the movies](../graphics/SCFA_SFD_COMPATIBILITY.md)) | no: as Windows x64 | yes | yes | yes | no: as Windows x64 | yes | yes |
+| DXC | no: Microsoft's release is downloaded ([its entry](../../cmake/ScfaDependencies.cmake)) | no: as Windows x64 | no: as Windows x64 | no: each build folder makes its own ([where](../../cmake/ScfaPosixClient.cmake)) | yes | no: as Windows x64 | yes | yes |
+| configure checks | no: only Apple's SDK is one version of all that a check reads ([why](../../cmake/ScfaKnownChecks.cmake)) | no: as Windows x64 | no: as Windows x64 | no: as Windows x64 | yes | no: as Windows x64 | no: as Windows x64 | no: as Windows x64 |
 
 - **`-`:** the commands build for the computer that you work on. For another pair build only `package` and, for the 32-bit game on Windows, `test shipped`. Android x64 is for emulators. `build.ps1` builds Windows x86, and [README.md](../../README.md#android) says how Android is built.
 - **`test memory` on Windows** does not look at the order in which objects are made before `main`: LLVM's own [test of that](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.7/compiler-rt/test/asan/TestCases/initialization-bug.cpp#L1-L9) is expected to fail there. Linux does. Nor does it say that a block from `new` was given back with `free`: LLVM has [that check off](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.7/compiler-rt/lib/asan/asan_flags.inc) there. Nor does it see a local that is used after its function has returned, or a read past a local whose function was running when an exception was thrown further down: with clang on Windows [the code that keeps watch over both breaks C++ exceptions](https://github.com/llvm/llvm-project/issues/215376), so it is left out there. Linux and macOS see both. Faults in the unused part of a `std::vector` or `std::string` are seen when Visual Studio has its component "C++ AddressSanitizer"; without it the command says so.
@@ -201,8 +200,6 @@ Each command and each cache, for each system and processor that the engine is bu
 
 | Not built | Why |
 |---|---|
-| Windows ARM64 | the port has not begun: the assembler files and the software x87 are not tried there |
-| Linux ARM64 | the port has not begun: the toolchain file and the packages are for x64 |
 | macOS x64 | not built yet: https://github.com/Draiget/scfa-re/issues/273 |
 | Linux x86 | no distribution that has the libraries of the client is 32-bit any more |
 | macOS x86 | no macOS since 10.15 runs a 32-bit program |
@@ -321,7 +318,7 @@ It has 10 GB for the whole repository, and what was not read for longest goes fi
 | **What ships and what plays recorded games compiles everything itself** | an object of other code there is a desync with every other player. The app that `android-client.yml` keeps for a week when somebody starts it by hand is for a test and takes compiled code; a release has its own build | `ActionsCacheRules.OnlyTheseJobsTakeCompiledCode` |
 | **No program that a build made is stored** | the replay check played with the `headless` of before a change, as its key left out a file that the sources are made from | the same rule; a check builds what it tests |
 | **What a build reads is in its path filter,** also outside the folders of the sources | a change is checked by nobody | `ActionsCacheRules.WhatABuildReadsIsInItsFilter` reads the files' names from `cmake/` |
-| **What a test includes is in the path filter of its workflow,** for the three that build a few programs only | a change of a header breaks a test that nobody ran | `ActionsCacheRules.WhatATestCompilesIsInItsFilter` follows the includes from the programs' own files |
+| **What a test reads is in the path filter of its workflow:** what it includes, for the three that build a few programs only, and what it opens while it runs, for each one that runs it | a change of a header or of a page breaks a test that nobody ran | `ActionsCacheRules.WhatATestReadsIsInItsFilter` follows the includes from the programs' own files and takes the paths behind `SCFA_SOURCE_DIR` and in the build's definitions |
 
 ## What a red check keeps
 
@@ -334,7 +331,7 @@ The summary of a run that failed names the first failures and the command that r
 | **Each upload says whom it is for,** in a word behind its days: a trace, a hand-over, a record, or for the checks. A hand-over to a later job is kept for one day | 80 GB were kept that nobody came back for | `UploadRules.EachUploadSaysWhomItIsFor` |
 | **The Android app is kept only from a run that somebody started by hand** | releases have it | Actions, Android client, Run workflow |
 | **A pull request waits for the form of the game that people get only when it reaches the simulation, the compiler, its options or a library.** Any other one builds the plain form of the Android client and no released Linux client | with the recorded profile and ThinLTO the client took 25 to 34 minutes for Android and 10 to 13 for Linux, and of 80 merged pull requests 39 reached none of these | the lists in [`shipped-form.js`](../../.github/scripts/shipped-form.js); a file in none of them asks for the shipped form, and so does a header that the simulation includes, wherever it lies. The [Android simulation](../../.github/workflows/android-sim.yml) stays in the shipped form for each pull request, as it has the simulation's own tests. `master` always builds it, and [`shipped-form.yml`](../../.github/workflows/shipped-form.yml) keeps one issue open while that fails |
-| **Every test runs on the form that people get, each night,** on Linux, Windows x64 and x86, and macOS | the tests of a pull request run without the recorded profile and ThinLTO, so a fault that only the optimizer brings out passed them | [`shipped-tests.yml`](../../.github/workflows/shipped-tests.yml), which the same issue watches. It runs `scfa test shipped`; started by hand it tests the branch that it is started on. A release that starts by itself is not published when the newest run on `master` failed or is more than 7 days old; one started by hand says so in its summary ([`shipped-form.js`](../../.github/scripts/shipped-form.js), `release`) |
+| **Every test runs on the form that people get, each night,** on Linux, Windows x64 and x86, and macOS | the tests of a pull request run without the recorded profile and ThinLTO, so a fault that only the optimizer brings out passed them | [`shipped-tests.yml`](../../.github/workflows/shipped-tests.yml), and [`linux-arm64.yml`](../../.github/workflows/linux-arm64.yml) for Linux on ARM64 and its package, and [`windows-arm64.yml`](../../.github/workflows/windows-arm64.yml) for Windows on ARM64; the same issue watches all three. They run `scfa test shipped`; started by hand they test the branch that they are started on. A release that starts by itself is not published when the newest run of the first on `master` failed or is more than 7 days old; one started by hand says so in its summary ([`shipped-form.js`](../../.github/scripts/shipped-form.js), `release`) |
 | **A pull request sees by how much the client grows,** in the summary of the Linux and the Android client | nobody saw it before the release | [`client-size`](../../.github/actions/client-size/action.yml) compares with master's last build and fails nothing |
 
 ## Cleaning
@@ -483,6 +480,7 @@ Each rule prints what breaks without it. `ScriptRules.TheGuidesNameEachRule` fai
 | `ScriptRules.EachSaysForWhichCMakeItIsWritten`, `AnOlderCMakeCanRunEachRegularExpression` | the scripts run on the oldest CMake that the build takes |
 | `ScriptRules.NoConditionReadsAMatchTooEarly` | `if(a MATCHES b AND ... ${CMAKE_MATCH_1})` decides with what the match before it found: a list of files lost the entry behind the one that was gone |
 | `ScriptRules.NoTimeLimitAndNoFixedNumberOfJobs`, `TheMachineDecidesTheNumberOfJobs`, `NoPresetGivesUp` | a slow computer finishes, a fast one is used whole |
+| `ScriptRules.EachPresetCanBeBuilt` | the workflows build by the name of the preset: without an entry under `buildPresets` the build ends before it begins |
 | `ScriptRules.NoTestProgramIsOptimizedAtItsLink` | a test program does not take minutes to link |
 | `ScriptRules.AnUpdateCanReplaceTheStartersOfWindows` | `cmd` reads a batch file while it runs, so an update may change it only behind its last line |
 | `CleanRules.ItLooksAndAsksBeforeItDeletes`, `NothingElseDeletes`, `KnowsEveryFolderThatACommandFills` | nothing is deleted unseen, and nothing is left for good |
@@ -543,6 +541,7 @@ Each rule prints what breaks without it. `ScriptRules.TheGuidesNameEachRule` fai
 | `ReplaySaveRules.AMatchIsTheLastOneOnceASessionTakesIt` | A match that loads becomes the last match, the one that Save Replay copies, only where its session takes the simulation, whether that started early or not. Otherwise a load that was given up before is saved as if it had been played |
 | `ReplaySaveRules.AReplayGivenUpIsNotHandedOn` | A replay that waits to load belongs to its launch: the session that ends before it gives the viewer the launch's replay, and the way back to the menu drops the launch first. Otherwise a replay that never loaded resets the next saved match's first beat |
 | `PingRules.OnlyTheChannelReadsItsGuess` | whoever shows or sends a connection's round trip asks `ChannelStats::RoundTrip`, which has none before the first answer. Otherwise the 100 ms that a channel starts from are shown as a measured ping |
+| `ConventionRules.TheCompilersConventionsAreWrittenInOnePlace` | a function with one of the compiler's own calling conventions says so with `SCFA_PRESERVE_NONE` or `SCFA_PRESERVE_MOST` of [`CallingConventions.h`](../../src/platform/CallingConventions.h). On Windows for ARM64 both are the usual convention, because the compiler writes over the return address in such a function: every script of the game crashed there |
 | `SignalRules.TheSignalsOfACrashAreTakenInOnePlace` | on Linux, Android and macOS every handler of a crash is set by `platform::posix::TakeSignals`. It walks the stack once beforehand, because the first walk loads a library: a handler that did that after the program damaged its memory would wait for ever, and the crash would end without a report |
 | `ClockRules.NoScriptOfOursReadsTheClockInTheSimulation` | a script of the simulation can ask for the time of the computer, to print how long something took. Each player's computer has another one, so nothing that we ship asks for it ([Time](../platforms/system/time.md)) |
 | `KeyRules.EveryDefaultKeyIsOnASmallKeyboard`, `TheEditorTakesNoKeyFromTheGame`, `ThePageHasTheEditorsKeys` | what the engine puts on a key has one that laptops and small keyboards have, too, no two commands of the editor share one, what runs over a play takes none from the game, and the page shows the keys that the editor has ([Keyboard](../playing/KEYBOARD.md)) |

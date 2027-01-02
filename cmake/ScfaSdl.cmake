@@ -23,8 +23,8 @@ function(scfa_choose_sdl_parts)
   # The game has no controllers, cameras and sensors; with HIDAPI SDL would look for libusb. The power subsystem stays on: a
   # computer with a battery starts on the Balanced visual preset (src/platform/Power.h).
   _scfa_sdl(OFF CAMERA JOYSTICK HAPTIC SENSOR HIDAPI)
-  # Sound is XACT and DirectSound on Windows, and FAudio over SDL elsewhere.
-  if(SCFA_PLATFORM_WINDOWS)
+  # Sound is XACT and DirectSound on Windows, and FAudio over SDL elsewhere. There is no XACT for Windows on ARM64.
+  if(SCFA_PLATFORM_WINDOWS AND NOT SCFA_ARCH_ARM64)
     _scfa_sdl(OFF AUDIO)
   else()
     _scfa_sdl(ON AUDIO)

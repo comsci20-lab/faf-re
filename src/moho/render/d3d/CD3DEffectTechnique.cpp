@@ -1582,7 +1582,7 @@ technique EditorMeshFill
           std::copy_n(compatStateBuffer.GetPtr(0U, 0U), compatByteCount, mergedBuffer.GetPtr(0U, 0U));
         }
         std::copy_n(text.data(), text.size(), mergedBuffer.GetPtr(compatByteCount, 0U));
-        lightVariant = ".dynlights6";
+        lightVariant = ".dynlights7";
       };
       assembleLit();
 
@@ -2288,7 +2288,7 @@ technique EditorMeshFill
             const lights::EffectPatchResult patch = lights::PatchWaterEffect(lit);
             if (patch.patched) {
               text = std::move(lit);
-              tags += ".waterl2";
+              tags += ".waterl3";
               scfa::Logf("DynLights: %s patched, the water is lit by the light field", effectBaseName.c_str());
             } else {
               scfa::Warnf("DynLights: %s not patched: %s", effectBaseName.c_str(), patch.error.c_str());

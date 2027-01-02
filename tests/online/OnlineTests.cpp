@@ -61,6 +61,7 @@
 #include "online/FafChat.h"
 #include "online/Zip.h"
 #include "online/FafServerSession.h"
+#include "online/FafMatchmaker.h"
 #include "online/FafSocial.h"
 #include "online/FafUid.h"
 #include "online/FafReplay.h"
@@ -1475,6 +1476,87 @@ TEST(
 }
 
 /**
+ * FAF's API has no order by the players' rating: the games read are put in it here.
+ */
+TEST(
+  OnlineFafVault,
+  GamesAreOrderedByTheirPlayersAverageRating
+)
+{
+  using namespace scfa::online;
+  const auto game = [](const std::string& id, const std::vector<int>& ratings) {
+    VaultReplay replay;
+    replay.id = id;
+    for (const int rating : ratings) {
+      VaultReplayPlayer player;
+      player.rated = true;
+      player.rating = rating;
+      replay.players.push_back(player);
+    }
+    replay.players.emplace_back(); // somebody without a rating doesn't count
+    return replay;
+  };
+  const auto order = [](const std::vector<VaultReplay>& rows) {
+    std::string ids;
+    for (const VaultReplay& row : rows) {
+      ids += row.id;
+    }
+    return ids;
+  };
+  EXPECT_TRUE(IsRatingSort("-averageRating"));
+  EXPECT_TRUE(IsRatingSort("averageRating"));
+  EXPECT_FALSE(IsRatingSort("-startTime"));
+  EXPECT_EQ(AverageRating(game("a", {1000, 1501})), std::optional<int>(1251));
+  EXPECT_EQ(AverageRating(game("a", {-101, -100})), std::optional<int>(-100));
+  EXPECT_EQ(AverageRating(game("a", {})), std::nullopt);
+
+  std::vector<VaultReplay> rows;
+  AddReplayPage(rows, {game("a", {1200}), game("b", {}), game("c", {2000, 1000})});
+  AddReplayPage(rows, {game("c", {2000, 1000}), game("d", {-50}), game("e", {1500})}); // c moved on by a new game
+  EXPECT_EQ(order(rows), "abcde");
+  SortByAverageRating(rows, true);
+  EXPECT_EQ(order(rows), "ceadb"); // c and e are equal and stay as they were; b has no rating
+  SortByAverageRating(rows, false);
+  EXPECT_EQ(order(rows), "daceb");
+
+  // Only the first answer has to count all the games.
+  ReplayQuery query;
+  query.totals = false;
+  query.sort = "-averageRating"; // nothing FAF's API knows
+  const std::string url = ReplaySearchUrl("https://api.example", query);
+  EXPECT_EQ(url.find("totals"), std::string::npos) << url;
+  EXPECT_TRUE(url.starts_with("https://api.example/data/game?sort=-startTime&")) << url;
+}
+
+/**
+ * Who searches in a queue: one range of ratings for each search, which the lobby puts around its mean.
+ */
+TEST(
+  OnlineFafMatchmaker,
+  ReadsTheRatingOfEachSearch
+)
+{
+  using scfa::online::ParseJson;
+  using scfa::online::ReadSearchRatings;
+  const auto read = [](const std::string& text) {
+    const auto queue = ParseJson(text);
+    return queue ? ReadSearchRatings(*queue) : std::vector<int>{-1};
+  };
+  EXPECT_EQ(
+    read(
+      R"({"queue_name":"ladder1v1","num_players":3,"boundary_80s":[[1500,1900],[300,700],[2000,2400]],)"
+      R"("boundary_75s":[[1600,1800],[400,600],[2100,2300]]})"
+    ),
+    (std::vector<int>{1900, 1400, 200})
+  );
+  EXPECT_EQ(read(R"({"boundary_75s":[[1600,1800]]})"), std::vector<int>{1400});
+  EXPECT_EQ(read(R"({"boundary_80s":[],"boundary_75s":[]})"), std::vector<int>{});
+  EXPECT_EQ(read(R"({"num_players":4})"), std::vector<int>{});
+  // Nothing a server could send makes more of it than a rating.
+  EXPECT_EQ(read(R"({"boundary_80s":[[1],["a","b"],5,null,[1e300,1e300],[1500,1900]]})"), std::vector<int>{1400});
+}
+
+/**
  * FAF's replay and mod vaults: the queries as the FAF clients send them, and their JSON:API answers read into rows.
  */
 TEST(
@@ -1947,6 +2029,71 @@ TEST(
   EXPECT_EQ(refusal(R"({"command":"notice","style":"info","text":"The server restarts soon."})"), "");
   EXPECT_EQ(refusal(R"({"command":"failed_message","request_id":"7f3a","message":"Invalid message received"})"), "");
   EXPECT_EQ(refusal(R"({"command":"game_launch","uid":5})"), "");
+}
+
+/**
+ * A refused join tells that the game isn't open any more, whatever the list said last; a wrong password doesn't.
+ */
+TEST(
+  OnlineFafLobby,
+  ARefusedJoinTakesAGameOffTheOpenOnes
+)
+{
+  using namespace scfa::online;
+  EchoServer server(false, [](const std::string& text) -> std::vector<std::string> {
+    const auto message = ParseJson(text.substr(0, text.find('\n')));
+    const std::string command = message ? message->String("command") : "";
+    if (command == "ask_session") {
+      return {"{\"command\":\"session\",\"session\":42}\n"};
+    }
+    if (command == "auth") {
+      return {
+        "{\"command\":\"welcome\",\"me\":{\"id\":1,\"login\":\"Tester\"}}\n",
+        "{\"command\":\"game_info\",\"games\":[{\"uid\":5,\"state\":\"open\"},{\"uid\":6,\"state\":\"open\"},"
+        "{\"uid\":7,\"state\":\"open\"}]}\n"
+      };
+    }
+    if (command == "refuse") {
+      return {
+        "{\"command\":\"game_join_failed\",\"reason\":\"bad_password\",\"uid\":5}\n",
+        "{\"command\":\"game_join_failed\",\"reason\":\"game_not_ready\",\"uid\":6}\n",
+        "{\"command\":\"game_join_failed\",\"reason\":\"host_left_game\",\"uid\":7}\n",
+        "{\"command\":\"game_join_failed\",\"reason\":\"host_left_game\",\"uid\":8}\n"
+      };
+    }
+    if (command == "start") {
+      return {"{\"command\":\"game_info\",\"uid\":6,\"state\":\"playing\",\"launched_at\":1700000000}\n"};
+    }
+    return {};
+  });
+  FafServerSessionSettings settings;
+  settings.webSocketUrl = server.Url();
+  settings.testUniqueId = "test-uid";
+  FafServerSession lobby(settings);
+  lobby.Connect([] {
+    return std::expected<std::string, std::string>("ACCESS");
+  });
+  ASSERT_TRUE(WaitUntil([&] {
+    return lobby.AllGamesKnown();
+  }));
+  ASSERT_EQ(lobby.Games(true).size(), 3u);
+  const auto revision = lobby.OpenGamesRevision();
+  ASSERT_TRUE(lobby.Send(JsonObject({{"command", JsonString("refuse")}})));
+  ASSERT_TRUE(WaitUntil([&] {
+    return lobby.Counts()["game_join_failed"] == 4 && lobby.Games().size() == 1u;
+  }));
+  const auto open = lobby.Games(true);
+  ASSERT_EQ(open.size(), 1u);
+  EXPECT_EQ(open.front().uid, "5");
+  EXPECT_EQ(lobby.OpenGamesRevision(), revision + 2);
+  // FAF's word that the game started comes after the refusal: the game is listed again, as running.
+  ASSERT_TRUE(lobby.Send(JsonObject({{"command", JsonString("start")}})));
+  ASSERT_TRUE(WaitUntil([&] {
+    return lobby.Games().size() == 2u;
+  }));
+  EXPECT_EQ(lobby.Games().back().state, "playing");
+  EXPECT_EQ(lobby.Games(true).size(), 1u);
+  lobby.Disconnect();
 }
 
 TEST(

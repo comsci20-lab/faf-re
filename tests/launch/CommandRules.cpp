@@ -989,7 +989,7 @@ namespace
       const char* preset;
       std::size_t presets; ///< with this mode
     };
-    for (const Mode& mode : {Mode{"TEST", "-test", 3u}, Mode{"RACES", "-races", 2u}, Mode{"MEMORY", "-memory", 3u}}) {
+    for (const Mode& mode : {Mode{"TEST", "-test", 5u}, Mode{"RACES", "-races", 3u}, Mode{"MEMORY", "-memory", 4u}}) {
       Texts planted = Checkout();
       std::string& text = planted[kModes];
       const std::string row = std::string(R"((\nscfa_mode\()") + mode.name + R"( [^\n]*) ORDER_CHECK\b)";
@@ -1312,7 +1312,7 @@ namespace
   )
   {
     static const std::regex preset(
-      R"re("name": "(?:linux-x64|macos-arm64|windows-x64)-([a-z]+)", "configurePreset")re"
+      R"re("name": "(?:linux-x64|linux-arm64|macos-arm64|windows-x64|windows-arm64)-([a-z]+)", "configurePreset")re"
     );
     const std::string& presets = texts.at("CMakePresets.json");
     std::set<std::string> profiles;
@@ -1683,6 +1683,33 @@ namespace
   }
 
   /**
+   * Whether cmake/settings/parts.cmake says of the tests built as `how` that this pair alone does not run them.
+   */
+  bool IsLeftOut(
+    const Texts& texts,
+    const Pair& pair,
+    const std::string& how
+  )
+  {
+    std::string key = pair.preset; // windows-arm64, there WINDOWS_ARM64
+    std::ranges::transform(key, key.begin(), [](const unsigned char c) {
+      return c == '-' ? '_' : static_cast<char>(std::toupper(c));
+    });
+    for (const Command& row : CommandsOf(texts, R"(cmake/settings/parts\.cmake)")) {
+      if (row.name != "scfa_cells" || row.At(0) != "test") {
+        continue;
+      }
+      const auto its = std::ranges::find(row.words, how, &Word::text);
+      const auto cell = std::ranges::find(row.words, key, &Word::text);
+      if (its != row.words.end() && its < cell && cell != row.words.end() && cell + 1 != row.words.end()) {
+        const std::string& says = (cell + 1)->text;
+        return says != "yes" && says != "wsl";
+      }
+    }
+    return false;
+  }
+
+  /**
    * What each pair has of the commands and caches, by name: "yes", "no", or "-" where no command builds for it.
    */
   std::map<std::string, std::vector<std::string>> WhatEachPairHas(
@@ -1726,8 +1753,10 @@ namespace
         }
         const auto own = texts.find("cmake/launch/systems/" + InLowerCase(pair.system) + ".cmake");
         const std::string lacks = "set(SCFA_NOT_HERE_" + command;
-        const bool named = own != texts.end() &&
-          (own->second.contains(lacks + " ") || (!part.empty() && own->second.contains(lacks + "_" + part + " ")));
+        const bool named =
+          (own != texts.end() &&
+           (own->second.contains(lacks + " ") || (!part.empty() && own->second.contains(lacks + "_" + part + " ")))) ||
+          (command == "test" && IsLeftOut(texts, pair, part));
         const auto builds = kinds.find(command + (part.empty() ? "" : " " + part));
         const bool whole = builds == kinds.end() || std::ranges::all_of(builds->second, [&](const std::string& build) {
           return buildPresets.contains(pair.preset + "-" + build);
@@ -1752,12 +1781,17 @@ namespace
       // Each build of the commands, not only the one of `play`. The two whose mode writes counts have rows of their
       // own.
       const auto builds = [&](const std::string& wanted) {
-        return !there ? "-" : yes(std::ranges::all_of(presets.launch, [&](const std::string& each) {
+        bool all = true;
+        bool any = false; // a pair without such a build has no cache of it
+        for (const std::string& each : presets.launch) {
           const std::string mode = presets.Value(each, "SCFA_MODE");
           const std::string its = mode == "COVERAGE" || mode == "RECORD" ? mode : "";
-          return !each.starts_with(pair.preset + "-") || its != wanted ||
-            CompilesThroughTheCache(texts, presets, pair, each);
-        }));
+          if (each.starts_with(pair.preset + "-") && its == wanted) {
+            any = true;
+            all = all && CompilesThroughTheCache(texts, presets, pair, each);
+          }
+        }
+        return !there || !any ? "-" : yes(all);
       };
       has["compiler cache"].push_back(builds(""));
       has["compiler cache of `test coverage`"].push_back(builds("COVERAGE"));
@@ -2040,8 +2074,14 @@ namespace
       "`test coverage` on Windows x64: the reason has no proof"
     );
     plant(kGuide, "Windows x86 (legacy)", "Windows x86", "the column Windows x86");
-    plant(kGuide, "| Linux ARM64 |", "| Linux on ARM |", "no reason for Linux ARM64");
-    plant(kSupport, "scfa_support(LINUX ARM64 \"-- ", "scfa_support(LINUX ARM64 CLANG \"", "no column for Linux ARM64");
+    plant(kGuide, "| macOS x64 |", "| macOS on Intel |", "no reason for macOS x64");
+    plant(kSupport, "scfa_support(MACOS X64 \"-- ", "scfa_support(MACOS X64 CLANG \"", "no column for macOS x64");
+    plant(
+      "cmake/settings/parts.cmake",
+      "  WINDOWS_ARM64 \"-- clang-cl has no ThreadSanitizer\"",
+      "  WINDOWS_ARM64 yes",
+      "`test races` on Windows ARM64"
+    );
     plant(kSupport, "", "\nscfa_support(HAIKU X64 CLANG)\n", "no column for HAIKU x64");
     plant(kPresets, "\"linux-x64-play\"", "\"linux-x64-start\"", "`play` on Linux x64");
     plant("cmake/settings/modes.cmake", " THINLTO VTABLES LINKER_CACHE)", ")", "linker cache on Linux x64");
@@ -2056,7 +2096,11 @@ namespace
       kPresets, "\"name\": \"macos-arm64-dev\", \"conf", "\"name\": \"macos-old\", \"conf", "`play` on macOS ARM64"
     );
     for (const auto& [system, shown] : std::map<std::string, std::string>{
-           {"windows-x64", "Windows x64"}, {"linux-x64", "Linux x64"}, {"macos-arm64", "macOS ARM64"}
+           {"windows-x64", "Windows x64"},
+           {"windows-arm64", "Windows ARM64"},
+           {"linux-x64", "Linux x64"},
+           {"linux-arm64", "Linux ARM64"},
+           {"macos-arm64", "macOS ARM64"}
          }) {
       Texts off = Checkout();
       std::string& presets = off.at(kPresets);

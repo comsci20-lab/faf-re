@@ -146,7 +146,7 @@ namespace moho
   {
     MsdfRetained quads;
     std::string text;
-    std::uint32_t inputs[16] = {};
+    std::uint32_t inputs[17] = {};
     const void* font = nullptr;
     const void* pageTexture = nullptr;
     std::shared_ptr<CD3DDynamicTextureSheet> page;

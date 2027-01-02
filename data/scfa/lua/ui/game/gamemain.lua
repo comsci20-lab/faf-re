@@ -250,6 +250,21 @@ function ScfaBattleHideHud(again)
     end
     return shown
 end
+-- FAF selects the commander once the HUD shows, and stops trying after tick 50. The commander can't be selected from
+-- tick 30, when it warps in, until about tick 51: a start that took a moment longer left it unselected.
+local fafStartupSequence = StartupSequence
+function StartupSequence(avatars)
+    fafStartupSequence(avatars)
+    while GameTick() == 0 do -- others still load; a click meanwhile may have dropped it
+        WaitSeconds(0.1)
+    end
+    while table.empty(GetSelectedUnits() or {}) and GameTick() < 100 do
+        if not gameUIHidden then
+            SelectUnits(avatars)
+        end
+        WaitSeconds(0.1)
+    end
+end
 local battleOnFirstUpdate = OnFirstUpdate
 function OnFirstUpdate()
     battleOnFirstUpdate()
@@ -349,7 +364,15 @@ local battleCreateWldUIProvider = CreateWldUIProvider
 function CreateWldUIProvider()
     local Battle = import('/scfa/modules/lua/ui/launcher/battle.lua')
     import('/scfa/modules/lua/ui/uiscale.lua').BeginScreen(Battle.Loading() or Battle.InBattle())
-    battleCreateWldUIProvider()
+    -- Nobody can leave the battle without its interface, and the window stays black (issue #517): it ends then.
+    local began, problem = pcall(battleCreateWldUIProvider)
+    if not began then
+        if Battle.InBattle() then
+            Battle.OnGameUIFailed(problem)
+            return
+        end
+        error(problem, 0)
+    end
     local made = provider
     if not made then
         return
@@ -370,6 +393,13 @@ function CreateWldUIProvider()
     if ok and battle then
         made.StopLoadingDialog = function(self)
             GetCursor():Show()
+        end
+        local fafInterface = made.CreateGameInterface
+        made.CreateGameInterface = function(self, isReplay)
+            local built, why = pcall(fafInterface, self, isReplay)
+            if not built then
+                Battle.OnGameUIFailed(why)
+            end
         end
     else
         import('/scfa/modules/lua/ui/windowedmenu.lua').RestoreForGame()
@@ -509,6 +539,25 @@ function CreateUI(isReplay)
     local ok, why = pcall(function() import('/scfa/modules/lua/ui/game/rawsizes.lua').Install() end)
     if not ok then
         WARN('raw sizes: ' .. tostring(why))
+    end
+end
+
+-- ============================================================================
+-- The battle's panels stand over the chat (/scfa/modules/lua/ui/game/paneldepth.lua), and the ping flash of a UI mod's
+-- score panel leaves a folded panel hidden (/scfa/modules/lua/ui/game/pingflash.lua).
+-- ============================================================================
+local panelDepthCreateUI = CreateUI
+function CreateUI(isReplay)
+    panelDepthCreateUI(isReplay)
+    local ok, why = pcall(function() import('/scfa/modules/lua/ui/game/paneldepth.lua').LiftAll() end)
+    if not ok then
+        WARN('panel depth: ' .. tostring(why))
+    end
+    ok, why = pcall(function()
+        import('/scfa/modules/lua/ui/game/pingflash.lua').Install(rawget(_G, '__active_mods'))
+    end)
+    if not ok then
+        WARN('ping flash: ' .. tostring(why))
     end
 end
 

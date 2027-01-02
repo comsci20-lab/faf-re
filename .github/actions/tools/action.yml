@@ -23,6 +23,9 @@ outputs:
   windows-llvm-sha256:
     description: The digest of its archive, the .tar.zst
     value: ${{ steps.read.outputs.windows-llvm-sha256 }}
+  windows-llvm-arm64-sha256:
+    description: The same of the one for ARM64, a .tar.xz, empty for a commit from before the game was built for it
+    value: ${{ steps.read.outputs.windows-llvm-arm64-sha256 }}
   android-ndk:
     description: The NDK that builds for Android
     value: ${{ steps.read.outputs.android-ndk }}

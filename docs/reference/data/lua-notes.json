@@ -218,12 +218,12 @@
   "user||ScfaUi_Box": {
    "text": "The picture is drawn once and kept: the same arguments give the same path again.",
    "arguments": [
-    {"name": "widthPixels", "type": "number", "text": "the box's width in screen pixels, 1 to 4096"},
+    {"name": "widthPixels", "type": "number", "text": "the box's width in units of the interface, 1 to 4096"},
     {"name": "heightPixels", "type": "number", "text": "its height, 1 to 4096"},
     {"name": "radiusPixels", "type": "number", "text": "the corners' radius"},
     {"name": "fill", "type": "string", "text": "the inside's colour: 6 or 8 hex digits, such as `'e0101820'`"},
     {"name": "border", "type": "string", "text": "the border's colour", "optional": true},
-    {"name": "borderWidth", "type": "number", "text": "the border's width in pixels", "optional": true}
+    {"name": "borderWidth", "type": "number", "text": "the border's width in units", "optional": true}
    ],
    "returns": [
     {"type": "string", "text": "the path of a texture the engine drew, for `Bitmap:SetTexture`; nil and a message when the arguments are wrong"}
@@ -236,7 +236,7 @@
     {"name": "radiusPixels", "type": "number", "text": "the corner's radius, at least 1"},
     {"name": "fill", "type": "string", "text": "the inside's colour: 6 or 8 hex digits, such as `'e0101820'`"},
     {"name": "border", "type": "string", "text": "the border's colour", "optional": true},
-    {"name": "borderWidth", "type": "number", "text": "the border's width in pixels", "optional": true}
+    {"name": "borderWidth", "type": "number", "text": "the border's width in units", "optional": true}
    ],
    "returns": [
     {"type": "string", "text": "the path of a texture the engine drew, for `Bitmap:SetTexture`; nil and a message when the arguments are wrong"}
@@ -245,7 +245,7 @@
   "user||ScfaUi_Icon": {
    "arguments": [
     {"name": "svgElements", "type": "string", "text": "the icon's SVG elements, such as `<path d=\"...\"/>`, without the `<svg>` around them"},
-    {"name": "sizePixels", "type": "number", "text": "the picture's width and height in screen pixels"},
+    {"name": "sizePixels", "type": "number", "text": "the picture's width and height in units of the interface"},
     {"name": "color", "type": "string", "text": "the colour the strokes are drawn in: 6 or 8 hex digits"},
     {"name": "strokeWidth", "type": "number", "text": "the strokes' width in the icon's own units; 2 without it", "optional": true},
     {"name": "viewBox", "type": "number", "text": "the size of the square the elements are drawn in; 24 without it", "optional": true}
@@ -255,9 +255,18 @@
    ],
    "example": "local check = '<path d=\"M5 12l5 5L20 7\"/>'\nicon:SetTexture(ScfaUi_Icon(check, 24, 'ff8fd3ff', 1.8))"
   },
+  "user||ScfaUi_InterfaceSize": {
+   "arguments": [
+    {"name": "pixels", "type": "number", "text": "the pixels of a unit from here on, 0.25 to 10; only asks without it", "optional": true}
+   ],
+   "returns": [
+    {"type": "number", "text": "the pixels of a unit now; nil while `ui_EngineUnits` is off"},
+    {"type": "boolean", "text": "false when the switch went off and the size is still the engine's"}
+   ]
+  },
   "user||ScfaUi_Svg": {
    "arguments": [
-    {"name": "widthPixels", "type": "number", "text": "the picture's width in screen pixels"},
+    {"name": "widthPixels", "type": "number", "text": "the picture's width in units of the interface"},
     {"name": "heightPixels", "type": "number", "text": "its height"},
     {"name": "layers", "type": "table", "text": "a list of layers, drawn first to last: each an SVG document as a string, or a table with `svg` (the document) or `file`, and its own `blur`, `opacity` and `inset`"}
    ],
@@ -267,7 +276,7 @@
   },
   "user||ScfaUi_Backdrop": {
    "arguments": [
-    {"name": "areas", "type": "table", "text": "a list of `{ left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft }` in screen pixels, one for each glass panel"}
+    {"name": "areas", "type": "table", "text": "a list of `{ left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft }` in units of the interface, one for each glass panel"}
    ],
    "returns": [
     {"type": "boolean", "text": "whether the last frame drew a world behind the interface"}
@@ -508,16 +517,16 @@
    "text": "The layout stays as it is: `Left`, `Top` and what hangs on them don't change, so the control's own script goes on as before. The control and everything under it are drawn elsewhere and at another size, and the mouse finds them there. Placements of controls inside each other add up. It lasts until it is set again; `SetPlacement(1, 0, 0)` ends it.",
    "arguments": [
     {"name": "scale", "type": "number", "text": "the size, 0.1 to 10; 1 is the layout's"},
-    {"name": "x", "type": "number", "text": "pixels to the right, added after the scaling from the window's left edge"},
-    {"name": "y", "type": "number", "text": "pixels down, added after the scaling from the window's top edge"}
+    {"name": "x", "type": "number", "text": "units of the interface to the right, added after the scaling from the window's left edge"},
+    {"name": "y", "type": "number", "text": "units down, added after the scaling from the window's top edge"}
    ],
    "example_text": "The panel at half again its size, with its top left corner where it was.",
    "example": "panel:SetPlacement(1.5, -0.5 * panel.Left(), -0.5 * panel.Top())"
   },
   "user|CMauiControl|GetScreenRect": {
    "returns": [
-    {"name": "left", "type": "number", "text": "pixels from the window's left edge"},
-    {"name": "top", "type": "number", "text": "pixels from the window's top edge"},
+    {"name": "left", "type": "number", "text": "units of the interface from the window's left edge"},
+    {"name": "top", "type": "number", "text": "units from the window's top edge"},
     {"name": "right", "type": "number"},
     {"name": "bottom", "type": "number"}
    ]
@@ -1474,9 +1483,15 @@
     {"type": "table", "text": "the friends and foes; online ones with `login`, `country`, `clan` and rating, the others by id"}
    ]
   },
+  "user||FafOnline_Roster": {
+   "returns": [
+    {"type": "table", "text": "`friends`, `foes` and `clan` (the members of your own clan): of the players online, each login to true; `games`: every game with its `uid`, `title`, `map`, `host`, `state`, `visibility`, `playingSeconds` once it runs, and the `logins` of its players"}
+   ]
+  },
   "user||FafOnline_GameListReady": {
    "returns": [
-    {"type": "boolean", "text": "true once the first list has come"}
+    {"name": "ready", "type": "boolean", "text": "true once the first list has come"},
+    {"name": "whole", "type": "boolean", "text": "true once the lobby has listed all its games: one that isn't in the list is over"}
    ]
   },
   "user||FafOnline_Games": {
@@ -1521,7 +1536,7 @@
   },
   "user||FafOnline_Queues": {
    "returns": [
-    {"type": "table", "text": "the queues, and which of them this player searches in"}
+    {"type": "table", "text": "the queues: `name`, `teamSize`, `players`, `ratings` (about the rating of each search in it, highest first), `popIn` and whether this player searches in it"}
    ]
   },
   "user||FafOnline_ReplayFilesDone": {

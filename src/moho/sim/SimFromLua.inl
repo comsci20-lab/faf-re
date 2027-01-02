@@ -36,7 +36,12 @@ void Sim::FlattenMapRect(
     return;
   }
 
+  const std::uint64_t heightsBefore = HeightFieldRevision(heightField);
   heightField->SetElevationRect(clampedRect, &elevation);
+  if (mOGrid != nullptr) {
+    // Added in our engine implementation (sim_MoveSearchTable)
+    mOGrid->mFootprintFits.ForgetHeights(*heightField, heightsBefore, clampedRect);
+  }
   SIM_NoteFlatten({clampedRect.x0, clampedRect.z0, clampedRect.x1, clampedRect.z1, elevation}); // keyframes
 
   // Record the flattened rect (near edges pulled back by one, far edges kept

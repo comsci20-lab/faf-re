@@ -303,6 +303,23 @@ do
     end
 end
 
+-- FAF's ApplyGameSettings (a loaded preset) changes the game's sim mods and leaves the choice of mods as it was
+-- (Mods.SetSelectedMods). The mod windows then showed the mods from before the preset, and the launch took the options
+-- of the preset's mods out of the game, as it keeps only those of chosen mods: they played on their defaults. The
+-- preset's mods go the way of a choice in the mod manager, which also lists the AIs they bring.
+do
+    local applyGameSettings = ApplyGameSettings
+    if type(applyGameSettings) == 'function' then
+        ApplyGameSettings = function(settings)
+            applyGameSettings(settings)
+            -- Where the game runs no sim mods (above), the choice stays as it is for other lobbies.
+            if not rawget(_G, 'ServerLobbySession') or rawget(_G, 'ServerLobbySimMods') then
+                OnModsChanged(selectedSimMods, selectedUIMods)
+            end
+        end
+    end
+end
+
 -- Only a game on a game server has a spectator delay (lobbyoptions.lua): the option is in FAF's list before the lobby
 -- opens there, as the host's options are set from that list, and out of it in every other lobby.
 do

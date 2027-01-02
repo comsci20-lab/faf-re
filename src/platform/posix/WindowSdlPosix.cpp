@@ -7,6 +7,8 @@
 
 #include "platform/sdl/WindowSdlPlatform.h"
 
+#include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <ctime>
 #include <string>
@@ -22,6 +24,7 @@
 #include <Windows.h>
 
 #include "platform/Process.h"
+#include "platform/Display.h"
 #include "platform/Window.h"
 #if SCFA_PLATFORM_LINUX && !SCFA_PLATFORM_ANDROID // the desktop's entry of the game, its picture, and /sys/class/drm
 #include "platform/ProgramFolder.h"
@@ -724,7 +727,9 @@ namespace platform::window::sdl
 #endif
   }
 
-  float ScreenMillimetres()
+  float GlassMillimetres(
+    const int pixels
+  )
   {
 #if SCFA_PLATFORM_ANDROID // the display's numbers are the app's to say (GameActivity.screenNumbers)
     platform::touch::screen_size::Display display;
@@ -746,8 +751,9 @@ namespace platform::window::sdl
       env->DeleteLocalRef(numbers);
     }
     );
-    return static_cast<float>(platform::touch::screen_size::ShortSideMm(display));
+    return static_cast<float>(platform::touch::screen_size::WindowShortSideMm(display, pixels));
 #else
+    (void)pixels;
     return 0.0f;
 #endif
   }
@@ -914,7 +920,47 @@ namespace platform::window::sdl
   }
 } // namespace platform::window::sdl
 
+#if SCFA_PLATFORM_ANDROID // the app's surface says what the display's camera hole takes (GameSurface.cutOuts)
+namespace
+{
+  /**
+   * Left, top, right and bottom, 16 bits each: Android's thread writes them, the game's reads them, all four at once.
+   */
+  std::atomic<std::uint64_t> gCutOuts{0};
+} // namespace
+#endif
+
+scfa::view::Insets platform::window::CutOuts(
+  Handle const /*window*/
+)
+{
+#if SCFA_PLATFORM_ANDROID // see above
+  const std::uint64_t packed = gCutOuts.load(std::memory_order_relaxed);
+  const auto edge = [packed](const unsigned shift) {
+    return static_cast<int>((packed >> shift) & 0xFFFFU);
+  };
+  return {edge(0), edge(16), edge(32), edge(48)};
+#else
+  return {};
+#endif
+}
+
 #if SCFA_PLATFORM_ANDROID // the app's Java side: the surface marks its touch events (GameSurface.java), KeepRunning
+extern "C" JNIEXPORT void JNICALL Java_dev_draiget_scfare_GameSurface_cutOuts(
+  JNIEnv*,
+  jclass,
+  const jint left,
+  const jint top,
+  const jint right,
+  const jint bottom
+)
+{
+  const auto edge = [](const jint pixels, const unsigned shift) {
+    return static_cast<std::uint64_t>(std::clamp<jint>(pixels, 0, 0xFFFF)) << shift;
+  };
+  gCutOuts.store(edge(left, 0) | edge(top, 16) | edge(right, 32) | edge(bottom, 48), std::memory_order_relaxed);
+}
+
 /**
  * The game's surface (android/app's GameSurface) marks what SDL does not pass on of its touch events, on the thread
  * that gives SDL the fingers, around SDL's own events of that touch event (platform/sdl/TouchSdl.h).

@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "scfa/gal/PipelineDefer.h"
+#include "scfa/gal/RenderScalePass.h"
 #include "platform/EnvNames.h"
 #include "moho/app/NetworkPanel.h"
 #include "moho/app/AppPrivate.h"
@@ -26,8 +27,10 @@
 #include "moho/render/RenderScale.h"
 #include "moho/render/SmaaRenderer.h"
 #include "moho/render/SkySim.h"
+#include "moho/render/SunDisc.h"
 #include "moho/render/Weather.h"
 #include "moho/render/environment/Environment.h"
+#include "moho/render/InterfaceInWindow.h"
 #include "moho/render/UiBackdrop.h"
 #include "moho/render/WideBloomRenderer.h"
 #include "moho/particles/ParticleLowRes.h"
@@ -39,6 +42,7 @@
 #include "moho/render/lights/PropsMaterialPatch.h"
 #include "moho/render/HitMarks.h"
 #include "moho/render/ShieldRipples.h"
+#include "moho/render/UnitWet.h"
 #include "moho/render/WreckGround.h"
 #include "moho/render/lights/WreckGlowPatch.h"
 #include "moho/mesh/MeshBoneEffectPatch.h"
@@ -363,6 +367,11 @@ namespace moho
 
   void REN_MaybeDumpFrame(ID3DRenderTarget* renderTarget);
 } // namespace moho
+
+namespace
+{
+  constexpr int kViewportHeadTargetFormat = 2;
+} // namespace
 
 /**
  * When frame dumping is armed (`dump_frameRate != 0`), decrements the positive countdown, copies the current screen
@@ -928,9 +937,17 @@ void moho::WRenViewport::RenderUI(
     }
   }
 
+  // Added in our engine implementation (issue #1113): the picture is finished; what follows is drawn on the window.
+  const InterfaceInWindow inWindow(mHead);
+  if (inWindow.Active()) {
+    primBatcher->Flush();
+    device->SetRenderTarget2(mHead, false, 0, 1.0f, 0);
+  }
+
   // Reset the viewport to the full-screen extent, origin (0,0).
-  moho::math::Vector2i viewportOrigin{0, 0};
-  D3D_GetDevice()->SetViewport(&viewportOrigin, &mFullScreen, 0.0f, 1.0f);
+  moho::math::Vector2i viewportOrigin = inWindow.Corner();
+  moho::math::Vector2i viewportSize = inWindow.Active() ? inWindow.Size() : mFullScreen;
+  D3D_GetDevice()->SetViewport(&viewportOrigin, &viewportSize, 0.0f, 1.0f);
   device->SetColorWriteState(true, false);
 
   // Draw the UI head when the UI is enabled.
@@ -949,6 +966,17 @@ void moho::WRenViewport::RenderUI(
   // Editor render hook.
   if (ed_EnableHook) {
     ED_Render();
+  }
+
+  // Conditionally dump the just-rendered frame to a numbered screenshot file. A no-op unless frame dumping has been
+  // armed via `dump_frameRate`. With the picture fitted into the window, it is the window that the player sees.
+  if (mHead == 0 && dump_frameRate != 0) {
+    std::shared_ptr<CD3DRenderTarget> shown = mPrimaryTargetLocks[0];
+    if (inWindow.Active()) {
+      const math::Vector2i whole = inWindow.Window();
+      device->GetResources()->CreateRenderTarget(shown, whole.x, whole.y, kViewportHeadTargetFormat);
+    }
+    REN_MaybeDumpFrame(shown.get());
   }
 }
 namespace
@@ -1185,7 +1213,6 @@ namespace
   constexpr const char* kViewportDebugFontFace = "Courier New";
   constexpr int kViewportDynamicSheetExtent = 256;
   constexpr int kViewportDynamicSheetFormat = 2;
-  constexpr int kViewportHeadTargetFormat = 2;
   constexpr int kViewportHeadDepthStencilFormat = 3;
 } // namespace
 
@@ -1787,6 +1814,7 @@ void moho::WRenViewport::RenderWorldViewPostEffects(
   // and grading then read, or stays in a texture of its own that they read instead (ren_TaaTextures).
   bool direct = false;
   scfa::gal::RenderTarget* resolvedFrame = nullptr;
+  bool enlarged = false;
   int directView[4]{};
   if (moho::TemporalAA& taa = moho::TemporalAA::Get(); taa.Pending()) {
     const bool takesDirect = moho::PostRenderer::Get().TakesDirect();
@@ -1798,7 +1826,17 @@ void moho::WRenViewport::RenderWorldViewPostEffects(
       device->GetView(&viewPos, &viewSize, &viewMinZ, &viewMaxZ);
       const moho::ScaledWorldDepth worldDepth =
         sScaledWorldScope != nullptr ? sScaledWorldScope->ResolvedDepth() : moho::ScaledWorldDepth{};
-      temporal = taa.Resolve(copy, worldDepth, viewPos.x, viewPos.y, viewSize.x, viewSize.y, !takesDirect);
+      const scfa::gal::RenderScaleRect view{viewPos.x, viewPos.y, viewSize.x, viewSize.y};
+      const scfa::gal::RenderScaleRect drawn = taa.DrawnRect();
+      temporal = taa.Resolve(copy, worldDepth, view, !takesDirect);
+      if (!temporal && (drawn.width < view.width || drawn.height < view.height)) {
+        // It was not made, and the world fills a corner of the view: the sharp upscaler makes this frame from it. The
+        // post effects sharpen the view afterwards where ren_Sharpen asks for it.
+        const float sharpness = moho::ren_Sharpen > 0.0f ? 0.0f : moho::ren_RenderScaleSharpness;
+        enlarged = scfa::gal::RenderScalePass::Instance().Enlarge(
+          *device->GetGalDevice(), static_cast<std::uint32_t>(mHead), copy, drawn, view, sharpness
+        );
+      }
       direct = temporal && takesDirect;
       resolvedFrame = direct ? taa.ResolvedFrame() : nullptr;
       if (direct) {
@@ -1806,7 +1844,7 @@ void moho::WRenViewport::RenderWorldViewPostEffects(
           const moho::HeadTargetSwap copyInHead(device->mRenderTargetLocks[mHead], mPrimaryTargetLocks[mHead]);
           device->SetRenderTarget2(mHead, false, 0, 1.0f, 0);
           device->SetViewport(&viewPos, &viewSize, viewMinZ, viewMaxZ);
-          taa.DrawResult(viewPos.x, viewPos.y, viewSize.x, viewSize.y);
+          taa.DrawResult(view);
         }
         device->SetRenderTarget2(mHead, false, 0, 1.0f, 0);
       }
@@ -1816,7 +1854,7 @@ void moho::WRenViewport::RenderWorldViewPostEffects(
       directView[3] = viewSize.y;
     });
   }
-  if (inFrameCopy && !temporal) {
+  if (inFrameCopy && !temporal && !enlarged) {
     // No history to blend with after all: the picture goes into the head as it is, for the passes below.
     moho::math::Vector2i viewPos{};
     moho::math::Vector2i viewSize{};
@@ -2271,6 +2309,20 @@ void moho::WRenViewport::RenderWorldView(
       frame ? &*frame : nullptr
     );
   }
+  // Added in our engine implementation (ren_UnitWet): units that came out of the water, before the same. The water that
+  // falls from them comes after the water's surface, below.
+  const bool unitsWet = terrain != nullptr && !RenderAdditionsDisabled() && moho::UnitWet::Get().IsActive();
+  if (unitsWet) {
+    const scfa::gal::RenderProfileScope profileWet("UnitWet");
+    moho::ID3DRenderTarget::SurfaceHandle frame{};
+    std::shared_ptr<moho::ID3DRenderTarget> headTarget{};
+    if (moho::D3D_GetDevice()->GetWriterLock1(headTarget, mHead); headTarget) {
+      (void)headTarget->GetSurface(frame);
+    }
+    moho::UnitWet::Get().RenderHulls(
+      *mCam, *meshRenderer, frame ? &*frame : nullptr, mScreenPos.x, mScreenPos.y, mScreenSize.x, mScreenSize.y
+    );
+  }
   // Added in our engine implementation (ren_Ao): ambient occlusion from the depth of terrain and
   // the opaque meshes, before effects and water draw over it.
   if (moho::AmbientOcclusionRenderer& occlusion = moho::AmbientOcclusionRenderer::Get(); occlusion.IsActive()) {
@@ -2495,6 +2547,10 @@ void moho::WRenViewport::RenderWorldView(
       mScreenSize.y
     );
   }
+  // Added in our engine implementation (ren_SunDisc): the glow round the sun, where the sky is left open.
+  if (terrain != nullptr) {
+    moho::SunDisc::Get().RenderGlow();
+  }
   // Added in our engine implementation (ren_Weather): the rain on the water, then the falling rain or snow
   // and the lightning, in front of the fog.
   if (weatherActive) {
@@ -2509,6 +2565,10 @@ void moho::WRenViewport::RenderWorldView(
       mPrimBatcher.get()
     );
     weather.RenderLightning(*mCam, worldView->mView->CameraGetZoom(), mScreenSize.x, mScreenSize.y, mPrimBatcher.get());
+  }
+  if (unitsWet) {
+    const scfa::gal::RenderProfileScope profileDrops("UnitWetDrops");
+    moho::UnitWet::Get().RenderDrops();
   }
 
   // The playable-boundary pass and the UI selection pass, in that order,
@@ -2941,10 +3001,6 @@ void moho::WRenViewport::Render(
 
   // Close the scene opened before the thumbnail pass.
   device->EndScene();
-
-  // Conditionally dump the just-rendered frame to a numbered screenshot file.
-  // It is a no-op unless frame dumping has been armed via `dump_frameRate`.
-  moho::REN_MaybeDumpFrame(mPrimaryTargetLocks[0].get());
 }
 
 /**
@@ -2979,10 +3035,20 @@ void moho::WRenViewport::RenderSkyDome()
   // Added in our engine implementation (ren_SkySim): the computed sky takes the gradient's place; the map's sky
   // decals and then the clouds (ren_Clouds) draw over it.
   const float skySeconds = (static_cast<float>(gameTick) + simDeltaSeconds) * 0.1f; // ticks are 0.1 s
+  // Added in our engine implementation (ren_SunDisc): where the sun is drawn; the computed sky draws its disc, the
+  // dome gets it under the map's decals and cloud layers. Its glow comes after the fog.
+  moho::SunDisc& sunDisc = moho::SunDisc::Get();
+  if (RenderAdditionsDisabled()) {
+    sunDisc.Leave();
+  } else {
+    sunDisc.BeginView(cam, *moho::REN_GetTerrainRes(), mScreenPos.x, mScreenPos.y, mScreenSize.x, mScreenSize.y);
+  }
   if (!moho::SkySim::Get().Render(cam, skyDome, skySeconds, mScreenPos.x, mScreenPos.y, mScreenSize.x, mScreenSize.y)) {
     skyDome.RenderAtmosphere(cam);
+    sunDisc.RenderDisc();
   } else {
     if (moho::SkySim::Get().IsHidden()) {
+      sunDisc.Leave();
       return; // the ground covers it all
     }
     if (moho::ren_SkySimDecals != 0) {

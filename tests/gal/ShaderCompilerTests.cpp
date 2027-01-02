@@ -36,6 +36,9 @@
 #include "scfa/gal/effects/ShadowCascades.h"
 #include "scfa/gal/effects/ShaderCompiler.h"
 #include "scfa/gal/effects/SpirvReflect.h"
+#include "scfa/gal/upscale/Fsr3Sources.h"
+#include "scfa/gal/upscale/Fsr3UpscalerShader.h"
+#include "scfa/gal/upscale/MoversShader.h"
 #include "moho/render/HitMarksShader.h"
 #include "moho/render/StrategicIconClassifyShader.h"
 
@@ -648,6 +651,62 @@ TEST(
       }
     }
   }
+}
+
+/**
+ * Added in our engine implementation (ren_Upscaler): AMD's passes come as one text each, and they and our own passes
+ * round them compile for Direct3D 12 and Vulkan.
+ */
+TEST(
+  GalShaderCompiler,
+  TheUpscalerOfAmdCompilesForBoth
+)
+{
+  NEEDS_COMPILER();
+  const ShaderCompiler& compiler = *Compiler();
+  // The registers as the Vulkan backend moves them to its bindings: `GpuProgramDesc::manyTextures`, then the others.
+  const auto vulkan = [](const bool many) {
+    std::vector<std::wstring> arguments{L"-HV", L"2018", L"-spirv", L"-fvk-use-dx-layout"};
+    arguments.insert(arguments.end(), {L"-fspv-target-env=vulkan1.1", L"-fvk-b-shift", L"0", L"0"});
+    arguments.insert(arguments.end(), {L"-fvk-t-shift", many ? L"2" : L"1", L"0"});
+    arguments.insert(arguments.end(), {L"-fvk-u-shift", many ? L"14" : L"7", L"0"});
+    arguments.insert(arguments.end(), {L"-fvk-s-shift", many ? L"23" : L"9", L"0"});
+    if (many) {
+      arguments.push_back(L"-fspv-use-unknown-image-format");
+    }
+    return arguments;
+  };
+  const auto compiles =
+    [&](const std::string& source, const char* const entry, const wchar_t* const profile, const bool many) {
+    const CompiledShader dxil = compiler.CompileRaw(source, entry, profile, {L"-HV", L"2018"});
+    EXPECT_TRUE(dxil.succeeded) << dxil.messages;
+    EXPECT_TRUE(IsDxil(dxil.code));
+    const CompiledShader spirv = compiler.CompileRaw(source, entry, profile, vulkan(many));
+    EXPECT_TRUE(spirv.succeeded) << spirv.messages;
+    EXPECT_TRUE(IsSpirv(spirv.code));
+  };
+  EXPECT_TRUE(scfa::gal::Fsr3PassSource("rcas").empty()) << "a pass that is not kept here";
+  for (const char* const pass :
+       {"prepare_inputs",
+        "luma_pyramid",
+        "shading_change_pyramid",
+        "shading_change",
+        "prepare_reactivity",
+        "luma_instability",
+        "accumulate"}) {
+    SCOPED_TRACE(pass);
+    const std::string source = scfa::gal::Fsr3PassSource(pass);
+    EXPECT_NE(source.find("cbuffer cbFSR3Upscaler"), std::string::npos);
+    EXPECT_EQ(source.find("#include \""), std::string::npos);
+    compiles(source, "CS", L"cs_6_0", true);
+  }
+  const std::string clear = scfa::gal::kFsr3ClearSource;
+  compiles(clear, "ClearCS", L"cs_6_0", true);
+  compiles("#define CLEAR_UINT 1\n" + clear, "ClearCS", L"cs_6_0", true);
+  compiles(scfa::gal::kFsr3FinishSource, "FinishCS", L"cs_6_0", true);
+  compiles(std::string(scfa::gal::kMoversShaderSource) + scfa::gal::kFsr3MotionSource, "MotionCS", L"cs_6_0", false);
+  compiles(scfa::gal::kFsr3DrawSource, "DrawVS", L"vs_6_0", false);
+  compiles(scfa::gal::kFsr3DrawSource, "DrawPS", L"ps_6_0", false);
 }
 
 TEST(

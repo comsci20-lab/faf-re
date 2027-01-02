@@ -16,6 +16,7 @@
 #include "Setup.h"
 #include "platform/CommandLineQuote.h"
 #include "platform/Process.h"
+#include "platform/ProgramEnding.h"
 #include "update/Utf8Path.h"
 
 namespace
@@ -138,7 +139,7 @@ int WINAPI wWinMain(
   const std::filesystem::path folder = moho::PathFromUtf8(*self).parent_path();
   std::filesystem::path engine = moho::PathFromEnv(scfa::fafwrap::kEngineEnv);
   if (engine.empty()) {
-    engine = folder / "main_x64.exe";
+    engine = folder / ("main" SCFA_PROGRAM_ENDING);
   }
   const auto plan = scfa::fafwrap::Decide(platform::process::CurrentArgs(), engine, ReadVersionResource);
   if (!plan) {

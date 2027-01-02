@@ -19,6 +19,8 @@ on:
       - 'CMakePresets.json'
       - '**/*.cmake'
       - 'docs/reference/SWITCHES.md'
+      - 'docs/playing/KEYBOARD.md' # scfa_lua_tests
+      - 'docs/playing/PERFORMANCE_PANEL.md' # scfa_performance_reading_tests
       - 'dependencies/**'
       - '.gitmodules'
       - '.github/actions/**'
@@ -28,6 +30,8 @@ on:
       - 'tools/setup/**'
       - 'tools/release-sign/**'
       - 'tools/release/check/**' # scfa_launch_tests compiles it
+      - 'tools/release/linux/package.sh' # scfa_setup_tests reads these two
+      - 'tools/release/release-signing.pub.pem'
       - 'tools/replays/**' # and this one
       - 'tools/frames/**'
       - 'tools/code-compare/**'
@@ -42,6 +46,7 @@ on:
       - 'data/scfa/modules/lua/**'
       - 'data/scfa/effects/water_hd.fx'
       - 'data/scfa/simspeed/**'
+      - 'data/scfa/svg/**' # scfa_ui_shape_tests
       - 'data/fa-lua/**'
   schedule:
     - cron: '30 1 * * *'

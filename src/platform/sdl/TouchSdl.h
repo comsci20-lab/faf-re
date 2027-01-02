@@ -134,7 +134,8 @@ namespace platform::window::touch
    */
   void Buzz();
   /**
-   * The screen's short side in millimetres, by which the layer measures a finger; 0 where the system can't say.
+   * How many millimetres of glass these pixels of the window are, by which the layer measures a finger; 0 where the
+   * system can't say.
    */
-  [[nodiscard]] float ScreenMillimetres();
+  [[nodiscard]] float GlassMillimetres(int pixels);
 } // namespace platform::window::touch

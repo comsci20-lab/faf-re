@@ -110,10 +110,24 @@ namespace scfa::replays
     [[nodiscard]] std::string Written(std::optional<std::uint32_t> place, std::size_t length) const;
 
   private:
-    void ReadValue(std::string_view bytes, std::size_t& at, unsigned depth);
+    /**
+     * A table that is being read.
+     */
+    struct OpenTable
+    {
+      std::uint32_t place = 0;
+      std::optional<std::uint32_t> key; ///< the place of a key whose value comes next
+      EntrySum sum;
+    };
+
+    /**
+     * Reads one value with all that is in it. No call for each table in another: Lua writes a thousand of them.
+     */
+    void ReadValues(std::string_view bytes, std::size_t& at);
     void Write(std::uint32_t place, std::size_t length, std::string& out) const;
 
     std::vector<SyncValue> values_;
+    std::vector<OpenTable> open_;
     std::vector<std::pair<std::string_view, std::uint32_t>> fields_;
   };
 

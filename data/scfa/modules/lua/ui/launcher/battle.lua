@@ -385,8 +385,10 @@ function Start()
     if keep then
         keep(true)
     end
+    -- No mods: nobody plays this game, and one that was chosen for another game or a mod of FAF that isn't loaded now
+    -- can stop its units or its interface.
     local ok, err = pcall(LaunchSinglePlayerSession, { playerName = playerName, createReplay = false, scenarioInfo = scenario,
-        teamInfo = teamInfo, scenarioMods = import('/lua/mods.lua').GetCampaignMods(scenario) })
+        teamInfo = teamInfo, scenarioMods = {}, scfaWithoutInterfaceMods = true })
     if not ok then
         if keep then
             keep(false)
@@ -412,6 +414,12 @@ end
 --- In the battle, or while it loads: keeps launcher:<method>(unpack(args)) for the front end's launcher and ends the
 --- battle (true then); otherwise false, and the caller goes on. While it ends already, the newer action is kept.
 function Leave(method, args)
+    -- The player's last choice counts: a game that waits for a check of the game files is not started after it. A
+    -- window over the page (OpenScreen) is no such choice.
+    local launcher = import('/scfa/modules/lua/ui/launcher/launcher.lua').Current()
+    if method ~= 'ShowPage' and launcher and launcher.updates then
+        launcher.updates:DropWaiting()
+    end
     local phase = Phase()
     if phase == 'idle' then
         return false
@@ -1057,6 +1065,16 @@ function RebuildLauncher()
         end
     end)
     return true
+end
+
+--- The battle's game UI couldn't be built (the gamemain hook): without it there is no launcher over the battle either,
+--- only its black window, so the battle ends and the front end comes back. It isn't tried again in this run of the game.
+function OnGameUIFailed(why)
+    WARN('MENU BATTLE: its interface failed: ' .. tostring(why))
+    local starts = Starts()
+    starts.failed = 2
+    SetFrontEndData(kStartsKey, starts)
+    ExitGame()
 end
 
 --- In the battle's game UI (the gamemain hook): the HUD goes, the launcher comes over the world as it was, the

@@ -53,6 +53,7 @@
 #include "LuaObjectLinks.h"
 #include "LuaScriptEnd.h"
 #include "LuaScriptWatch.h"
+#include "platform/CallingConventions.h"
 #include "platform/NanSign.h"
 #include "platform/NumberText.h"
 #include "platform/ProcessUsage.h"
@@ -296,8 +297,11 @@ namespace moho
   extern bool lua_FastBuiltins;    // LuaObjectBaseLib.inl
   extern bool lua_QuickCalls;      // LuaObjectBaseLib.inl
   extern bool lua_QuickTables;     // LuaObjectBaseLib.inl
+  extern bool lua_QuickRehash;     // LuaObjectBaseLib.inl
+  extern bool lua_QuickRehashCheck;
   extern bool lua_QuickReturns;    // LuaObjectBaseLib.inl
   extern bool lua_TypeTests;       // LuaObjectBaseLib.inl
+  extern bool lua_LoopAhead;       // LuaObjectBaseLib.inl
   extern bool lua_DeepIndex;       // LuaObjectBaseLib.inl
   extern bool lua_NameRecords;     // LuaObjectBaseLib.inl
   extern bool lua_FastTableLength; // LuaObjectBaseLib.inl

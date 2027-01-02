@@ -131,7 +131,8 @@ namespace scfa::gates::math
       std::string_view symbol = TakeLastWord(line);
       const std::string_view kind = TakeLastWord(line);
       constexpr auto kinds = std::to_array<std::string_view>(
-        {"ARM64_RELOC_", "X86_64_RELOC_", "R_X86_64_", "R_AARCH64_", "IMAGE_REL_AMD64_", "IMAGE_REL_I386_"}
+        {"ARM64_RELOC_", "X86_64_RELOC_", "R_X86_64_", "R_AARCH64_", "IMAGE_REL_AMD64_", "IMAGE_REL_ARM64_",
+         "IMAGE_REL_I386_"}
       );
       if (std::ranges::none_of(kinds, [kind](std::string_view start) { return kind.starts_with(start); })) {
         return {};
@@ -152,8 +153,9 @@ namespace scfa::gates::math
         {"\xcf\xfa\xed\xfe"sv, Format::MachO},
         {"\xce\xfa\xed\xfe"sv, Format::MachO},
         {"\x64\x86"sv, Format::Coff},         // x64
+        {"\x64\xaa"sv, Format::Coff},         // ARM64
         {"\x4c\x01"sv, Format::Coff},         // x86
-        {"\x00\x00\xff\xff"sv, Format::Coff}, // of either, with many sections (/bigobj)
+        {"\x00\x00\xff\xff"sv, Format::Coff}, // of each of them, with many sections (/bigobj)
       });
       const auto found = std::ranges::find_if(starts, [bytes](const auto& one) {
         return bytes.starts_with(one.first);

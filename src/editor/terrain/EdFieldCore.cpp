@@ -10,6 +10,7 @@
 
 #include "editor/terrain/EdFieldCore.h"
 #include "editor/terrain/EdFieldUtil.h"
+#include "editor/terrain/EdPower.h"
 
 #include <algorithm>
 #include <atomic>
@@ -971,7 +972,7 @@ namespace scfa::editor::field
     {
       const float g = std::max(1e-3f, static_cast<float>(a.p.N("gamma", 1.0)));
       return Point(a, o, [&](const float v) {
-        return v <= 0.0f ? 0.0f : std::pow(v, g);
+        return v <= 0.0f ? 0.0f : Pow(v, g);
       });
     }
 
@@ -1169,7 +1170,7 @@ namespace scfa::editor::field
       return Point(a, o, [&](const float v) {
         float t = span != 0.0f ? Clamp01((v - inLo) / span) : (v >= inLo ? 1.0f : 0.0f);
         if (gamma != 1.0f && t > 0.0f) {
-          t = std::pow(t, 1.0f / gamma);
+          t = Pow(t, 1.0f / gamma);
         }
         return outLo + (outHi - outLo) * t;
       });

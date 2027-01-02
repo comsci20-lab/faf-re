@@ -15,6 +15,7 @@
 #include <initializer_list>
 #include <map>
 #include <random>
+#include <set>
 #include <sstream>
 #include <utility>
 
@@ -284,10 +285,26 @@ namespace scfa::online
       "-replayTicks",
       "replayTicks",
       "-reviewsSummary.averageScore",
+      "reviewsSummary.averageScore",
       "name",
+      "-name",
       "-id",
+      "id",
+      "-endTime",
+      "endTime",
+      "validity",
+      "-validity",
+      "victoryCondition",
+      "-victoryCondition",
     };
     return sorts;
+  }
+
+  bool IsRatingSort(
+    const std::string& sort
+  )
+  {
+    return sort == "-averageRating" || sort == "averageRating";
   }
 
   namespace
@@ -461,9 +478,11 @@ namespace scfa::online
       {"sort", sort},
       {"page[size]", std::to_string(std::clamp(query.pageSize, 1, 100))},
       {"page[number]", std::to_string(std::max(1, query.page))},
-      {"page[totals]", ""},
       {"include", "mapVersion,mapVersion.map,featuredMod,playerStats.player,playerStats.ratingChanges,reviewsSummary"},
     };
+    if (query.totals) {
+      parameters.insert(parameters.begin() + 3, {"page[totals]", ""});
+    }
     if (!clauses.empty()) {
       parameters.emplace_back("filter", Clauses(clauses));
     }
@@ -553,6 +572,52 @@ namespace scfa::online
       rows.push_back(std::move(row));
     }
     return rows;
+  }
+
+  std::optional<int> AverageRating(
+    const VaultReplay& replay
+  )
+  {
+    double total = 0;
+    int count = 0;
+    for (const VaultReplayPlayer& player : replay.players) {
+      if (player.rated) {
+        total += player.rating;
+        ++count;
+      }
+    }
+    return count > 0 ? std::optional<int>(static_cast<int>(std::floor(total / count + 0.5))) : std::nullopt;
+  }
+
+  void AddReplayPage(
+    std::vector<VaultReplay>& rows,
+    std::vector<VaultReplay> page
+  )
+  {
+    std::set<std::string> known;
+    for (const VaultReplay& row : rows) {
+      known.insert(row.id);
+    }
+    for (VaultReplay& row : page) {
+      if (known.insert(row.id).second) {
+        rows.push_back(std::move(row));
+      }
+    }
+  }
+
+  void SortByAverageRating(
+    std::vector<VaultReplay>& rows,
+    const bool highestFirst
+  )
+  {
+    std::ranges::stable_sort(rows, [highestFirst](const VaultReplay& left, const VaultReplay& right) {
+      const std::optional<int> a = AverageRating(left);
+      const std::optional<int> b = AverageRating(right);
+      if (!a || !b) {
+        return a.has_value() && !b.has_value();
+      }
+      return highestFirst ? *a > *b : *a < *b;
+    });
   }
 
   std::string ReplayDownloadUrl(

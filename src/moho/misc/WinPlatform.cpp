@@ -28,6 +28,7 @@
 #include <string>
 #include <vector>
 #include <mutex>
+#include "scfa/core/diagnostics/CpuContext.h"
 #include "scfa/core/diagnostics/CrashReport.h"
 #include "scfa/core/utils/Logging.h"
 #include "legacy/containers/Vector.h"
@@ -378,7 +379,7 @@ std::uint32_t moho::PLAT_GetCallStack(
   }
 
   return frameCount;
-#elif SCFA_ARCH_X64
+#else
   CONTEXT context{};
   if (contextRecord != nullptr) {
     context = *static_cast<const CONTEXT*>(contextRecord);
@@ -388,17 +389,17 @@ std::uint32_t moho::PLAT_GetCallStack(
 
   STACKFRAME64 stackFrame{};
   stackFrame.AddrPC.Mode = AddrModeFlat;
-  stackFrame.AddrPC.Offset = context.Rip;
+  stackFrame.AddrPC.Offset = scfa::diag::ProgramCounter(context);
   stackFrame.AddrStack.Mode = AddrModeFlat;
-  stackFrame.AddrStack.Offset = context.Rsp;
+  stackFrame.AddrStack.Offset = scfa::diag::StackPointer(context);
   stackFrame.AddrFrame.Mode = AddrModeFlat;
-  stackFrame.AddrFrame.Offset = context.Rbp;
+  stackFrame.AddrFrame.Offset = scfa::diag::FramePointer(context);
 
   std::uint32_t frameCount = 0;
   while (frameCount < maxFrames) {
     if (
       ::StackWalk64(
-        IMAGE_FILE_MACHINE_AMD64,
+        scfa::diag::kCpuOfContext,
         ::GetCurrentProcess(),
         ::GetCurrentThread(),
         &stackFrame,
@@ -427,11 +428,6 @@ std::uint32_t moho::PLAT_GetCallStack(
   }
 
   return frameCount;
-#else
-  (void)contextRecord;
-  (void)maxFrames;
-  (void)outFrames;
-  return 0;
 #endif
 }
 

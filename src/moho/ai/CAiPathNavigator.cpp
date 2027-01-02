@@ -20,6 +20,8 @@
 #include "moho/ai/IAiNavigator.h"
 #include "moho/ai/IFormationInstance.h"
 #include "moho/ai/NavigatorCellMath.h"
+#include "moho/ai/NavigatorsAhead.h"
+#include "moho/ai/SteeringAhead.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/entity/Entity.h"
@@ -115,11 +117,15 @@ namespace
       return nullptr;
     }
 
+    if (unit->mVarDat.mUsingAltFootprint == enabled) {
+      return unit;
+    }
 #if SCFA_ARCH_64BIT
-    if (PATH_WorkWaits() && unit->mVarDat.mUsingAltFootprint != enabled) {
+    if (PATH_WorkWaits()) {
       PATH_FinishArmyWork(); // Added in our engine implementation (sim_PathWorkLater)
     }
 #endif
+    STEER_BeforeOther();
     SIM_SharedWrite(unit->mVarDat.mUsingAltFootprint, static_cast<std::uint8_t>(enabled)); // searches ahead read it
     UNIT_NoteSeenInput(*unit);                                                             // pushes ask both footprints
     return unit;
@@ -494,10 +500,32 @@ namespace
   }
 
   /**
+   * Added in our engine implementation (sim_NavigatorsAhead): the answer to a question of the navigator's turn, from
+   * those found ahead of it or from `workOut`.
+   */
+  template <class TWorkOut>
+  [[nodiscard]] bool Answer(
+    [[maybe_unused]] const CAiPathNavigator& navigator,
+    [[maybe_unused]] const ENavQuestion question,
+    [[maybe_unused]] const SOCellPos from,
+    [[maybe_unused]] const SOCellPos to,
+    const TWorkOut& workOut
+  )
+  {
+#if SCFA_ARCH_64BIT // sim_NavigatorsAhead
+    if (navigator.mAnswers != nullptr) {
+      const std::uint8_t mode = question == ENavQuestion::Fits ? 0u : navigator.mUseExtendedPathProbe != 0u ? 2u : 1u;
+      return navigator.mAnswers->Ask({from, to, question, mode, false}, workOut);
+    }
+#endif
+    return workOut();
+  }
+
+  /**
    * Tests whether the navigator footprint can occupy `toCell` under current occupancy caps/path-layer rules. Steps
    * longer than one cell fall through to the swept clearance test instead of the single-cell fit.
    */
-  [[nodiscard]] bool CanOccupyTargetCell(
+  [[nodiscard]] bool FitsOnStep(
     const CAiPathNavigator& navigator,
     const SOCellPos fromCell,
     const SOCellPos toCell
@@ -533,11 +561,22 @@ namespace
     return std::to_underlying(OCCUPY_FootprintFits(*grid, toCell, footprint, occupancyCaps)) != 0u;
   }
 
+  [[nodiscard]] bool CanOccupyTargetCell(
+    const CAiPathNavigator& navigator,
+    const SOCellPos fromCell,
+    const SOCellPos toCell
+  )
+  {
+    return Answer(navigator, ENavQuestion::Fits, fromCell, toCell, [&] {
+      return FitsOnStep(navigator, fromCell, toCell);
+    });
+  }
+
   /**
    * Evaluates one start->end cell transition with the same mode gate lane used
    * by the navigator direct-transition checks.
    */
-  [[nodiscard]] bool CanPathCellTransition(
+  [[nodiscard]] bool IsStepFree(
     const CAiPathNavigator& navigator,
     const SOCellPos fromCell,
     const SOCellPos toCell
@@ -558,11 +597,22 @@ namespace
     return !PathTransitionBlocked(toCell, fromCell, *const_cast<COGrid*>(grid), pathFinder->mUnit, transitionMode);
   }
 
+  [[nodiscard]] bool CanPathCellTransition(
+    const CAiPathNavigator& navigator,
+    const SOCellPos fromCell,
+    const SOCellPos toCell
+  )
+  {
+    return Answer(navigator, ENavQuestion::Step, fromCell, toCell, [&] {
+      return IsStepFree(navigator, fromCell, toCell);
+    });
+  }
+
   /**
    * Projects one target cell into world-space, applies the long-step traversal
    * gate, then validates occupancy at that target.
    */
-  [[nodiscard]] bool CanReachCellFromCurrent(
+  [[nodiscard]] bool IsWayFree(
     const CAiPathNavigator& navigator,
     const SOCellPos targetCell
   )
@@ -597,7 +647,17 @@ namespace
       return false;
     }
 
-    return CanPathCellTransition(navigator, targetCell, targetCell);
+    return IsStepFree(navigator, targetCell, targetCell);
+  }
+
+  [[nodiscard]] bool CanReachCellFromCurrent(
+    const CAiPathNavigator& navigator,
+    const SOCellPos targetCell
+  )
+  {
+    return Answer(navigator, ENavQuestion::Reach, SOCellPos{}, targetCell, [&] {
+      return IsWayFree(navigator, targetCell);
+    });
   }
 
   [[nodiscard]] bool UpdateForwardProbeFlag(
@@ -767,6 +827,63 @@ namespace
     return bestIndex;
   }
 
+  /**
+   * Each navigator looks for a shortcut in its own steps only, others while it is in a formation.
+   */
+  [[nodiscard]] bool IsProbeTick(
+    const CAiPathNavigator& navigator,
+    const std::uint32_t tick
+  ) noexcept
+  {
+    return navigator.mIsInFormation != 0u ? navigator.mTickBucket13 == static_cast<std::int32_t>(tick % 13u)
+                                          : navigator.mTickBucket7 == static_cast<std::int32_t>(tick % 7u);
+  }
+
+  /**
+   * The cell to which the unit, `distance` from its target point, looks for a shortcut.
+   */
+  [[nodiscard]] SOCellPos ShortcutProbeCell(
+    const Unit& unit,
+    const SOCellPos currentPos,
+    const SOCellPos targetPos,
+    const float distance
+  )
+  {
+    const SFootprint& footprint = unit.GetFootprint();
+    const std::uint8_t extent = footprint.mSizeX > footprint.mSizeZ ? footprint.mSizeX : footprint.mSizeZ;
+    float probeRadius = static_cast<float>(extent) * 4.0f;
+    const float speedRadius = unit.GetBlueprint()->Physics.MaxSpeed * 4.0f;
+    if (speedRadius > probeRadius) {
+      probeRadius = speedRadius;
+    }
+    return (distance > probeRadius) ? ProjectCellToward(targetPos, currentPos, probeRadius) : targetPos;
+  }
+
+  /**
+   * The cell to which the unit looks on the way to its place in the formation.
+   */
+  [[nodiscard]] SOCellPos SlotProbeCell(
+    const SOCellPos currentPos,
+    const SOCellPos slotCell
+  )
+  {
+    // `fcomip / jbe`: 10 unless the slot is strictly closer.
+    float probeRadius = CellDistance(currentPos, slotCell);
+    if (!(10.0f > probeRadius)) {
+      probeRadius = 10.0f;
+    }
+    return ProjectCellToward(slotCell, currentPos, probeRadius);
+  }
+
+  [[nodiscard]] bool HasMoved(
+    const Unit& unit
+  ) noexcept
+  {
+    const moho::math::Vector3f& now = unit.mVarDat.mCurTransform.pos_;
+    const moho::math::Vector3f& before = unit.mVarDat.mLastTransform.pos_;
+    return (now.x != before.x) || (now.y != before.y) || (now.z != before.z);
+  }
+
   [[nodiscard]] EAiPathSearchType AsSearchType(
     const std::int32_t mode
   ) noexcept
@@ -870,6 +987,9 @@ CAiPathNavigator::CAiPathNavigator(
 
 CAiPathNavigator::~CAiPathNavigator()
 {
+#if SCFA_ARCH_64BIT
+  navigators_ahead::Gone(*this); // Added in our engine implementation (sim_NavigatorsAhead)
+#endif
   PATH_AheadUnwatch(*this); // Added in our engine implementation (sim_PathAheadExpected)
   DetachWeakUnit(mLeaderLink);
   mPath.FreeStorage();
@@ -897,6 +1017,7 @@ void CAiPathNavigator::OnEvent(
   const SNavPath& path
 )
 {
+  NAV_AheadBeforeChange(*this); // Added in our engine implementation (sim_NavigatorsAhead)
   ListUnlink();
 
   Unit* const unit = GetOwningUnit(*this);
@@ -1048,6 +1169,7 @@ void CAiPathNavigator::ConfigureGoal(
   const bool ignoreFormation
 )
 {
+  NAV_AheadBeforeChange(*this); // Added in our engine implementation (sim_NavigatorsAhead)
   mGoal = goal;
   mLastFormationSyncTick = 0;
   DetachWeakUnit(mLeaderLink);
@@ -1081,6 +1203,7 @@ void CAiPathNavigator::ConfigureGoal(
 void CAiPathNavigator::ResetPathState()
 {
   PATH_BeforeNavigatorUse(*this); // Added in our engine implementation (sim_PathWorkLater)
+  NAV_AheadBeforeChange(*this);   // Added in our engine implementation (sim_NavigatorsAhead)
   // It deliberately leaves the repath threshold/tick, the
   // no-progress counter, the layer token, the forward-probe
   // flag, the last node index, the blocked cell and the request
@@ -1128,6 +1251,7 @@ void CAiPathNavigator::ResetPathState()
 
 void CAiPathNavigator::BeginThinking()
 {
+  NAV_AheadBeforeChange(*this); // Added in our engine implementation (sim_NavigatorsAhead)
   SetState(AIPATHNAVSTATE_Thinking);
   mPathRequestMode = 0;
   mPathRequestCountdown = 1;
@@ -1433,6 +1557,9 @@ void CAiPathNavigator::UpdateCurrentPosition(
   const moho::math::Vector3f& position
 )
 {
+#if SCFA_ARCH_64BIT
+  const NavigatorTurn answers(*this); // Added in our engine implementation (sim_NavigatorsAhead)
+#endif
   if (mSim != nullptr) {
     const std::uint32_t unitId = static_cast<std::uint32_t>(mPathFinder->mUnit->GetEntityId());
     mSim->Logf("  in UpdateCurrentPosition() for 0x%08x\n", unitId);
@@ -1519,25 +1646,14 @@ void CAiPathNavigator::UpdateCurrentPosition(
     unit != nullptr && PackCell(mCurrentPos) != PackCell(mTargetPos) && mLeaderBusy == 0u &&
     mTargetWithinOneCell == 0u && !forceRepath
   ) {
-    const bool onProbeTick = (mIsInFormation != 0u) ? mTickBucket13 == static_cast<std::int32_t>(currentTick % 13u)
-                                                    : mTickBucket7 == static_cast<std::int32_t>(currentTick % 7u);
     if (
-      onProbeTick && mSim != nullptr && mSim->mOGrid != nullptr &&
+      IsProbeTick(*this, currentTick) && mSim != nullptr && mSim->mOGrid != nullptr &&
       std::to_underlying(
         OCCUPY_FootprintFits(*mSim->mOGrid, mCurrentPos, unit->GetFootprint(), static_cast<EOccupancyCaps>(0xFFu))
       ) != 0u
     ) {
-      const SFootprint& footprint = unit->GetFootprint();
       const RUnitBlueprintPhysics& physics = unit->GetBlueprint()->Physics;
-      const std::uint8_t extent = footprint.mSizeX > footprint.mSizeZ ? footprint.mSizeX : footprint.mSizeZ;
-      float probeRadius = static_cast<float>(extent) * 4.0f;
-      const float speedRadius = physics.MaxSpeed * 4.0f;
-      if (speedRadius > probeRadius) {
-        probeRadius = speedRadius;
-      }
-
-      const SOCellPos candidate =
-        (currentTargetDistance > probeRadius) ? ProjectCellToward(mTargetPos, mCurrentPos, probeRadius) : mTargetPos;
+      const SOCellPos candidate = ShortcutProbeCell(*unit, mCurrentPos, mTargetPos, currentTargetDistance);
       if (CanOccupyTargetCell(*this, mCurrentPos, candidate) && CanPathCellTransition(*this, mCurrentPos, candidate)) {
         if (physics.TurnRadius > physics.TurnRate && currentTick > static_cast<std::uint32_t>(mLastRepathTick) + 10u) {
           forceRepath = true;
@@ -1594,12 +1710,7 @@ void CAiPathNavigator::UpdateCurrentPosition(
           return;
         }
 
-        // `fcomip / jbe`: 10 unless the slot is strictly closer.
-        float probeRadius = CellDistance(mCurrentPos, slotCell);
-        if (!(10.0f > probeRadius)) {
-          probeRadius = 10.0f;
-        }
-        const SOCellPos candidate = ProjectCellToward(slotCell, mCurrentPos, probeRadius);
+        const SOCellPos candidate = SlotProbeCell(mCurrentPos, slotCell);
         CArmyImpl* const army = unit->ArmyRef;
         if (
           CanOccupyTargetCell(*this, mCurrentPos, candidate) && CanReachCellFromCurrent(*this, candidate) &&
@@ -1659,10 +1770,7 @@ void CAiPathNavigator::UpdateCurrentPosition(
   // order, so it sits in UNITSTATE_Moving with zero velocity - which reset the
   // counter on every tick. The unit pressed into the obstacle and stayed there
   // with its order still queued.
-  const bool hasMoved = (unit->mVarDat.mCurTransform.pos_.x != unit->mVarDat.mLastTransform.pos_.x) ||
-    (unit->mVarDat.mCurTransform.pos_.y != unit->mVarDat.mLastTransform.pos_.y) ||
-    (unit->mVarDat.mCurTransform.pos_.z != unit->mVarDat.mLastTransform.pos_.z);
-  if (!hasMoved && !unit->IsUnitState(UNITSTATE_Immobile)) {
+  if (!HasMoved(*unit) && !unit->IsUnitState(UNITSTATE_Immobile)) {
     ++mNoProgressTickCount;
   } else {
     mNoProgressTickCount = 0;
@@ -1756,6 +1864,99 @@ bool CAiPathNavigator::WouldAsk(
   copy.mPathFinder = nullptr;
   return asked;
 }
+
+#if SCFA_ARCH_64BIT
+/**
+ * Added in our engine implementation (sim_NavigatorsAhead): `UpdateCurrentPosition` as far as it asks for cells. Where
+ * the turn goes depends on more than that: an answer it does not ask for is lost, one that is missing is worked out.
+ */
+void CAiPathNavigator::ForeseeTurn(
+  CAiPathNavigator& copy,
+  const std::uint32_t tick
+) const
+{
+  const Unit* const unit = GetOwningUnit(*this);
+  if (
+    unit == nullptr || mSim == nullptr || mSim->mOGrid == nullptr || mPathRequestCountdown > 0 ||
+    mPathRetryDelayFrames > 0 || mPath.CountInt() <= 0 ||
+    (mState != AIPATHNAVSTATE_HasPath && mState != AIPATHNAVSTATE_FollowingLeader)
+  ) {
+    return;
+  }
+  const SFootprint* const footprint = GetActiveFootprint(*this);
+  if (footprint == nullptr) {
+    return;
+  }
+  copy.mCurrentPos = ToCellPos(unit->GetPosition(), *footprint);
+  const float distance = CellDistance(copy.mCurrentPos, mTargetPos);
+  const bool probes = PackCell(copy.mCurrentPos) != PackCell(mTargetPos) && mLeaderBusy == 0u &&
+    mTargetWithinOneCell == 0u && mRepathRequested == 0u && IsProbeTick(*this, tick);
+  const bool followsLeader =
+    mIsInFormation != 0u && mRepathRequested == 0u && tick > static_cast<std::uint32_t>(mLastFormationSyncTick) + 100u;
+  const bool passesNode = mPath.CountInt() > 1 &&
+    !(CellDistance(copy.mCurrentPos, mPath.start[0]) < CellDistance(copy.mCurrentPos, mPath.start[1]));
+  copy.mNoProgressTickCount = !HasMoved(*unit) && !unit->IsUnitState(UNITSTATE_Immobile) ? mNoProgressTickCount + 1 : 0;
+  bool advances = mRepathRequested != 0u || mRepathDistanceThreshold >= distance || copy.mNoProgressTickCount > 30;
+  if (!probes && !followsLeader && !passesNode && !advances) {
+    return;
+  }
+
+  copy.mPathFinder = mPathFinder;
+  copy.mState = mState;
+  copy.mTargetPos = mTargetPos;
+  copy.mPath.AssignCopy(mPath);
+  copy.mLastPathNodeIndex = mLastPathNodeIndex;
+  copy.mHasForwardProbe = mHasForwardProbe;
+  copy.mRepathRequested = mRepathRequested;
+  copy.mUseExtendedPathProbe = mUseExtendedPathProbe;
+  copy.mTargetWithinOneCell = mTargetWithinOneCell;
+  while (copy.mPath.CountInt() > 1) {
+    const SOCellPos first = copy.mPath.start[0];
+    const SOCellPos second = copy.mPath.start[1];
+    if (
+      CellDistance(copy.mCurrentPos, first) < CellDistance(copy.mCurrentPos, second) ||
+      !CanReachCellFromCurrent(copy, second)
+    ) {
+      break;
+    }
+    (void)ConsumePathPrefix(copy, 1);
+  }
+  if (PackCell(copy.mCurrentPos) == PackCell(copy.mPath.finish[-1])) {
+    return;
+  }
+
+  bool targetIsReachable = true;
+  if (
+    probes &&
+    std::to_underlying(
+      OCCUPY_FootprintFits(*mSim->mOGrid, copy.mCurrentPos, unit->GetFootprint(), static_cast<EOccupancyCaps>(0xFFu))
+    ) != 0u
+  ) {
+    const SOCellPos candidate = ShortcutProbeCell(*unit, copy.mCurrentPos, mTargetPos, distance);
+    targetIsReachable = CanOccupyTargetCell(copy, copy.mCurrentPos, candidate) &&
+      CanPathCellTransition(copy, copy.mCurrentPos, candidate);
+    const RUnitBlueprintPhysics& physics = unit->GetBlueprint()->Physics;
+    advances = advances || !targetIsReachable ||
+      (physics.TurnRadius > physics.TurnRate && tick > static_cast<std::uint32_t>(mLastRepathTick) + 10u);
+  }
+  if (followsLeader && targetIsReachable) {
+    const Unit* const leader = unit->mInfoCache.mFormationLeadRef.GetObjectPtr();
+    if (leader != nullptr && leader != unit) {
+      const SOCellPos slotCell = unit->GetFootprint().ToCellPos(unit->mInfoCache.mFormationHeadingHint);
+      const bool keepsTarget =
+        mTickBucket13 != static_cast<std::int32_t>(tick % 13u) && mLeaderTargetPos != moho::math::Vector3f::Zero();
+      if (!keepsTarget && PackCell(mTargetPos) != PackCell(slotCell)) {
+        const SOCellPos candidate = SlotProbeCell(copy.mCurrentPos, slotCell);
+        (void)(CanOccupyTargetCell(copy, copy.mCurrentPos, candidate) && CanReachCellFromCurrent(copy, candidate));
+      }
+      return;
+    }
+  }
+  if (advances) {
+    (void)copy.TryAdvanceTargetPoint();
+  }
+}
+#endif
 
 bool CAiPathNavigator::IsCellInGoal(
   const SOCellPos& cellPos

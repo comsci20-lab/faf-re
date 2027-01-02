@@ -27,7 +27,21 @@ namespace
         selectedUIMods = { ['ui-uid'] = true }
         gameInfo.GameMods = { ['prebuilt-uid'] = true }
         Mods = { GetGameMods = function() return { { uid = 'prebuilt-uid', name = 'Prebuild improved' } } end }
-        function OnModsChanged() end
+        -- FAF's ApplyGameSettings and OnModsChanged: the first sets the game's mods, only the second the choice of mods.
+        chosen, options = { ['old-uid'] = true, ['ui-uid'] = true }, {}
+        function ApplyGameSettings(settings)
+          options = settings.GameOptions
+          selectedSimMods = settings.GameMods
+          HostUtils.UpdateMods()
+          UpdateGame()
+        end
+        function OnModsChanged(simMods, uiMods)
+          if not simMods then return end
+          selectedSimMods, selectedUIMods, chosen = simMods, uiMods, {}
+          for id in simMods do chosen[id] = true end
+          for id in uiMods do chosen[id] = true end
+          HostUtils.UpdateMods()
+        end
         HostUtils = {
           UpdateMods = function(newPlayerID)
             local newmods = {}
@@ -86,5 +100,29 @@ namespace
     EXPECT_EQ(Str("return tostring(kicked)"), "20");
     EXPECT_EQ(Num("return table.getn(chat)"), 0.0);
     EXPECT_TRUE(Bool("return selectedSimMods['prebuilt-uid'] == true"));
+  }
+
+  /**
+   * FAF's launch keeps only the options of chosen mods (Mods.GetSelectedMods), and the mod windows show those.
+   */
+  TEST_F(
+    LuaLobbyServerMods,
+    APresetsModsBecomeTheChosenOnes
+  )
+  {
+    Run("UpdateGame() ApplyGameSettings({ GameOptions = { Interval = 120 }, GameMods = { ['preset-uid'] = true } })");
+    EXPECT_TRUE(Bool("return gameInfo.GameMods['preset-uid'] == true and options.Interval == 120"));
+    EXPECT_TRUE(Bool("return chosen['preset-uid'] == true and chosen['old-uid'] == nil"));
+    EXPECT_TRUE(Bool("return chosen['ui-uid'] == true")) << "the player's interface mods stay";
+  }
+
+  TEST_F(
+    LuaLobbyServerMods,
+    APresetOnAServerWithoutSimModsLeavesTheChoice
+  )
+  {
+    Run("ServerLobbySession = true UpdateGame() ApplyGameSettings({ GameMods = { ['preset-uid'] = true } })");
+    EXPECT_TRUE(Bool("return next(gameInfo.GameMods) == nil"));
+    EXPECT_TRUE(Bool("return chosen['old-uid'] == true and chosen['preset-uid'] == nil"));
   }
 } // namespace

@@ -22,11 +22,13 @@ local kLeftOut = { NetName = true, SteamId = true, scfa_profile_login = true, sc
     last_dc_ipaddress = true, last_dc_port = true, UserKeyActions = true }
 
 -- What goes by the device: an import from another one leaves it as it is. In the profile, the class its options were
--- filled for (optionslogic.lua), whether the player knows that the processor draws (softwarerenderer.lua) and where
--- panels stand; of the options these, the Video tab's and those that start different in every class (Options).
-local kDeviceKeys = { scfa_device_class = true, scfa_software_renderer_told = true, WindowedLobby = true,
-    MassFabsPanelPos = true, RecallPanelPos = true }
-local kDeviceOptions = { ui_scale = true, ui_scale_auto = true, menu_scale = true, menu_text_scale = true }
+-- filled for (optionslogic.lua) and what the game gave their rows (presetfollow.lua), whether the player knows that the
+-- processor draws (softwarerenderer.lua), how its interface's sizes count (uiscale.lua) and where panels stand; of the
+-- options these, the Video tab's and those that start different in every class (Options). `primary_adapter` goes with Display mode and Resolution (screenmode.lua).
+local kDeviceKeys = { scfa_device_class = true, scfa_option_starts = true, scfa_software_renderer_told = true,
+    WindowedLobby = true, MassFabsPanelPos = true, RecallPanelPos = true, scfa_interface_own_pixels = true }
+local kDeviceOptions = { ui_scale = true, ui_scale_auto = true, menu_scale = true, menu_text_scale = true,
+    primary_adapter = true }
 
 -- A mod list longer than this is no player's.
 local kMostMods = 200

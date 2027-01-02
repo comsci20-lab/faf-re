@@ -273,6 +273,11 @@ namespace moho
     std::shared_ptr<CD3DTextureBatcher> mRgbaAtlas{};
     bool mHasClipRect = false;
     scfa::Rect2f mClipRect{};
+    /**
+     * Added in our engine implementation: how many pixels a unit is while the interface is drawn at another size than
+     * its own, and the sides of a quad move onto whole ones; else 0.
+     */
+    float mPixelsPerUnit = 0.0f;
   };
 
   static_assert(sizeof(CD3DPrimBatcher::Vertex) == 0x18, "moho::CD3DPrimBatcher::Vertex size must be 0x18");

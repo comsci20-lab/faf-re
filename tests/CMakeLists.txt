@@ -39,7 +39,7 @@ set_tests_properties(command_line_quote PROPERTIES LABELS "Platform")
 add_executable(scfa_nan_sign_tests EXCLUDE_FROM_ALL platform/NanSignTests.cpp platform/NumberTextTests.cpp
   platform/OpenFileTests.cpp)
 target_include_directories(scfa_nan_sign_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(scfa_nan_sign_tests PRIVATE gtest_main)
+target_link_libraries(scfa_nan_sign_tests PRIVATE scfa_codegen gtest_main) # the engine's settings: how a root is taken, too
 target_compile_definitions(scfa_nan_sign_tests PRIVATE "SCFA_NAN_SIGN_SOURCE_DIR=\"${PROJECT_SOURCE_DIR}\"")
 set_target_properties(scfa_nan_sign_tests PROPERTIES FOLDER "Tests/Platform")
 add_test(NAME nan_sign COMMAND scfa_nan_sign_tests)
@@ -387,6 +387,24 @@ set_target_properties(scfa_shield_ripple_tests PROPERTIES FOLDER "Tests/Render")
 add_test(NAME shield_ripple_math COMMAND scfa_shield_ripple_tests)
 set_tests_properties(shield_ripple_math PROPERTIES LABELS "Render")
 
+# Added in our engine implementation (ren_UnitWet): how far up a unit out of the water is wet and for how long, its
+# drops and the damp ground under it. Header only.
+add_executable(scfa_unit_wet_tests EXCLUDE_FROM_ALL render/UnitWetMathTests.cpp)
+target_include_directories(scfa_unit_wet_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(scfa_unit_wet_tests PRIVATE gtest_main)
+set_target_properties(scfa_unit_wet_tests PROPERTIES FOLDER "Tests/Render")
+add_test(NAME unit_wet_math COMMAND scfa_unit_wet_tests)
+set_tests_properties(unit_wet_math PROPERTIES LABELS "Render")
+
+# Added in our engine implementation (ren_SunDisc): where in the sky the sun is drawn, its look by height, hour and
+# weather, and whether the view sees it. Header only.
+add_executable(scfa_sun_disc_tests EXCLUDE_FROM_ALL render/SunDiscMathTests.cpp)
+target_include_directories(scfa_sun_disc_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(scfa_sun_disc_tests PRIVATE gtest_main)
+set_target_properties(scfa_sun_disc_tests PROPERTIES FOLDER "Tests/Render")
+add_test(NAME sun_disc_math COMMAND scfa_sun_disc_tests)
+set_tests_properties(sun_disc_math PROPERTIES LABELS "Render")
+
 # Added in our engine implementation (issue #553): the Visual preset's decisions (src/moho/render/VisualPreset.cpp):
 # weak graphics cards, the preset table and the preset a profile matches. No device, no Lua.
 add_executable(scfa_visual_preset_tests EXCLUDE_FROM_ALL render/VisualPresetTests.cpp
@@ -608,13 +626,32 @@ else()
   add_test(NAME x87_integer COMMAND scfa_x87_integer_tests)
   set_tests_properties(x87_integer PROPERTIES LABELS "Existing")
 
-  # sim_FmaMath: the fast paths that X87Math.cpp takes on a processor with a fused multiply-add, with Intel's bits of
-  # the hard cases and with the model on a sample of every set (cmake/ScfaX87.cmake has the same test for the other
-  # systems). The hard cases go into the program, as there.
+  # The hard cases with Intel's bits go into the programs below, as cmake/ScfaX87.cmake has it for the other systems.
   file(READ "${PROJECT_SOURCE_DIR}/tests/x87_reference/hard-cases.txt" _scfa_x87_hard_cases)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/tests/x87_reference/hard-cases.txt")
   file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/x87-generated/x87-hard-cases.inc"
     CONTENT "R\"x87(${_scfa_x87_hard_cases})x87\"\n" @ONLY)
+endif()
+if(SCFA_ARCH_ARM64)
+  # The software that the simulation computes with there. cmake/ScfaX87.cmake has the same two programs.
+  add_executable(scfa_x87_soft_tests EXCLUDE_FROM_ALL x87_soft/X87SoftTests.cpp x87_soft/X87HardCaseTests.cpp
+    x87_soft/X87SoftTesting.cpp "${PROJECT_SOURCE_DIR}/tools/x87-oracle/X87Cases.cpp")
+  add_executable(scfa_x87_fast_tests EXCLUDE_FROM_ALL x87_soft/X87FastTests.cpp x87_soft/X87SoftDivisionTests.cpp
+    x87_soft/HeightInterpolationTests.cpp x87_soft/X87RoundingTests.cpp x87_soft/X87DoubleTests.cpp
+    x87_soft/X87MicroOpsTests.cpp x87_soft/X87RegisterTests.cpp x87_soft/X87SoftTesting.cpp)
+  foreach(_tests IN ITEMS scfa_x87_soft_tests scfa_x87_fast_tests)
+    target_include_directories(${_tests} PRIVATE "${PROJECT_SOURCE_DIR}"
+      "${PROJECT_SOURCE_DIR}/tools/x87-oracle" "${CMAKE_BINARY_DIR}/x87-generated")
+    target_link_libraries(${_tests} PRIVATE scfa_engine gtest_main)
+    set_target_properties(${_tests} PROPERTIES FOLDER "Tests/Existing")
+  endforeach()
+  add_test(NAME x87_soft COMMAND scfa_x87_soft_tests)
+  add_test(NAME x87_fast COMMAND scfa_x87_fast_tests)
+  set_tests_properties(x87_soft x87_fast PROPERTIES LABELS "Existing")
+elseif(SCFA_ARCH_X64)
+  # sim_FmaMath: the fast paths that X87Math.cpp takes on a processor with a fused multiply-add, with Intel's bits of
+  # the hard cases and with the model on a sample of every set (cmake/ScfaX87.cmake has the same test for the other
+  # systems).
   add_executable(scfa_x87_fma_tests EXCLUDE_FROM_ALL x87_soft/X87FmaTests.cpp x87_soft/X87SoftTesting.cpp
     "${PROJECT_SOURCE_DIR}/tools/x87-oracle/X87Cases.cpp")
   target_include_directories(scfa_x87_fma_tests PRIVATE "${PROJECT_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/tools/x87-oracle"
@@ -1010,13 +1047,14 @@ add_test(NAME cluster_build COMMAND scfa_cluster_build_tests)
 set_tests_properties(cluster_build PROPERTIES TIMEOUT 30 LABELS "Sim")
 
 # Added in our engine implementation: a path search without the cluster edges that can't change it
-# (sim_PathSkipReached), and a queue's pass run ahead of its turn (sim_PathAheadAcrossTicks).
-add_executable(scfa_path_reached_nodes_tests EXCLUDE_FROM_ALL sim/PathPassAheadTests.cpp
+# (sim_PathSkipReached), a search that can only run to its cap (sim_PathCapEarly), and a queue's pass run ahead of its
+# turn (sim_PathAheadAcrossTicks).
+add_executable(scfa_path_reached_nodes_tests EXCLUDE_FROM_ALL sim/PathCapProofTests.cpp sim/PathPassAheadTests.cpp
   sim/OccupancyRowsTests.cpp sim/PathQueuePassTests.cpp sim/PathReachedNodesTests.cpp)
 target_link_libraries(scfa_path_reached_nodes_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_path_reached_nodes_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME path_reached_nodes COMMAND scfa_path_reached_nodes_tests)
-set_tests_properties(path_reached_nodes PROPERTIES TIMEOUT 300 LABELS "Sim")
+set_tests_properties(path_reached_nodes PROPERTIES TIMEOUT 600 LABELS "Sim")
 
 # Added in our engine implementation: intel grid writes held on worker threads and made later, grouped by grid.
 add_executable(scfa_intel_grid_deferred_tests EXCLUDE_FROM_ALL sim/IntelGridDeferredTests.cpp)
@@ -1026,12 +1064,12 @@ add_test(NAME intel_grid_deferred COMMAND scfa_intel_grid_deferred_tests)
 set_tests_properties(intel_grid_deferred PROPERTIES TIMEOUT 60 LABELS "Sim")
 
 # Same-walk retries for attached entities, sleeping tasks, and what wakes an idle steering (sim_SteeringSleep),
-# an order dispatcher without orders (sim_DispatchSleep) and a weapon's fire task (sim_FireSleep),
-# tasks whose order a script ended in their own step, which shields a damage asks (their scripts can change the list),
-# the records of the effects (sim_EffectSteps), when an effect makes its textures (sim_EffectInputsOnDemand), and the
-# text of a simulation setting (issue #1087).
+# an order dispatcher without orders (sim_DispatchSleep), a weapon's fire task (sim_FireSleep) and a fallen tree
+# (sim_FallenTreeSleep), tasks whose order a script ended in their own step, which shields a damage asks (their scripts
+# can change the list), the records of the effects (sim_EffectSteps), when an effect makes its textures
+# (sim_EffectInputsOnDemand), and the text of a simulation setting (issue #1087).
 add_executable(scfa_task_stage_tests EXCLUDE_FROM_ALL sim/ArmyStatsTests.cpp sim/EffectInputsTests.cpp
-  sim/EffectStepsTests.cpp sim/EndedOrderTests.cpp sim/FireSleepTests.cpp
+  sim/EffectStepsTests.cpp sim/EndedOrderTests.cpp sim/FallenTreeSleepTests.cpp sim/FireSleepTests.cpp
   sim/ShieldDamageTests.cpp sim/SimConVarTextTests.cpp sim/SteeringSleepTests.cpp sim/TaskStageTests.cpp)
 target_link_libraries(scfa_task_stage_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_task_stage_tests PROPERTIES FOLDER "Tests/Sim")
@@ -1056,12 +1094,33 @@ if(SCFA_ARCH_64BIT)
   add_test(NAME sync_walk_chunks COMMAND scfa_sync_walk_chunks_tests)
   set_tests_properties(sync_walk_chunks PROPERTIES TIMEOUT 30 LABELS "Sim")
 
+  # What the sim workers gather for the units that are about to search for targets (sim_TargetGatherSlots).
+  add_executable(scfa_target_gathers_tests EXCLUDE_FROM_ALL sim/TargetGathersTests.cpp)
+  target_link_libraries(scfa_target_gathers_tests PRIVATE scfa_engine gtest_main)
+  set_target_properties(scfa_target_gathers_tests PROPERTIES FOLDER "Tests/Sim")
+  add_test(NAME target_gathers COMMAND scfa_target_gathers_tests)
+  set_tests_properties(target_gathers PROPERTIES TIMEOUT 30 LABELS "Sim")
+
   # The client's copy of the steering rule against the simulation's own (remote/client/PredictSteering.h).
   add_executable(scfa_predict_steering_tests EXCLUDE_FROM_ALL sim/PredictSteeringTests.cpp)
   target_link_libraries(scfa_predict_steering_tests PRIVATE scfa_engine gtest_main)
   set_target_properties(scfa_predict_steering_tests PROPERTIES FOLDER "Tests/Sim")
   add_test(NAME predict_steering COMMAND scfa_predict_steering_tests)
   set_tests_properties(predict_steering PROPERTIES TIMEOUT 60 LABELS "Sim")
+
+  # Paths and looks for collisions worked out on the workers while the navigators run (sim_SteeringAhead).
+  add_executable(scfa_steering_ahead_tests EXCLUDE_FROM_ALL sim/SteeringAheadTests.cpp)
+  target_link_libraries(scfa_steering_ahead_tests PRIVATE scfa_engine gtest_main)
+  set_target_properties(scfa_steering_ahead_tests PROPERTIES FOLDER "Tests/Sim")
+  add_test(NAME steering_ahead COMMAND scfa_steering_ahead_tests)
+  set_tests_properties(steering_ahead PROPERTIES TIMEOUT 60 LABELS "Sim")
+
+  # Questions of the navigators answered on the workers while the armies tick (sim_NavigatorsAhead).
+  add_executable(scfa_navigators_ahead_tests EXCLUDE_FROM_ALL sim/NavigatorsAheadTests.cpp)
+  target_link_libraries(scfa_navigators_ahead_tests PRIVATE scfa_engine gtest_main)
+  set_target_properties(scfa_navigators_ahead_tests PROPERTIES FOLDER "Tests/Sim")
+  add_test(NAME navigators_ahead COMMAND scfa_navigators_ahead_tests)
+  set_tests_properties(navigators_ahead PROPERTIES TIMEOUT 60 LABELS "Sim")
 
   # A ground unit's tick computed from its inputs against the ordinary tick.
   add_executable(scfa_unit_tick_split_tests EXCLUDE_FROM_ALL sim/UnitTickSplitTests.cpp)
@@ -1299,12 +1358,14 @@ add_test(NAME modern_lighting_patch COMMAND scfa_modern_lighting_tests)
 
 # The map environment's arithmetic (src/moho/render/environment/EnvironmentModel, docs/modding/MAP_ENVIRONMENT.md):
 # the hour from game time, the light at an hour, weather programmes, fog at dawn, exposure at night; and the weather's
-# time, which stands in a pause (src/moho/render/WeatherClock.h); a storm's strikes and the shape of a bolt
+# time, which stands in a pause, and how it comes and goes (src/moho/render/WeatherClock.h); how the environment gets
+# to a new wish (src/moho/render/environment/Glide.h); a storm's strikes and the shape of a bolt
 # (src/moho/render/lightning/LightningModel); what a lobby's weather options mean (LobbyEnvironment); and which views
 # hold no water (LowGround). Pure C++.
 #
 #   cmake --build --preset clang-x64-release --target scfa_environment_tests
 add_executable(scfa_environment_tests EXCLUDE_FROM_ALL environment/EnvironmentModelTests.cpp
+               environment/GlideTests.cpp
                environment/LightningTests.cpp
                environment/LobbyEnvironmentTests.cpp
                environment/LowGroundTests.cpp
@@ -1654,10 +1715,11 @@ set_tests_properties(quit_request PROPERTIES LABELS "Shell")
 # The core of the drawing code (src/scfa/view), without a graphics card or a window: the sizes of a frame and the kind
 # of a display. What a display says of itself (src/platform/Edid.h, src/platform/linux/DrmConnectors.h). And which
 # window sizes a profile may hold (src/moho/app/WindowSize.h).
-add_executable(scfa_display_rule_tests EXCLUDE_FROM_ALL view/DisplayKindTests.cpp view/ScreenSpacesTests.cpp
+add_executable(scfa_display_rule_tests EXCLUDE_FROM_ALL view/DisplayKindTests.cpp
+  view/ResolveScreenTests.cpp view/ScreenSpacesTests.cpp
   app/WindowSizeTests.cpp platform/DisplayFactsTests.cpp "${PROJECT_SOURCE_DIR}/src/platform/Edid.cpp"
   "${PROJECT_SOURCE_DIR}/src/platform/linux/DrmConnectors.cpp" "${PROJECT_SOURCE_DIR}/src/scfa/view/DisplayKind.cpp"
-  "${PROJECT_SOURCE_DIR}/src/scfa/view/ScreenSpaces.cpp")
+  "${PROJECT_SOURCE_DIR}/src/scfa/view/ResolveScreen.cpp" "${PROJECT_SOURCE_DIR}/src/scfa/view/ScreenSpaces.cpp")
 target_include_directories(scfa_display_rule_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(scfa_display_rule_tests PRIVATE gtest_main)
 set_target_properties(scfa_display_rule_tests PROPERTIES FOLDER "Tests/Shell")
@@ -1802,8 +1864,8 @@ set_tests_properties(ui_art PROPERTIES LABELS "UI")
 # its transitions' easing (moho/ui/UiTransition.h); when the busy spinner shows (moho/ui/UiBusy.h); which units show
 # bars (moho/ui/UnitBars.h); the list of interface images prefetched while a game loads
 # (moho/render/textures/UiTexturePrefetch.h); the range rings' grid (moho/render/RangeField.h); and
-# the draw passes' kept blocks (moho/ui/UiKeptBlocks.h); and when a set of a layout value changes nothing
-# (moho/ui/UiLazyVar.h).
+# the draw passes' kept blocks (moho/ui/UiKeptBlocks.h); when a set of a layout value changes nothing
+# (moho/ui/UiLazyVar.h); and the places that the touch controls and Lua tell each other (moho/ui/GriffShown.h).
 add_executable(
   scfa_ui_shape_tests EXCLUDE_FROM_ALL ui/UiShapeTests.cpp ui/UiShapeLuaTests.cpp ui/UiTransitionTests.cpp ui/UiPlacementTests.cpp
   ui/UiRgbaAtlasTests.cpp ui/UiVecPackTests.cpp ui/UiVecSvgTests.cpp ui/UiDrawingsTests.cpp ui/UiRasterCacheTests.cpp ui/UiBusyTests.cpp
@@ -1813,6 +1875,9 @@ add_executable(
   ui/UiQuietFramesTests.cpp
   ui/UiLazyVarTests.cpp
 )
+if(SCFA_PLATFORM_WINDOWS) # both are parts of the client, which only this system's test programs link
+  target_sources(scfa_ui_shape_tests PRIVATE ui/SafeAreaTests.cpp ui/TouchPlacesTests.cpp)
+endif()
 target_link_libraries(scfa_ui_shape_tests PRIVATE scfa_engine gtest_main)
 target_compile_definitions(scfa_ui_shape_tests PRIVATE SCFA_DRAWINGS_DIR="${PROJECT_SOURCE_DIR}/data/scfa/svg")
 set_target_properties(scfa_ui_shape_tests PROPERTIES FOLDER "Tests/UI")
@@ -2030,7 +2095,8 @@ list(TRANSFORM _scfa_processors PREPEND "${CMAKE_SOURCE_DIR}/src/platform/")
 add_executable(scfa_performance_reading_tests EXCLUDE_FROM_ALL render/PerformanceReadingTests.cpp
   render/FrameTimesTests.cpp
   render/PerformanceNetworkTests.cpp render/PerformanceHooksTests.cpp render/PerformanceJsonTests.cpp
-  render/DisplayedFramesTests.cpp render/PerformanceWordsTests.cpp render/PerformancePlaceTests.cpp render/FrameLimitTests.cpp CppTextTests.cpp
+  render/DisplayedFramesTests.cpp render/PerformanceWordsTests.cpp render/TextCutTests.cpp
+  render/PerformancePlaceTests.cpp render/FrameLimitTests.cpp CppTextTests.cpp
   ${CMAKE_SOURCE_DIR}/src/moho/render/PerformanceReading.cpp
   ${CMAKE_SOURCE_DIR}/src/moho/render/PerformanceWords.cpp
   ${CMAKE_SOURCE_DIR}/src/moho/render/PerformanceNetwork.cpp

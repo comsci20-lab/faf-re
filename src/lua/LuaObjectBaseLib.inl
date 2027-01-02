@@ -1545,6 +1545,28 @@ namespace moho
   );
 
   /**
+   * Added in our engine implementation: `lua_QuickRehash`: a table that gets another size puts its entries into the new
+   * nodes without looking for each there first (LuaObjectCode.inl, resize).
+   */
+  bool lua_QuickRehash = true;
+
+  TConVar<bool> gTConVar_lua_QuickRehash(
+    "lua_QuickRehash",
+    "When a table's hash part gets another size, put its entries into the new one without looking for each there first "
+    "(the same tables, node for node).",
+    &lua_QuickRehash
+  );
+
+  bool lua_QuickRehashCheck = false;
+
+  TConVar<bool> gTConVar_lua_QuickRehashCheck(
+    "lua_QuickRehashCheck",
+    "With lua_QuickRehash, also look for each entry in the new hash part and log a REHASH mismatch when it is there "
+    "already (for tests).",
+    &lua_QuickRehashCheck
+  );
+
+  /**
    * Added in our engine implementation: `lua_QuickReturns`: a script function also returns by the short way while a
    * function further out has a local that a closure uses, as most of a long-running coroutine does.
    */
@@ -1555,6 +1577,19 @@ namespace moho
     "With lua_TailDispatch, return the short way also while a closure uses a local of a function further out (the same "
     "results).",
     &lua_QuickReturns
+  );
+
+  /**
+   * Added in our engine implementation: `lua_LoopAhead`: a loop over a list of tables asks for the memory of the next
+   * ones while its body still works on this one.
+   */
+  bool lua_LoopAhead = true;
+
+  TConVar<bool> gTConVar_lua_LoopAhead(
+    "lua_LoopAhead",
+    "With lua_JoinedOps and lua_QuickCalls: a script's loop over a list of tables (units, mostly) loads the next "
+    "entries ahead, and where the names that its body reads first lie in them (the same results).",
+    &lua_LoopAhead
   );
 
   /**
@@ -1834,6 +1869,18 @@ namespace moho
     "With lua_GcUpdate: a thread frees what a sim Lua collection found dead after the step that collects, and the "
     "memory goes back at the end of the so many-th step after it. 0: in the step that collects.",
     &lua_GcSweepAfter
+  );
+
+  /**
+   * Added in our engine implementation: `lua_GcMarkAtLoad`, see LuaGcSwitches.h. Live (next load).
+   */
+  bool lua_GcMarkAtLoad = true;
+
+  TConVar<bool> gTConVar_lua_GcMarkAtLoad(
+    "lua_GcMarkAtLoad",
+    "With lua_GcUpdate: the load of a keyframe or a saved match ends with the marks the first two sim Lua collections "
+    "would else make in full, each in its step (same objects kept, same frees and order).",
+    &lua_GcMarkAtLoad
   );
 
   /**

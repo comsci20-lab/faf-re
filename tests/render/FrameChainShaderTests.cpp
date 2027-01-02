@@ -49,11 +49,14 @@
 #include "moho/render/SkyRows.h"
 #include "moho/render/SnowBlocks.h"
 #include "moho/render/SkySimShader.h"
-#include "moho/render/TemporalAAShader.h"
+#include "scfa/gal/upscale/MoversShader.h"
+#include "scfa/gal/upscale/TemporalUpscalerShader.h"
 #include "moho/render/UnitMotionGrid.h"
 #include "moho/render/WeatherShader.h"
 #include "moho/render/WeatherSnow.h"
 #include "moho/render/lights/GroundOverShader.h"
+#include "moho/render/lights/MeshOverShader.h"
+#include "moho/render/lights/WaterOverShader.h"
 
 using Microsoft::WRL::ComPtr;
 
@@ -643,6 +646,8 @@ namespace
       Append(c, {2.0f, 1.0f, 60.0f, 0.0f});
       Append(c, {1.0f, 0.9f, 0.8f, 0.0f});
       c.resize(c.size() + 16U + 4U + 36U + 4U, 0.0f);
+      Append(c, {0.35f, 0.25f, 0.9f, 1.0f}); // the plain disc, where the sun stands
+      Append(c, {0.0f, 0.0f, 0.0f, 0.0f});
 
       const auto table = [](const std::size_t size, const std::uint32_t seed, const float low) {
         std::vector<Colour> values(size);
@@ -1005,6 +1010,7 @@ namespace
   {
     static constexpr int kAcross = (kWidth + 1) / 2;
     static constexpr int kDown = (kHeight + 1) / 2;
+    static constexpr std::size_t kRow = 22U; // the constant with the samples from one row to the next
     ComPtr<ID3D11ShaderResourceView> depthRead;
     Buffer field;
     Buffer sun;
@@ -1036,7 +1042,7 @@ namespace
       std::vector<float>& c = bindings.constants;
       Append(c, camera.inverse);
       Append(c, {kLeft, kTop, kWidth, kHeight});
-      Append(c, {kAcross, kDown, 1.0f / kAcross, 1.0f / kDown});
+      Append(c, {kAcross, kDown, kAcross, 0.0f});
       Append(c, {kEye[0], kEye[1], kEye[2], 600.0f});
       Append(c, {0.5f, 0.6f, 0.62f, 1.5f});
       Append(c, {sunlight.r, sunlight.g, sunlight.b, sunlight.a});
@@ -1060,7 +1066,8 @@ namespace
       const int each
     ) const
     {
-      const Buffer terms = TheGpu().MakeBuffer(stride, static_cast<std::size_t>(kAcross * kDown * each));
+      const int row = static_cast<int>(bindings.constants[kRow]);
+      const Buffer terms = TheGpu().MakeBuffer(stride, static_cast<std::size_t>(row * kDown * each));
       Bindings march = bindings;
       march.reads[1] = field.read.Get();
       march.reads[2] = sun.read.Get();
@@ -1074,6 +1081,36 @@ namespace
         march.reads[0] = bounds.read.Get();
       }
       TheGpu().Dispatch(moho::kAtmosphereShaderSource, compute, march, kAcross, kDown);
+      return terms;
+    }
+
+    /**
+     * The samples read from a fog volume with a light in it (ren_AtmosphereVolume).
+     */
+    [[nodiscard]] Buffer VolumeTerms() const
+    {
+      constexpr int kCells[3] = {24, 14, 12};
+      Bindings march = bindings;
+      float* const volume = &march.constants[56];
+      std::copy(kCells, kCells + 3, volume);
+      volume[3] = 1.0f; // lights
+      const float light[8] = {kEye[0] + 22.0f, kEye[1] - 20.0f, kEye[2] + 50.0f, 45.0f, 2.0f, 1.2f, 0.6f, 0.0f};
+      std::copy(light, light + 8, &march.constants[68]);
+      const std::size_t cells = static_cast<std::size_t>(kCells[0]) * kCells[1] * kCells[2];
+      const Buffer air = TheGpu().MakeBuffer(16U, cells);
+      const Buffer summed = TheGpu().MakeBuffer(16U, cells);
+      const Buffer terms = TheGpu().MakeBuffer(16U, static_cast<std::size_t>(march.constants[kRow]) * kDown * 2U);
+      march.reads[2] = sun.read.Get();
+      march.reads[3] = horizon.read.Get();
+      march.reads[6] = depthRead.Get();
+      march.writes[0] = air.write.Get();
+      TheGpu().Dispatch(moho::kAtmosphereShaderSource, "FroxelCS", march, kCells[0], kCells[1], kCells[2]);
+      march.reads[0] = air.read.Get();
+      march.writes[0] = summed.write.Get();
+      TheGpu().Dispatch(moho::kAtmosphereShaderSource, "FroxelIntegrateCS", march, kCells[0], kCells[1]);
+      march.reads[0] = summed.read.Get();
+      march.writes[0] = terms.write.Get();
+      TheGpu().Dispatch(moho::kAtmosphereShaderSource, "FroxelApplyCS", march, kAcross, kDown);
       return terms;
     }
 
@@ -1125,7 +1162,75 @@ namespace
   }
 } // namespace
 
-// Fog and haze from the packed samples are those from the wide ones, to well under a step of an 8-bit picture.
+/**
+ * ren_AtmosphereRowPad: samples left free after each row change nothing in any of the ways the fog is blended.
+ */
+TEST(
+  FrameChainShaderTests,
+  FogRowsWithRoomAfterThemAreTheSameFog
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  const FogScene full;
+  FogScene roomy;
+  roomy.bindings.constants[FogScene::kRow] += 5.0f;
+  constexpr int kEvenLeft = kLeft & ~1;
+  constexpr int kEvenTop = kTop & ~1;
+  for (const auto& [compute, pixel, stride, each] :
+       {std::tuple{"AtmosphereCS", "AtmosphereCompositePS", 16U, 2},
+        std::tuple{"AtmosphereCS", "AtmosphereCompositeInQuadsPS", 16U, 2},
+        std::tuple{"AtmospherePackedCS", "AtmosphereCompositePackedPS", 12U, 1},
+        std::tuple{"AtmospherePackedCS", "AtmosphereCompositePackedInQuadsPS", 12U, 1},
+        std::tuple{"AtmospherePackedLeanCS", "AtmosphereCompositePackedByRowsPS", 12U, 1}}) {
+    const std::vector<Colour> want = full.Blended(full.Terms(compute, stride, each), pixel, kEvenLeft, kEvenTop);
+    const std::vector<Colour> got = roomy.Blended(roomy.Terms(compute, stride, each), pixel, kEvenLeft, kEvenTop);
+    ASSERT_EQ(want.size(), got.size()) << pixel;
+    int foggy = 0;
+    for (std::size_t i = 0; i < want.size(); ++i) {
+      ASSERT_EQ(Difference(want[i], got[i]), 0.0f) << pixel << ", pixel " << i;
+      foggy += want[i].a > 0.05f ? 1 : 0;
+    }
+    EXPECT_GT(foggy, kWidth * kHeight / 4) << pixel;
+  }
+}
+
+/**
+ * ren_AtmosphereRowPad with ren_AtmosphereVolume: the volume's fog and the glow of a light in it stay the same.
+ */
+TEST(
+  FrameChainShaderTests,
+  VolumeFogRowsWithRoomAfterThemAreTheSameFog
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  const FogScene full;
+  FogScene roomy;
+  roomy.bindings.constants[FogScene::kRow] += 5.0f;
+  const Buffer fullTerms = full.VolumeTerms();
+  const Buffer roomyTerms = roomy.VolumeTerms();
+  for (const char* const pixel : {"AtmosphereCompositePS", "AtmosphereGlowPS"}) {
+    const std::vector<Colour> want = full.Blended(fullTerms, pixel);
+    const std::vector<Colour> got = roomy.Blended(roomyTerms, pixel);
+    ASSERT_EQ(want.size(), got.size()) << pixel;
+    int drawn = 0;
+    float least = 1.0e9f;
+    float most = 0.0f;
+    for (std::size_t i = 0; i < want.size(); ++i) {
+      ASSERT_EQ(Difference(want[i], got[i]), 0.0f) << pixel << ", pixel " << i;
+      if (want[i].a > 0.05f) {
+        ++drawn;
+        least = std::min(least, want[i].r);
+        most = std::max(most, want[i].r);
+      }
+    }
+    EXPECT_GT(drawn, kWidth * kHeight / 20) << pixel;
+    EXPECT_GT(most - least, 0.02f) << pixel; // not one colour, in which a wrong row would not show
+  }
+}
+
+/**
+ * Fog and haze from the packed samples are those from the wide ones, to well under a step of an 8-bit picture.
+ */
 TEST(
   FrameChainShaderTests,
   PackedFogIsTheSameFog
@@ -1265,10 +1370,10 @@ TEST(
 )
 {
   ASSERT_NE(TheGpu().device, nullptr);
-  EXPECT_EQ(moho::JitterPlaces(1.0f), 8U);
-  EXPECT_EQ(moho::JitterPlaces(2.0f / 3.0f), 18U);
-  EXPECT_EQ(moho::JitterPlaces(0.5f), 32U);
-  EXPECT_EQ(moho::JitterPlaces(1.0f / 3.0f), 8U);
+  EXPECT_EQ(scfa::gal::JitterPlaces(1.0f), 8U);
+  EXPECT_EQ(scfa::gal::JitterPlaces(2.0f / 3.0f), 18U);
+  EXPECT_EQ(scfa::gal::JitterPlaces(0.5f), 32U);
+  EXPECT_EQ(scfa::gal::JitterPlaces(1.0f / 3.0f), 8U);
   struct Case
   {
     const char* name;
@@ -1615,6 +1720,112 @@ TEST(
       last = dusk[0].r;
     }
   }
+}
+
+/**
+ * A light on the water: twenty build beams at one spot light it, and it still falls off from the middle, keeps some of
+ * the water's own colour and never ends in a disc of one clipped colour.
+ */
+TEST(
+  FrameChainShaderTests,
+  LightsOnTheWaterFallOffFromTheirMiddle
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  // per point: the scattered light's strength, the glint's strength, how bright the water is
+  const std::vector<Colour> points{
+    {0.0f, 0.0f, 0.2f, 0.0f},
+    {0.02f, 0.0f, 0.2f, 0.0f},
+    {0.1f, 0.0f, 0.2f, 0.0f},
+    {0.4f, 0.0f, 0.2f, 0.0f},
+    {1.6f, 0.0f, 0.2f, 0.0f},
+    {50.0f, 0.0f, 0.2f, 0.0f},
+    {50.0f, 50.0f, 0.2f, 0.0f},
+    {50.0f, 50.0f, 0.95f, 0.0f}
+  };
+  const Buffer in = TheGpu().MakeBuffer(16U, points.size(), points.data());
+  const Buffer out = TheGpu().MakeBuffer(16U, points.size());
+  const std::string source = std::string(moho::lights::kWaterOverSource) + R"hlsl(
+StructuredBuffer<float4> Points : register(t0);
+RWStructuredBuffer<float4> Lit : register(u0);
+[numthreads(8, 1, 1)]
+void WaterCS(uint3 id : SV_DispatchThreadID)
+{
+    const float3 at = Points[id.x].xyz;
+    const float3 water = at.z * float3(0.2, 0.6, 1.0);
+    Lit[id.x] = float4(water + WaterLightsOver(water, at.x * float3(0.0, 0.1, 1.0), at.y * float3(0.5, 0.6, 1.0)), 1.0);
+}
+)hlsl";
+  Bindings bindings;
+  bindings.constants = {0.8f, 0.0f, 1.0f, 0.5f};
+  bindings.reads[0] = in.read.Get();
+  bindings.writes[0] = out.write.Get();
+  TheGpu().Dispatch(source, "WaterCS", bindings, 8, 1);
+  const std::vector<Colour> lit = TheGpu().Read<Colour>(out);
+  EXPECT_FLOAT_EQ(lit[0].b, 0.2f); // no light: the water as it is
+  EXPECT_FLOAT_EQ(lit[0].r, 0.04f);
+  for (std::size_t i = 1; i <= 5; ++i) {
+    EXPECT_GT(lit[i].b, lit[i - 1].b + 0.005f) << i; // each stronger light still shows as one
+    EXPECT_LE(lit[i].b, 0.361f) << i;                // 0.8 of the water's brightness on top of it
+    EXPECT_FLOAT_EQ(lit[i].r, 0.04f);
+  }
+  EXPECT_GT(lit[6].b, 0.5f);  // a glint may be brighter ...
+  EXPECT_LT(lit[6].b, 0.85f); // ... and stays below white
+  EXPECT_LE(lit[7].b, 1.0f);
+}
+
+/**
+ * A light on a hull: a weak one is hardly changed, many strong ones together stay near the hull's own brightness, and a
+ * brighter plate beside a darker one still looks brighter under them. Without the limit both end in one flat colour.
+ */
+TEST(
+  FrameChainShaderTests,
+  LightsOnAHullKeepItsPlatesApart
+)
+{
+  ASSERT_NE(TheGpu().device, nullptr);
+  // per point: the light's strength, the plate's own colour, the mirrored light's strength
+  const std::vector<Colour> points{
+    {0.1f, 0.3f, 0.0f, 0.0f},
+    {1.0f, 0.3f, 0.0f, 0.0f},
+    {40.0f, 0.3f, 0.0f, 0.0f},
+    {40.0f, 0.6f, 0.0f, 0.0f},
+    {40.0f, 0.6f, 40.0f, 0.0f},
+    {0.0f, 0.3f, 0.0f, 0.0f}
+  };
+  const Buffer in = TheGpu().MakeBuffer(16U, points.size(), points.data());
+  const Buffer out = TheGpu().MakeBuffer(16U, points.size());
+  const std::string source = std::string(moho::lights::kMeshOverSource) + R"hlsl(
+StructuredBuffer<float4> Points : register(t0);
+RWStructuredBuffer<float4> Lit : register(u0);
+[numthreads(6, 1, 1)]
+void HullCS(uint3 id : SV_DispatchThreadID)
+{
+    const float4 at = Points[id.x];
+    const float3 albedo = at.yyy;
+    Lit[id.x] = float4(MeshLightsOver(albedo, albedo * at.x * float3(0.1, 0.3, 1.0), at.z * float3(0.1, 0.3, 1.0)), 1.0);
+}
+)hlsl";
+  Bindings bindings;
+  bindings.constants = {0.8f, 0.3f, 0.0f, 0.0f};
+  bindings.reads[0] = in.read.Get();
+  bindings.writes[0] = out.write.Get();
+  TheGpu().Dispatch(source, "HullCS", bindings, 6, 1);
+  const std::vector<Colour> lit = TheGpu().Read<Colour>(out);
+  EXPECT_NEAR(lit[0].b, 0.03f, 0.001f);
+  EXPECT_GT(lit[1].b, 0.15f);
+  EXPECT_LE(lit[2].b, 0.2401f);
+  EXPECT_LE(lit[3].b, 0.4801f);
+  EXPECT_GT(lit[3].b, lit[2].b * 1.9f);
+  EXPECT_LE(lit[4].b, 0.85f);
+  EXPECT_NEAR(lit[2].r / lit[2].b, 0.1f, 0.001f); // the light's colour stays
+  EXPECT_FLOAT_EQ(lit[5].b, 0.0f);
+
+  bindings.constants = {0.0f, 0.0f, 0.0f, 0.0f};
+  TheGpu().Dispatch(source, "HullCS", bindings, 6, 1);
+  const std::vector<Colour> before = TheGpu().Read<Colour>(out);
+  EXPECT_GT(before[2].b, 3.0f);
+  EXPECT_LT(before[3].b, before[2].b * 1.3f);
 }
 
 /**
@@ -2007,8 +2218,8 @@ TEST(
     bindings.reads[6] = depthRead.Get();
     for (const bool words16 : {false, true}) {
       bindings.reads[0] = (words16 ? packed : wide).read.Get();
-      const std::string source =
-        std::string(words16 ? "#define TAA_PACKED 1\n#define TAA_SHARP 1\n" : "") + moho::kTemporalAAShaderSource;
+      const std::string source = std::string(words16 ? "#define TAA_PACKED 1\n#define TAA_SHARP 1\n" : "") +
+        scfa::gal::kMoversShaderSource + scfa::gal::kTemporalAAShaderSource;
       const auto resolve = [&](const std::string& text, std::vector<float>& distance) {
         const Buffer out = TheGpu().MakeBuffer(words16 ? 8U : 16U, history.size());
         const Buffer outDistance = TheGpu().MakeBuffer(4U, history.size());
@@ -2093,8 +2304,8 @@ TEST(
   bindings.reads[1] = distance.read.Get();
   bindings.reads[4] = frameRead.Get();
   bindings.reads[6] = depthRead.Get();
-  const std::string source =
-    std::string("#define TAA_PACKED 1\n#define TAA_SHARP 1\n#define TAA_TILES 1\n") + moho::kTemporalAAShaderSource;
+  const std::string source = std::string("#define TAA_PACKED 1\n#define TAA_SHARP 1\n#define TAA_TILES 1\n") +
+    scfa::gal::kMoversShaderSource + scfa::gal::kTemporalAAShaderSource;
   const auto resolve = [&](const std::string& text, ID3D11UnorderedAccessView* const picture) {
     const Buffer out = TheGpu().MakeBuffer(8U, pixels);
     const Buffer outDistance = TheGpu().MakeBuffer(4U, pixels);
@@ -2136,10 +2347,10 @@ TEST(
   TheResolveWritesTexturesOnlyWhereTheCardCan
 )
 {
-  EXPECT_EQ(moho::TaaTexturesFor(1, true), 1);
-  EXPECT_EQ(moho::TaaTexturesFor(1, false), 0);
-  EXPECT_EQ(moho::TaaTexturesFor(0, true), 0);
-  EXPECT_EQ(moho::TaaTexturesFor(-1, true), 0);
+  EXPECT_EQ(scfa::gal::TaaTexturesFor(1, true), 1);
+  EXPECT_EQ(scfa::gal::TaaTexturesFor(1, false), 0);
+  EXPECT_EQ(scfa::gal::TaaTexturesFor(0, true), 0);
+  EXPECT_EQ(scfa::gal::TaaTexturesFor(-1, true), 0);
 }
 
 namespace
@@ -2242,7 +2453,13 @@ namespace
       bindings.reads[6] = depthRead.Get();
       bindings.writes[0] = out.write.Get();
       bindings.writes[1] = outDistance.write.Get();
-      TheGpu().Dispatch(defines + moho::kTemporalAAShaderSource, "TaaCS", bindings, kWidth, kHeight);
+      TheGpu().Dispatch(
+        defines + scfa::gal::kMoversShaderSource + scfa::gal::kTemporalAAShaderSource,
+        "TaaCS",
+        bindings,
+        kWidth,
+        kHeight
+      );
       if (frame == kFrames - 1) {
         before = TheGpu().Read<Colour>(history);
       }
@@ -2286,10 +2503,10 @@ TEST(
 )
 {
   ASSERT_NE(TheGpu().device, nullptr);
-  EXPECT_EQ(moho::JitterPlaces(1.0f), 8U);
-  EXPECT_EQ(moho::JitterPlaces(2.0f / 3.0f), 18U);
-  EXPECT_EQ(moho::JitterPlaces(0.5f), 32U);
-  EXPECT_EQ(moho::JitterPlaces(1.0f / 3.0f), 8U);
+  EXPECT_EQ(scfa::gal::JitterPlaces(1.0f), 8U);
+  EXPECT_EQ(scfa::gal::JitterPlaces(2.0f / 3.0f), 18U);
+  EXPECT_EQ(scfa::gal::JitterPlaces(0.5f), 32U);
+  EXPECT_EQ(scfa::gal::JitterPlaces(1.0f / 3.0f), 8U);
   struct Case
   {
     float share;
@@ -2315,7 +2532,7 @@ TEST(
     const float contrast = each.uncovered < kResolveFrames ? 0.3f : 1.0f;
     const ResolveResult plain = ResolveError("", each.share, 8U, each.pan, each.uncovered, contrast);
     const ResolveResult sharp = ResolveError(
-      "#define TAA_SHARP 1\n", each.share, moho::JitterPlaces(each.share), each.pan, each.uncovered, contrast
+      "#define TAA_SHARP 1\n", each.share, scfa::gal::JitterPlaces(each.share), each.pan, each.uncovered, contrast
     );
     std::printf(
       "share %.2f, %.2f pixels a frame, uncovered for %d: %.1f of 255 plain, %.1f sharp\n",
@@ -2427,7 +2644,13 @@ namespace
       bindings.reads[6] = depthRead.Get();
       bindings.writes[0] = out.write.Get();
       bindings.writes[1] = outDistance.write.Get();
-      TheGpu().Dispatch(defines + moho::kTemporalAAShaderSource, "TaaCS", bindings, kWidth, kHeight);
+      TheGpu().Dispatch(
+        defines + scfa::gal::kMoversShaderSource + scfa::gal::kTemporalAAShaderSource,
+        "TaaCS",
+        bindings,
+        kWidth,
+        kHeight
+      );
       history = out;
       distance = outDistance;
     }
@@ -2580,7 +2803,7 @@ namespace
       depth = depthOf(unit ? kAbove - kTall : kAbove);
       return unit ? 0.25f + FineLines(across * 1.1f, down * 1.1f) : 0.3f + 0.2f * (FineLines(y, x) - 0.5f);
     };
-    const std::uint32_t places = moho::JitterPlaces(share);
+    const std::uint32_t places = scfa::gal::JitterPlaces(share);
     const auto halton = [](std::uint32_t index, const std::uint32_t base) {
       float fraction = 1.0f;
       float result = 0.0f;
@@ -2668,7 +2891,11 @@ namespace
       bindings.writes[0] = out.write.Get();
       bindings.writes[1] = outDistance.write.Get();
       TheGpu().Dispatch(
-        defines + "#define TAA_SHARP 1\n" + moho::kTemporalAAShaderSource, "TaaCS", bindings, kWidth, kHeight
+        defines + "#define TAA_SHARP 1\n" + scfa::gal::kMoversShaderSource + scfa::gal::kTemporalAAShaderSource,
+        "TaaCS",
+        bindings,
+        kWidth,
+        kHeight
       );
       history = out;
       distance = outDistance;
@@ -2994,7 +3221,13 @@ TEST(
     bound.reads[6] = read;
     bound.writes[0] = out.write.Get();
     bound.writes[1] = outDistance.write.Get();
-    TheGpu().Dispatch(std::string(define) + moho::kTemporalAAShaderSource, "TaaCS", bound, kWidth, kHeight);
+    TheGpu().Dispatch(
+      std::string(define) + scfa::gal::kMoversShaderSource + scfa::gal::kTemporalAAShaderSource,
+      "TaaCS",
+      bound,
+      kWidth,
+      kHeight
+    );
     reach = TheGpu().Read<float>(outDistance);
     return TheGpu().Read<float>(out);
   };
@@ -3121,6 +3354,43 @@ namespace
       }
     }
     return nearest;
+  }
+
+  /**
+   * The weather passes' constants for one view.
+   */
+  [[nodiscard]] std::vector<float> WeatherConstants(
+    const WeatherCase& now,
+    const DirectX::XMMATRIX& forward,
+    const DirectX::XMMATRIX& inverse
+  )
+  {
+    std::vector<float> constants;
+    Append(constants, forward);
+    Append(constants, inverse);
+    Append(constants, {kLeft, kTop, kWidth, kHeight});
+    Append(constants, {now.eye[0], now.eye[1], now.eye[2], 1.0f});
+    Append(constants, {kWaterLevel, now.groundDrawn, now.curve, now.propsCarry});
+    Append(constants, {0.0f, 0.0f, 0.0f, now.dim > 0.0f ? 12.3f : 0.0f});
+    Append(constants, {0.0f, 0.0f, 0.0f, 0.0f});
+    Append(constants, {0.48f, 0.64f, 0.6f, now.flash});
+    Append(constants, {0.9f, 0.85f, 0.7f, now.wet});
+    Append(constants, {0.5f, 0.55f, 0.6f, now.snow});
+    Append(constants, {0.56f, 0.67f, 0.89f, now.dim});
+    Append(constants, {kMap, kMap, 0.0f, 0.0f});
+    // the sun's shadow map over the whole map, seen from above
+    Append(constants, {1.0f / 128.0f, 0.0f, 0.0f, 0.0f});
+    Append(constants, {0.0f, 0.0f, -0.01f, 0.0f});
+    Append(constants, {0.0f, 1.0f / 128.0f, 0.0f, 0.0f});
+    Append(constants, {-1.0f, -1.0f, 0.5f, 1.0f});
+    Append(constants, {1.0f, 0.1f, 0.12f, 0.15f});
+    constants.resize(constants.size() + 36U, 0.0f); // no cascades
+    Append(constants, {1.3f, 1.2f, 1.0f, 1.2f});
+    Append(constants, {0.2f, 0.25f, 0.3f, now.dim > 0.0f ? 0.7f : 0.0f});
+    Append(constants, {1.0f, 0.97f, 0.92f, now.onUnits});
+    Append(constants, {0.24f, 0.2f, 1.0f, 1.0f});
+    constants.resize(constants.size() + 8U, 0.0f); // no lightning struck
+    return constants;
   }
 
   /**
@@ -3324,32 +3594,8 @@ TEST(
     const auto depthTexture = gpu.MakeTexture(DXGI_FORMAT_R32_FLOAT, sizeof(float), depth.data());
 
     Bindings bindings;
-    std::vector<float>& constants = bindings.constants;
-    Append(constants, forward);
-    Append(constants, inverse);
-    Append(constants, {kLeft, kTop, kWidth, kHeight});
-    Append(constants, {now.eye[0], now.eye[1], now.eye[2], 1.0f});
-    Append(constants, {kWaterLevel, now.groundDrawn, now.curve, now.propsCarry});
-    Append(constants, {0.0f, 0.0f, 0.0f, now.dim > 0.0f ? 12.3f : 0.0f});
-    Append(constants, {0.0f, 0.0f, 0.0f, 0.0f});
-    Append(constants, {0.48f, 0.64f, 0.6f, now.flash});
-    Append(constants, {0.9f, 0.85f, 0.7f, now.wet});
-    Append(constants, {0.5f, 0.55f, 0.6f, now.snow});
-    Append(constants, {0.56f, 0.67f, 0.89f, now.dim});
-    Append(constants, {kMap, kMap, 0.0f, 0.0f});
-    // the sun's shadow map over the whole map, seen from above
-    Append(constants, {1.0f / 128.0f, 0.0f, 0.0f, 0.0f});
-    Append(constants, {0.0f, 0.0f, -0.01f, 0.0f});
-    Append(constants, {0.0f, 1.0f / 128.0f, 0.0f, 0.0f});
-    Append(constants, {-1.0f, -1.0f, 0.5f, 1.0f});
-    Append(constants, {1.0f, 0.1f, 0.12f, 0.15f});
-    constants.resize(constants.size() + 36U, 0.0f); // no cascades
-    Append(constants, {1.3f, 1.2f, 1.0f, 1.2f});
-    Append(constants, {0.2f, 0.25f, 0.3f, now.dim > 0.0f ? 0.7f : 0.0f});
-    Append(constants, {1.0f, 0.97f, 0.92f, now.onUnits});
-    Append(constants, {0.24f, 0.2f, 1.0f, 1.0f});
-    constants.resize(constants.size() + 8U, 0.0f); // no lightning struck
-    ASSERT_EQ(constants.size(), 152U);
+    bindings.constants = WeatherConstants(now, forward, inverse);
+    ASSERT_EQ(bindings.constants.size(), 152U);
 
     Bindings field = bindings;
     field.reads[1] = heights.read.Get();
@@ -3466,6 +3712,90 @@ TEST(
   }
 }
 
+/**
+ * The terrain effect draws the ground 1.0005 times as far off as it is. Land a quarter of a unit over the water still
+ * gets wet from a high camera, with no rain rings on it, and the ground under the water still stays as it is.
+ */
+TEST(
+  WeatherSurfaceTiles,
+  LowGroundIsToldFromTheWaterFromFarAway
+)
+{
+  using namespace DirectX;
+  Gpu& gpu = TheGpu();
+  ASSERT_NE(gpu.device, nullptr);
+  const std::string source(moho::kWeatherShaderSource);
+  WeatherCase now{"from high above", {128.0f, 600.0f, 128.0f}, 1.5f, 0.0f};
+  now.wet = 1.0f;
+  now.dim = 1.0e-3f; // rain falls
+  const XMMATRIX forward = XMMatrixMultiply(
+    XMMatrixLookToLH(
+      XMVectorZero(),
+      XMVectorSet(0.0f, -std::sin(now.pitch), std::cos(now.pitch), 0.0f),
+      XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f)
+    ),
+    XMMatrixPerspectiveFovLH(1.0f, static_cast<float>(kWidth) / static_cast<float>(kHeight), 6.0f, 17600.0f)
+  );
+  const XMMATRIX inverse = XMMatrixInverse(nullptr, forward);
+  const std::vector<Colour> frame(static_cast<std::size_t>(kTargetWidth * kTargetHeight), {0.5f, 0.5f, 0.5f, 1.0f});
+  const auto frameTexture = gpu.MakeTexture(DXGI_FORMAT_R32G32B32A32_FLOAT, sizeof(Colour), frame.data());
+  for (const float over : {0.25f, -0.25f}) {
+    SCOPED_TRACE(over);
+    const auto sample = static_cast<std::uint32_t>((kWaterLevel + over) * 128.0f);
+    const std::vector<std::uint32_t> packed(static_cast<std::size_t>(kMap * kMap / 2), sample << 16U | sample);
+    const Buffer heights = gpu.MakeBuffer(4U, packed.size(), packed.data());
+    const Buffer info = gpu.MakeBuffer(8U, static_cast<std::size_t>(kMap / 2 * (kMap / 2)));
+    std::vector<float> depth(frame.size(), 1.0f);
+    for (int y = 0; y < kHeight; ++y) {
+      for (int x = 0; x < kWidth; ++x) {
+        const float ndcX = (static_cast<float>(x) + 0.5f) / kWidth * 2.0f - 1.0f;
+        const float ndcY = 1.0f - (static_cast<float>(y) + 0.5f) / kHeight * 2.0f;
+        XMFLOAT3 ray{};
+        XMStoreFloat3(&ray, XMVector3TransformCoord(XMVectorSet(ndcX, ndcY, 0.5f, 1.0f), inverse));
+        const float along = 1.0005f * (now.eye[1] - kWaterLevel - over) / -ray.y;
+        XMFLOAT3 clip{};
+        XMStoreFloat3(
+          &clip, XMVector3TransformCoord(XMVectorSet(ray.x * along, ray.y * along, ray.z * along, 1.0f), forward)
+        );
+        depth[Place(x, y)] = clip.z;
+      }
+    }
+    const auto depthTexture = gpu.MakeTexture(DXGI_FORMAT_R32_FLOAT, sizeof(float), depth.data());
+    Bindings bindings;
+    bindings.constants = WeatherConstants(now, forward, inverse);
+    bindings.reads[1] = heights.read.Get();
+    Bindings field = bindings;
+    field.writes[1] = info.write.Get();
+    gpu.Dispatch(source, "FieldInfoCS", field, kMap / 2, kMap / 2);
+    bindings.reads[2] = info.read.Get();
+    bindings.reads[4] = frameTexture.Get();
+    bindings.reads[5] = frameTexture.Get();
+    bindings.reads[6] = depthTexture.Get();
+    const auto pixels = static_cast<std::size_t>(kWidth * kHeight);
+    const Buffer surface = gpu.MakeBuffer(4U, pixels * 2U);
+    const Buffer rings = gpu.MakeBuffer(4U, pixels * 2U);
+    bindings.writes[0] = surface.write.Get();
+    gpu.Dispatch(source, "SurfaceCS", bindings, kWidth, kHeight);
+    bindings.writes[0] = rings.write.Get();
+    gpu.Dispatch(source, "WaterRainCS", bindings, kWidth, kHeight);
+    const std::vector<std::uint32_t> ground = gpu.Read<std::uint32_t>(surface);
+    const std::vector<std::uint32_t> water = gpu.Read<std::uint32_t>(rings);
+    std::size_t wet = 0U;
+    std::size_t rained = 0U;
+    for (std::size_t i = 0U; i < pixels; ++i) {
+      wet += (ground[i * 2U] >> 24U) >= 12U ? 1U : 0U; // a twentieth darker, at least
+      rained += (water[i * 2U + 1U] & 0xFFFFFFU) != 0U ? 1U : 0U;
+    }
+    std::printf("%+.2f over the water: %zu of %zu pixels wet, %zu with rain on the water\n", over, wet, pixels, rained);
+    EXPECT_EQ(wet, over > 0.0f ? pixels : 0U);
+    if (over > 0.0f) {
+      EXPECT_EQ(rained, 0U);
+    } else {
+      EXPECT_GT(rained, 0U);
+    }
+  }
+}
+
 // --- the snow on the ground ---------------------------------------------------------------------------------------
 namespace
 {
@@ -3553,9 +3883,8 @@ VS_OUTPUT GroundVS(uint id : SV_VertexID)
     if (packed > 0.5f) {
       const auto shown = [film = packed < 2000.0f, knee = packed - std::floor(packed)](const float c) {
         const float light = std::pow(std::max(c, 0.0f), 2.2f);
-        const float y = 1.1f * light;
         const float span = 1.0f - knee;
-        const float out = film ? y * (2.51f * y + 0.03f) / (y * (2.43f * y + 0.59f) + 0.14f)
+        const float out = film ? light * (8.7364f * light + 0.6491f) / (light * (8.4619f * light + 2.0395f) + 1.0f)
                                : std::min(light, knee) + span * (1.0f - std::exp(-std::max(light - knee, 0.0f) / span));
         return std::pow(std::clamp(out, 0.0f, 1.0f), 1.0f / 2.2f);
       };

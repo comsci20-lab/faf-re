@@ -24,7 +24,7 @@ Each step of the simulation's float arithmetic rounds to 24 bits and keeps a wid
 | **Right** | the 32-bit game's result. |
 | **Use** | fa::X87Float, or a function of X87Math.h such as fa::MultiplyX87. |
 | **Never** | the plain float formula, in code that the 32-bit game computes in several steps. |
-| **Test** | [`X87Rounding.X87FloatOperationsRoundTheExactResultOnce`](../../../tests/x87_soft/X87RoundingTests.cpp). GitHub runs it on Linux x64, Android x64, ARM64 with Android's C library, macOS ARM64 |
+| **Test** | [`X87Rounding.X87FloatOperationsRoundTheExactResultOnce`](../../../tests/x87_soft/X87RoundingTests.cpp). GitHub runs it on Linux x64, Android x64, ARM64 with Android's C library, Windows ARM64, macOS ARM64 |
 
 ### Control registers
 
@@ -63,7 +63,7 @@ A processor without x87 gives the bits of Intel's, wrong last bits included.
 | **Right** | what an Intel processor stores. |
 | **Use** | the functions of legacy/math/X87Math.h, which choose. |
 | **Never** | a correctly rounded function in their place. |
-| **Test** | [`X87Soft.InstructionsGiveIntelsRegisters`](../../../tests/x87_soft/X87SoftTests.cpp), [`X87HardCases.SoftwareGivesIntelsBits`](../../../tests/x87_soft/X87HardCaseTests.cpp). GitHub runs each on Linux x64, Android x64, ARM64 with Android's C library, macOS ARM64 |
+| **Test** | [`X87Soft.InstructionsGiveIntelsRegisters`](../../../tests/x87_soft/X87SoftTests.cpp), [`X87HardCases.SoftwareGivesIntelsBits`](../../../tests/x87_soft/X87HardCaseTests.cpp). GitHub runs each on Linux x64, Android x64, ARM64 with Android's C library, Windows ARM64, macOS ARM64 |
 
 ## Gaps
 

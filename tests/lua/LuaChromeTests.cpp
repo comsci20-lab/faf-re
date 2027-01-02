@@ -20,6 +20,7 @@ namespace
       LuaFixture::SetUp();
       Run(R"(
         on, skin, scale, width, height = true, 'uef', 1, 68, 60
+        pixels = 1
         files = {
           ['/scfa/svg/game/resources/energy_btn_over.svg'] = true,
           ['/scfa/svg/game/resources/mass_btn_dis.svg'] = true,
@@ -43,6 +44,7 @@ namespace
           ['/scfa/modules/lua/ui/remaster/signs.lua'] = art,
           ['/lua/ui/uiutil.lua'] = { GetCurrentSkinName = function() return skin end },
           ['/lua/maui/layouthelpers.lua'] = { GetPixelScaleFactor = function() return scale end },
+          ['/scfa/modules/lua/ui/uiscale.lua'] = { PixelsPerUnit = function() return pixels end },
           ['/scfa/modules/lua/ui/remaster/vector.lua'] = { Palette = function() return {} end, Has = function() return true end },
         }
         function import(name) return modules[name] or {} end
@@ -85,6 +87,28 @@ namespace
     Run("width, height = 64, 56");
     EXPECT_EQ(Str("return Chrome.Swap({}, '/textures/ui/aeon/game/resources/mass_btn_dis.dds')"), "drawn");
     EXPECT_TRUE(Bool("return drawn.lw == 72 and drawn.lh == 60"));
+  }
+
+  /**
+   * A sign is drawn once for each size of the interface, whether the engine enlarges it or Lua does.
+   */
+  TEST_F(
+    LuaChrome,
+    ASignIsDrawnAgainForAnotherSize
+  )
+  {
+    Run(R"(
+      painted = 0
+      art.Drawing = function() return '<path/>' end
+      import('/scfa/modules/lua/ui/remaster/vector.lua').Paint = function() painted = painted + 1 return 'sign ' .. painted end
+      function Sign() return Chrome.Swap({}, '/textures/ui/common/game/signs/one.dds') end
+    )");
+    EXPECT_EQ(Str("return Sign()"), "sign 1");
+    EXPECT_EQ(Str("return Sign()"), "sign 1");
+    Run("pixels = 2");
+    EXPECT_EQ(Str("return Sign()"), "sign 2");
+    Run("pixels, scale = 1, 2"); // the same size on the screen
+    EXPECT_EQ(Str("return Sign()"), "sign 2");
   }
 
   TEST_F(

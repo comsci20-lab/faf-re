@@ -187,8 +187,8 @@ namespace moho::shadowfilter
       hills.title = "Hill Shadows";
       hills.tip = "Hills and crater walls shade the ground and the units behind them. Where a map's sun stands low, "
                   "that can be most of the ground. Off: only units, buildings and trees cast shadows, as in the "
-                  "original game; their shadows then also go through a hill. Needs Shadow Filtering or Dynamic "
-                  "Lights. Render only, never affects the game; applies at once.";
+                  "original game; their shadows then also go through a hill. Needs Shadow Filtering, or "
+                  "Explosion and weapon lights on Low or more. Render only, never affects the game; applies at once.";
       hills.console = "ren_ShadowHills";
       hills.numericKeys = true;
       hills.states = {{"<LOC _Off>", "0", "0"}, {"<LOC _On>", "1", "1"}};

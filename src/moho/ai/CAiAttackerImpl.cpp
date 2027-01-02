@@ -14,6 +14,7 @@
 #include "moho/ai/CAiReconDBImpl.h"
 #include "moho/ai/CAiTarget.h"
 #include "moho/ai/IAiAttacker.h"
+#include "moho/ai/NavigatorsAhead.h"
 #include "moho/command/SSTICommandIssueData.h"
 #include "moho/entity/EntityCategoryReflection.h"
 #include "moho/entity/CollisionBeamEntity.h"
@@ -1429,6 +1430,7 @@ void CAiAttackerImpl::ForceEngage(
     return;
   }
 
+  NAV_AheadEnd(); // units that wait for a transport look at each other's focus
   view->mUnit->FocusEntityRef.ResetFromObject(target);
   if (view->mUnit->FocusEntityRef.GetObjectPtr() != nullptr) {
     (void)view->mUnit->RunScript("OnAssignedFocusEntity");

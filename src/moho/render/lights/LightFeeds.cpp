@@ -56,7 +56,7 @@ namespace moho::lights
     "ren_DynLights",
     "Dynamic lights from explosion flashes, glows, beams, trails and Lua lights: 0 off (the default), 1 only the "
     "biggest, 2 large, 3 most, 4 all. "
-    "Render only; the simulation never sees them. Normally set by the Dynamic Lights option (Options, Video; the "
+    "Render only; the simulation never sees them. Normally set by Options > Video > Explosion and weapon lights (the "
     "effects are patched at start-up when it is not Off) or /dynlights on the command line "
     "(docs/graphics/DYNAMIC_LIGHTS.md).",
     &ren_DynLights
@@ -149,7 +149,13 @@ namespace moho::lights
     std::chrono::steady_clock::time_point gWarmupStarted;
 
     /**
-     * The Options > Video entry of the lights (render features registry): Off / Low .. Ultra are ren_DynLights 0..4.
+     * The option's state Simple; those after it are the levels of ren_DynLights.
+     */
+    constexpr int kSimpleLevel = 1;
+
+    /**
+     * The Options > Video entry of the lights (render features registry). Simple is ren_DynamicLights (DynamicLights.h,
+     * Direct3D 12 and Vulkan), which draws nothing beside these lights; Low .. Ultra are ren_DynLights 1..4.
      * The effects are patched when they load; going from Off to a level rebuilds them once in the running game
      * (ApplyLiveLevel), the levels in between apply live. The effect patch and the light pass run on the Direct3D 11,
      * 12 and Vulkan backends (the Direct3D 10 effect dialect); Direct3D 9 has the first patch's lights in the
@@ -159,20 +165,21 @@ namespace moho::lights
       using render::Api;
       render::Feature feature;
       feature.key = "dynlights_quality";
-      feature.title = "Dynamic Lights";
-      feature.tip = "Explosions, fire, plasma, beams, trails and glowing buildings light the ground, the water and the "
-                    "units around them, with shadows. Render only, never affects the game. "
-                    "While it is on, the simpler Explosion and weapon lights option does nothing. "
-                    "Turning it on the first time rebuilds the shaders (a fraction of a second on Direct3D 12 and "
-                    "Vulkan; Direct3D 11 compiles them in the background for about half a minute first); every change "
-                    "after that applies at once.";
+      feature.title = "Explosion and weapon lights";
+      feature.tip =
+        "Explosions, fire, beams, trails and glowing buildings light the ground, the water and the units around "
+        "them, with shadows. Higher levels light from more sources. \"Simple\" lights only what is on the screen, "
+        "without shadows; it needs Direct3D 12 or Vulkan. Turning on Low or more the first time rebuilds the shaders "
+        "(a fraction of a second on Direct3D 12 and Vulkan; Direct3D 11 compiles them in the background for about "
+        "half a minute first); every change after that applies at once.";
       feature.console = "ren_DynLights";
       feature.states = {
-        {"Off", "off"},
-        {"Low (big explosions)", "low"},
-        {"Medium", "medium"},
-        {"High", "high"},
-        {"Ultra (everything)", "ultra"}
+        {"Off", "off", "0", nullptr, "ren_DynamicLights 0"},
+        {"Simple", "simple", "0", nullptr, "ren_DynamicLights 1", render::StateNeeds::Compute},
+        {"Low (big explosions)", "low", "1", nullptr, "ren_DynamicLights 0"},
+        {"Medium", "medium", "2", nullptr, "ren_DynamicLights 0"},
+        {"High", "high", "3", nullptr, "ren_DynamicLights 0"},
+        {"Ultra (everything)", "ultra", "4", nullptr, "ren_DynamicLights 0"}
       };
       feature.defaultLevel = 0;
       feature.needsRestart = false;
@@ -182,8 +189,9 @@ namespace moho::lights
       feature.apis[static_cast<int>(Api::D3D12)].supported = true;
       feature.apis[static_cast<int>(Api::Vulkan)].supported = true;
       feature.apply = [](const int level) {
-        if (level > 0) {
-          ren_DynLights = level;
+        ren_DynamicLights = level == kSimpleLevel ? 1 : 0;
+        if (level > kSimpleLevel) {
+          ren_DynLights = level - kSimpleLevel;
         }
       };
       render::RegisterFeature(feature);
@@ -715,7 +723,8 @@ namespace moho::lights
   {
     // Read live: the option (or ren_DynLights) can be switched on in a running game, and ApplyLiveLevel then rebuilds
     // the effects. The answer of the last call is what the effects in use were built with.
-    const bool wanted = ren_DynLights > 0 || render::FeatureLevel("dynlights_quality", render::ApiFromDevice(api)) > 0;
+    const bool wanted =
+      ren_DynLights > 0 || render::FeatureLevel("dynlights_quality", render::ApiFromDevice(api)) > kSimpleLevel;
     if (!tWarmupThread) {
       gEffectsBuiltLit = wanted;
     }

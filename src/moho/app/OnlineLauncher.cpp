@@ -56,6 +56,7 @@
 #include "moho/net/CClientManagerImpl.h"
 #include "moho/net/CRejoinFeed.h"
 #include "moho/net/LauncherLink.h"
+#include "moho/render/PerformanceHooks.h"
 #include "moho/net/NetConVars.h"
 #include "moho/net/NetlinkPeers.h"
 #include "moho/net/Common.h"
@@ -78,6 +79,7 @@
 #include "online/FafAuth.h"
 #include "online/FafChat.h"
 #include "online/FafServerSession.h"
+#include "online/FafMatchmaker.h"
 #include "online/FafSocial.h"
 #include "online/FafUid.h"
 #include "online/GameLink.h"
@@ -627,6 +629,7 @@ namespace
       std::string name;
       int teamSize = 0;
       int players = 0;                             ///< searching in it now
+      std::vector<int> ratings;                    ///< about the rating of each search, highest first
       std::chrono::steady_clock::time_point popAt; ///< when the queue next makes matches
     };
     std::map<std::string, MatchQueue> queues;
@@ -2740,6 +2743,69 @@ namespace
   }
 
   /**
+   * table FafOnline_Roster(): who the players online are to this one, and the games they are in, in one light answer
+   * for a list of hundreds of names: friends, foes and clan (the player's own clan), each a table of logins to true;
+   * games = {{uid, title, map, host, state, visibility, playingSeconds, logins}, ...}.
+   */
+  int RosterBody(
+    lua_State* const L
+  )
+  {
+    Service& s = TheService();
+    lua_newtable(L);
+    for (const auto& [key, ids] : {std::pair{"friends", &s.social.Friends()}, std::pair{"foes", &s.social.Foes()}}) {
+      lua_pushstring(L, key);
+      lua_newtable(L);
+      for (const std::string& id : *ids) {
+        if (const auto it = s.playersById.find(id); it != s.playersById.end()) {
+          SetBool(L, it->second->login.c_str(), true);
+        }
+      }
+      lua_rawset(L, -3);
+    }
+    lua_pushstring(L, "clan");
+    lua_newtable(L);
+    if (s.haveMe && !s.me.clan.empty()) {
+      for (const auto& [login, player] : s.players) {
+        if (player.clan == s.me.clan) {
+          SetBool(L, login.c_str(), true);
+        }
+      }
+    }
+    lua_rawset(L, -3);
+    lua_pushstring(L, "games");
+    lua_newtable(L);
+    if (!s.lobbyPaused) {
+      int index = 1;
+      for (const FafGame& game : s.lobby.Games(false)) {
+        lua_newtable(L);
+        SetField(L, "uid", game.uid);
+        SetField(L, "title", game.title);
+        SetField(L, "map", game.mapname);
+        SetField(L, "host", game.host);
+        SetField(L, "state", game.state);
+        SetField(L, "visibility", game.visibility);
+        if (game.playingSeconds) {
+          SetField(L, "playingSeconds", *game.playingSeconds);
+        }
+        lua_pushstring(L, "logins");
+        lua_newtable(L);
+        int loginIndex = 1;
+        for (const auto& [team, logins] : game.teams) {
+          for (const std::string& login : logins) {
+            lua_pushstring(L, login.c_str());
+            lua_rawseti(L, -2, loginIndex++);
+          }
+        }
+        lua_rawset(L, -3);
+        lua_rawseti(L, -2, index++);
+      }
+    }
+    lua_rawset(L, -3);
+    return 1;
+  }
+
+  /**
    * ok, why = FafOnline_SetFoe(id, on): adds the player with that FAF id to the foes (on) or removes them.
    */
   int SetFoeBody(
@@ -3125,7 +3191,7 @@ namespace
 
   /**
    * table FafOnline_Queues(): FAF's matchmaker: state (idle, searching, found, cancelled), matched (the queue a match
-   * was found in), queues = {{name, teamSize, players, popIn (seconds), searching}, ...}.
+   * was found in), queues = {{name, teamSize, players, ratings (of each search), popIn (seconds), searching}, ...}.
    */
   int QueuesBody(
     lua_State* const L
@@ -3145,6 +3211,13 @@ namespace
       SetField(L, "name", queue.name);
       SetField(L, "teamSize", static_cast<double>(queue.teamSize));
       SetField(L, "players", static_cast<double>(queue.players));
+      lua_pushstring(L, "ratings");
+      lua_newtable(L);
+      for (std::size_t i = 0; i < queue.ratings.size(); ++i) {
+        lua_pushnumber(L, static_cast<lua_Number>(queue.ratings[i]));
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+      }
+      lua_rawset(L, -3);
       const double popIn = queue.popAt == std::chrono::steady_clock::time_point{}
         ? 0.0
         : std::max(0.0, std::chrono::duration<double>(queue.popAt - now).count());
@@ -3508,7 +3581,8 @@ namespace
   {
     const auto& service = TheService();
     lua_pushboolean(L, !service.lobbyPaused && service.lobby.GameListReady() ? 1 : 0);
-    return 1;
+    lua_pushboolean(L, !service.lobbyPaused && service.lobby.AllGamesKnown() ? 1 : 0);
+    return 2;
   }
 
   /** table FafOnline_Games(): FAF's open and running games, each a table. */
@@ -3897,6 +3971,7 @@ namespace
     args.push_back("/init");
     args.push_back(init);
     args.insert(args.end(), extra.begin(), extra.end());
+    moho::perfpanel::ApplyPlaceReset(); // this game saves nothing any more once the other one runs
     moho::USER_SavePreferences();
     const auto started = platform::process::Start(*program, args);
     if (started) {
@@ -6109,6 +6184,14 @@ namespace
       "<global>",
       "table FafOnline_Contacts() - friends and foes: online ones with login, country, clan and rating, others by id."
     );
+    static CScrLuaBinder roster(
+      moho::SCR_UserLuaInitSet(),
+      "FafOnline_Roster",
+      &Binding<&RosterBody>,
+      nullptr,
+      "<global>",
+      "table FafOnline_Roster() - the friends, foes and clan members online, by login, and every game with its players."
+    );
     static CScrLuaBinder setFoe(
       moho::SCR_UserLuaInitSet(),
       "FafOnline_SetFoe",
@@ -6335,7 +6418,8 @@ namespace
       &Binding<&GameListReadyBody>,
       nullptr,
       "<global>",
-      "bool FafOnline_GameListReady() - whether FAF's lobby has supplied the first game list, even an empty one."
+      "ready, whole FafOnline_GameListReady() - whether FAF's lobby has supplied the first game list, even an empty "
+      "one; and whether the list is whole, so that a game that isn't in it is over."
     );
     static CScrLuaBinder games(
       moho::SCR_UserLuaInitSet(),
@@ -7379,6 +7463,7 @@ void moho::ONLINE_Frame()
           if (const JsonNode* const players = queue.Get("num_players"); players != nullptr) {
             kept.players = static_cast<int>(players->number);
           }
+          kept.ratings = ReadSearchRatings(queue);
           if (const JsonNode* const pop = queue.Get("queue_pop_time_delta"); pop != nullptr) {
             kept.popAt = now + std::chrono::milliseconds(static_cast<long long>(pop->number * 1000.0));
           }
