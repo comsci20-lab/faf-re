@@ -2777,7 +2777,7 @@ namespace
     lua_newtable(L);
     if (!s.lobbyPaused) {
       int index = 1;
-      for (const FafGame& game : s.lobby.Games(false)) {
+      for (const FafGame& game : s.lobby.Games()) {
         lua_newtable(L);
         SetField(L, "uid", game.uid);
         SetField(L, "title", game.title);

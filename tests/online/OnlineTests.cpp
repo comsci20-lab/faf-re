@@ -2076,13 +2076,13 @@ TEST(
   ASSERT_TRUE(WaitUntil([&] {
     return lobby.AllGamesKnown();
   }));
-  ASSERT_EQ(lobby.Games(true).size(), 3u);
+  ASSERT_EQ(lobby.Games(FafServerSession::GameList::Open).size(), 3u);
   const auto revision = lobby.OpenGamesRevision();
   ASSERT_TRUE(lobby.Send(JsonObject({{"command", JsonString("refuse")}})));
   ASSERT_TRUE(WaitUntil([&] {
     return lobby.Counts()["game_join_failed"] == 4 && lobby.Games().size() == 1u;
   }));
-  const auto open = lobby.Games(true);
+  const auto open = lobby.Games(FafServerSession::GameList::Open);
   ASSERT_EQ(open.size(), 1u);
   EXPECT_EQ(open.front().uid, "5");
   EXPECT_EQ(lobby.OpenGamesRevision(), revision + 2);
@@ -2092,7 +2092,7 @@ TEST(
     return lobby.Games().size() == 2u;
   }));
   EXPECT_EQ(lobby.Games().back().state, "playing");
-  EXPECT_EQ(lobby.Games(true).size(), 1u);
+  EXPECT_EQ(lobby.Games(FafServerSession::GameList::Open).size(), 1u);
   lobby.Disconnect();
 }
 
